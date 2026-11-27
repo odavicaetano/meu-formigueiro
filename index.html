@@ -974,7 +974,7 @@
     }
 
     // Garante que o layout já esteja calculado antes de gerar o logo
-    requestAnimationFrame(() => requestAnimationFrame(makeLogo));
+    resize();
 
     function beginGather() {
       if (!menu || gatherAt !== null) return;
@@ -1393,7 +1393,6 @@ function addEdge(a,b,surface=false){const p=node[a],q=node[b],points=[],dx=q.x-p
 underground.forEach(([a,b])=>addEdge(a,b));
 const sorted=[...sitesX.map((x,i)=>i+11),0].sort((a,b)=>node[a].x-node[b].x);
 for(let i=1;i<sorted.length;i++)addEdge(sorted[i-1],sorted[i],true);
-const chamberShape=makeCanvas(1,1); // cached patterns are shared across all chambers
 let camera={x:0,y:150,z:1},target=null,follow=false,walkers=[],drops=[],waterRings=[],lastStage=-1;
 function activeNode(i){if(i>=11)return true;if(s.founding)return i===0||i===1||i===3;return i<7+clamp(s.stage,0,4);}
 function activeEdges(){return edges.filter(e=>activeNode(e.a)&&activeNode(e.b));}
