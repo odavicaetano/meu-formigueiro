@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#dce4d5">
   <title>Meu, Formigueiro</title>
-  <meta name="description" content="Simulador 3D interativo e relaxante de uma colônia de formigas. Cultive, explore e acompanhe seu pequeno ecossistema.">
+  <meta name="description" content="Simulador ilustrado 2D de uma colônia de saúvas. Observe, cultive e cuide de um pequeno ecossistema vivo.">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <style>
     :root {
@@ -566,7 +566,7 @@
     }
     #menu.intro .menu-actions button { pointer-events: none; visibility: hidden; }
   #menu .menu-actions { position: relative; top: -8px; }
-  </style>
+  #hint:not(.tool-active){background:transparent;border:0;box-shadow:none;color:var(--text-main)} #hint:empty{display:none!important} #menu .menu-actions{top:-8px} #menu.intro .menu-actions button{visibility:hidden;pointer-events:none} #settings{max-height:90dvh;overflow:auto} .bottom-bar{flex-wrap:wrap} @media(max-width:640px){.bottom-bar{flex-wrap:nowrap;pointer-events:auto;touch-action:pan-x}.top-bar{align-items:flex-start}.stats-panel{flex-wrap:wrap;justify-content:space-around}.stat-item small{font-size:9px}} </style>
 </head>
 <body>
   <canvas id="world"></canvas>
@@ -615,12 +615,12 @@
         </header>
         <p id="chamberDesc">A rainha descansa aqui, coordenando o crescimento da colônia.</p>
       </div>
-      <div class="pill-banner" id="hint">Toque em uma câmara subterrânea para inspecionar ou use as ferramentas abaixo.</div>
+      <div class="pill-banner" id="hint"></div>
     </div>
 
     <div class="bottom-bar" id="bottomBar">
       <button id="feed" title="Alimentar a colônia">
-        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-8-6-12 5-5 12 2 2 4 2 5 0 2 2 4 2 6 0 7-7 3-18-5-12M12 7c0-3 2-5 5-5"/></svg>
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21 15 10"/></svg>
         <span>Alimentar</span>
       </button>
       <button id="wet" title="Umedecer o solo">
@@ -655,16 +655,16 @@
       <input type="checkbox" id="motion">
     </label>
     <label class="row">
-      <span>Sombras detalhadas (3D)</span>
+      <span>Detalhes da pintura</span>
       <input type="checkbox" id="shadows" checked>
     </label>
-    <div class="settings-actions">
+    <button id="found" style="width:100%;margin-top:6px">Começar com uma rainha</button><div class="settings-actions">
       <button id="reset">Nova colônia</button>
       <button class="primary" id="close">Concluir</button>
     </div>
   </div>
 
-  <div id="credit">Meu, Formigueiro • v1.0.2</div>
+  <div id="credit">Meu, Formigueiro • v2.0</div>
 
   <script>
     const $ = id => document.getElementById(id);
@@ -692,12 +692,12 @@
       pendingFood: 14,
       soilPile: 10,
       wetness: 0.35,
-      last: Date.now()
+      last: Date.now(), leafStore: 0, eggs: 4, larvae: 3, pupae: 1, eggClock: 0, larvaClock: 0, pupaClock: 0, layClock: 0, fungusClock: 0, foodSites: null, founding: false
     });
 
     let s = fresh();
     try {
-      const saved = JSON.parse(localStorage.getItem('meu-formigueiro-v2') || localStorage.getItem('meu-formigueiro-v1'));
+      const saved = JSON.parse(localStorage.getItem('meu-formigueiro-v3') || localStorage.getItem('meu-formigueiro-v2') || localStorage.getItem('meu-formigueiro-v1'));
       if (saved && Number.isFinite(saved.age)) {
         if (Array.isArray(saved.plants) && typeof saved.plants[0] === 'number') {
           saved.plants = saved.plants.map((px, i) => ({ x: px, type: i % 3, scale: 0.9 + (i % 3) * 0.12 }));
@@ -712,24 +712,21 @@
     } catch {}
 
     function advance(dt) {
-      s.age += dt;
-      const popFactor = 0.7 + (s.pop / 180) * 0.8;
-      s.food = Math.max(8, s.food - dt * 0.055 * popFactor);
-      s.water = Math.max(12, s.water - dt * 0.032);
-      s.wetness = Math.max(0, (s.wetness || 0) - dt * 0.025);
-
-      const health = (s.food > 25 && s.water > 25) ? 1 : 0.25;
-      const targetPop = Math.min(180, 15 + Math.floor((s.age / 18) * health));
-      if (targetPop > s.pop) s.pop = targetPop;
-
-      s.brood = Math.min(35, 6 + Math.floor(s.pop * 0.22 * (s.food / 100)));
-      s.stage = Math.min(4, Math.floor((s.pop - 15) / 8));
+      dt=Math.max(0,Math.min(900,dt)); s.age+=dt;
+      s.food=Math.max(0,s.food-dt*(.018+s.pop*.00022));s.water=Math.max(0,s.water-dt*.014);
+      s.wetness=Math.max(0,(s.wetness||0)-dt*.009);
+      const healthy=s.food>15&&s.water>15;
+      if(healthy){s.layClock+=dt;while(s.layClock>=11){s.layClock-=11;if(s.eggs+s.larvae+s.pupae<45&&s.pop<180)s.eggs++;}}
+      if(s.eggs>0){s.eggClock+=dt;while(s.eggs>0&&s.eggClock>=14){s.eggClock-=14;s.eggs--;s.larvae++;}}else s.eggClock=0;
+      if(s.larvae>0&&healthy){s.larvaClock+=dt;while(s.larvae>0&&s.larvaClock>=19){s.larvaClock-=19;s.larvae--;s.pupae++;s.food=Math.max(0,s.food-.4);}}else if(!s.larvae)s.larvaClock=0;
+      if(s.pupae>0){s.pupaClock+=dt;while(s.pupae>0&&s.pupaClock>=16){s.pupaClock-=16;s.pupae--;s.pop=Math.min(180,s.pop+1);}}else s.pupaClock=0;
+      s.brood=s.eggs+s.larvae+s.pupae;s.stage=Math.max(0,Math.min(4,Math.floor((s.pop-15)/9)));
+      if(s.founding&&s.pop>0)s.founding=false;
     }
-
     function save() {
       s.last = Date.now();
       try {
-        localStorage.setItem('meu-formigueiro-v2', JSON.stringify(s));
+        localStorage.setItem('meu-formigueiro-v3', JSON.stringify(s));
       } catch {}
     }
     setInterval(save, 5000);
@@ -896,8 +893,8 @@
       logo = [];
       const f = parseFloat(getComputedStyle(title).fontSize);
       // No mobile usamos gap ligeiramente maior e formigas maiores para ficarem nítidas
-      const gap = isMobile ? Math.max(3.6, Math.min(5.2, f / 11)) : Math.max(3.2, Math.min(6.2, f / 15));
-      logoSize = isMobile ? gap * 0.145 : gap * 0.11;
+      const gap = isMobile ? Math.max(2.8, Math.min(4.6, f / 14)) : Math.max(3.2, Math.min(6.2, f / 15));
+      logoSize = gap * .115;
 
       for (let y = 0; y < H; y += gap) {
         for (let x = 0; x < W; x += gap) {
@@ -1076,8 +1073,7 @@
               const sx = px - a.x, sy = py - a.y;
               if (Math.hypot(sx, sy) > 0.04) {
                 steer(Math.atan2(sy, sx), 3);
-                a.x += sx * Math.min(1, dt * 3);
-                a.y += sy * Math.min(1, dt * 3);
+                const dd=Math.hypot(sx,sy),v=Math.min(dd,dt*8)*Math.max(0,Math.cos(Math.atan2(Math.sin(Math.atan2(sy,sx)-a.a),Math.cos(Math.atan2(sy,sx)-a.a))));a.x+=Math.cos(a.a)*v;a.y+=Math.sin(a.a)*v;
               }
               arrived++;
             } else if (!gathering || ge < a.delay) {
@@ -1122,7 +1118,7 @@
           }
         }
 
-        if (gathering && targetCount > 0 && (arrived >= targetCount * 0.92 || ge > 3.8)) {
+        if (gathering && targetCount > 0 && (arrived >= targetCount * 0.94 || ge > 7)) {
           $('menu').classList.remove('intro');
         }
         return;
@@ -1188,7 +1184,7 @@
         $('statFood').classList.toggle('warn', s.food < 25);
         $('statWater').classList.toggle('warn', s.water < 25);
       }
-      if (menu || !window.active3D) draw2D(dt);
+      if (menu) draw2D(dt); else if(window.renderGarden) window.renderGarden(dt);
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
@@ -1202,7 +1198,7 @@
       rotate: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 7M3 12V5m0 7h7"/></svg>',
       focus: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="3"/></svg>',
       reset: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 10V3m0 7h7"/></svg>',
-      food: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-8-6-12 5-5 12 2 2 4 2 5 0 2 2 4 2 6 0 7-7 3-18-5-12M12 7c0-3 2-5 5-5"/></svg>',
+      food: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21 15 10"/></svg>',
       water: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13z"/></svg>',
       plant: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9ZM12 11c0-5 4-8 9-8 0 5-3 8-9 8Z"/></svg>'
     };
@@ -1233,10 +1229,10 @@
     function selectTool(tool) {
       activeTool = activeTool === tool ? null : tool;
       ['feed', 'wet', 'plant'].forEach(id => $(id).classList.toggle('active-tool', activeTool === id));
-      if (activeTool === 'feed') setHint('Toque na superfície para deixar alimento (ou toque de novo no botão).', true);
+      if (activeTool === 'feed') setHint('Escolha onde deixar folhas para o jardim de fungos.', true);
       else if (activeTool === 'wet') setHint('Toque no solo para regar uma área específica.', true);
       else if (activeTool === 'plant') setHint('Toque no jardim para plantar uma flor ou trevo.', true);
-      else setHint('Toque em uma câmara subterrânea para inspecionar o ninho.', false);
+      else setHint('', false);
     }
 
     function applyAction(kind, normX = null, screenX = null, screenY = null) {
@@ -1246,12 +1242,7 @@
       const fy = rect.top;
 
       if (kind === 'feed') {
-        if (window.active3D) {
-          s.pendingFood = Math.min(100, (s.pendingFood || 0) + 22);
-          if (normX !== null && window.setFoodSpot) window.setFoodSpot(normX);
-        } else {
-          s.food = Math.min(100, s.food + 20);
-        }
+        if(window.addLeaves) window.addLeaves(normX);
         floatFeedback(fx, fy, 'food', '+');
         playFoley('food');
       } else if (kind === 'wet') {
@@ -1296,7 +1287,7 @@
     $('pause').onclick = () => {
       paused = !paused;
       setIcon($('pause'), paused ? 'play' : 'pause', paused ? 'Continuar' : 'Pausar');
-      setHint(paused ? 'Simulação pausada.' : 'Simulação retomada.');
+      setHint(paused ? 'Simulação pausada.' : '');
     };
 
     $('feed').onclick = () => {
@@ -1339,926 +1330,162 @@
       $(id).onclick = () => { $('settings').style.display = 'block'; };
     }
     $('close').onclick = () => { $('settings').style.display = 'none'; };
+    $('found').onclick=()=>{if(confirm('Começar uma nova colônia apenas com a rainha?')){s={...fresh(),pop:0,eggs:2,larvae:0,pupae:0,brood:2,pendingFood:0,soilPile:2,founding:true};window.resetGarden?.();save();$('settings').style.display='none';}};
     $('reset').onclick = () => {
       if (confirm('Deseja iniciar uma nova colônia do zero?')) {
         s = fresh();
         ants2D = [];
         save();
         $('settings').style.display = 'none';
-        if (window.resetColony3D) window.resetColony3D();
+        if (window.resetGarden) window.resetGarden();
       }
     };
   </script>
 
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
-  <script>
-  (() => {
-    const fallback = () => { $('credit').textContent = 'Modo 2D • WebGL indisponível'; };
-    if (!window.THREE) { fallback(); return; }
 
-    try {
-      const T = THREE;
-      const V = (x, y, z) => new T.Vector3(x, y, z);
+<script>
+(()=>{
+"use strict";
+const ctx=c, PI=Math.PI, TAU=PI*2, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+let rng=19087;const R=()=>((rng=(Math.imul(rng,1664525)+1013904223)>>>0)/4294967296);
+const colors={earth:"#947052",soil:"#aa8058",light:"#e3c59b",dark:"#674a35",ink:"#4d3023"};
+function makeCanvas(w,h){const a=document.createElement('canvas');a.width=w;a.height=h;return a;}
+function oval(g,x,y,rx,ry,fill,angle=0){g.fillStyle=fill;g.beginPath();g.ellipse(x,y,Math.max(.01,rx),Math.max(.01,ry),angle,0,TAU);g.fill();}
+function path(g,pts,stroke,width){g.strokeStyle=stroke;g.lineWidth=width;g.lineCap="round";g.lineJoin="round";g.beginPath();g.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)g.lineTo(...pts[i]);g.stroke();}
+function leaf(g,x,y,sz,ang,col){g.save();g.translate(x,y);g.rotate(ang);g.fillStyle=col;g.beginPath();g.moveTo(-sz*.7,0);g.bezierCurveTo(-sz*.4,-sz*.64,sz*.55,-sz*.55,sz*.78,0);g.bezierCurveTo(sz*.4,sz*.58,-sz*.36,sz*.53,-sz*.7,0);g.fill();path(g,[[-sz*.65,0],[sz*.65,0]],"#e6e0aa85",Math.max(.6,sz*.07));g.restore();}
+const groundY=x=>2.5*Math.sin(x*.025)+1.6*Math.sin(x*.08);
+const dirt=makeCanvas(440,440),dg=dirt.getContext("2d");dg.fillStyle="#a37b55";dg.fillRect(0,0,440,440);
+for(let i=0;i<12000;i++){let x=R()*440,y=R()*440,z=R()*2.9+.4;oval(dg,x,y,z,z*(.25+R()*.7),["#62463125","#d7b38440","#85634555","#edcea230","#79533655"][i%5],R()*TAU);}
+for(let i=0;i<65;i++){let x=R()*440,y=R()*440;oval(dg,x,y,5+R()*10,1.2+R()*3,"#6c513528",R()*TAU);}
+let earthPattern=ctx.createPattern(dirt,"repeat");
+const skyArt=makeCanvas(1800,460),bg=skyArt.getContext("2d");
+function washTree(g,x,y,h,palette,detail){let w=h*.46;path(g,[[x,y],[x+4,y-h*.48],[x-3,y-h*.86]],palette[0],h*.045);path(g,[[x+2,y-h*.43],[x-w*.36,y-h*.68]],palette[0],h*.021);path(g,[[x+1,y-h*.43],[x+w*.38,y-h*.67]],palette[0],h*.021);for(let i=0;i<detail;i++){let a=R()*TAU,rr=Math.sqrt(R()),px=x+Math.cos(a)*w*rr,py=y-h*.76+Math.sin(a)*h*.26*rr,z=h*(.08+R()*.10);oval(g,px,py,z,z*(.65+R()*.55),palette[1+i% (palette.length-1)],R()*TAU);}}
+let sg=bg.createLinearGradient(0,0,0,460);sg.addColorStop(0,"#b9d3ce");sg.addColorStop(.72,"#e5e6c9");sg.addColorStop(1,"#f1e9cd");bg.fillStyle=sg;bg.fillRect(0,0,1800,460);
+for(let j=0;j<3;j++){bg.fillStyle=["#bdcbb2","#a5b9a2","#8eaa8d"][j];bg.beginPath();bg.moveTo(0,460);for(let x=0;x<=1800;x+=20){bg.lineTo(x,330+j*31+24*Math.sin(x*.004+j*2)+12*Math.sin(x*.011+j));}bg.lineTo(1800,460);bg.closePath();bg.fill();}
+for(let i=0;i<25;i++)washTree(bg,i*78+R()*40,451,65+R()*85,["#84957b","#9cb49a","#a9bda1","#b2c4a5"],24);
+for(let i=0;i<13;i++)washTree(bg,30+i*145+R()*45,460,125+R()*125,["#7b8260","#77976e","#8ba77a","#9db286","#6d8b62"],46);
+for(let i=0;i<9000;i++){let x=R()*1800,y=R()*460;oval(bg,x,y,1+R()*2,.5+R()*1.4,i%2?"#ffffff11":"#6c745b10");}
+const surfaceArt=makeCanvas(1800,70),fg=surfaceArt.getContext("2d");
+for(let i=0;i<1600;i++){let x=R()*1800,y=34+R()*18,h=3+R()*15;fg.strokeStyle=["#829752","#647d43","#a9ae68","#b5b77c"][i%4];fg.lineWidth=.7+R()*1.3;fg.beginPath();fg.moveTo(x,y);fg.quadraticCurveTo(x-2,y-h*.6,x+(R()-.5)*8,y-h);fg.stroke();}
+for(let i=0;i<90;i++){let x=R()*1800,y=43+R()*8;oval(fg,x,y,1+R()*3,1+R()*2,"#cfbc91",R()*TAU);}
+const node=[
+ {x:0,y:4,name:"Entrada",desc:"As operárias ligam a colônia ao jardim."},
+ {x:-18,y:93,name:"Galeria",desc:"A passagem principal conecta as câmaras."},
+ {x:170,y:125,rx:85,ry:36,name:"Jardim de fungos",desc:"Folhas trazidas pelas cortadeiras são preparadas pelas jardineiras para cultivar o fungo."},
+ {x:-154,y:250,rx:77,ry:36,name:"Câmara real",desc:"A rainha põe os ovos. As operárias cuidam dela."},
+ {x:46,y:244,rx:73,ry:32,name:"Berçário",desc:"Ovos e larvas são limpos, transportados e alimentados."},
+ {x:215,y:307,rx:67,ry:30,name:"Câmara de pupas",desc:"As pupas completam a metamorfose antes de se tornarem adultas."},
+ {x:-235,y:130,rx:64,ry:27,name:"Câmara de resíduos",desc:"Materiais descartados ficam separados do jardim de fungos."},
+ {x:-16,y:387,rx:77,ry:34,name:"Nova galeria",desc:"Escavadoras ampliam o espaço disponível no ninho."},
+ {x:-200,y:432,rx:70,ry:32,name:"Câmara em expansão",desc:"Novos espaços surgem à medida que a colônia cresce."},
+ {x:184,y:451,rx:76,ry:30,name:"Câmara em expansão",desc:"Novos espaços surgem à medida que a colônia cresce."},
+ {x:4,y:535,rx:89,ry:32,name:"Galeria profunda",desc:"O ninho se expande progressivamente."}
+];
+const sitesX=[-350,-205,-95,120,245,355];
+sitesX.forEach((x,i)=>node.push({x,y:groundY(x),name:"Folhas",surface:true}));
+node[0].surface=true;
+const underground=[[0,1],[1,2],[1,3],[1,4],[4,5],[1,6],[4,7],[3,8],[5,9],[7,10],[7,8],[7,9]];
+const edges=[];
+function addEdge(a,b,surface=false){const p=node[a],q=node[b],points=[],dx=q.x-p.x,dy=q.y-p.y;
+  for(let j=0;j<=60;j++){const u=j/60,x=lerp(p.x,q.x,u),y=surface?groundY(x):lerp(p.y,q.y,u)+Math.sin(u*PI)*Math.min(28,Math.abs(dx)*.12)*(a%2?1:-1)+Math.sin(u*TAU)*8;points.push({x:surface?x:x+Math.sin(u*PI)*Math.min(24,Math.abs(dy)*.19)*(b%2?1:-1),y});}
+  let lens=[0];for(let j=1;j<points.length;j++)lens.push(lens[j-1]+Math.hypot(points[j].x-points[j-1].x,points[j].y-points[j-1].y));
+  const e={a,b,surface,points,lens,len:lens.at(-1),trail:0};edges.push(e);return e;}
+underground.forEach(([a,b])=>addEdge(a,b));
+const sorted=[...sitesX.map((x,i)=>i+11),0].sort((a,b)=>node[a].x-node[b].x);
+for(let i=1;i<sorted.length;i++)addEdge(sorted[i-1],sorted[i],true);
+const chamberShape=makeCanvas(1,1); // cached patterns are shared across all chambers
+let camera={x:0,y:150,z:1},target=null,follow=false,walkers=[],drops=[],waterRings=[],lastStage=-1;
+function activeNode(i){if(i>=11)return true;if(s.founding)return i===0||i===1||i===3;return i<7+clamp(s.stage,0,4);}
+function activeEdges(){return edges.filter(e=>activeNode(e.a)&&activeNode(e.b));}
+function trace(g,e){g.beginPath();g.moveTo(e.points[0].x,e.points[0].y);for(const p of e.points)g.lineTo(p.x,p.y);}
+function sample(e,d){let t=clamp(d,0,e.len),i=1;while(i<e.lens.length-1&&e.lens[i]<t)i++;let a=e.points[i-1],b=e.points[i],u=(t-e.lens[i-1])/Math.max(.001,e.lens[i]-e.lens[i-1]);return {x:lerp(a.x,b.x,u),y:lerp(a.y,b.y,u),angle:Math.atan2(b.y-a.y,b.x-a.x)};}
+function route(from,to,available){if(from===to)return [];let todo=[{n:from,path:[]}],seen=new Set([from]);while(todo.length){let cur=todo.shift();for(let e of available){let next=e.a===cur.n?e.b:e.b===cur.n?e.a:-1;if(next<0||seen.has(next))continue;let path=[...cur.path,{e,dir:e.a===cur.n?1:-1}];if(next===to)return path;seen.add(next);todo.push({n:next,path});}}return [];}
+function ensureSites(){if(!Array.isArray(s.foodSites)||s.foodSites.length!==sitesX.length){s.foodSites=sitesX.map(()=>0);s.foodSites[4]=Math.max(0,s.pendingFood||0);}s.pendingFood=s.foodSites.reduce((a,b)=>a+b,0);}
+ensureSites();
+window.addLeaves=(norm)=>{ensureSites();let x=norm===null?sitesX[4]:(norm-.5)*800;let i=sitesX.reduce((best,v,j)=>Math.abs(v-x)<Math.abs(sitesX[best]-x)?j:best,0);s.foodSites[i]=Math.min(60,s.foodSites[i]+22);ensureSites();};
+window.spawnWaterDrops=norm=>{let x=(norm-.5)*800;for(let j=0;j<22;j++)drops.push({x:x+(R()-.5)*66,y:-100-R()*50,v:35+R()*40});waterRings.push({x,life:5});};
+function pickFood(){ensureSites();let options=s.foodSites.map((n,i)=>({i,w:n>0?n*(1+edges.filter(e=>e.surface&&(e.a===i+11||e.b===i+11)).reduce((v,e)=>v+e.trail,0)*.025)/(1+Math.abs(sitesX[i])/400):0}));let total=options.reduce((a,b)=>a+b.w,0);if(!total)return null;let k=R()*total;for(let v of options){k-=v.w;if(k<=0&&v.w>0)return v.i+11;}return null;}
+function newAnt(i){let job=i%7===0?"dig":i%7===1||i%7===2?"nurse":i%7===3?"garden":"forage";return {id:i,job,n:3,goal:null,path:[],edge:null,dir:1,d:0,x:node[3].x,y:node[3].y,angle:0,flip:1,phase:R()*TAU,pace:29+R()*20,size:job==="garden"?.79:job==="dig"?1.04: .85+R()*.2,wait:R()*2,cargo:null};}
+function plan(a,available){let goal;if(a.job==="forage")goal=a.cargo?2:pickFood();else if(a.job==="dig")goal=a.cargo?0:Math.max(3,6+s.stage);else if(a.job==="garden")goal=a.n===2?1:2;else goal=a.cargo==="egg"?4:a.cargo==="pupa"?5:a.n===4?3:(a.n===3?4:3);
+  if(goal===null||!activeNode(goal))goal=a.n===1?3:1;
+  if(goal===a.n){a.wait=.25+R()*.5;goal=a.n===1?3:1;}
+  a.goal=goal;a.path=route(a.n,goal,available);startNext(a);}
+function startNext(a){const next=a.path.shift();if(!next){a.edge=null;return;}a.edge=next.e;a.dir=next.dir;a.d=a.dir>0?0:a.edge.len;}
+function arrive(a){if(a.job==="forage"){if(a.n>=11&&!a.cargo&&s.foodSites[a.n-11]>0){s.foodSites[a.n-11]=Math.max(0,s.foodSites[a.n-11]-1);ensureSites();a.cargo="leaf";}else if(a.n===2&&a.cargo){s.leafStore=(s.leafStore||0)+1;a.cargo=null;}}else if(a.job==="dig"){if(a.n===0&&a.cargo){s.soilPile=Math.min(150,(s.soilPile||0)+.6);a.cargo=null;}else if(a.n>=6&&a.n<11&&!a.cargo)a.cargo="soil";}else if(a.job==="garden"&&a.n===2){if(s.leafStore>0){s.leafStore-=1;s.food=Math.min(100,s.food+2.6);}}else if(a.job==="nurse"){if(a.n===3&&!a.cargo&&s.eggs>0)a.cargo="egg";else if(a.n===4&&a.cargo==="egg"){a.cargo=null;if(s.pupae>0&&R()<.35)a.cargo="pupa";}else if(a.n===5&&a.cargo==="pupa")a.cargo=null;}
+ a.wait=.25+R()*.7;}
+function moveAnt(a,dt,available){if(a.wait>0){a.wait-=dt;return;}if(!a.edge){plan(a,available);if(!a.edge)return;}let e=a.edge;a.d+=a.dir*a.pace*dt;let p=sample(e,a.d),canonical=p.angle,ang=canonical+(a.dir<0?PI:0);let delta=Math.atan2(Math.sin(ang-a.angle),Math.cos(ang-a.angle));a.angle+=delta*Math.min(1,dt*14);a.flip=Math.cos(a.angle)>=0?1:-1;let nx=-Math.sin(canonical),ny=Math.cos(canonical);if(ny<0){nx=-nx;ny=-ny;}a.x=p.x+(e.surface?0:nx*6);a.y=p.y+(e.surface?0:ny*6);a.phase+=dt*a.pace*.43;if(e.surface&&a.cargo==="leaf")e.trail=Math.min(35,e.trail+dt*.7);
+  if(a.d<0||a.d>e.len){a.n=a.dir>0?e.b:e.a;a.edge=null;if(a.path.length)startNext(a);else arrive(a);}}
+function drawAnt(g,x,y,angle,size,phase,cargo,queen=false,flip=1,walking=true){g.save();g.translate(x,y);g.rotate(angle);g.scale(size, size*flip);
+ const stride=walking?1:0,bodyY=-8.4+(walking?Math.sin(phase*2)*.45:0),col=queen?"#563426":"#56372a",dark="#432b22";
+ function legs(far){for(let i=0;i<3;i++){let a=phase+(i+(far?1:0))*PI,dx=Math.sin(a)*3.7*stride,up=Math.max(0,Math.cos(a))*3.2*stride,hip=-2+i*2.3,knee=hip+(i-1)*3.3+dx*.45,foot=hip+(i-1)*6.1+dx;path(g,[[hip,bodyY+1],[knee,bodyY+4.2],[foot,-up]],far?"#765344":"#493025",far?.95:1.15);}}
+ legs(true);
+ oval(g,-8.0,bodyY-.5,queen?8.4:5.1,queen?5.7:3.7,col,-.1+Math.sin(phase*.5)*.025);
+ oval(g,-8.8,bodyY-1.7,queen?5:3.1,1.2,"#b07a4f73",-.2);
+ oval(g,-2.5,bodyY,.95,1.5,dark);oval(g,-.8,bodyY,3.1,2.6,col,-.16);oval(g,3.6,bodyY-1.4,3.6,3.1,col,-.2);oval(g,4.6,bodyY-2.0,.65,.75,"#241b16");
+ legs(false);let a=Math.sin(phase*.38)*1.3;
+ path(g,[[4.7,bodyY-3],[7.3,bodyY-7+a],[11.3,bodyY-5+a]],dark,1);
+ path(g,[[4.3,bodyY-3],[5.9,bodyY-7-a],[10,bodyY-8-a]],"#765344",.8);
+ path(g,[[6.4,bodyY],[8.6,bodyY+1],[8.8,bodyY-.6]],dark,1.1);
+ if(cargo==="leaf")leaf(g,12,bodyY-3,8,-.75,"#6d903d");else if(cargo==="soil"){oval(g,10,bodyY,3.8,2.8,"#ad8356",.2);oval(g,9,bodyY-.8,1.6,1,"#d4b17d");}else if(cargo)oval(g,10,bodyY,3.2,1.8,"#f4e9cf",.2);g.restore();}
+function chamber(g,n,i){let {x,y,rx,ry}=n;g.beginPath();for(let j=0;j<=64;j++){let a=j/64*TAU,r=1+.044*Math.sin(a*3+i)+.035*Math.cos(a*5+i);let px=x+Math.cos(a)*rx*r,py=y-ry*.37+Math.sin(a)*ry*r;j?g.lineTo(px,py):g.moveTo(px,py);}g.closePath();let grad=g.createLinearGradient(x,y-ry*1.5,x,y+ry*.8);grad.addColorStop(0,"#b88b60");grad.addColorStop(.37,"#e1bf91");grad.addColorStop(1,"#cba275");g.fillStyle=grad;g.fill();g.save();g.clip();g.globalAlpha=.13;g.fillStyle=earthPattern;g.fillRect(x-rx-5,y-ry*2,rx*2+10,ry*3);g.restore();g.globalAlpha=1;}
+function renderNest(g,available){for(let e of available){if(e.surface)continue;trace(g,e);g.strokeStyle="#bc956b";g.lineWidth=27;g.lineCap="round";g.lineJoin="round";g.stroke();trace(g,e);g.strokeStyle="#d8b587";g.lineWidth=21;g.stroke();}
+ for(let i=2;i<11;i++)if(activeNode(i))chamber(g,node[i],i);
+ const q=node[3];drawAnt(g,q.x,q.y+12,0,1.65,t*.4,null,true,1,false);
+ function brood(n,count,kind){if(!activeNode(n))return;let p=node[n];for(let i=0;i<Math.min(25,count);i++){let x=p.x-28+(i%8)*7.3,y=p.y-5+Math.floor(i/8)*5.4;if(kind==="larva"){path(g,[[x-2,y],[x,y-1.5],[x+2,y+1]],"#f6ebd5",3.1);}else oval(g,x,y,kind==="pupa"?3.5:2,kind==="pupa"?1.7:1.3,"#f5e9cf",i*.35);}}
+ brood(3,s.eggs,"egg");brood(4,s.larvae,"larva");brood(5,s.pupae,"pupa");
+ if(activeNode(2)){let p=node[2],count=Math.floor(12+s.food*.36);for(let i=0;i<count;i++){let a=i*2.399,r=4+Math.sqrt(i)*4.1;oval(g,p.x+Math.cos(a)*r*1.55,p.y+Math.sin(a)*r*.31,3.2+Math.sin(i)*.7,2.5,"#e9ddbf",i);oval(g,p.x+Math.cos(a)*r*1.55,p.y+Math.sin(a)*r*.31-1,1.6,1.1,"#fff2d4");}for(let i=0;i<Math.min(12,s.leafStore||0);i++)leaf(g,p.x+27+i%4*6,p.y+6+Math.floor(i/4)*4,4,i*.7,"#73934b");}
+ if(activeNode(6)){for(let i=0;i<18;i++)oval(g,node[6].x-23+i%7*7,node[6].y+4+Math.floor(i/7)*3,2.4,1.6,"#8e7450",i);}
+}
+function renderMound(g){let h=13+Math.min(28,Math.sqrt(s.soilPile||0)*2),w=36+h*.65;g.fillStyle="#aa8055";g.beginPath();g.moveTo(-w,0);g.bezierCurveTo(-w*.55,-4,-w*.29,-h,-6,-h*.7);g.quadraticCurveTo(0,-h*.58,8,-h*.74);g.bezierCurveTo(w*.35,-h,w*.55,-2,w,0);g.closePath();g.fill();for(let i=0;i<Math.min(85,20+(s.soilPile||0));i++){let x=Math.sin(i*12.7)*w*.83,y=-Math.abs(Math.cos(i*7.1))*h*(1-Math.abs(x)/w)*.75;oval(g,x,y,1.3+i%3*.4,.8,i%2?"#c29b69":"#876447");}oval(g,0,-h*.65,8,3.7,"#513b2a");}
+function plant(g,p){let x=(p.x/1000-.5)*800,y=groundY(x),sc=p.scale||1;g.save();g.translate(x,y);g.scale(sc,sc);let sw=Math.sin(t*.9+x*.05)*1.6;path(g,[[0,0],[-2,-16],[sw,-37]],"#527441",1.7);leaf(g,-6,-15,8,-2.5,"#77934f");leaf(g,6,-22,8,-.3,"#759950");if(p.type===2){for(let i=0;i<3;i++)leaf(g,sw+Math.cos(i*TAU/3)*5,-35+Math.sin(i*TAU/3)*5,6,i*TAU/3,"#6d9650");}else{let col=p.type===1?"#d8998d":"#efdeb0";for(let i=0;i<6;i++)oval(g,sw+Math.cos(i*TAU/6)*5,-37+Math.sin(i*TAU/6)*5,3.5,4,col,i);oval(g,sw,-37,3,3,"#c39851");}g.restore();}
+let showTrail=false;
+function drawWorld(dt){const scale=baseScale()*camera.z,ox=W*.5-camera.x*scale,oy=H*.47-camera.y*scale;ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,night?"#30434b":"#bdd4cb");sky.addColorStop(.6,night?"#647064":"#e8e7ca");ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
+ let left=-ox/scale,right=(W-ox)/scale,top=-oy/scale,bottom=(H-oy)/scale;
+ let shift=camera.x*.18;ctx.drawImage(skyArt,-900+shift,-460,1800,460);
+ if(night){ctx.fillStyle="#20394b80";ctx.fillRect(left,top,right-left,Math.max(0,-top));oval(ctx,255,-195,20,20,"#eee7c5");for(let i=0;i<28;i++)oval(ctx,Math.sin(i*8.4)*490,-45-(i*29%250),.8,.8,"#f8e8ae");}else oval(ctx,265,-208,25,25,"#f6e6b0a0");
+ ctx.beginPath();ctx.moveTo(left-2,bottom+3);ctx.lineTo(left-2,groundY(left));for(let x=left-2;x<=right+8;x+=5)ctx.lineTo(x,groundY(x));ctx.lineTo(right+8,bottom+3);ctx.closePath();ctx.fillStyle=colors.soil;ctx.fill();ctx.save();ctx.clip();ctx.fillStyle=earthPattern;ctx.fillRect(left-3,0,right-left+8,Math.max(0,bottom+3));let grad=ctx.createLinearGradient(0,0,0,650);grad.addColorStop(0,"#765b3b20");grad.addColorStop(.25,"#76543800");grad.addColorStop(1,"#49332685");ctx.fillStyle=grad;ctx.fillRect(left-3,0,right-left+8,Math.max(0,bottom+3));ctx.restore();
+ if($('shadows').checked){for(let i=0;i<20;i++){let x=-720+i*72;if(x>left-80&&x<right+80){ctx.strokeStyle="#77583a60";ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,0);ctx.bezierCurveTo(x+15,24,x-10,40,x+12,70+i%3*9);ctx.stroke();}}}
+ ctx.drawImage(surfaceArt,-900,-39,1800,70);renderMound(ctx);
+ for(let p of s.plants)plant(ctx,p);
+ ensureSites();for(let i=0;i<sitesX.length;i++){let x=sitesX[i],y=groundY(x);for(let j=0;j<Math.min(13,Math.ceil(s.foodSites[i]/2));j++)leaf(ctx,x+Math.sin(j*9.7)*12,y-2-Math.floor(j/5)*3,5+j%3, j*1.8,"#80974b");}
+ if(showTrail){for(let e of edges)if(e.surface&&e.trail>.08){trace(ctx,e);ctx.strokeStyle="rgba(222,195,91,"+Math.min(.65,e.trail*.04)+")";ctx.lineWidth=2.5;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}}
+ renderNest(ctx,activeEdges());
+ for(let a of walkers)drawAnt(ctx,a.x,a.y,a.angle,a.size,a.phase,a.cargo,false,a.flip,a.wait<=0&&!paused&&!$('motion').checked);
+ for(let a of waterRings){let y=groundY(a.x);oval(ctx,a.x,y+5,26+(5-a.life)*3,5,"rgba(68,119,134,"+clamp(a.life/30,0,.2)+")");}
+ for(let d of drops)path(ctx,[[d.x,d.y-5],[d.x,d.y]],"#74aabf",1.5);
+ if(night){ctx.fillStyle="#18344725";ctx.fillRect(left,0,right-left,bottom);for(let i=0;i<9;i++)oval(ctx,Math.sin(i*8.5+t*.35)*370,-20-i%4*13+Math.sin(t+i)*6,1.6,1.6,"#f3d77cba");}
+ ctx.restore();}
+function baseScale(){return Math.min(W/(W<640?795:1000),H/760);}
+function worldAt(x,y){let z=baseScale()*camera.z;return {x:(x-W*.5)/z+camera.x,y:(y-H*.47)/z+camera.y};}
+function resetCam(){camera={x:0,y:150,z:1};target=null;follow=false;}
+window.resetCameraFocus=()=>{target=null;};
+window.resetGarden=()=>{walkers=[];drops=[];waterRings=[];ensureSites();resetCam();};
+window.renderGarden=dt=>{let available=activeEdges(),step=paused?0:dt*speed;
+ if(walkers.length>s.pop)walkers.length=s.pop;while(walkers.length<Math.min(180,s.pop))walkers.push(newAnt(walkers.length));
+ if(step>0){for(let e of edges)e.trail*=Math.exp(-step*(s.wetness>.6?.055:.009));for(let a of walkers)moveAnt(a,step,available);
+ for(let d of drops){d.y+=d.v*dt;d.v+=dt*80;}drops=drops.filter(d=>d.y<groundY(d.x)+1);for(let a of waterRings)a.life-=dt;waterRings=waterRings.filter(a=>a.life>0);}
+ if(follow&&walkers.length)target={x:walkers[0].x,y:walkers[0].y,z:2.9};if(target){let a=1-Math.exp(-dt*4.5);camera.x=lerp(camera.x,target.x,a);camera.y=lerp(camera.y,target.y,a);camera.z=lerp(camera.z,target.z,a);}
+ drawWorld(dt);};
+const bar=$('bottomBar');function control(icon,label,cb){let b=document.createElement("button");setIcon(b,icon,label,true);b.onclick=cb;bar.append(b);return b;}
+control("focus","Seguir formiga",()=>{follow=!follow;if(!follow){target=null;}else target={x:0,y:100,z:2.9};});
+control("reset","Recentrar",resetCam);
+const trail=control("plant","Trilhas",()=>{showTrail=!showTrail;trail.classList.toggle("active-tool",showTrail);});
+const pts=new Map();let down=null,pinch=false;
+function gesture(){const a=[...pts.values()];return a.length===2?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}:null;}
+function manual(){target=null;follow=false;}
+canvas.addEventListener("wheel",e=>{if(menu)return;e.preventDefault();manual();let before=worldAt(e.clientX,e.clientY);camera.z=clamp(camera.z*Math.exp(-e.deltaY*.0012),.75,6);let after=worldAt(e.clientX,e.clientY);camera.x+=before.x-after.x;camera.y+=before.y-after.y;},{passive:false});
+canvas.addEventListener("pointerdown",e=>{if(menu)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);if(pts.size===1){down={x:e.clientX,y:e.clientY};pinch=false;}else{pinch=true;down=null;}});
+canvas.addEventListener("pointermove",e=>{if(menu||!pts.has(e.pointerId))return;let old=pts.get(e.pointerId),prev=gesture();pts.set(e.pointerId,{x:e.clientX,y:e.clientY});let next=gesture();
+ if(prev&&next){manual();let w=worldAt(prev.x,prev.y);camera.z=clamp(camera.z*next.d/Math.max(4,prev.d),.75,6);let after=worldAt(next.x,next.y);camera.x+=w.x-after.x;camera.y+=w.y-after.y;}
+ else if(pts.size===1&&down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>7){manual();camera.x-=(e.clientX-old.x)/(baseScale()*camera.z);camera.y-=(e.clientY-old.y)/(baseScale()*camera.z);}
+ camera.x=clamp(camera.x,-620,620);camera.y=clamp(camera.y,-210,570);});
+function release(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(e.type==="pointerup"&&!pinch&&down&&pts.size===0&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<8){if(hidden){hidden=false;$('hud').style.display="flex";}else{let p=worldAt(e.clientX,e.clientY);if(activeTool){let norm=clamp(p.x/800+.5,.05,.95);applyAction(activeTool,norm);selectTool(null);setHint("");}else{let best=-1,d=Infinity;for(let i=2;i<11;i++){if(!activeNode(i))continue;let n=node[i],q=Math.hypot((p.x-n.x)/n.rx,(p.y-n.y)/n.ry);if(q<d){d=q;best=i;}}if(best>=0&&d<1.3){let n=node[best];$('chamberTitle').textContent=n.name;$('chamberDesc').textContent=n.desc;$('chamberCard').style.display="flex";target={x:n.x,y:n.y,z:Math.max(camera.z,1.8)};follow=false;}}}}if(!pts.size){down=null;pinch=false;}}
+for(let e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,release);
+$('credit').textContent="Meu, Formigueiro • 2D v2.0";
+})();
+</script>
 
-      const scene = new T.Scene();
-      scene.fog = new T.FogExp2(0xdce4d5, 0.011);
-
-      const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-      renderer.outputColorSpace = T.SRGBColorSpace;
-      renderer.toneMapping = T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = T.PCFSoftShadowMap;
-      renderer.domElement.style.cssText = 'position:fixed;inset:0;width:100vw;height:100dvh;display:none;touch-action:none;z-index:1';
-      document.body.insertBefore(renderer.domElement, $('menu'));
-
-      const camera = new T.OrthographicCamera(-7, 7, 5, -5, 0.1, 120);
-      const target = V(0, -1.35, 0);
-      const desiredTarget = V(0, -1.35, 0);
-      let yaw = 0, desiredYaw = 0, pitch = 0.09, desiredPitch = 0.09;
-      let zzoom = 1, desiredZoom = 1;
-      let view = 'side', clock = 0;
-
-      /* ILUMINAÇÃO COM SOMBRAS */
-      const hemi = new T.HemisphereLight(0xfff5e0, 0x5c3e2b, 1.55);
-      const sun = new T.DirectionalLight(0xffe6bd, 2.35);
-      sun.position.set(-7, 13, 9);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.camera.near = 1;
-      sun.shadow.camera.far = 42;
-      sun.shadow.camera.left = -12;
-      sun.shadow.camera.right = 12;
-      sun.shadow.camera.top = 10;
-      sun.shadow.camera.bottom = -10;
-      sun.shadow.bias = -0.0005;
-
-      const nestLight = new T.PointLight(0xffcf87, 1.2, 7.5);
-      nestLight.position.set(0.1, -4.3, 1.4);
-      scene.add(hemi, sun, nestLight);
-
-      $('shadows').onchange = (e) => {
-        renderer.shadowMap.enabled = e.target.checked;
-        sun.castShadow = e.target.checked;
-        scene.traverse(obj => { if (obj.material) obj.material.needsUpdate = true; });
-      };
-
-      /* TEXTURAS PROCEDURAIS COM BUMP & ROUGHNESS */
-      function buildProceduralMaps(baseHex, colors, kind) {
-        const size = 512;
-        const cv = document.createElement('canvas');
-        const bumpCv = document.createElement('canvas');
-        cv.width = cv.height = bumpCv.width = bumpCv.height = size;
-        const ctx = cv.getContext('2d');
-        const bctx = bumpCv.getContext('2d');
-
-        ctx.fillStyle = baseHex;
-        ctx.fillRect(0, 0, size, size);
-        bctx.fillStyle = '#808080';
-        bctx.fillRect(0, 0, size, size);
-
-        let seed = kind === 'soil' ? 78213 : kind === 'sand' ? 41923 : 19381;
-        const rn = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-
-        const count = kind === 'grass' ? 18000 : 14000;
-        for (let i = 0; i < count; i++) {
-          const x = rn() * size, y = rn() * size;
-          const sz = kind === 'grass' ? (0.6 + rn() * 2.8) : (0.7 + rn() * 4.2);
-          const col = colors[Math.floor(rn() * colors.length)];
-          ctx.fillStyle = col;
-          ctx.globalAlpha = 0.14 + rn() * 0.42;
-          ctx.beginPath();
-          ctx.ellipse(x, y, sz, kind === 'grass' ? sz * 0.55 : sz * 0.85, rn() * 6.28, 0, Math.PI * 2);
-          ctx.fill();
-
-          const shade = Math.floor(95 + rn() * 120);
-          bctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-          bctx.globalAlpha = 0.25;
-          bctx.beginPath();
-          bctx.arc(x, y, sz * 0.9, 0, Math.PI * 2);
-          bctx.fill();
-        }
-
-        if (kind === 'soil') {
-          for (let y = 0; y < size; y += 28) {
-            ctx.fillStyle = y % 56 === 0 ? 'rgba(58, 39, 25, 0.12)' : 'rgba(195, 156, 114, 0.08)';
-            ctx.fillRect(0, y, size, 12 + rn() * 10);
-          }
-        }
-
-        const map = new T.CanvasTexture(cv);
-        map.colorSpace = T.SRGBColorSpace;
-        map.wrapS = map.wrapT = T.RepeatWrapping;
-
-        const bump = new T.CanvasTexture(bumpCv);
-        bump.wrapS = bump.wrapT = T.RepeatWrapping;
-
-        const rep = kind === 'grass' ? [48, 2] : kind === 'sand' ? [2, 2] : [0.55, 0.55];
-        map.repeat.set(...rep);
-        bump.repeat.set(...rep);
-        map.anisotropy = bump.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-        return { map, bump };
-      }
-
-      const soilMaps = buildProceduralMaps('#8c6643', ['#b9946b', '#4b3525', '#6e4d34', '#a57c53'], 'soil');
-      const grassMaps = buildProceduralMaps('#6f8648', ['#9cb06d', '#476234', '#867847', '#b5ba7d'], 'grass');
-      const sandMaps = buildProceduralMaps('#cfa472', ['#e3c396', '#b18353', '#9d7044'], 'sand');
-
-      const mat = (c, r = 0.85, extra = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, ...extra });
-      const earth = mat(0xffffff, 0.92, { map: soilMaps.map, bumpMap: soilMaps.bump, bumpScale: 0.045 });
-      const sand = mat(0xffffff, 0.88, { map: sandMaps.map, bumpMap: sandMaps.bump, bumpScale: 0.03, side: T.DoubleSide });
-      const turfMat = mat(0xffffff, 0.86, { map: grassMaps.map, bumpMap: grassMaps.bump, bumpScale: 0.025 });
-      const grassmat = mat(0x638246, 0.78);
-      const antmat = mat(0x36211a, 0.34, { metalness: 0.08 });
-      const queenmat = mat(0x4a2618, 0.28, { metalness: 0.12 });
-      const eggmat = mat(0xfff1d6, 0.45);
-      const leafmat = mat(0x7f9c48, 0.72);
-      const fruitmat = mat(0xb84a3e, 0.42);
-
-      let rnd = 4781;
-      const r = () => ((rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296);
-      const sphere = new T.SphereGeometry(1, 14, 10);
-
-      function mesh(geo, m, x, y, z, sx = 1, sy = 1, sz = 1, parent = scene, shadow = false) {
-        const o = new T.Mesh(geo, m);
-        o.position.set(x, y, z);
-        o.scale.set(sx, sy, sz);
-        if (shadow) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-        }
-        parent.add(o);
-        return o;
-      }
-
-      /* TERRENO */
-      const terrain = new T.Shape();
-      terrain.moveTo(-130, -85);
-      terrain.lineTo(130, -85);
-      terrain.lineTo(130, 0);
-      for (let i = 130; i >= -130; i -= 2) {
-        terrain.lineTo(i, 0.04 * Math.sin(i * 0.7) + 0.02 * Math.cos(i * 1.7));
-      }
-      terrain.closePath();
-      const soilMesh = mesh(new T.ExtrudeGeometry(terrain, { depth: 3.2, bevelEnabled: false }), earth, 0, 0, -3.55);
-      soilMesh.receiveShadow = true;
-
-      const turfMesh = mesh(new T.BoxGeometry(260, 0.2, 5.2), turfMat, 0, 0.04, -2.7);
-      turfMesh.receiveShadow = true;
-
-      const dummy = new T.Object3D();
-      const dirt = new T.InstancedMesh(sphere, mat(0x9a734e, 0.92), 2800);
-      for (let i = 0; i < 2800; i++) {
-        const yy = -r() * 18, xx = (r() - 0.5) * 58;
-        dummy.position.set(xx, yy, -0.32);
-        const a = 0.018 + r() * 0.075;
-        dummy.scale.set(a, a * 0.55, a * 0.2);
-        dummy.rotation.set(0, 0, r() * 6);
-        dummy.updateMatrix();
-        dirt.setMatrixAt(i, dummy.matrix);
-      }
-      scene.add(dirt);
-
-      const blade = new T.ConeGeometry(0.05, 0.56, 4);
-      blade.translate(0, 0.28, 0);
-      const grasses = new T.InstancedMesh(blade, grassmat, 1400);
-      grasses.receiveShadow = true;
-      for (let i = 0; i < 1400; i++) {
-        dummy.position.set((r() - 0.5) * 58, 0.05, -0.85 + r() * 0.82);
-        dummy.scale.set(0.65 + r() * 0.8, 0.45 + r() * 0.95, 0.8);
-        dummy.rotation.set((r() - 0.5) * 0.35, r() * 3.14, (r() - 0.5) * 0.55);
-        dummy.updateMatrix();
-        grasses.setMatrixAt(i, dummy.matrix);
-      }
-      scene.add(grasses);
-
-      const pebbles = new T.InstancedMesh(sphere, mat(0x8e8377, 0.85), 160);
-      pebbles.castShadow = pebbles.receiveShadow = true;
-      for (let i = 0; i < 160; i++) {
-        const a = 0.025 + r() * 0.065;
-        dummy.position.set((r() - 0.5) * 32, 0.14, -0.9 - r() * 2.4);
-        dummy.scale.set(a * 1.35, a * 0.5, a);
-        dummy.rotation.set(0, r() * 6.28, 0);
-        dummy.updateMatrix();
-        pebbles.setMatrixAt(i, dummy.matrix);
-      }
-      scene.add(pebbles);
-
-      /* ÁRVORES OTIMIZADAS VIA INSTANCEDMESH */
-      const distantGround = mat(0x98b083, 0.95);
-      const hillmat = mat(0xa3b798, 0.95);
-      const distMesh = mesh(new T.BoxGeometry(260, 0.12, 58), distantGround, 0, -0.14, -32);
-      distMesh.receiveShadow = true;
-      for (let i = 0; i < 14; i++) {
-        mesh(sphere, hillmat, -52 + i * 8, -0.5, -36, 9.5, 2.4 + r() * 2.2, 4.2);
-      }
-
-      const TREE_COUNT = 34;
-      const trunkGeo = new T.CylinderGeometry(0.06, 0.18, 1, 7);
-      trunkGeo.translate(0, 0.5, 0);
-      const trunkInst = new T.InstancedMesh(trunkGeo, mat(0x6e5c49, 0.9), TREE_COUNT);
-      trunkInst.castShadow = trunkInst.receiveShadow = true;
-
-      const crownGeo = new T.IcosahedronGeometry(1, 1);
-      const crownInst = new T.InstancedMesh(crownGeo, mat(0xffffff, 0.82), TREE_COUNT * 3);
-      crownInst.castShadow = crownInst.receiveShadow = true;
-
-      const treeData = [];
-      const canopyPalette = [new T.Color(0x7c996f), new T.Color(0x8ba678), new T.Color(0x6c8961), new T.Color(0x9ab284)];
-
-      for (let i = 0; i < TREE_COUNT; i++) {
-        const x = (r() - 0.5) * 90;
-        const z = -6.5 - r() * 20;
-        const h = 2.0 + r() * 3.8;
-        const swayPhase = r() * Math.PI * 2;
-        treeData.push({ x, z, h, swayPhase });
-
-        dummy.position.set(x, 0.05, z);
-        dummy.scale.set(0.85 + h * 0.1, h, 0.85 + h * 0.1);
-        dummy.rotation.set(0, r() * 6.28, 0);
-        dummy.updateMatrix();
-        trunkInst.setMatrixAt(i, dummy.matrix);
-
-        const offsets = [
-          [0, h, 0, 1.15 + h * 0.16, 1.05 + h * 0.14],
-          [-0.65, h - 0.35, 0.15, 0.85 + h * 0.1, 0.78 + h * 0.09],
-          [0.68, h - 0.25, -0.15, 0.9 + h * 0.11, 0.82 + h * 0.1]
-        ];
-        offsets.forEach(([ox, oy, oz, sr, sy], k) => {
-          const idx = i * 3 + k;
-          dummy.position.set(x + ox, oy, z + oz);
-          dummy.scale.set(sr, sy, sr * 0.92);
-          dummy.rotation.set(r() * 0.3, r() * 6.28, r() * 0.3);
-          dummy.updateMatrix();
-          crownInst.setMatrixAt(idx, dummy.matrix);
-          crownInst.setColorAt(idx, canopyPalette[(i + k) % canopyPalette.length]);
-        });
-      }
-      crownInst.instanceColor.needsUpdate = true;
-      scene.add(trunkInst, crownInst);
-
-      /* CÂMARAS SUBTERRÂNEAS E TÚNEIS */
-      const chamberMeta = [
-        { title: 'Entrada do Ninho', desc: 'Acesso principal à superfície, ventilado e vigiado pelas operárias.' },
-        { title: 'Vestíbulo Superior', desc: 'Área de triagem onde o alimento recém-coletado é distribuído.' },
-        { title: 'Berçário & Ovos', desc: 'Câmara quente e protegida onde as cuidadoras protegem ovos e larvas.' },
-        { title: 'Celeiro Principal', desc: 'Reserva estratégica de sementes, néctar e fragmentos de frutas.' },
-        { title: 'Encruzilhada Central', desc: 'Conecta os níveis superiores às profundezas do formigueiro.' },
-        { title: 'Galeria Oeste', desc: 'Câmara de descanso para operárias após longas jornadas na superfície.' },
-        { title: 'Galeria Leste', desc: 'Zona de controle de umidade subterrânea.' },
-        { title: 'Câmara Real', desc: 'Coração da colônia. Aqui vive a Rainha, protegida por toda a colônia.' },
-        { title: 'Salão Profundo', desc: 'Espaço amplo escavado conforme a população cresce.' },
-        { title: 'Frente de Escavação Oeste', desc: 'Túnel em expansão para futuras reservas.' },
-        { title: 'Frente de Escavação Leste', desc: 'Operárias escavadoras removem grãos de terra continuamente.' },
-        { title: 'Refúgio Profundo I', desc: 'Câmara térmica estável nas camadas mais profundas do solo.' },
-        { title: 'Refúgio Profundo II', desc: 'Expansão avançada de uma colônia próspera.' }
-      ];
-
-      const pts = [
-        [0, 0, 0], [-0.5, -1.1, 0.05], [-3.55, -1.45, 0.12], [2.7, -0.92, 0.08],
-        [0.8, -2.45, 0.05], [-2.7, -3.25, 0.13], [3.8, -3.2, 0.07], [0.1, -4.5, 0.08],
-        [1.25, -5.85, 0.08], [-4.4, -5.05, 0.09], [4.65, -4.9, 0.1], [-2.1, -6.15, 0.12], [3.7, -6.45, 0.08]
-      ].map(p => V(...p));
-
-      const links = [
-        [0,1],[1,2],[1,3],[1,4],[2,5],[4,5],[3,6],[4,6],[4,7],[5,7],[6,7],[7,8],[5,9],[6,10],[8,11],[8,12],[9,11],[10,12],[11,12]
-      ];
-
-      const tunnels = links.map(([a, b], i) => {
-        const p = pts[a], q = pts[b], d = q.clone().sub(p);
-        const perp = V(-d.y, d.x, 0).normalize();
-        const amp = (i % 2 ? 1 : -1) * (0.35 + r() * 0.5);
-        const curve = new T.CatmullRomCurve3([
-          p,
-          p.clone().addScaledVector(d, 0.25).addScaledVector(perp, amp),
-          p.clone().addScaledVector(d, 0.65).addScaledVector(perp, -amp * 0.7),
-          q
-        ]);
-        const group = new T.Group();
-        scene.add(group);
-
-        const vertices = [], uvs = [], indices = [], N = 48, M = 12;
-        for (let j = 0; j <= N; j++) {
-          const u = j / N, cPt = curve.getPointAt(u), tg = curve.getTangentAt(u);
-          const n = V(-tg.y, tg.x, 0).normalize();
-          const radius = 0.21 + 0.03 * Math.sin(u * 19 + i);
-          for (let k = 0; k <= M; k++) {
-            const angle = (k / M) * Math.PI;
-            const v = cPt.clone().addScaledVector(n, Math.cos(angle) * radius);
-            v.z += 0.24 - Math.sin(angle) * 0.31;
-            vertices.push(v.x, v.y, v.z);
-            uvs.push(u * 4, k / M);
-            if (j < N && k < M) {
-              const l = j * (M + 1) + k;
-              indices.push(l, l + 1, l + M + 1, l + 1, l + M + 2, l + M + 1);
-            }
-          }
-        }
-        const geo = new T.BufferGeometry();
-        geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-        geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-        const m = mesh(geo, sand, 0, 0, 0, 1, 1, 1, group);
-        m.receiveShadow = true;
-        return { a, b, curve, group };
-      });
-
-      const chamberHitboxes = [];
-      const chambers = pts.map((p, i) => {
-        const g = new T.Group();
-        g.position.copy(p);
-        scene.add(g);
-        if (i === 0) return g;
-
-        const rx = i === 7 ? 1.15 : 0.7 + r() * 0.22;
-        const ry = 0.35 + r() * 0.16;
-        const vertices = [], uvs = [], indices = [], N = 40, M = 10;
-        for (let j = 0; j <= M; j++) {
-          const f = j / M;
-          for (let k = 0; k <= N; k++) {
-            const a = (k / N) * Math.PI * 2;
-            const rr = 1 + 0.08 * Math.sin(a * 3 + i) + 0.04 * Math.cos(a * 5 - i);
-            const vx = Math.cos(a) * rx * f * rr;
-            const vy = Math.sin(a) * ry * f * rr;
-            vertices.push(vx, vy, -0.12 + 0.44 * f * f);
-            uvs.push(vx * 0.8 + 0.5, vy * 0.8 + 0.5);
-            if (j < M && k < N) {
-              const l = j * (N + 1) + k;
-              indices.push(l, l + 1, l + N + 1, l + 1, l + N + 2, l + N + 1);
-            }
-          }
-        }
-        const geo = new T.BufferGeometry();
-        geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-        geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-        const cMesh = mesh(geo, sand, 0, 0, 0, 1, 1, 1, g);
-        cMesh.receiveShadow = true;
-        cMesh.userData = { chamberIndex: i };
-        chamberHitboxes.push(cMesh);
-        return g;
-      });
-
-      /* ANIMAÇÃO BIOMECÂNICA DE FORMIGAS */
-      const legGeo = new T.CylinderGeometry(0.007, 0.011, 1, 6);
-      const legAxis = V(0, 1, 0), legDelta = V(0, 0, 0);
-
-      function segment(o, p, q) {
-        legDelta.subVectors(q, p);
-        o.position.copy(p).add(q).multiplyScalar(0.5);
-        o.scale.set(1, Math.max(0.001, legDelta.length()), 1);
-        o.quaternion.setFromUnitVectors(legAxis, legDelta.normalize());
-      }
-
-      function poseLeg(l, phase, amount) {
-        const side = l.side, k = l.k, hip = l.hip;
-        const stride = Math.sin(phase) * 0.09 * amount;
-        const lift = Math.max(0, Math.cos(phase)) * 0.068 * amount;
-        const knee = V(hip.x + (k - 1) * 0.078 + stride * 0.45, -0.072 + lift * 0.55, side * 0.088);
-        const foot = V(hip.x + (k - 1) * 0.135 + stride, -0.155 + lift, side * 0.11);
-        segment(l.upper, hip, knee);
-        segment(l.lower, knee, foot);
-      }
-
-      function createAnt(scale = 1, isQueen = false) {
-        const g = new T.Group();
-        scene.add(g);
-        g.scale.setScalar(scale);
-        const bodyMat = isQueen ? queenmat : antmat;
-
-        const abdomen = mesh(sphere, bodyMat, -0.11, 0.026, 0, isQueen ? 0.135 : 0.105, isQueen ? 0.092 : 0.074, isQueen ? 0.095 : 0.075, g, true);
-        mesh(sphere, bodyMat, -0.025, 0.005, 0, 0.024, 0.022, 0.022, g);
-        const thorax = mesh(sphere, bodyMat, 0.032, 0.008, 0, 0.065, 0.046, 0.044, g, true);
-        const head = mesh(sphere, bodyMat, 0.125, 0.005, 0, 0.068, 0.058, 0.06, g, true);
-
-        const legs = [];
-        for (const side of [-1, 1]) {
-          for (let k = 0; k < 3; k++) {
-            const hip = V(-0.015 + k * 0.038, -0.012, side * 0.025);
-            const upper = mesh(legGeo, bodyMat, 0, 0, 0, 1, 1, 1, g);
-            const lower = mesh(legGeo, bodyMat, 0, 0, 0, 1, 1, 1, g);
-            const l = { side, k, hip, upper, lower };
-            legs.push(l);
-            poseLeg(l, 0, 0);
-          }
-        }
-
-        const antennae = [];
-        for (const side of [-1, 1]) {
-          const antGroup = new T.Group();
-          antGroup.position.set(0.15, 0.025, side * 0.024);
-          head.add(antGroup);
-          mesh(new T.TubeGeometry(
-            new T.CatmullRomCurve3([V(0, 0, 0), V(0.06, 0.065, side * 0.035), V(0.135, 0.05, side * 0.07)]),
-            8, 0.008, 4, false
-          ), bodyMat, 0, 0, 0, 1, 1, 1, antGroup);
-          antennae.push(antGroup);
-        }
-
-        return { g, legs, abdomen, thorax, head, antennae };
-      }
-
-      const queen = createAnt(2.15, true);
-      queen.g.position.copy(pts[7]).add(V(0, 0.08, 0.25));
-
-      const eggs = Array.from({ length: 35 }, (_, i) =>
-        mesh(sphere, eggmat, pts[2].x + (i % 7 - 3) * 0.11, pts[2].y + (Math.floor(i / 7) - 2) * 0.085, 0.22, 0.045, 0.028, 0.035, scene, true)
-      );
-      const food3 = Array.from({ length: 25 }, (_, i) =>
-        mesh(sphere, i % 2 ? leafmat : fruitmat, pts[3].x + (i % 5 - 2) * 0.12, pts[3].y + (Math.floor(i / 5) - 2) * 0.085, 0.22, 0.05, 0.04, 0.045, scene, true)
-      );
-
-      /* SUPERFÍCIE, MONTE, COMIDA E GOTAS DE ÁGUA */
-      const surfacePoints = { 0: pts[0], 13: V(2.15, 0.16, 0.14), 14: V(-1.25, 0.16, 0.14), 15: V(0.02, 0.46, 0.12) };
-      const surfaceEdges = [[0, 15], [15, 13], [15, 14]].map(([a, b]) => {
-        const p = surfacePoints[a], q = surfacePoints[b], m = p.clone().lerp(q, 0.5);
-        m.y += 0.08;
-        return { a, b, curve: new T.CatmullRomCurve3([p, m, q]), surface: true };
-      });
-
-      function rebuildSurfaceRoutes(foodX) {
-        surfacePoints[13].set(foodX, 0.16, 0.14);
-        const q = surfacePoints[13], p = surfacePoints[15], m = p.clone().lerp(q, 0.5);
-        m.y += 0.08;
-        surfaceEdges[1].curve = new T.CatmullRomCurve3([p, m, q]);
-      }
-
-      const fruit = mesh(sphere, fruitmat, 2.15, 0.18, 0.32, 0.24, 0.16, 0.19, scene, true);
-      const crumbs = Array.from({ length: 10 }, (_, i) =>
-        mesh(sphere, i % 2 ? fruitmat : leafmat, 2.15 + (r() - 0.5) * 0.65, 0.11, 0.18 + r() * 0.14, 0.05, 0.04, 0.05, scene, true)
-      );
-
-      window.setFoodSpot = (normX) => {
-        const wx = (normX - 0.5) * 12;
-        fruit.position.x = wx;
-        crumbs.forEach((o, i) => { o.position.x = wx + ((i % 5) - 2) * 0.14; });
-        rebuildSurfaceRoutes(wx);
-      };
-
-      const waterDrops = [];
-      const waterMat = new T.MeshStandardMaterial({ color: 0x56b4e9, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 });
-      window.spawnWaterDrops = (normX) => {
-        const wx = (normX - 0.5) * 12;
-        for (let i = 0; i < 18; i++) {
-          const drop = mesh(sphere, waterMat, wx + (r() - 0.5) * 1.4, 1.4 + r() * 1.6, 0.1 + (r() - 0.5) * 0.5, 0.045, 0.065, 0.045);
-          waterDrops.push({ mesh: drop, vy: -2.2 - r() * 1.5, life: 1.0 });
-        }
-      };
-
-      const mound = new T.Group();
-      scene.add(mound);
-      mound.position.set(0, 0.02, -0.08);
-      const moundMat = mat(0x96704b, 0.92), grainMat = mat(0xb18a60, 0.9), darkHole = mat(0x2c2117, 1);
-      const moundShape = new T.LatheGeometry([
-        new T.Vector2(0.20, 0.35), new T.Vector2(0.34, 0.34), new T.Vector2(0.48, 0.23),
-        new T.Vector2(0.73, 0.08), new T.Vector2(0.92, 0)
-      ], 32);
-      mesh(moundShape, moundMat, 0, 0, 0, 1, 1, 0.72, mound, true);
-      mesh(sphere, darkHole, 0, 0.32, 0, 0.22, 0.028, 0.15, mound);
-
-      const grains = [];
-      for (let i = 0; i < 90; i++) {
-        const ang = r() * Math.PI * 2, rad = 0.25 + r() * 0.61, h = Math.max(0.025, 0.36 * (1 - rad / 0.96));
-        const sz = 0.025 + r() * 0.035;
-        grains.push(mesh(sphere, i % 2 ? grainMat : moundMat, Math.cos(ang) * rad, h, Math.sin(ang) * rad * 0.72, sz, sz * 0.65, sz, mound));
-      }
-
-      /* OPERÁRIAS E ROTEAMENTO */
-      const walkers = [];
-      function addWalker(active) {
-        const sub = active.filter(e => !e.surface);
-        const e = sub[Math.floor(r() * sub.length)];
-        const a = createAnt(0.82 + r() * 0.18, false);
-        const cargo = mesh(sphere, fruitmat, 0.235, 0.01, 0.01, 0.085, 0.06, 0.065, a.g);
-        cargo.visible = false;
-        const job = walkers.length % 5 === 0 ? 'dig' : walkers.length % 3 === 0 ? 'nurse' : 'food';
-        walkers.push({
-          ...a, cargo, job, loaded: false, e, u: r(), dir: r() < 0.5 ? 1 : -1,
-          vel: 0.68 + r() * 0.38, phase: r() * 6.28, heading: null, rest: 0, lane: (r() - 0.5) * 0.08
-        });
-      }
-
-      function routeEdge(node, goal, active) {
-        const queue = [{ node, first: null }], seen = new Set([node]);
-        while (queue.length) {
-          const cur = queue.shift();
-          if (cur.node === goal) return cur.first;
-          for (const e of active) {
-            const next = e.a === cur.node ? e.b : e.b === cur.node ? e.a : null;
-            if (next === null || seen.has(next)) continue;
-            seen.add(next);
-            queue.push({ node: next, first: cur.first || e });
-          }
-        }
-        return null;
-      }
-
-      function goalFor(a, n) {
-        if (a.job === 'food') return a.loaded ? 3 : 13;
-        if (a.job === 'dig') return a.loaded ? 14 : n - 1;
-        if (a.job === 'nurse') return r() < 0.5 ? 2 : 7;
-        return null;
-      }
-
-      function arrive(a, node, n) {
-        if (a.job === 'food') {
-          if (node === 13 && !a.loaded && (s.pendingFood || 0) > 0) {
-            s.pendingFood = Math.max(0, s.pendingFood - 2);
-            a.loaded = true;
-            a.cargo.material = fruitmat;
-            a.cargo.visible = true;
-            a.rest = 0.4;
-          } else if (node === 3 && a.loaded) {
-            s.food = Math.min(100, s.food + 2.2);
-            a.loaded = false;
-            a.cargo.visible = false;
-            a.rest = 0.3;
-          }
-        } else if (a.job === 'dig') {
-          if (node === n - 1 && !a.loaded) {
-            a.loaded = true;
-            a.cargo.material = grainMat;
-            a.cargo.visible = true;
-            a.rest = 0.5;
-          } else if (node === 14 && a.loaded) {
-            s.soilPile = Math.min(90, (s.soilPile || 0) + 1);
-            a.loaded = false;
-            a.cargo.visible = false;
-            a.rest = 0.3;
-          }
-        }
-      }
-
-      /* FLORA VARIADA */
-      const flowers = [];
-      const petalColors = [0xfff0d4, 0xf2b5c4, 0xffe07d];
-      function buildPlantMesh(item) {
-        const g = new T.Group();
-        scene.add(g);
-        const wx = (item.x / 1000 - 0.5) * 13;
-        g.position.set(wx, 0.04, 0.12);
-        g.scale.setScalar(item.scale || 1);
-
-        if (item.type === 1) {
-          mesh(new T.CylinderGeometry(0.02, 0.035, 0.42, 6), grassmat, 0, 0.21, 0, 1, 1, 1, g, true);
-          for (let i = 0; i < 4; i++) {
-            const ang = (i * Math.PI) / 2 + 0.4;
-            mesh(sphere, leafmat, Math.cos(ang) * 0.11, 0.42, Math.sin(ang) * 0.08, 0.11, 0.03, 0.09, g, true);
-          }
-        } else {
-          mesh(new T.CylinderGeometry(0.022, 0.038, 0.56, 6), grassmat, 0, 0.28, 0, 1, 1, 1, g, true);
-          const pMat = mat(petalColors[item.type % petalColors.length], 0.65);
-          for (let i = 0; i < 5; i++) {
-            const a = (i * Math.PI * 2) / 5;
-            mesh(sphere, pMat, Math.cos(a) * 0.12, 0.56 + Math.sin(a) * 0.12, 0, 0.1, 0.1, 0.05, g, true);
-          }
-          mesh(sphere, mat(0xd69e3e, 0.5), 0, 0.56, 0.04, 0.085, 0.085, 0.06, g);
-        }
-        return g;
-      }
-
-      /* VAGA-LUMES NOTURNOS */
-      const fireflyCount = 24;
-      const fireflyMat = new T.MeshBasicMaterial({ color: 0xeaff8f, transparent: true, opacity: 0.85 });
-      const fireflies = Array.from({ length: fireflyCount }, () => {
-        const m = mesh(sphere, fireflyMat, (r() - 0.5) * 16, 0.6 + r() * 3.5, -1 - r() * 6, 0.04, 0.04, 0.04);
-        m.visible = false;
-        return { mesh: m, phase: r() * 6.28, baseX: m.position.x, baseY: m.position.y };
-      });
-
-      /* BOTÕES DE CÂMERA NO HUD */
-      const toggle = document.createElement('button');
-      setIcon(toggle, 'rotate', 'Vista 3D', true);
-      toggle.onclick = () => {
-        view = view === 'side' ? 'angle' : 'side';
-        desiredYaw = view === 'angle' ? 0.34 : 0;
-        desiredPitch = view === 'angle' ? 0.16 : 0.09;
-        setIcon(toggle, 'rotate', view === 'side' ? 'Vista 3D' : 'Vista lateral', true);
-        playFoley('tap');
-      };
-      $('bottomBar').append(toggle);
-
-      const follow = document.createElement('button');
-      setIcon(follow, 'focus', 'Seguir formiga', true);
-      follow.onclick = () => {
-        view = view === 'follow' ? 'side' : 'follow';
-        if (view === 'follow') desiredZoom = 1.65;
-        setIcon(follow, 'focus', view === 'follow' ? 'Visão geral' : 'Seguir formiga', true);
-        playFoley('tap');
-      };
-      $('bottomBar').append(follow);
-
-      const resetCam = document.createElement('button');
-      setIcon(resetCam, 'reset', 'Recentrar', true);
-      resetCam.onclick = () => {
-        window.resetCameraFocus();
-        playFoley('tap');
-      };
-      $('bottomBar').append(resetCam);
-
-      window.resetCameraFocus = () => {
-        desiredTarget.set(0, -1.35, 0);
-        desiredZoom = 1;
-        desiredYaw = 0;
-        desiredPitch = 0.09;
-        view = 'side';
-        setIcon(toggle, 'rotate', 'Vista 3D', true);
-        setIcon(follow, 'focus', 'Seguir formiga', true);
-      };
-
-      window.resetColony3D = () => {
-        while (walkers.length) scene.remove(walkers.pop().g);
-        while (flowers.length) scene.remove(flowers.pop());
-        window.setFoodSpot(0.68);
-        window.resetCameraFocus();
-      };
-
-      /* INTERAÇÃO TOQUE / CLIQUE / PINÇA / RAYCASTING */
-      const pointers = new Map();
-      const raycaster = new T.Raycaster();
-      const ndc = new T.Vector2();
-      let downPos = null;
-      const clampZoom = v => T.MathUtils.clamp(v, 0.65, 4.5);
-
-      function gesture() {
-        const a = [...pointers.values()];
-        if (a.length < 2) return null;
-        return {
-          x: (a[0].x + a[1].x) / 2,
-          y: (a[0].y + a[1].y) / 2,
-          d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)
-        };
-      }
-
-      function moveCamera(dx, dy) {
-        const k = (camera.top - camera.bottom) / Math.max(1, H);
-        desiredTarget.x = T.MathUtils.clamp(desiredTarget.x - dx * k, -10, 10);
-        desiredTarget.y = T.MathUtils.clamp(desiredTarget.y + dy * k, -7.5, 2.5);
-      }
-
-      renderer.domElement.addEventListener('wheel', e => {
-        e.preventDefault();
-        desiredZoom = clampZoom(desiredZoom * Math.exp(-e.deltaY * 0.0012));
-      }, { passive: false });
-
-      renderer.domElement.addEventListener('pointerdown', e => {
-        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        downPos = pointers.size === 1 ? { x: e.clientX, y: e.clientY, time: performance.now() } : null;
-        renderer.domElement.setPointerCapture(e.pointerId);
-      });
-
-      renderer.domElement.addEventListener('pointermove', e => {
-        if (!pointers.has(e.pointerId)) return;
-        const before = gesture();
-        const old = pointers.get(e.pointerId);
-        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        const after = gesture();
-        if (before && after) {
-          if (before.d > 5) desiredZoom = clampZoom(desiredZoom * after.d / before.d);
-          moveCamera(after.x - before.x, after.y - before.y);
-        } else if (pointers.size === 1) {
-          moveCamera(e.clientX - old.x, e.clientY - old.y);
-        }
-      });
-
-      function handleWorldTap(clientX, clientY) {
-        if (hidden) {
-          hidden = false;
-          $('hud').style.display = 'flex';
-          return;
-        }
-
-        ndc.x = (clientX / W) * 2 - 1;
-        ndc.y = -(clientY / H) * 2 + 1;
-        raycaster.setFromCamera(ndc, camera);
-
-        const worldPt = V(ndc.x, ndc.y, 0).unproject(camera);
-        const normX = T.MathUtils.clamp((worldPt.x / 12) + 0.5, 0.05, 0.95);
-
-        if (activeTool) {
-          applyAction(activeTool, normX, clientX, clientY);
-          selectTool(null);
-          return;
-        }
-
-        const visibleChambers = chamberHitboxes.filter(m => m.parent.visible);
-        const hits = raycaster.intersectObjects(visibleChambers, false);
-        if (hits.length > 0) {
-          const idx = hits[0].object.userData.chamberIndex;
-          const meta = chamberMeta[idx];
-          if (meta) {
-            $('chamberTitle').textContent = meta.title;
-            $('chamberDesc').textContent = meta.desc;
-            $('chamberCard').style.display = 'flex';
-            desiredTarget.copy(pts[idx]);
-            desiredZoom = Math.max(desiredZoom, 1.85);
-            view = 'side';
-            playFoley('tap');
-          }
-        } else {
-          $('chamberCard').style.display = 'none';
-        }
-      }
-
-      function release(e) {
-        pointers.delete(e.pointerId);
-        if (e.type === 'pointerup' && downPos && pointers.size === 0) {
-          const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
-          if (dist < 10 && performance.now() - downPos.time < 350) {
-            handleWorldTap(e.clientX, e.clientY);
-          }
-          downPos = null;
-        }
-      }
-
-      renderer.domElement.addEventListener('pointerup', release);
-      renderer.domElement.addEventListener('pointercancel', release);
-      renderer.domElement.addEventListener('lostpointercapture', release);
-
-      /* LOOP PRINCIPAL 3D */
-      let previous = performance.now();
-      function frame(now) {
-        const dt = Math.min(0.05, (now - previous) / 1000);
-        previous = now;
-        requestAnimationFrame(frame);
-
-        renderer.domElement.style.display = menu ? 'none' : 'block';
-        canvas.style.visibility = menu ? 'visible' : 'hidden';
-        if (menu) return;
-
-        const targetW = Math.round(W * Math.min(devicePixelRatio || 1, 2));
-        const targetH = Math.round(H * Math.min(devicePixelRatio || 1, 2));
-        if (renderer.domElement.width !== targetW || renderer.domElement.height !== targetH) {
-          renderer.setSize(W, H, false);
-        }
-
-        const n = 8 + s.stage;
-        const active = tunnels.filter(e => e.a < n && e.b < n).concat(surfaceEdges);
-        tunnels.forEach(e => { e.group.visible = active.includes(e); });
-        chambers.forEach((g, i) => { g.visible = i < n; });
-
-        while (walkers.length < Math.min(180, s.pop)) addWalker(active);
-        while (walkers.length > s.pop) scene.remove(walkers.pop().g);
-
-        const reduced = $('motion').checked;
-        const step = (paused || reduced) ? 0 : dt * speed;
-        clock += step;
-
-        if (!reduced) {
-          for (let i = 0; i < TREE_COUNT; i++) {
-            const td = treeData[i];
-            const sway = Math.sin(clock * 1.1 + td.swayPhase) * 0.025;
-            for (let k = 0; k < 3; k++) {
-              const idx = i * 3 + k;
-              crownInst.getMatrixAt(idx, dummy.matrix);
-              dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
-              dummy.rotation.z = sway * (k + 1) * 0.5;
-              dummy.updateMatrix();
-              crownInst.setMatrixAt(idx, dummy.matrix);
-            }
-          }
-          crownInst.instanceMatrix.needsUpdate = true;
-        }
-
-        queen.abdomen.scale.set(0.135 + Math.sin(clock * 2.5) * 0.004, 0.092 + Math.cos(clock * 2.5) * 0.003, 0.095);
-        queen.antennae.forEach((ant, idx) => {
-          ant.rotation.y = Math.sin(clock * 3.2 + idx * 2) * 0.14;
-        });
-
-        for (const a of walkers) {
-          if (!active.includes(a.e)) {
-            a.e = active[0];
-            a.u = 0;
-            a.dir = 1;
-          }
-          if (a.rest > 0) {
-            a.rest -= step;
-          } else {
-            a.u += a.dir * step * a.vel * (0.85 + 0.15 * Math.sin(clock * 2 + a.phase)) / a.e.curve.getLength();
-            if (step > 0 && r() < step * 0.1) a.rest = 0.15 + r() * 0.45;
-          }
-
-          if (a.u > 1 || a.u < 0) {
-            const node = a.dir > 0 ? a.e.b : a.e.a;
-            arrive(a, node, n);
-            let goal = goalFor(a, n);
-            if (a.job === 'food' && !a.loaded && !(s.pendingFood > 0)) goal = 1;
-            const next = goal !== null && goal !== node ? routeEdge(node, goal, active) : null;
-            const options = active.filter(e => !e.surface && e !== a.e && (e.a === node || e.b === node));
-            a.e = next || (options.length ? options[Math.floor(r() * options.length)] : a.e);
-            a.dir = a.e.a === node ? 1 : -1;
-            a.u = a.dir > 0 ? 0 : 1;
-          }
-
-          const p = a.e.curve.getPointAt(T.MathUtils.clamp(a.u, 0, 1));
-          const tg = a.e.curve.getTangentAt(T.MathUtils.clamp(a.u, 0, 1)).multiplyScalar(a.dir);
-          const desired = Math.atan2(tg.y, tg.x);
-          if (a.heading === null) {
-            a.heading = desired;
-            a.facing = tg.x >= 0 ? 1 : -1;
-          }
-          if (Math.abs(tg.x) > 0.16) a.facing = tg.x > 0 ? 1 : -1;
-
-          const delta = Math.atan2(Math.sin(desired - a.heading), Math.cos(desired - a.heading));
-          a.heading += delta * Math.min(1, dt * 14);
-
-          const up = V(-Math.sin(a.heading) * a.facing, Math.cos(a.heading) * a.facing, 0);
-          p.addScaledVector(up, a.e.surface ? 0.14 : 0.068 + a.lane * 0.35);
-          a.g.position.copy(p).add(V(0, 0, 0.19));
-
-          const q = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), a.heading);
-          if (a.facing < 0) q.multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI));
-          a.g.quaternion.slerp(q, Math.min(1, dt * 16));
-
-          if (step > 0) {
-            a.gait = (a.gait || a.phase) + (a.rest <= 0 ? step * a.vel * 48 : 0);
-            a.stride = (a.stride || 0) + ((a.rest <= 0 ? 1 : 0) - (a.stride || 0)) * (1 - Math.exp(-dt * 15));
-            a.legs.forEach(l => poseLeg(l, a.gait + (l.k + (l.side === 1 ? 1 : 0)) * Math.PI, a.stride));
-            a.abdomen.rotation.z = Math.sin(a.gait * 0.5) * 0.08 * a.stride;
-            a.antennae.forEach((ant, idx) => {
-              ant.rotation.z = Math.sin(a.gait * 0.35 + idx * 1.8) * 0.16;
-            });
-          }
-        }
-
-        for (let i = waterDrops.length - 1; i >= 0; i--) {
-          const wd = waterDrops[i];
-          wd.mesh.position.y += wd.vy * dt;
-          wd.life -= dt * 1.4;
-          if (wd.mesh.position.y <= 0.12 || wd.life <= 0) {
-            scene.remove(wd.mesh);
-            waterDrops.splice(i, 1);
-          }
-        }
-
-        const wet = s.wetness || 0;
-        earth.roughness = T.MathUtils.lerp(0.92, 0.58, wet);
-        earth.color.setRGB(1 - wet * 0.16, 1 - wet * 0.14, 1 - wet * 0.1);
-
-        eggs.forEach((o, i) => { o.visible = i < s.brood; });
-        food3.forEach((o, i) => { o.visible = i < s.food / 4; });
-        fruit.visible = (s.pendingFood || 0) > 0;
-        fruit.scale.set(0.24 * Math.max(0.35, Math.min(1, (s.pendingFood || 0) / 14)), 0.16, 0.19);
-        crumbs.forEach((o, i) => { o.visible = i < Math.ceil((s.pendingFood || 0) / 2); });
-        grains.forEach((o, i) => { o.visible = i < 25 + (s.soilPile || 0) * 0.72; });
-        mound.scale.set(1 + Math.min(0.35, (s.soilPile || 0) * 0.004), 1 + Math.min(0.22, (s.soilPile || 0) * 0.003), 1);
-
-        while (flowers.length < s.plants.length) {
-          flowers.push(buildPlantMesh(s.plants[flowers.length]));
-        }
-        while (flowers.length > s.plants.length) {
-          scene.remove(flowers.pop());
-        }
-
-        hemi.intensity = T.MathUtils.lerp(hemi.intensity, night ? 0.55 : 1.55, 0.06);
-        sun.intensity = T.MathUtils.lerp(sun.intensity, night ? 0.35 : 2.35, 0.06);
-        nestLight.intensity = T.MathUtils.lerp(nestLight.intensity, night ? 2.2 : 1.1, 0.06);
-        const skyCol = new T.Color(night ? 0x1d2b33 : 0xdce4d5);
-        renderer.setClearColor(skyCol);
-        scene.fog.color.copy(skyCol);
-
-        fireflies.forEach(ff => {
-          ff.mesh.visible = night;
-          if (night) {
-            ff.mesh.position.x = ff.baseX + Math.sin(clock * 0.7 + ff.phase) * 0.6;
-            ff.mesh.position.y = ff.baseY + Math.cos(clock * 0.9 + ff.phase) * 0.35;
-          }
-        });
-
-        yaw = T.MathUtils.lerp(yaw, desiredYaw, 0.08);
-        pitch = T.MathUtils.lerp(pitch, desiredPitch, 0.08);
-        zzoom = T.MathUtils.lerp(zzoom, desiredZoom, 0.12);
-
-        const focusTarget = (view === 'follow' && walkers.length) ? walkers[0].g.position : desiredTarget;
-        target.lerp(focusTarget, 0.12);
-
-        const aspect = W / Math.max(1, H);
-        // Em retrato no celular (aspect < 0.8), ajustamos o enquadramento para o formigueiro caber inteiro sem precisar dar zoom out
-        const baseHalf = view === 'follow' ? 1.5 : (aspect < 0.8 ? Math.max(7.8, 6.2 / aspect) : Math.max(7.4, 7.2 / aspect));
-        const half = baseHalf / zzoom;
-
-        camera.left = -half * aspect;
-        camera.right = -camera.left;
-        camera.top = half;
-        camera.bottom = -half;
-        camera.position.copy(target).add(V(Math.sin(yaw) * 20, Math.sin(pitch) * 20, Math.cos(yaw) * 20));
-        camera.lookAt(target);
-        camera.updateProjectionMatrix();
-
-        renderer.render(scene, camera);
-      }
-
-      window.active3D = true;
-      requestAnimationFrame(frame);
-      $('credit').textContent = '3D • v1.0.2';
-    } catch (e) {
-      console.error(e);
-      fallback();
-    }
-  })();
-  </script>
 </body>
 </html>
