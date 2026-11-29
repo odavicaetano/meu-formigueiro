@@ -73,6 +73,8 @@ function paperBackground() {
   document.documentElement.style.background = url; document.body.style.background = url;
 }
 function titleInit() {
+  title.lastW = SW; title.lastH = SH;
+  if (typeof MENU !== 'undefined') MENU.render();
   paperBackground();
   titleLayout();
   const pts = titleTargets();
@@ -86,6 +88,7 @@ function setTitleStage(st) {
   m.classList.toggle('stage-ready', st === 'ready');
 }
 function titleForm(fromEdges = false) {
+  if (typeof MENU !== 'undefined') MENU.render(); // layout final antes de calcular as posições
   titleLayout();
   const pts = titleTargets();
   if (!pts.length) { setTitleStage('ready'); return; }
@@ -93,7 +96,7 @@ function titleForm(fromEdges = false) {
   // emparelha formigas e alvos pela posição, para os caminhos não se cruzarem demais
   const A = [...title.ants].sort((p, q) => p.x - q.x), P = [...pts].sort((p, q) => p[0] - q[0]);
   A.forEach((a, k) => { a.tx = P[k][0]; a.ty = P[k][1]; a.state = 'go'; a.goV = 0; a.delay = rr(0, 0.45); a.pause = 0; });
-  title.formT = 0;
+  title.formT = 0; title.menuShown = false;
   setTitleStage('form');
 }
 function titleSnap() {
@@ -101,7 +104,6 @@ function titleSnap() {
 }
 function titleTap(x, y) {
   if (title.stage === 'form') { titleSnap(); return; }
-  if (title.stage === 'ready') { title.readyT = 99; return; }
   if (title.stage === 'wander') { audioInit(); titleForm(); }
 }
 function titleExit() {
@@ -112,13 +114,12 @@ function titleExit() {
 function titleReturn() {
   title.exitT = 0;
   setTitleStage('wander');
-  titleLayout();
-  const pts = titleTargets();
-  fitAntCount(Math.max(pts.length, 200), true);
-  for (const a of title.ants) { a.state = 'wander'; a.h = Math.atan2(SH / 2 - a.y, SW / 2 - a.x) + rr(-0.6, 0.6); }
+  titleForm(true); // ao voltar do jogo, as formigas já escrevem o título e o menu aparece
 }
 function titleResize() {
   if (S.mode !== 'menu') return;
+  if (title.lastW === SW && title.lastH === SH) return;
+  title.lastW = SW; title.lastH = SH;
   if (title.stage === 'wander') { titleLayout(); const pts = titleTargets(); fitAntCount(Math.max(pts.length, 200), false); }
   else titleForm(false);
 }
@@ -166,7 +167,7 @@ function updateTitle(dt) {
     title.formT += dt;
     if (!pending) { title.formT2 = (title.formT2 || 0) + dt; if (title.formT2 > 0.5) { title.formT2 = 0; setTitleStage('ready'); title.readyT = 0; } }
   }
-  if (title.stage === 'ready' && S.mode === 'menu') { title.readyT += dt; if (title.readyT > 1.6) onTitleFormed(); }
+  if (title.stage === 'ready' && S.mode === 'menu' && !title.menuShown) { title.menuShown = true; MENU.show(); }
   if (title.exitT > 0) title.exitT = Math.max(0, title.exitT - dt * 0.8);
   if (A.some(a => a.gone)) {
     title.ants = A.filter(a => !a.gone);

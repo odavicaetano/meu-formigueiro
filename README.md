@@ -19,11 +19,13 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 ## Contas e save na nuvem
 
-- Conta só com **usuário e senha** (o e-mail é opcional e serve apenas para recuperar a senha).
-- O save continua no navegador e é sincronizado com o Supabase a cada 30 s e ao sair, comprimido (gzip + base64, ~3–4 KB por colônia). O terreno é regenerado a partir da semente; o save guarda só o que o jogador mudou.
-- Quem joga sem conta e depois cria uma leva o formigueiro junto; em outro aparelho vale o save mais recente.
+- Menu estilo videogame: depois que as formigas escrevem o título, aparecem o jogador e **3 espaços de formigueiro** (criar com rainha ou já formado, renomear, apagar). Dá para entrar em outra conta pelo próprio menu.
+- Conta só com **usuário e senha** (um @ sem espaços). O e-mail é opcional, serve só para recuperar a senha e fica **criptografado** (AES-GCM) no banco. A senha é guardada pelo Supabase Auth com hash.
+- **Excluir conta** apaga o usuário, o perfil e todos os formigueiros do Supabase.
+- O save é gravado no aparelho na hora e enviado ao Supabase poucos segundos depois de cada ação (e a cada 10 s de jogo), comprimido (gzip + base64, ~3–4 KB por colônia). O terreno é regenerado a partir da semente; o save guarda só o que o jogador mudou.
+- Quem joga sem conta e depois cria uma leva os formigueiros junto; em outro aparelho vale o save mais recente de cada espaço.
 - Banco: `supabase/migrations/` (tabelas `profiles`, `saves` e `reset_codes`, com RLS: cada jogador só acessa o próprio save).
-- Funções: `supabase/functions/criar-conta` (cadastro sem confirmação de e-mail) e `supabase/functions/recuperar-senha` (código de 6 dígitos, 10 min, 5 tentativas).
+- Funções: `criar-conta` (cadastro sem confirmação de e-mail), `conta` (e-mail criptografado e exclusão de conta) e `recuperar-senha` (código de 6 dígitos, 10 min, 5 tentativas), em `supabase/functions/`.
 - **Recuperação por e-mail:** para ativar, crie uma conta no [Resend](https://resend.com), verifique um domínio e defina os segredos `RESEND_API_KEY` e `RESEND_FROM` (ex.: `Meu, Formigueiro <nao-responda@seudominio.com.br>`) nas Edge Functions do projeto. Sem isso, o restante funciona e o jogo avisa que a recuperação ainda não está ativa.
 - Configuração do cliente em `js/cloud-config.js` (URL e chave pública do projeto).
 
@@ -40,7 +42,9 @@ js/audio.js     sons procedurais (WebAudio)
 js/sim.js       IA das formigas, cria, fungo, eventos
 js/content.js   curiosidades e objetivos
 js/intro.js     tela de abertura: formigas que formam o título
-js/cloud.js     contas e sincronização com o Supabase (sem bibliotecas)
+js/cloud.js     contas e acesso ao Supabase (sem bibliotecas)
+js/slots.js     os 3 espaços de formigueiro (aparelho + nuvem)
+js/menu.js      menu principal estilo videogame
 js/ui.js        render, câmera, entrada, intro, HUD e salvamento
 ```
 

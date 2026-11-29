@@ -62,11 +62,14 @@ const baseScale = () => clamp(Math.min(SW / (SW < 700 ? 400 : 620), SH / 520), 0
 const scale = () => baseScale() * cam.z;
 const toWorld = (sx, sy) => ({ x: cam.x + (sx - SW / 2) / scale(), y: cam.y + (sy - SH / 2) / scale() });
 const toScreen = (wx, wy) => ({ x: (wx - cam.x) * scale() + SW / 2, y: (wy - cam.y) * scale() + SH / 2 });
+const SKY_TOP = -260; // quanto de céu acima do mundo pode aparecer
 function clampCam() {
-  cam.z = clamp(cam.z, 0.45, 4);
+  const b = baseScale();
+  const zMin = Math.max(SW / (WW * b), SH / ((WH - SKY_TOP) * b)) * 1.001;
+  cam.z = clamp(cam.z, zMin, Math.max(zMin, 4));
   const sc = scale(), hw = SW / 2 / sc, hh = SH / 2 / sc;
-  cam.x = hw * 2 >= WW ? WW / 2 : clamp(cam.x, hw, WW - hw);
-  cam.y = clamp(cam.y, -260 + hh, WH - hh + 30);
+  cam.x = clamp(cam.x, hw, WW - hw);
+  cam.y = clamp(cam.y, SKY_TOP + hh, WH - hh);
 }
 
 terrainHooks.carve = i => carveVisual(i);
@@ -160,11 +163,11 @@ function newGame(kind) {
 
 // ---------- salvar/carregar ----------
 function saveGame() {
-  if (!S.loaded || !ants.length) return;
+  if (!S.loaded || !ants.length || !SLOTS.current) return;
   try {
     const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
     const data = {
-      v: 4, t: Date.now(), seed: world.seed,
+      v: 4, t: Date.now(), gw: GW, gh: GH, seed: world.seed,
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights')),
@@ -175,34 +178,49 @@ function saveGame() {
     };
     data.colony.raid = null;
     const str = JSON.stringify(data);
-    localStorage.setItem(SAVE_KEY, str);
-    if (typeof cloudMarkDirty === 'function') cloudMarkDirty();
+    SLOTS.save(str);
     return str;
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
 function loadGame(str) {
-  let data; try { data = JSON.parse(str || localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
+  let data; try { data = JSON.parse(str); } catch (e) { return false; }
   if (!data || data.v !== 4) return false;
   resetColony();
   generateWorld(data.seed);
-  rleDecode(data.cell, world.cell); rleDecode(data.room, world.room); rleDecode(data.plan, world.plan);
-  const fq = new Uint8Array(NCELL); rleDecode(data.fungus, fq); for (let i = 0; i < NCELL; i++) world.fungus[i] = fq[i] / 20;
-  const keep = new Set(data.treasure); for (const k of [...world.treasure.keys()]) if (!keep.has(k)) world.treasure.delete(k);
+  const ow = data.gw || 220, oh = data.gh || 132, same = ow === GW && oh === GH;
+  const off = same ? 0 : Math.floor((GW - ow) / 2);
+  const mapI = i => same ? i : (((i / ow) | 0) * GW + (i % ow) + off);
+  const fq = new Uint8Array(ow * oh);
+  if (same) {
+    rleDecode(data.cell, world.cell); rleDecode(data.room, world.room); rleDecode(data.plan, world.plan); rleDecode(data.fungus, fq);
+    for (let i = 0; i < NCELL; i++) world.fungus[i] = fq[i] / 20;
+    const keep = new Set(data.treasure); for (const k of [...world.treasure.keys()]) if (!keep.has(k)) world.treasure.delete(k);
+  } else { // mundo antigo, menor: encaixa no centro do mundo novo
+    const oc = new Uint8Array(ow * oh), orm = new Uint8Array(ow * oh), op = new Uint8Array(ow * oh);
+    rleDecode(data.cell, oc); rleDecode(data.room, orm); rleDecode(data.plan, op); rleDecode(data.fungus, fq);
+    for (let y = 0; y < Math.min(oh, GH - 2); y++) for (let x = 0; x < ow; x++) {
+      const i = y * ow + x, j = mapI(i);
+      let c = oc[i];
+      if (c === ROCK && (x === 0 || x === ow - 1 || y >= oh - 2)) c = y < SURF ? AIR : SOIL; // bordas antigas
+      world.cell[j] = c; world.room[j] = orm[i]; world.plan[j] = op[i]; world.fungus[j] = fq[i] / 20;
+    }
+    for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
+  }
   Object.assign(colony, data.colony); colony.raid = null;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
   for (let x = 0; x < GW; x++) recalcTop(x);
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
   rebuildFields();
   for (const [caste, job, age, life, name, ci] of data.ants) {
-    let c = ci; if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
+    let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = life; a.name = name; a.state = 'start';
     if (caste === 'queen') queen = a;
   }
-  for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, ci); b.t = t; b.fed = fed; brood.push(b); }
+  for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
-    const p = makePlant(x, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
+    const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
-  piles = (data.piles || []).map(([x, n]) => ({ x, n }));
+  piles = (data.piles || []).map(([x, n]) => ({ x: x + off, n }));
   fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
@@ -546,7 +564,7 @@ function endPointer(e) {
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
   if (pointers.size < 2) gesture = null;
-  if (p.paint) { S.lastPaint = null; return; }
+  if (p.paint) { S.lastPaint = null; saveSoon(); return; }
   if (!p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) onTap(toWorld(e.clientX, e.clientY));
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -592,6 +610,7 @@ function onTap(w) {
   if (r && world.cell[i] === DUG) toast(`<b>${ROOMS[r].name}</b> — ${ROOMS[r].tip}`);
 }
 function surfaceTool(w) {
+  saveSoon();
   const x = clamp(Math.round((w.x - CS / 2) / CS), 2, GW - 3);
   const gy = world.top[x] * CS;
   if (w.y > gy + 60) { toast('Use essa ferramenta na superfície, sobre a grama.'); return; }
@@ -734,6 +753,7 @@ function updateGoals() {
   $('btnRevoada').hidden = !colony.goalsDone.includes('pop120') || colony.revoadaT > colony.time;
 }
 function onGoal(g) {
+  saveSoon();
   sfx('goal');
   toast(`Objetivo concluído: ${g.text.replace(/<[^>]+>/g, '')}`, 'good', 4);
   if (g.fact) unlockFact(g.fact, true);
@@ -772,7 +792,7 @@ function unlockFact(id, announce = true) {
 function revoada() {
   const ent = world.entrances.length ? world.entrances : [GW >> 1];
   for (let k = 0; k < 36; k++) { const x = pick(ent); addFx('alate', x * CS + rr(-10, 10), world.top[x] * CS - rr(0, 20)); fx[fx.length - 1].r = rr(0, 6); }
-  colony.revoadas++; colony.revoadaT = colony.time + DAY * 2;
+  colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
   unlockFact('revoada', true);
   sfx('goal');
   toast(`Revoada nupcial! Içás e bitus voam para fundar novas colônias. (${colony.revoadas}ª revoada)`, 'good', 6);
@@ -792,7 +812,7 @@ function openTasks() {
     ${rows.map(([k, n, d]) => `<div class="task-row"><span class="name">${n}</span><span class="count">${cnt[k] || 0} formigas · ${d}</span><div class="dots">${[0, 1, 2, 3, 4].map(v => `<button data-job="${k}" data-v="${v}" class="${colony.weights[k] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}
     <p class="small-note">Soldados: ${cnt.guard || 0} · Sem tarefa: ${cnt.idle || 0}</p>
     <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`, () => {
-    for (const b of $('sheet').querySelectorAll('[data-job]')) b.onclick = () => { colony.weights[b.dataset.job] = +b.dataset.v; colony.assignT = 0; openTasks(); sfx('click'); };
+    for (const b of $('sheet').querySelectorAll('[data-job]')) b.onclick = () => { colony.weights[b.dataset.job] = +b.dataset.v; colony.assignT = 0; saveSoon(); openTasks(); sfx('click'); };
     $('mClose').onclick = closeModal;
   });
 }
@@ -834,24 +854,21 @@ function openSettings() {
     $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
-    $('sErase').onclick = () => { if (confirm('Apagar a colônia salva? Isso não pode ser desfeito.')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
+    $('sErase').onclick = () => { if (confirm('Apagar os formigueiros guardados só neste aparelho (sem conta)? Isso não pode ser desfeito.')) { for (let s = 1; s <= 3; s++) localStorage.removeItem('mf-espaco-convidado-' + s); location.reload(); } };
     $('mClose').onclick = closeModal;
   });
 }
 function openPauseMenu() {
   if (!S.paused) { S.paused = true; S.modalPaused = true; }
-  openModal(`<h2>Pausa</h2>
+  openModal(`<h2>${esc(SLOTS.nameOf())}</h2>
   <p>Dia ${Math.floor(colony.time / DAY) + 1} · ${ants.length} formigas · ${colony.born} nascimentos · ${colony.revoadas} revoadas</p>
   <div class="actions" style="flex-direction:column">
   <button class="primary" id="mClose">Continuar</button><button id="mHow">Como jogar</button><button id="mCfg">Configurações</button>
-  ${CLOUD.enabled ? '<button id="mAcc">' + (CLOUD.loggedIn ? 'Conta: ' + CLOUD.user : 'Entrar / criar conta') + '</button>' : ''}
-  <button id="mFound">Nova colônia: fundar com uma rainha</button><button id="mReady">Nova colônia já formada</button>
-  <button id="mHome">Voltar à tela inicial</button></div>`, () => {
+  ${CLOUD.enabled ? '<button id="mAcc">' + (CLOUD.loggedIn ? 'Conta @' + esc(CLOUD.user) : '☁ Salvar na nuvem (entrar)') + '</button>' : ''}
+  <button id="mHome">Trocar de formigueiro</button></div>`, () => {
     $('mClose').onclick = closeModal; $('mHow').onclick = openHow; $('mCfg').onclick = openSettings;
     $('mHome').onclick = () => { closeModal(); S.paused = false; goMenu(); };
-    const fresh = kind => { if (!confirm('Começar uma colônia nova? A colônia atual será substituída.')) return; closeModal(); S.paused = false; newColony(kind); };
     if ($('mAcc')) $('mAcc').onclick = () => openAccount();
-    $('mFound').onclick = () => fresh('found'); $('mReady').onclick = () => fresh('ready');
   });
 }
 
@@ -860,69 +877,78 @@ function refreshAccountBtn() {
   const b = $('btnAccount'); if (!b) return;
   b.innerHTML = svg(CLOUD.loggedIn ? 'cloud' : 'user');
   b.classList.toggle('on', CLOUD.loggedIn);
-  b.title = CLOUD.loggedIn ? 'Conectado como ' + CLOUD.user : 'Entrar ou criar conta';
+  b.classList.toggle('saving', CLOUD.loggedIn && SLOTS.status === 'saving');
+  b.classList.toggle('offline', CLOUD.loggedIn && SLOTS.status === 'offline');
+  b.title = !CLOUD.loggedIn ? 'Entrar ou criar conta' : SLOTS.status === 'offline' ? 'Sem conexão: salvo neste aparelho, envia quando voltar' : 'Salvo na nuvem como @' + CLOUD.user;
 }
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function formMsg(text, kind = 'alert') { const m = $('accMsg'); if (m) { m.className = 'form-msg ' + kind; m.textContent = text; } }
 async function busy(btn, fn) {
   const old = btn.textContent; btn.disabled = true; btn.textContent = 'Aguarde…';
-  try { await fn(); } catch (e) { formMsg(e.message || String(e)); } finally { btn.disabled = false; btn.textContent = old; }
+  try { await fn(); } catch (e) { formMsg(e.message || String(e)); } finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = old; } }
 }
-async function afterLogin(isNew) {
-  saveGame();
-  const r = await CLOUD.syncAfterLogin(isNew);
-  if (r === 'baixado') {
-    const str = CLOUD.takeCloudSave();
-    if (str && loadGame(str)) { S.loaded = true; localStorage.setItem(SAVE_KEY, str); saveGame(); await CLOUD.flush(true); toast(`Formigueiro carregado da nuvem: dia ${Math.floor(colony.time / DAY) + 1}, ${ants.length} formigas.`, 'good', 5); }
-  } else toast('Seu formigueiro agora está salvo na nuvem.', 'good', 4);
+// troca de jogador: salva o jogo atual e volta ao menu com os formigueiros de quem entrou
+async function afterAccountChange(msg) {
   refreshAccountBtn();
+  if (msg) toast(msg, 'good', 4);
+  if (S.mode === 'play') goMenu(); else MENU.show();
 }
 function openAccount(tab) {
-  if (!S.paused) { S.paused = true; S.modalPaused = true; }
+  if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
   if (CLOUD.loggedIn && !tab) return openAccountInfo();
   tab = tab || 'login';
   const tabs = `<div class="tabs"><button data-t="login" class="${tab === 'login' ? 'on' : ''}">Entrar</button><button data-t="signup" class="${tab === 'signup' ? 'on' : ''}">Criar conta</button></div>`;
   let body = '';
   if (tab === 'login') body = `
-    <label class="field">Usuário<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label class="field">Usuário<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <label class="field">Senha<input id="fPass" type="password" autocomplete="current-password"></label>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">Entrar</button></div>
     <p class="small-note"><a href="#" id="fForgot">Esqueci minha senha</a></p>`;
   else if (tab === 'signup') body = `
-    <label class="field">Usuário<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: davi_formiga"></label>
+    <label class="field">Escolha um usuário<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="um @ sem espaços (letras, números, . _ -)"></label>
     <label class="field">Senha<input id="fPass" type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
     <label class="field">Repita a senha<input id="fPass2" type="password" autocomplete="new-password"></label>
-    <label class="field">E-mail para recuperar a senha <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="só usado se você esquecer a senha"></label>
-    <p class="small-note">Sem e-mail, não há como recuperar a conta se você esquecer a senha.</p>
+    <label class="field">E-mail para recuperar a senha <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="guardado criptografado"></label>
+    <p class="small-note">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Os formigueiros que você jogou sem conta neste aparelho vão junto para a conta nova.</p>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">Criar conta</button></div>`;
   else body = `
     <p>Digite seu usuário. Se houver um e-mail cadastrado, enviamos um código de 6 números.</p>
-    <label class="field">Usuário<input id="fUser" autocapitalize="none" spellcheck="false"></label>
+    <label class="field">Usuário<input id="fUser" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <div class="actions"><button id="fSend">Enviar código</button></div>
     <label class="field">Código recebido<input id="fCode" inputmode="numeric" maxlength="6"></label>
     <label class="field">Nova senha<input id="fPass" type="password" autocomplete="new-password"></label>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">Trocar senha</button></div>
     <p class="small-note"><a href="#" id="fBack">Voltar para entrar</a></p>`;
-  openModal(`<h2>${tab === 'forgot' ? 'Recuperar senha' : 'Sua conta'}</h2>
-    <p class="small-note">Salve seu formigueiro na nuvem e continue em qualquer aparelho. Só usuário e senha.</p>
+  openModal(`<h2>${tab === 'forgot' ? 'Recuperar senha' : 'Salvar na nuvem'}</h2>
+    <p class="small-note">Seus 3 formigueiros guardados na sua conta, em qualquer aparelho. Só usuário e senha.</p>
     ${tab === 'forgot' ? '' : tabs}${body}
     <div class="actions"><button id="mClose">Fechar</button></div>`, () => {
     $('mClose').onclick = closeModal;
     for (const b of $('sheet').querySelectorAll('.tabs button')) b.onclick = () => openAccount(b.dataset.t);
     const go = $('fGo');
-    const submitOnEnter = () => { for (const i of $('sheet').querySelectorAll('input')) i.onkeydown = e => { if (e.key === 'Enter') go.click(); }; };
+    for (const i of $('sheet').querySelectorAll('input')) i.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+    const userIn = $('fUser'); userIn.oninput = () => { const v = userIn.value.replace(/\s+/g, '').toLowerCase(); if (v !== userIn.value) userIn.value = v; };
     if (tab === 'login') {
       $('fForgot').onclick = e => { e.preventDefault(); openAccount('forgot'); };
-      go.onclick = () => busy(go, async () => { await CLOUD.signIn($('fUser').value, $('fPass').value); closeModal(); await afterLogin(false); });
+      go.onclick = () => busy(go, async () => {
+        if (S.mode === 'play') saveGame();
+        await SLOTS.pushNow();
+        await CLOUD.signIn($('fUser').value, $('fPass').value);
+        closeModal(); await afterAccountChange(`Olá, @${esc(CLOUD.user)}!`);
+      });
     } else if (tab === 'signup') {
       go.onclick = () => busy(go, async () => {
         if ($('fPass').value !== $('fPass2').value) throw new Error('As senhas não são iguais.');
+        const playing = S.mode === 'play' ? SLOTS.current : null;
+        if (playing) saveGame();
         await CLOUD.signUp($('fUser').value, $('fPass').value, $('fEmail').value);
-        closeModal(); await afterLogin(true);
-        toast(`Conta <b>${esc(CLOUD.user)}</b> criada!`, 'good', 4);
+        const n = await SLOTS.adoptGuest();
+        closeModal(); refreshAccountBtn();
+        if (playing) { SLOTS.current = playing; toast(`Conta <b>@${esc(CLOUD.user)}</b> criada! Este formigueiro já está na nuvem.`, 'good', 5); }
+        else { toast(`Conta <b>@${esc(CLOUD.user)}</b> criada!${n ? ` ${n} formigueiro(s) foram para a nuvem.` : ''}`, 'good', 5); MENU.show(); }
       });
     } else {
       $('fBack').onclick = e => { e.preventDefault(); openAccount('login'); };
@@ -930,67 +956,85 @@ function openAccount(tab) {
       go.onclick = () => busy(go, async () => {
         await CLOUD.confirmReset($('fUser').value, $('fCode').value, $('fPass').value);
         formMsg('Senha trocada! Entrando…', 'good');
-        await CLOUD.signIn($('fUser').value, $('fPass').value); closeModal(); await afterLogin(false);
+        if (S.mode === 'play') saveGame();
+        await CLOUD.signIn($('fUser').value, $('fPass').value); closeModal(); await afterAccountChange(`Olá, @${esc(CLOUD.user)}!`);
       });
     }
-    submitOnEnter();
     const first = $('sheet').querySelector('input'); if (first && matchMedia('(pointer:fine)').matches) first.focus();
   });
 }
-async function openAccountInfo() {
-  openModal(`<h2>Conectado como <span style="color:var(--accent)">${esc(CLOUD.user)}</span></h2>
-    <p>Seu formigueiro é salvo automaticamente na nuvem a cada 30 segundos e quando você sai do jogo.</p>
-    <p class="small-note" id="syncInfo">${CLOUD.lastSync ? 'Última sincronização: ' + new Date(CLOUD.lastSync).toLocaleTimeString('pt-BR') : 'Ainda não sincronizado nesta sessão.'}</p>
-    <label class="field">E-mail para recuperar a senha <span class="opt">(opcional)</span><input id="fEmail" type="email" placeholder="carregando…"></label>
+function openAccountInfo() {
+  openModal(`<h2>@${esc(CLOUD.user)}</h2>
+    <p>Tudo o que você faz no jogo é salvo na hora neste aparelho e enviado para a nuvem em poucos segundos.</p>
+    <label class="field">E-mail para recuperar a senha <span class="opt">(guardado criptografado)</span><input id="fEmail" type="email" placeholder="carregando…"></label>
     <p class="form-msg" id="accMsg"></p>
-    <div class="actions"><button id="fSaveEmail">Salvar e-mail</button><button id="fSync">Sincronizar agora</button></div>
-    <div class="actions"><button id="fOut">Sair da conta</button><button class="primary" id="mClose">Fechar</button></div>`, async () => {
+    <div class="actions"><button id="fSaveEmail">Salvar e-mail</button><button id="fOut">Sair da conta</button></div>
+    <details class="danger-zone"><summary>Excluir conta</summary>
+      <p>Apaga sua conta e os seus formigueiros da nuvem para sempre. Para confirmar, digite <b>${esc(CLOUD.user)}</b>:</p>
+      <input id="fConfirm" autocapitalize="none" spellcheck="false">
+      <div class="actions"><button class="danger-btn" id="fDelete">Excluir minha conta</button></div>
+    </details>
+    <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, async () => {
     $('mClose').onclick = closeModal;
-    $('fOut').onclick = () => { CLOUD.signOut(); refreshAccountBtn(); closeModal(); toast('Você saiu da conta. O jogo continua salvo neste aparelho.'); };
-    $('fSync').onclick = () => busy($('fSync'), async () => { saveGame(); await CLOUD.push(localStorage.getItem(SAVE_KEY)); formMsg('Sincronizado agora.', 'good'); });
-    $('fSaveEmail').onclick = () => busy($('fSaveEmail'), async () => { await CLOUD.setRecoveryEmail($('fEmail').value); formMsg('E-mail de recuperação salvo.', 'good'); });
-    try { const p = await CLOUD.getProfile(); if ($('fEmail')) { $('fEmail').value = (p && p.recovery_email) || ''; $('fEmail').placeholder = 'só usado se você esquecer a senha'; } }
-    catch (e) { formMsg(e.message); if (!CLOUD.loggedIn) refreshAccountBtn(); }
+    $('fOut').onclick = () => busy($('fOut'), async () => {
+      if (S.mode === 'play') saveGame();
+      await SLOTS.pushNow();
+      CLOUD.signOut(); closeModal(); await afterAccountChange('Você saiu da conta.');
+    });
+    $('fSaveEmail').onclick = () => busy($('fSaveEmail'), async () => {
+      const r = await CLOUD.setEmail($('fEmail').value);
+      $('fEmail').value = ''; $('fEmail').placeholder = r.masked ? 'cadastrado: ' + r.masked : 'nenhum e-mail cadastrado';
+      formMsg(r.masked ? 'E-mail de recuperação salvo.' : 'E-mail de recuperação removido.', 'good');
+    });
+    $('fDelete').onclick = () => busy($('fDelete'), async () => {
+      const uid = CLOUD.userId;
+      await CLOUD.deleteAccount($('fConfirm').value);
+      for (let s = 1; s <= SLOTS.N; s++) localStorage.removeItem(`mf-espaco-${uid}-${s}`);
+      SLOTS.current = null; S.loaded = false;
+      closeModal(); await afterAccountChange('Sua conta e seus formigueiros foram apagados.');
+    });
+    try { const r = await CLOUD.emailStatus(); if ($('fEmail')) $('fEmail').placeholder = r.masked ? 'cadastrado: ' + r.masked : 'nenhum e-mail cadastrado'; }
+    catch (e) { formMsg(e.message); refreshAccountBtn(); }
   });
 }
 
 // ---------- fluxo de telas ----------
+let menuHideTimer = null;
 function goMenu() {
-  saveGame();
-  S.mode = 'menu'; $('hud').hidden = true; $('menu').hidden = false;
+  if (S.mode === 'play') { saveGame(); SLOTS.pushNow(); }
+  clearTimeout(menuHideTimer);
+  S.mode = 'menu'; S.paused = false; $('hud').hidden = true; $('menu').hidden = false;
   hideInspect();
   titleReturn();
   cam.tx = null;
 }
-// chamado quando as formigas terminam de escrever o título
-function onTitleFormed() {
-  audioInit();
-  const cloudStr = typeof cloudPreferredSave === 'function' ? cloudPreferredSave() : null;
-  if (cloudStr) S.loaded = loadGame(cloudStr) || S.loaded;
-  else if (!S.loaded && localStorage.getItem(SAVE_KEY)) S.loaded = loadGame();
-  const isNew = !S.loaded;
-  S.loaded = true;
-  enterPlay();
-  if (isNew) toast('Bem-vindo ao seu formigueiro! Desenhe túneis com <b>Cavar</b> e pinte câmaras.', 'good', 6);
-  else toast(`De volta ao formigueiro: dia ${Math.floor(colony.time / DAY) + 1}, ${ants.length} formigas.`, 'good', 4);
-  saveGame();
-}
 function enterPlay() {
-  S.mode = 'play'; $('menu').hidden = true; $('hud').hidden = false;
+  S.mode = 'play'; $('hud').hidden = false;
+  MENU.hide();
   titleExit();
-  selectTool('hand');
+  clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
+  selectTool('hand'); refreshAccountBtn();
 }
-function newColony(kind) {
+function startColony(kind) {
   newGame(kind);
   S.loaded = true;
-  selectTool('hand'); hideInspect();
+  enterPlay();
   if (kind === 'found') {
     cam.x = (GW / 2) * CS; cam.y = (SURF + 2) * CS; cam.z = 1.5; clampCam();
     toast('Uma içá acaba de pousar depois da revoada…', '', 5);
-  } else toast('Sua colônia está pronta. Desenhe túneis com <b>Cavar</b> e pinte câmaras!', 'good', 6);
+  } else toast(`<b>${esc(SLOTS.nameOf())}</b> está pronto. Desenhe túneis com <b>Cavar</b> e pinte câmaras!`, 'good', 6);
   saveGame();
 }
-$('menu').addEventListener('pointerdown', e => titleTap(e.clientX, e.clientY));
+function resumeColony() {
+  S.loaded = true;
+  enterPlay();
+  toast(`<b>${esc(SLOTS.nameOf())}</b> · dia ${Math.floor(colony.time / DAY) + 1}, ${ants.length} formigas`, 'good', 4);
+}
+// salva logo depois de cada ação do jogador
+let saveSoonT = null;
+function saveSoon() { clearTimeout(saveSoonT); saveSoonT = setTimeout(saveGame, 600); }
+
+$('menu').addEventListener('pointerdown', e => { if (!e.target.closest('#mainMenu')) titleTap(e.clientX, e.clientY); });
 
 // rainha pousando (fundação)
 function updateLanding(dt) {
@@ -1034,22 +1078,21 @@ function frame(now) {
     render(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     S.hudT -= dtR; if (S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
-    S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 15; }
+    S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1));
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-addEventListener('pagehide', () => { saveGame(); if (typeof cloudFlush === 'function') cloudFlush(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.pushNow(true); } });
+addEventListener('pagehide', () => { if (S.mode === 'play') saveGame(); SLOTS.pushNow(true); });
 
 // ---------- partida ----------
 function boot() {
   resize(); loadPrefs(); initArt(); buildHUD();
-  // mundo de fundo no menu: colônia salva ou uma colônia de demonstração
-  if (localStorage.getItem(SAVE_KEY) && loadGame()) S.loaded = true;
-  else { newGame('ready'); S.loaded = false; }
-  cam.x = (world.entrances[0] ?? GW / 2) * CS; cam.y = (SURF - 4) * CS; cam.z = 1.25; clampCam();
-  if (CLOUD.enabled && CLOUD.loggedIn) CLOUD.syncAfterLogin(false).catch(() => { });
+  resetColony();
+  MENU.init();
+  SLOTS.onStatus(refreshAccountBtn);
+  if (CLOUD.enabled && CLOUD.loggedIn) SLOTS.refresh();
   const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
 }

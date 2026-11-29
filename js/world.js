@@ -3,7 +3,7 @@
 //  MUNDO: grade de solo escavável, campos de distância, água
 // ============================================================
 const CS = 8;               // tamanho da célula em px de mundo
-const GW = 220, GH = 132;   // largura/altura da grade
+const GW = 360, GH = 180;   // largura/altura da grade (mundo grande: formigueiros gigantes)
 const WW = GW * CS, WH = GH * CS;
 const SURF = 34;            // linha nominal do chão
 const MOUND_LIMIT = SURF - 16;

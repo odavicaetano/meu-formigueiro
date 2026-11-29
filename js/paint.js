@@ -35,7 +35,7 @@ function groundSmooth(x) {
 const MOUND_RGB = [184, 96, 52];
 
 function initArt() {
-  ART.soil = makeCanvas(WW, WH); ART.inter = makeCanvas(WW, WH);
+  ART.soil = makeCanvas(WW, WH); ART.inter = makeCanvas(512, 512);
   ART.mask = makeCanvas(WW, WH); ART.comp = makeCanvas(WW, WH);
   ART.sg = ART.soil.getContext('2d'); ART.ig = ART.inter.getContext('2d');
   ART.mg = ART.mask.getContext('2d'); ART.cg = ART.comp.getContext('2d');
@@ -178,20 +178,21 @@ function paintTreasure(g, i, id) {
 }
 
 function paintInterior() {
-  const g = ART.ig;
-  g.fillStyle = '#563220'; g.fillRect(0, 0, WW, WH);
+  const g = ART.ig, T = 512;
+  g.fillStyle = '#563220'; g.fillRect(0, 0, T, T);
   srand(world.seed * 13 + 1);
-  for (let k = 0; k < 15000; k++) {
-    const x = srr(0, WW), y = srr(SURF * CS - 40, WH);
-    const deep = clamp((y - SURF * CS) / 900, 0, 1);
-    const base = mixRGB([96, 56, 34], [112, 90, 70], deep);
-    g.fillStyle = rgb(base, srr(0.15, 0.45), srr(-22, 18));
-    ellipse(g, x, y, srr(2, 9), srr(1, 4), srr(-0.6, 0.6)); g.fill();
+  const dab = (x, y, rx, ry, rot, col) => { // desenha repetindo nas bordas para a textura emendar
+    for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) {
+      if (x + ox < -20 || x + ox > T + 20 || y + oy < -20 || y + oy > T + 20) continue;
+      g.fillStyle = col; ellipse(g, x + ox, y + oy, rx, ry, rot); g.fill();
+    }
+  };
+  for (let k = 0; k < 1300; k++) {
+    const base = mixRGB([96, 56, 34], [112, 90, 70], srnd() * 0.5);
+    dab(srr(0, T), srr(0, T), srr(2, 9), srr(1, 4), srr(-0.6, 0.6), rgb(base, srr(0.15, 0.45), srr(-22, 18)));
   }
-  for (let k = 0; k < 5000; k++) {
-    g.fillStyle = 'rgba(255,220,170,0.08)';
-    ellipse(g, srr(0, WW), srr(SURF * CS, WH), srr(0.5, 1.4), srr(0.5, 1.2)); g.fill();
-  }
+  for (let k = 0; k < 450; k++) dab(srr(0, T), srr(0, T), srr(0.5, 1.4), srr(0.5, 1.2), 0, 'rgba(255,220,170,0.08)');
+  ART.interPat = null;
 }
 
 // forma de bolha irregular determinística por célula
@@ -264,7 +265,8 @@ function composite(rect) {
   g.clearRect(x0, y0, w, h);
   g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
   g.globalCompositeOperation = 'source-in';
-  g.drawImage(ART.inter, x0, y0, w, h, x0, y0, w, h);
+  if (!ART.interPat) ART.interPat = g.createPattern(ART.inter, 'repeat');
+  g.fillStyle = ART.interPat; g.fillRect(x0, y0, w, h);
   // sombra do solo projetada para dentro dos túneis
   const ex = 24, ax = clamp(x0 - ex, 0, WW), ay = clamp(y0 - ex, 0, WH), aw = clamp(x1 + ex, 0, WW) - ax, ah = clamp(y1 + ex, 0, WH) - ay;
   g.globalCompositeOperation = 'source-atop';

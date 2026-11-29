@@ -7,7 +7,7 @@
   <title>Meu, Formigueiro</title>
   <meta name="description" content="Simulador pintado de um formigueiro de saúvas: cave túneis, cultive o jardim de fungos, cuide da cria e defenda a colônia.">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=3.2">
+  <link rel="stylesheet" href="./style.css?v=3.3">
 </head>
 <body>
   <canvas id="world" aria-label="Formigueiro"></canvas>
@@ -16,6 +16,11 @@
   <div id="menu" class="stage-wander">
     <div class="menu-block">
       <h1 id="titleSpace" aria-label="Meu, Formigueiro"></h1>
+      <div id="mainMenu" class="main-menu">
+        <div class="who"></div>
+        <div class="slots"></div>
+        <div class="menu-foot"><button class="link" data-act="how">Como jogar</button><span class="dot-sep">·</span><button class="link" data-act="cfg">Configurações</button></div>
+      </div>
     </div>
   </div>
 
@@ -60,16 +65,18 @@
     <div class="sheet" id="sheet"></div>
   </div>
 
-  <script src="./js/util.js?v=3.2"></script>
-  <script src="./js/world.js?v=3.2"></script>
-  <script src="./js/paint.js?v=3.2"></script>
-  <script src="./js/ant-art.js?v=3.2"></script>
-  <script src="./js/audio.js?v=3.2"></script>
-  <script src="./js/sim.js?v=3.2"></script>
-  <script src="./js/content.js?v=3.2"></script>
-  <script src="./js/cloud-config.js?v=3.2"></script>
-  <script src="./js/cloud.js?v=3.2"></script>
-  <script src="./js/intro.js?v=3.2"></script>
-  <script src="./js/ui.js?v=3.2"></script>
+  <script src="./js/util.js?v=3.3"></script>
+  <script src="./js/world.js?v=3.3"></script>
+  <script src="./js/paint.js?v=3.3"></script>
+  <script src="./js/ant-art.js?v=3.3"></script>
+  <script src="./js/audio.js?v=3.3"></script>
+  <script src="./js/sim.js?v=3.3"></script>
+  <script src="./js/content.js?v=3.3"></script>
+  <script src="./js/cloud-config.js?v=3.3"></script>
+  <script src="./js/cloud.js?v=3.3"></script>
+  <script src="./js/slots.js?v=3.3"></script>
+  <script src="./js/menu.js?v=3.3"></script>
+  <script src="./js/intro.js?v=3.3"></script>
+  <script src="./js/ui.js?v=3.3"></script>
 </body>
 </html>

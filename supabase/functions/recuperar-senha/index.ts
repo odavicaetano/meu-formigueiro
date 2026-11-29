@@ -4,6 +4,7 @@
 // Segredos: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY (automáticos),
 //           RESEND_API_KEY e RESEND_FROM (para enviar e-mail; sem eles o envio fica desativado).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { decryptEmail } from "./cripto.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -43,7 +44,8 @@ Deno.serve(async (req) => {
   if (body.action === "send") {
     if (!RESEND_KEY || !RESEND_FROM) return json({ error: "A recuperação por e-mail ainda não está ativada." }, 503);
     // resposta genérica: não revela se a conta existe ou tem e-mail
-    if (!profile?.recovery_email) return json({ ok: true });
+    const email = profile ? await decryptEmail(profile.recovery_email) : null;
+    if (!profile || !email) return json({ ok: true });
     const { data: prev } = await admin.from("reset_codes").select("sent_at").eq("user_id", profile.user_id).maybeSingle();
     if (prev && Date.now() - Date.parse(prev.sent_at) < 60_000) return json({ error: "Espere um minuto para pedir outro código." }, 429);
 
@@ -60,7 +62,7 @@ Deno.serve(async (req) => {
       headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: RESEND_FROM,
-        to: [profile.recovery_email],
+        to: [email],
         subject: "Seu código do Meu, Formigueiro",
         text: `Olá, ${username}!\n\nSeu código para criar uma nova senha é: ${code}\n\nEle vale por 10 minutos. Se não foi você que pediu, ignore este e-mail.`,
         html: `<div style="font-family:Georgia,serif;color:#3a2616"><p>Olá, <b>${username}</b>!</p><p>Seu código para criar uma nova senha é:</p><p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p><p>Ele vale por 10 minutos. Se não foi você que pediu, ignore este e-mail.</p><p>🐜 Meu, Formigueiro</p></div>`,
