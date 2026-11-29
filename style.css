@@ -412,3 +412,23 @@ button.chip { min-height: 34px; padding: 5px 12px; font-size: 13.5px; border-rad
 .howto-dots button.on { width: 24px; border-radius: 6px; background: var(--accent); }
 .howto-close { position: absolute; top: 20px; right: 20px; background: rgba(251,245,228,.9); }
 @media (max-width: 700px) { .howto-body { padding: 8px 16px 2px; } .howto-nav { padding: 12px 16px 16px; } .howto-tips li { font-size: 13px; } .howto-title { font-size: 20px !important; } }
+
+/* ---------- ícones das ferramentas em duas cores ---------- */
+#tools svg { width: 26px; height: 26px; }
+#tools svg .f { fill: var(--tint, rgba(181,83,44,.22)); stroke: none; }
+#tools svg .f2 { fill: var(--soil, #c79b6c); stroke: none; }
+#tools svg .dot { fill: currentColor; stroke: none; opacity: .55; }
+#tools svg .egg { fill: #fffaf0; stroke: currentColor; stroke-width: 1; }
+#tools svg .drop { stroke: #4f9bd3; }
+#tools button.tool-hand { --tint: #f1cfa9; }
+#tools button.tool-dig { --tint: #c9cdd2; --soil: #b07a4f; }
+#tools button.tool-room { --tint: #5a3420; --soil: #c9905e; }
+#tools button.tool-fill { --soil: #b5804f; }
+#tools button.tool-leaf { --tint: #9fcb6a; }
+#tools button.tool-water { --tint: #a8d4f2; }
+#tools button.tool-plant { --tint: #9fcb6a; --soil: #a8744a; }
+#tools button.tool-brush { --tint: rgba(181,83,44,.25); }
+#tools button.on svg .f { opacity: .95; }
+#tools button.on svg .dot { opacity: .8; }
+#tools button:hover svg { transform: translateY(-1px) rotate(-3deg); transition: transform .15s; }
+@media (max-width: 700px) { #tools svg { width: 23px; height: 23px; } }

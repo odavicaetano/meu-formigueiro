@@ -29,6 +29,9 @@ const world = {
   plan: new Uint8Array(NCELL),
   prog: new Float32Array(NCELL),
   water: new Float32Array(NCELL),
+  junk: new Uint8Array(NCELL),          // lixo guardado em cada célula de lixeira (0..4)
+  chamberAt: new Int16Array(NCELL).fill(-1),
+  chambers: [],                         // {id, type, cells, field}
   fungus: new Float32Array(NCELL),
   walk: new Uint8Array(NCELL),
   top: new Int16Array(GW),
@@ -78,7 +81,7 @@ function recalcTop(x) {
 function generateWorld(seed) {
   world.seed = seed; srand(seed);
   const { cell, room, plan, prog, water, fungus } = world;
-  cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); fungus.fill(0);
+  cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); fungus.fill(0); world.junk.fill(0);
   world.treasure.clear();
   const p1 = srr(0, 6), p2 = srr(0, 6);
   for (let x = 0; x < GW; x++) {
@@ -128,7 +131,7 @@ function digCell(i) {
 }
 function fillCell(i) {
   if (world.cell[i] !== DUG) return false;
-  world.cell[i] = SOIL; world.room[i] = 0; world.water[i] = 0; world.fungus[i] = 0;
+  world.cell[i] = SOIL; world.room[i] = 0; world.water[i] = 0; world.fungus[i] = 0; world.junk[i] = 0;
   refreshWalkAround(i);
   const x = cx(i); if (cy(i) <= world.top[x] + 1) recalcTop(x);
   terrainHooks.fill && terrainHooks.fill(i);
@@ -203,8 +206,37 @@ function rebuildFields() {
   bfs(fields.out, i => cell[i] === AIR);
   bfs(fields.dig, digFrontier);
   for (let r = 1; r <= 4; r++) bfs(fields['r' + r], i => cell[i] === DUG && room[i] === r);
+  rebuildChambers();
   world.fieldsDirty = false;
   rebuildStats();
+}
+// câmaras = grupos conectados de células escavadas do mesmo tipo; cada uma ganha seu próprio campo
+const chamberFieldPool = [];
+const MAX_CHAMBERS = 48;
+function rebuildChambers() {
+  const at = world.chamberAt, room = world.room, cell = world.cell;
+  at.fill(-1);
+  const list = [];
+  for (let i = 0; i < NCELL; i++) {
+    const r = room[i];
+    if (!r || cell[i] !== DUG || at[i] >= 0 || list.length >= MAX_CHAMBERS) continue;
+    const id = list.length, cells = [], stack = [i]; at[i] = id;
+    while (stack.length) {
+      const j = stack.pop(); cells.push(j);
+      const x = j % GW;
+      for (const k of [x > 0 ? j - 1 : -1, x < GW - 1 ? j + 1 : -1, j - GW, j + GW]) {
+        if (k < 0 || k >= NCELL || at[k] >= 0 || room[k] !== r || cell[k] !== DUG) continue;
+        at[k] = id; stack.push(k);
+      }
+    }
+    list.push({ id, type: r, cells, field: null });
+  }
+  for (const c of list) {
+    const f = chamberFieldPool[c.id] || (chamberFieldPool[c.id] = new Uint16Array(NCELL));
+    bfs(f, i => at[i] === c.id);
+    c.field = f;
+  }
+  world.chambers = list;
 }
 function rebuildInvField(cells) {
   const set = new Set(cells);

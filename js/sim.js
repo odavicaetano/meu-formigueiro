@@ -304,12 +304,13 @@ function forageAI(a, dt) {
     }
   } else if (st === 'home') {
     if (!a.carry) { a.state = 'out'; return; }
-    let f = world.fields.r2;
+    if (!validChamber(a.dest) || a.dest.type !== ROOM_GARDEN) a.dest = bestChamber(ROOM_GARDEN, a, gardenLoad, 0.6);
+    let f = a.dest ? a.dest.field : world.fields.r2;
     if (f[a.ci] === UNREACH) f = world.fields.r1;
     if (f[a.ci] === UNREACH) f = world.fields.out;
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
-      if (f !== world.fields.out || r === 1) { colony.leaves++; a.carry = null; a.state = 'out'; }
+      if (f !== world.fields.out || r === 1) { colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null; }
       else wander(a, dt);
     }
   }
@@ -404,8 +405,10 @@ function gardenAI(a, dt) {
   const st = a.state;
   if (st === 'start' || st === 'go') {
     if (a.carry === 'waste') { a.state = 'trash'; return; }
-    const r = follow(a, dt, f2); a.state = 'go';
+    if (!validChamber(a.dest) || a.dest.type !== ROOM_GARDEN) a.dest = bestChamber(ROOM_GARDEN, a, gardenLoad, 0.35);
+    const r = follow(a, dt, a.dest ? a.dest.field : f2); a.state = 'go';
     if (r === 1) { a.state = 'tend'; a.t = rr(2.5, 4.5); }
+    else if (r === 2) a.dest = null;
   } else if (st === 'tend') {
     a.t -= dt; a.chew = Math.random() < 0.6;
     wander(a, dt * 0.6, ROOM_GARDEN);
@@ -413,14 +416,20 @@ function gardenAI(a, dt) {
       if (colony.leaves > 0) { colony.leaves--; growFungus(0.55, a.ci); colony.waste += 0.18; }
       else growFungus(0.04, a.ci);
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
-      else { a.state = 'tend'; a.t = rr(2.5, 4.5); }
+      else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
   } else if (st === 'trash') {
-    let f = world.fields.r4; const useRoom = f[a.ci] !== UNREACH;
-    if (!useRoom) f = world.fields.out;
+    if (!validChamber(a.bin) || junkLoad(a.bin) >= 1) a.bin = bestChamber(ROOM_TRASH, a, junkLoad, 0.1);
+    if (a.bin && junkLoad(a.bin) >= 1) a.bin = null;
+    const useRoom = !!a.bin;
+    const f = useRoom ? a.bin.field : world.fields.out;
     const r = follow(a, dt, f);
     if (r === 1) {
-      if (useRoom) { colony.trash++; a.carry = null; a.state = 'go'; }
+      if (useRoom) {
+        const free = a.bin.cells.filter(i => world.junk[i] < 4);
+        if (free.length) { const i = pick(free); world.junk[i]++; colony.trash++; a.carry = null; a.state = 'go'; a.bin = null; }
+        else { a.bin = null; }
+      }
       else { a.tx = clamp((a.ci % GW) + (Math.random() < 0.5 ? -16 : 16), 2, GW - 3); a.state = 'dumpWaste'; }
     } else if (r === 2) { a.carry = null; a.state = 'go'; }
   } else if (st === 'dumpWaste') {
@@ -441,6 +450,15 @@ function nurseAI(a, dt) {
     if (hasN && f3[a.ci] !== UNREACH) {
       const loose = brood.find(b => !b.carried && !b.claim && world.room[b.ci] !== ROOM_NURSERY);
       if (loose) { loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
+      // equilibra: tira cria do berçário mais cheio e leva para o mais vazio
+      const ns = chambersOf(ROOM_NURSERY, a);
+      if (ns.length > 1 && Math.random() < 0.25) {
+        ns.sort((p, q) => broodLoad(q) - broodLoad(p));
+        if (broodLoad(ns[0]) > broodLoad(ns[ns.length - 1]) * 1.6 + 0.2) {
+          const mv = brood.find(b => !b.carried && !b.claim && world.chamberAt[b.ci] === ns[0].id);
+          if (mv) { mv.claim = a.id; a.task = { b: mv, dest: ns[ns.length - 1] }; a.state = 'fetch'; return; }
+        }
+      }
     }
     // 2) cria afogando
     const wet = brood.find(b => !b.carried && !b.claim && world.water[b.ci] > 0.3);
@@ -452,19 +470,26 @@ function nurseAI(a, dt) {
   } else if (st === 'fetch') {
     const b = a.task && a.task.b;
     if (!b || !brood.includes(b)) { a.state = 'decide'; return; }
-    const f = fieldToRoomOf(b.ci);
-    const r = follow(a, dt, f);
+    const r = follow(a, dt, fieldOfCell(b.ci));
     if (r === 1 || near(a, b.x, b.y, 10)) {
       b.carried = true; a.carry = b.type; a.state = 'bring';
+      if (!a.task.rescue && !validChamber(a.task.dest)) a.task.dest = bestChamber(ROOM_NURSERY, a, broodLoad);
     } else if (r === 2) { b.claim = 0; a.state = 'decide'; }
   } else if (st === 'bring') {
     const b = a.task.b;
-    let f = a.task.rescue ? driestRoomField(b) : f3;
+    const dest = !a.task.rescue && validChamber(a.task.dest) ? a.task.dest : null;
+    let f = a.task.rescue ? driestRoomField(b) : dest ? dest.field : f3;
     if (f[a.ci] === UNREACH) f = f1;
     if (f[a.ci] === UNREACH) f = world.fields.out;
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
-      if (brood.includes(b)) { b.ci = a.ci; b.x = a.x + rr(-3, 3); b.y = antFloorY(a.ci) + rr(-1, 1); b.carried = false; b.claim = 0; }
+      if (brood.includes(b)) {
+        // espalha a cria pelas células secas da câmara de destino
+        const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
+        const spots = home ? home.cells.filter(i => world.water[i] < 0.2) : [];
+        const ci = spots.length ? pick(spots) : a.ci;
+        b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
+      }
       a.carry = null; a.state = 'decide';
     }
   } else if (st === 'getFood') {
@@ -474,14 +499,36 @@ function nurseAI(a, dt) {
   } else if (st === 'feed') {
     const b = a.task && a.task.b;
     if (!b || !brood.includes(b)) { a.carry = null; a.state = 'decide'; return; }
-    const r = follow(a, dt, fieldToRoomOf(b.ci));
+    const r = follow(a, dt, fieldOfCell(b.ci));
     if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
     else if (r === 2) { a.carry = null; clearFeed(a); a.state = 'decide'; }
   } else if (st === 'rest') {
     a.t -= dt;
-    if (hasN && f3[a.ci] !== UNREACH && f3[a.ci] > 0) follow(a, dt, f3); else wander(a, dt * 0.6, ROOM_NURSERY);
+    if (!validChamber(a.post)) a.post = bestChamber(ROOM_NURSERY, a, c => -broodLoad(c), 0.5);
+    const pf = a.post ? a.post.field : f3;
+    if (hasN && pf[a.ci] !== UNREACH && pf[a.ci] > 0) follow(a, dt, pf); else wander(a, dt * 0.6, ROOM_NURSERY);
     if (a.t <= 0) a.state = 'decide';
   }
+}
+// ---------- escolha de câmara pela lotação ----------
+function chambersOf(type, a) {
+  return world.chambers.filter(c => c.type === type && (!a || c.field[a.ci] !== UNREACH));
+}
+function broodLoad(c) { let n = 0; for (const b of brood) if (world.chamberAt[b.ci] === c.id) n++; return n / Math.max(1, c.cells.length); }
+function junkLoad(c) { let n = 0; for (const i of c.cells) n += world.junk[i]; return n / Math.max(1, c.cells.length * 4); }
+function gardenLoad(c) { let n = 0; for (const i of c.cells) n += world.fungus[i]; return n / Math.max(1, c.cells.length); }
+function bestChamber(type, a, load, jitter = 0.15) {
+  let best = null, bv = Infinity;
+  for (const c of chambersOf(type, a)) {
+    const v = load(c) + Math.random() * jitter + c.field[a.ci] * 0.002;
+    if (v < bv) { bv = v; best = c; }
+  }
+  return best;
+}
+const validChamber = c => c && world.chambers[c.id] === c;
+function fieldOfCell(ci) {
+  const id = world.chamberAt[ci];
+  return id >= 0 && world.chambers[id] ? world.chambers[id].field : fieldToRoomOf(ci);
 }
 function clearTask(a) {
   if (a.task && a.task.b) { if (a.task.b.claim === a.id) a.task.b.claim = 0; if (a.task.b.feedClaim === a.id) a.task.b.feedClaim = 0; }
@@ -646,7 +693,7 @@ function updateBirds(dt) {
       b.x += b.dir * 170 * dt; b.y += Math.sin(b.t * 3) * 12 * dt;
       if (!b.dropped && (b.x - b.tx) * b.dir >= 0) {
         b.dropped = true; sfx('bird');
-        const f = addFx('dropping', b.x, b.y - 8, 8); f.gy = world.top[b.sx] * CS - 1; f.sx = b.sx; f.vy = 0;
+        const f = addFx('dropping', b.x, b.y - 8, 12); f.gy = world.top[b.sx] * CS - 1; f.sx = b.sx; f.vy = 0;
       }
       if (Math.abs(b.x - b.tx) > 1100 && b.dropped) b.gone = true;
       continue;
@@ -806,7 +853,7 @@ function updateFx(dt) {
       if (f.y >= f.gy) {
         f.y = f.gy; f.landed = true; f.t = 0; f.life = 25; sfx('drop');
         (colony.sprouts = colony.sprouts || []).push({ x: f.sx, at: colony.time + 4 });
-        toast('Um sabiá passou e fez cocô no seu terreno… com uma semente dentro! Fique de olho. 🐦', '', 5);
+        toast('Um sabiá passou e deixou cair uma sementinha no seu terreno. Fique de olho! 🐦');
       }
     }
   }
@@ -855,7 +902,7 @@ function updateEvents(dt) {
         plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
-        toast('A semente que veio no cocô do sabiá germinou: nasceu uma muda nova! 🌱', 'good', 5);
+        toast('A sementinha do sabiá germinou: nasceu uma muda nova! 🌱', 'good');
         unlockFact('ornitocoria');
       }
     }
@@ -875,6 +922,47 @@ function updateEvents(dt) {
   piles = piles.filter(p => p.n > 0);
 }
 
+function autoPlan(dt) {
+  if (colony.autoT === undefined) colony.autoT = DAY * 0.9;
+  colony.autoT -= dt;
+  if (colony.autoT > 0) return;
+  colony.autoT = DAY * rr(0.9, 1.5);
+  if (colony.founding || world.stats.plan > 40 || ants.length < 14) return;
+  const st = world.stats, pop = ants.length, need = [];
+  let junk = 0; for (const i of st.trashCells) junk += world.junk[i];
+  if (!st.trashCells.length && pop >= 20) need.push(ROOM_TRASH);
+  else if (st.trashCells.length && junk / (st.trashCells.length * 4) > 0.6) need.push(ROOM_TRASH);
+  if (!st.nurseryCells.length || brood.length > st.nurseryCells.length * 0.9) need.push(ROOM_NURSERY);
+  const fill = fungusTotal() / Math.max(1, st.gardenCells.length);
+  if (!st.gardenCells.length || pop > st.gardenCells.length * 1.5 || fill > 0.8) need.push(ROOM_GARDEN);
+  if (!need.length) return;
+  const type = need[(Math.random() * need.length) | 0];
+  if (planChamber(type)) {
+    const nm = { 2: 'um novo jardim de fungos', 3: 'um novo berçário', 4: 'uma nova lixeira' }[type];
+    toast(`A colônia cresceu: as operárias começaram a cavar ${nm} por conta própria.`, 'good');
+  }
+}
+function planChamber(type) {
+  const anchors = [];
+  for (let i = 0; i < NCELL; i += 3) if (world.cell[i] === DUG && !world.room[i] && cy(i) > SURF + 6 && cy(i) < GH - 12) anchors.push(i);
+  if (!anchors.length) for (const c of world.chambers) anchors.push(c.cells[0]);
+  for (let tries = 0; tries < 30 && anchors.length; tries++) {
+    const a0 = pick(anchors), ax = cx(a0), ay = cy(a0), dir = Math.random() < 0.5 ? -1 : 1;
+    const rx = type === ROOM_GARDEN ? rr(4, 6) : rr(3, 4.5), ry = Math.max(1.6, rx * 0.45);
+    const ccx = Math.round(ax + dir * rr(9, 17)), ccy = Math.round(ay + (type === ROOM_TRASH ? rr(4, 12) : rr(1, 7)));
+    if (ccx - rx < 3 || ccx + rx > GW - 4 || ccy + ry > GH - 5) continue;
+    const room = ellipseCells(ccx, ccy, rx, ry), ring = ellipseCells(ccx, ccy, rx + 2, ry + 2);
+    if (room.some(i => world.cell[i] !== SOIL && world.cell[i] !== MOUND)) continue;
+    if (ring.some(i => world.cell[i] === DUG || world.cell[i] === ROCK || world.room[i] || world.plan[i])) continue;
+    const tunnel = lineCells(ax, ay, Math.round(ccx - dir * (rx - 1)), ccy, 2);
+    if (tunnel.some(i => world.cell[i] === ROCK)) continue;
+    for (const i of tunnel) if (diggable(i)) world.plan[i] = 1;
+    for (const i of room) { world.plan[i] = 1; world.room[i] = type; }
+    world.planDirty = world.roomsDirty = world.fieldsDirty = true;
+    return true;
+  }
+  return false;
+}
 function simStep(dt) {
   colony.time += dt;
   if (world.fieldsDirty && (colony.fieldT -= dt) <= 0) { rebuildFields(); colony.fieldT = 0.25; }
@@ -882,6 +970,7 @@ function simStep(dt) {
   if (colony.assignT <= 0) { assignJobs(); colony.assignT = 1.5; }
   updateWeather(dt);
   updateEvents(dt);
+  autoPlan(dt);
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);
   for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (a.hp <= 0) { a.dead = true; a.cause = 'luta'; } }

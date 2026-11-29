@@ -25,7 +25,7 @@ const FACTS = {
   especies: { t: 'Formigas por todo lado', d: 'Já foram descritas mais de 12 mil espécies de formigas, e devem existir muitas mais. Elas vivem em quase todos os ambientes, menos nas regiões polares.' },
   ambar: { t: 'Um fóssil em âmbar!', d: 'Formigas existem desde o Período Cretáceo — elas viveram junto com os dinossauros. Muitos fósseis foram preservados em resina endurecida, o âmbar.' },
   fossil: { t: 'A formiga "de Marte"', d: 'Na Amazônia foi descoberta uma formiga de linhagem muito antiga, que recebeu o nome Martialis heureka: algo como "achei a formiga vinda de Marte".' },
-  ornitocoria: { t: 'Aves que plantam florestas', d: 'Muitas aves comem frutos e espalham as sementes pelas fezes, longe da planta-mãe. Isso se chama ornitocoria. No Brasil, sabiás e bem-te-vis são grandes "jardineiros" desse jeito.' },
+  ornitocoria: { t: 'Aves que plantam florestas', d: 'Muitas aves comem frutos e, depois da digestão, deixam as sementes caírem longe da planta-mãe. Isso se chama ornitocoria. No Brasil, sabiás e bem-te-vis são grandes "jardineiros" desse jeito.' },
   semente: { t: 'Uma semente enterrada', d: 'As cortadeiras levam para o ninho folhas, flores, frutos e sementes de dezenas de plantas diferentes para cultivar o fungo.' },
   osso: { t: 'Um ossinho antigo', d: 'Os pesquisadores que estudam formigas são chamados de mirmecólogos. Eles escavam ninhos com cuidado para entender como eles são por dentro.' },
   concha: { t: 'Uma conchinha no solo', d: 'Outras formigas cultivadoras de fungo vivem em praias e restingas, em ninhos rasos de areia com uma única entrada.' },

@@ -16,15 +16,15 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 
 // ---------- ícones ----------
 const ICON = {
-  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
-  dig: '<path d="M14 4l6 6M17 7 7.5 16.5M5 14l5 5-3.5 1.5a2 2 0 0 1-2.6-2.6Z"/>',
-  room: '<ellipse cx="12" cy="14" rx="8" ry="5"/><path d="M12 9V3M9 3h6"/>',
-  fill: '<path d="M3 20h18M6 20l2-7h8l2 7M9 13l1-4h4l1 4"/>',
-  leaf: '<path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21 14 11"/>',
-  water: '<path d="M12 3c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>',
-  plant: '<path d="M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9ZM12 11c0-5 4-8 9-8 0 5-3 8-9 8Z"/>',
-  brush1: '<circle cx="12" cy="12" r="3"/>',
-  brush2: '<circle cx="12" cy="12" r="7"/>',
+  hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
+  dig: '<path class="f2" d="M2.5 21.5c1.5-2.6 4-3.6 7-3.6"/><path class="f" d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8z"/><path d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8zM8.2 15.8 18.5 5.5M16 3l5 5"/><circle class="dot" cx="15" cy="19" r="1"/><circle class="dot" cx="19" cy="15.5" r=".8"/>',
+  room: '<path class="f2" d="M2 7.5h20v14H2z"/><ellipse class="f" cx="12" cy="15" rx="7.5" ry="4.2"/><path d="M2 7.5h20M12 7.5v6.5"/><ellipse cx="12" cy="15" rx="7.5" ry="4.2"/><ellipse class="egg" cx="9.5" cy="16" rx="1.4" ry="1"/><ellipse class="egg" cx="12.5" cy="16.4" rx="1.4" ry="1"/><ellipse class="egg" cx="15" cy="15.8" rx="1.2" ry=".9"/>',
+  fill: '<path class="f2" d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7z"/><path d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7zM12 2.5v8M8.8 7.5 12 10.7l3.2-3.2"/><circle class="dot" cx="8" cy="18" r=".9"/><circle class="dot" cx="14.5" cy="17.5" r=".9"/><circle class="dot" cx="11.5" cy="19.5" r=".7"/>',
+  leaf: '<path class="f" d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11Z"/><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l4.5-4.5M8.5 16.5C12 13 15.5 9 18 6.5M11 14l-.5-3.2M13.6 11.3l3 .4M12.3 12.7l-.3-.1"/>',
+  water: '<path class="f" d="M4 10.5h10.5v8a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M4 10.5h10.5v8a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 18.5zM14.5 13l5-4.5M18.5 7.5l2.5 2.5M4 12.5a3 3 0 0 1 0-6h4.5a3 3 0 0 1 3 3v1"/><path class="drop" d="M20.6 13.5v1.2M18.8 15.8v1.2M21.6 17v1.2"/>',
+  plant: '<path class="f2" d="M3.5 21c1.5-3 4.6-4.5 8.5-4.5s7 1.5 8.5 4.5z"/><path class="f" d="M12 12.5C7.5 12.5 5.5 10 5.5 5.5c4.5 0 6.5 2.5 6.5 7z"/><path class="f" d="M12 11c0-4.5 2.4-7 7-7 0 4.5-2.4 7-7 7z"/><path d="M3.5 21c1.5-3 4.6-4.5 8.5-4.5s7 1.5 8.5 4.5zM12 16.5V9.5M12 12.5C7.5 12.5 5.5 10 5.5 5.5c4.5 0 6.5 2.5 6.5 7zM12 11c0-4.5 2.4-7 7-7 0 4.5-2.4 7-7 7z"/>',
+  brush1: '<circle class="f" cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8" stroke-dasharray="2 3" opacity=".45"/>',
+  brush2: '<circle class="f" cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3" opacity=".5"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
   play: '<path d="m8 5 11 7-11 7z"/>',
   tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
@@ -168,7 +168,7 @@ function saveGame() {
     const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
     const data = {
       v: 4, t: Date.now(), gw: GW, gh: GH, seed: world.seed,
-      cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq),
+      cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci]),
@@ -208,9 +208,17 @@ function loadGame(str) {
   }
   Object.assign(colony, data.colony); colony.raid = null;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
+  if (data.junk) {
+    const oj = new Uint8Array(ow * oh); rleDecode(data.junk, oj);
+    for (let i = 0; i < ow * oh; i++) if (oj[i]) { const j = mapI(i); if (j >= 0 && j < NCELL) world.junk[j] = oj[i]; }
+  }
   for (let x = 0; x < GW; x++) recalcTop(x);
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
   rebuildFields();
+  if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras
+    const tc = world.stats.trashCells; let left = Math.min(colony.trash, tc.length * 4);
+    for (let k = 0; left > 0 && tc.length; k++) { const i = tc[k % tc.length]; if (world.junk[i] < 4) { world.junk[i]++; left--; } if (k > tc.length * 5) break; }
+  }
   for (const [caste, job, age, life, name, ci] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = life; a.name = name; a.state = 'start';
@@ -465,12 +473,11 @@ function drawRoomStuff(t) {
       ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 6, 2.4, 0.5); ctx.fill(); ctx.restore();
     }
   }
-  const tr = world.stats.trashCells;
-  if (tr.length && colony.trash > 0) {
-    const n = Math.min(colony.trash * 2, tr.length * 4);
-    for (let k = 0; k < n; k++) {
-      const i = tr[k % tr.length], x = cx(i) * CS + CS / 2 + (hash1(k * 5) - 0.5) * 7, y = antFloorY(i) + 1 - Math.floor(k / tr.length) * 1.5;
-      ctx.fillStyle = k % 3 ? '#8b8063' : '#a1946f'; ellipse(ctx, x, y, 1.8, 1.3); ctx.fill();
+  for (const i of world.stats.trashCells) {
+    const n = world.junk[i]; if (!n) continue;
+    for (let k = 0; k < n * 2; k++) {
+      const x = cx(i) * CS + CS / 2 + (hash1(i * 7 + k * 5) - 0.5) * 8, y = antFloorY(i) + 1.5 - Math.floor(k / 2) * 1.6;
+      ctx.fillStyle = (i + k) % 3 ? '#8b8063' : '#a1946f'; ellipse(ctx, x, y, 1.9, 1.3); ctx.fill();
     }
   }
 }
@@ -517,8 +524,12 @@ function drawFx(t) {
       ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, 11, 4.5, 0); ctx.fill(); ctx.restore();
     }
     else if (f.type === 'dropping') {
-      if (!f.landed) { ctx.fillStyle = '#f2efe6'; ellipse(ctx, f.x, f.y, 2.4, 3); ctx.fill(); ctx.fillStyle = '#5b4632'; ellipse(ctx, f.x + 0.6, f.y + 0.8, 1.2, 1.2); ctx.fill(); }
-      else { const a = Math.min(1, (f.life - f.t) / 3); ctx.fillStyle = `rgba(240,236,224,${0.9 * a})`; ellipse(ctx, f.x, f.y, 5, 1.8); ctx.fill(); ctx.fillStyle = `rgba(90,70,50,${0.8 * a})`; ellipse(ctx, f.x + 1, f.y - 0.6, 1.4, 1); ctx.fill(); ellipse(ctx, f.x - 1.6, f.y - 0.4, 1, 0.8); ctx.fill(); }
+      if (!f.landed) {
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.t * 6);
+        ctx.fillStyle = '#7a4a24'; ellipse(ctx, 0, 0, 1.8, 2.8); ctx.fill();
+        ctx.fillStyle = 'rgba(255,230,180,.6)'; ellipse(ctx, -0.5, -0.8, 0.6, 1); ctx.fill(); ctx.restore();
+        ctx.strokeStyle = 'rgba(255,250,230,.5)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(f.x, f.y - 4); ctx.lineTo(f.x, f.y - 12); ctx.stroke();
+      } else { const a = Math.min(1, (f.life - f.t) / 3); ctx.fillStyle = `rgba(122,74,36,${a})`; ellipse(ctx, f.x, f.y, 2.6, 1.6); ctx.fill(); ctx.fillStyle = `rgba(150,105,60,${0.5 * a})`; ellipse(ctx, f.x, f.y + 0.8, 5, 1.2); ctx.fill(); }
     }
     else if (f.type === 'poof') { ctx.fillStyle = `rgba(150,105,60,${0.5 * (1 - u)})`; for (let k = 0; k < 6; k++) { const a2 = k / 6 * TAU; ellipse(ctx, f.x + Math.cos(a2) * u * 14, f.y - 3 + Math.sin(a2) * u * 6, 3 + u * 3, 2 + u * 2); ctx.fill(); } }
     else if (f.type === 'target') { ctx.strokeStyle = `rgba(220,40,30,${1 - u})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y - 2, 4 + u * 30, 0, TAU); ctx.stroke(); }
@@ -718,7 +729,7 @@ function buildHUD() {
     const b = document.createElement('button');
     b.id = 'tool-' + t.id; b.title = t.tip;
     b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
-    if (['leaf', 'water', 'plant'].includes(t.id)) b.classList.add('tool-' + t.id);
+    b.classList.add('tool-' + t.id);
     b.onclick = () => { audioInit(); sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
     nav.append(b);
   }
@@ -890,14 +901,27 @@ function showInspect(a) {
 }
 function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = ''; S.follow = null; }
 
+// fila de avisos: no máximo 2 na tela; o tempo acompanha o tamanho do texto
 let toastQ = [];
-function toast(html, kind = '', secs = 3.2) {
+function toast(html, kind = '', secs = 0) {
   const box = $('toast');
-  if ([...box.children].some(c => c.dataset.html === html)) return;
-  const m = document.createElement('div'); m.className = 'msg ' + kind; m.innerHTML = html; m.dataset.html = html;
-  box.append(m);
-  while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => { m.classList.add('out'); setTimeout(() => m.remove(), 450); }, secs * 1000);
+  if ([...box.children].some(c => c.dataset.html === html) || toastQ.some(q => q.html === html)) return;
+  const plain = html.replace(/<[^>]+>/g, '');
+  const dur = Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
+  const item = { html, kind, dur };
+  if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
+  else toastQ.push(item);
+  while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert'); toastQ.splice(k < 0 ? 0 : k, 1); }
+  pumpToasts();
+}
+function pumpToasts() {
+  const box = $('toast');
+  while (box.querySelectorAll('.msg:not(.out)').length < 2 && toastQ.length) {
+    const q = toastQ.shift();
+    const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.html; m.dataset.html = q.html;
+    box.append(m);
+    setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
+  }
 }
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
