@@ -22,10 +22,10 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - Conta só com **usuário e senha** (o e-mail é opcional e serve apenas para recuperar a senha).
 - O save continua no navegador e é sincronizado com o Supabase a cada 30 s e ao sair, comprimido (gzip + base64, ~3–4 KB por colônia). O terreno é regenerado a partir da semente; o save guarda só o que o jogador mudou.
 - Quem joga sem conta e depois cria uma leva o formigueiro junto; em outro aparelho vale o save mais recente.
-- Banco:  (tabelas , ,  com RLS: cada jogador só acessa o próprio save).
-- Funções:  (cadastro sem confirmação de e-mail) e  (código de 6 dígitos, 10 min, 5 tentativas).
-- **Recuperação por e-mail:** para ativar, crie uma conta no [Resend](https://resend.com), verifique um domínio e defina os segredos  e  (ex.: ) nas Edge Functions do projeto. Sem isso, o restante funciona e o jogo avisa que a recuperação ainda não está ativa.
-- Configuração do cliente em  (URL e chave pública do projeto).
+- Banco: `supabase/migrations/` (tabelas `profiles`, `saves` e `reset_codes`, com RLS: cada jogador só acessa o próprio save).
+- Funções: `supabase/functions/criar-conta` (cadastro sem confirmação de e-mail) e `supabase/functions/recuperar-senha` (código de 6 dígitos, 10 min, 5 tentativas).
+- **Recuperação por e-mail:** para ativar, crie uma conta no [Resend](https://resend.com), verifique um domínio e defina os segredos `RESEND_API_KEY` e `RESEND_FROM` (ex.: `Meu, Formigueiro <nao-responda@seudominio.com.br>`) nas Edge Functions do projeto. Sem isso, o restante funciona e o jogo avisa que a recuperação ainda não está ativa.
+- Configuração do cliente em `js/cloud-config.js` (URL e chave pública do projeto).
 
 ## Estrutura
 
