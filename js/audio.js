@@ -55,7 +55,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
@@ -70,8 +70,38 @@ function sfx(kind) {
     case 'find': [784, 988, 1318].forEach((f, k) => tone(f, 0.5, 'triangle', 0.1, 0, k * 0.1)); break;
     case 'alarm': tone(880, 0.15, 'square', 0.04); tone(660, 0.15, 'square', 0.04, 0, 0.17); break;
     case 'birth': tone(990, 0.12, 'sine', 0.05, 200); break;
-    case 'bird': chirp(); break;
+    case 'bird': bemtevi(); break;
+    case 'scare': [0, 0.07, 0.14].forEach(d => tone(rr(3800, 4400), 0.06, 'triangle', 0.08, -900, d)); noiseBurst(0.25, 3000, 0.05); break;
+    case 'ready': tone(1320, 0.09, 'sine', 0.06, 300); tone(1760, 0.14, 'sine', 0.05, 0, 0.08); break;
+    case 'rally': [440, 554, 659, 880].forEach((f, k) => tone(f, 0.16, 'square', 0.035, 0, k * 0.07)); break;
+    case 'leaf': for (let k = 0; k < 5; k++) noiseBurst(0.07, rr(2500, 4500), 0.03); tone(520, 0.12, 'sine', 0.05, 180); break;
+    case 'rainpour': noiseBurst(1.6, 2200, 0.09); break;
+    case 'sprout': tone(330, 0.1, 'sine', 0.1, 400); tone(660, 0.18, 'triangle', 0.06, 300, 0.08); break;
   }
+}
+// canto do bem-te-vi: "bem" · "te" · "viiii" (a última sílaba longa, sobe e desce)
+function bemtevi() {
+  if (!SND.ctx) return;
+  const ctx = SND.ctx, t0 = ctx.currentTime + 0.02;
+  const syl = (at, dur, f0, f1, f2, vol) => {
+    const t = t0 + at;
+    for (const [mult, v, type] of [[1, vol, 'triangle'], [2, vol * 0.22, 'sine']]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0 * mult, t);
+      o.frequency.linearRampToValueAtTime(f1 * mult, t + dur * 0.35);
+      o.frequency.exponentialRampToValueAtTime(f2 * mult, t + dur);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 32; lg.gain.value = 70 * mult; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012);
+      g.gain.setValueAtTime(v, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(g); g.connect(SND.master);
+      o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+    }
+  };
+  syl(0, 0.11, 2300, 2950, 2700, 0.15);     // bem
+  syl(0.18, 0.09, 2700, 3250, 3000, 0.13);  // te
+  syl(0.33, 0.46, 3000, 3950, 2450, 0.19);  // viiii
 }
 function chirp() { const f = rr(2400, 3600); tone(f, 0.09, 'sine', 0.05, 900); tone(f * 0.85, 0.12, 'sine', 0.05, -500, 0.12); }
 function cricket() { const f = rr(4200, 4800); for (let k = 0; k < 3; k++) tone(f, 0.03, 'sine', 0.018, 0, k * 0.05); }

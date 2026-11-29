@@ -24,18 +24,98 @@ const MENU = (() => {
   }
   function slotHTML(s) {
     if (s.empty) return `<div class="slot empty" data-slot="${s.slot}">
-      <button class="slot-main" data-act="new"><span class="slot-num">${s.slot}</span><span class="slot-plus">+</span><span class="slot-name">Novo formigueiro</span><span class="slot-meta">espaço vazio</span></button></div>`;
+      <button class="slot-main" data-act="new"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="slot-plus">+</span></span>
+        <span class="plate"><span class="slot-name">Novo formigueiro</span><span class="slot-meta">toque para começar</span></span></button></div>`;
     return `<div class="slot" data-slot="${s.slot}">
-      <button class="slot-main" data-act="play" title="Jogar"><span class="slot-num">${s.slot}</span>
-        <span class="slot-name">${escH(s.name)}</span>
+      <button class="slot-main" data-act="play" title="Jogar"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="play-badge">▶ Jogar</span></span>
+        <span class="plate"><span class="slot-name">${escH(s.name)}</span>
         <span class="slot-meta">Dia ${s.day || 1} · ${s.ants || 0} formigas</span>
-        <span class="slot-time">${s.cloud ? '☁ ' : ''}${timeAgo(s.t)}</span></button>
+        <span class="slot-time">${s.cloud ? '☁ ' : ''}${timeAgo(s.t)}</span></span></button>
       <div class="slot-tools"><button class="mini-ic" data-act="rename" title="Renomear" aria-label="Renomear">✎</button><button class="mini-ic" data-act="delete" title="Apagar" aria-label="Apagar">🗑</button></div></div>`;
   }
   function render() {
     const m = el(); if (!m) return;
     m.querySelector('.who').innerHTML = whoHTML();
-    m.querySelector('.slots').innerHTML = SLOTS.list().map(slotHTML).join('');
+    const list = SLOTS.list();
+    m.querySelector('.slots').innerHTML = list.map(slotHTML).join('');
+    for (const s of list) drawThumbFor(s);
+  }
+  // ---------- miniaturas pintadas de cada formigueiro ----------
+  const thumbCache = new Map();
+  async function drawThumbFor(s) {
+    const cv = el().querySelector(`.slot[data-slot="${s.slot}"] canvas.thumb`); if (!cv) return;
+    if (s.empty) { cv.getContext('2d').drawImage(emptyThumb(), 0, 0); return; }
+    const key = s.slot + ':' + s.t;
+    let img = thumbCache.get(key);
+    if (!img) {
+      cv.getContext('2d').drawImage(emptyThumb(), 0, 0);
+      const d = await SLOTS.peek(s.slot);
+      if (!d) return;
+      img = makeThumb(d.str); if (!img) return;
+      thumbCache.set(key, img);
+    }
+    const live = el().querySelector(`.slot[data-slot="${s.slot}"] canvas.thumb`);
+    if (live) live.getContext('2d').drawImage(img, 0, 0);
+  }
+  let _empty = null;
+  function emptyThumb() {
+    if (_empty) return _empty;
+    const c = makeCanvas(240, 120), g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, 0, 40); sky.addColorStop(0, '#b9d6e3'); sky.addColorStop(1, '#f1e6c6');
+    g.fillStyle = sky; g.fillRect(0, 0, 240, 40);
+    for (let y = 36; y < 120; y += 2) { g.fillStyle = rgb(soilColorAt((y - 36) * 9)); g.fillRect(0, y, 240, 2); }
+    g.fillStyle = '#7e9e45'; g.fillRect(0, 34, 240, 4);
+    grain(g, 240, 120);
+    return (_empty = c);
+  }
+  function grain(g, w, h) {
+    if (!ART.paper) return;
+    g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.25; g.fillStyle = g.createPattern(ART.paper, 'repeat'); g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
+  function makeThumb(str) {
+    let p; try { p = JSON.parse(str); } catch (e) { return null; }
+    const gw = p.gw || 220, gh = p.gh || 132, n = gw * gh;
+    const cell = new Uint8Array(n), room = new Uint8Array(n), fun = new Uint8Array(n);
+    rleDecode(p.cell, cell); rleDecode(p.room, room); rleDecode(p.fungus, fun);
+    // enquadra o ninho (ou o centro, se ainda não houver túneis)
+    let x0 = gw, x1 = 0, y1 = 0, cnt = 0;
+    for (let i = 0; i < n; i++) if (cell[i] === DUG) { const x = i % gw, y = (i / gw) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y > y1) y1 = y; cnt++; }
+    if (!cnt) { x0 = gw / 2 - 20; x1 = gw / 2 + 20; y1 = SURF + 10; }
+    const top = SURF - 12;
+    let h = Math.max(30, y1 - top + 6), w = Math.max(60, x1 - x0 + 16, h * 2); h = Math.ceil(w / 2);
+    let cx0 = Math.round((x0 + x1) / 2 - w / 2); cx0 = clamp(cx0, 0, Math.max(0, gw - w)); w = Math.min(w, gw);
+    const im = new ImageData(w, h), d = im.data;
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const x = cx0 + xx, y = top + yy, o = (yy * w + xx) * 4;
+      if (y >= gh) { d[o] = 90; d[o + 1] = 80; d[o + 2] = 74; d[o + 3] = 255; continue; }
+      const i = y * gw + x, c = cell[i];
+      let col;
+      if (c === AIR) { const k = clamp(yy / 14, 0, 1); col = mixRGB([170, 205, 222], [240, 230, 200], k); if (cell[i + gw] === SOIL && y < SURF + 2) col = [118, 152, 70]; }
+      else if (c === SOIL) col = soilColorAt((y - SURF) * CS);
+      else if (c === MOUND) col = MOUND_RGB;
+      else if (c === ROCK) col = [132, 126, 118];
+      else { // escavado
+        col = [84, 48, 30];
+        if (room[i] === ROOM_GARDEN && fun[i] > 4) col = [236, 233, 218];
+        else if (room[i] === ROOM_NURSERY) col = [150, 96, 78];
+        else if (room[i] === ROOM_ROYAL) col = [140, 92, 46];
+        else if (room[i] === ROOM_TRASH) col = [110, 100, 80];
+      }
+      const nz = (hash1(x * 31 + y * 17) - 0.5) * 14;
+      d[o] = col[0] + nz; d[o + 1] = col[1] + nz; d[o + 2] = col[2] + nz; d[o + 3] = 255;
+    }
+    const small = makeCanvas(w, h); small.getContext('2d').putImageData(im, 0, 0);
+    const out = makeCanvas(240, 120), g = out.getContext('2d');
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(small, 0, 0, 240, 120);
+    // formiguinhas nos túneis
+    const dug = []; for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) { const i = (top + yy) * gw + cx0 + xx; if (top + yy < gh && cell[i] === DUG) dug.push([xx, yy]); }
+    const nAnts = Math.min(40, (p.ants || []).length);
+    g.fillStyle = 'rgba(40,16,6,0.85)';
+    for (let k = 0; k < nAnts && dug.length; k++) { const [xx, yy] = dug[(hash1(k * 977) * dug.length) | 0]; const sx = (xx + 0.5) * 240 / w, sy = (yy + 0.5) * 120 / h; ellipse(g, sx, sy, 1.6, 0.9, hash1(k) * 3); g.fill(); }
+    grain(g, 240, 120);
+    return out;
   }
   async function show() {
     render();

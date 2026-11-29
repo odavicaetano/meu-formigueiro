@@ -336,6 +336,16 @@ function render(dt) {
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
+  for (const v of invaders) if (v.marked > 0) {
+    const pr = 10 + Math.sin(t * 10) * 2;
+    ctx.strokeStyle = 'rgba(220,40,30,0.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(v.x, v.y - 2, pr, 0, TAU); ctx.stroke();
+    ctx.beginPath(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + t; ctx.moveTo(v.x + Math.cos(a) * (pr - 3), v.y - 2 + Math.sin(a) * (pr - 3)); ctx.lineTo(v.x + Math.cos(a) * (pr + 4), v.y - 2 + Math.sin(a) * (pr + 4)); } ctx.stroke();
+  }
+  if (colony.rallyT > 0) for (const a of ants) if (a.caste === 'sol' && a.alarmT > 0 && a.x > V.x0 && a.x < V.x1) {
+    ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
+  }
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   if (S.follow && ants.includes(S.follow)) {
     const a = S.follow; ctx.strokeStyle = 'rgba(255,240,190,0.85)'; ctx.lineWidth = 1.2 / sc * 1.5; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * a.s + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
@@ -366,6 +376,7 @@ function render(dt) {
   if (rain > 0.02) drawRain(rain, dt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
+  drawToolCursor(t);
 }
 // papel granulado + vinheta numa única imagem pronta (blend normal, barato)
 function screenOverlay() {
@@ -494,6 +505,21 @@ function drawFx(t) {
     else if (f.type === 'feather') { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.r); ctx.fillStyle = `rgba(110,90,60,${1 - u})`; ellipse(ctx, 0, 0, 4, 1.3); ctx.fill(); ctx.restore(); }
     else if (f.type === 'water') { ctx.fillStyle = `rgba(110,170,220,${0.8 * (1 - u)})`; ellipse(ctx, f.x + f.vx * u, f.y + u * 30, 1.2, 2.2); ctx.fill(); }
     else if (f.type === 'wastepile') { ctx.fillStyle = `rgba(130,120,92,${Math.min(1, (1 - u) * 3)})`; ellipse(ctx, f.x, f.y + 1, 3, 1.4); ctx.fill(); }
+    else if (f.type === 'raincloud') {
+      const a = Math.min(1, f.t * 4, (f.life - f.t) * 2.5), bx = f.x + Math.sin(f.t * 2) * 3, by = f.y - Math.min(1, f.t * 3) * 10 + 10;
+      if (f.t < f.life - 0.5) { ctx.strokeStyle = `rgba(110,170,220,${0.75 * a})`; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k < 14; k++) { const ph = (f.t * 2.2 + hash1(k * 7)) % 1, dx = (hash1(k * 13) - 0.5) * 46; const yy = by + 8 + ph * ((f.gy || by + 90) - by - 8); ctx.moveTo(bx + dx, yy); ctx.lineTo(bx + dx - 1, yy + 6); } ctx.stroke(); }
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#9aa7b4'; for (const [cx2, cy2, r] of [[-20, 4, 13], [0, -3, 17], [19, 3, 13], [6, 7, 13]]) { ellipse(ctx, bx + cx2, by + cy2 + 2, r, r * 0.8); ctx.fill(); }
+      ctx.fillStyle = '#e8edf1'; for (const [cx2, cy2, r] of [[-20, 2, 12], [0, -5, 16], [19, 1, 12], [6, 4, 12]]) { ellipse(ctx, bx + cx2, by + cy2, r, r * 0.8); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    else if (f.type === 'leaffall') {
+      const fall = Math.min(1, f.t / 1.6), y2 = lerp(f.y, f.gy || f.y + 120, smooth(fall)), x2 = f.x + Math.sin(f.t * 5 + f.r) * 10 * (1 - fall);
+      ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 2); ctx.translate(x2, y2); ctx.rotate(f.r + Math.sin(f.t * 6) * 0.8 * (1 - fall));
+      ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, 11, 4.5, 0); ctx.fill(); ctx.restore();
+    }
+    else if (f.type === 'poof') { ctx.fillStyle = `rgba(150,105,60,${0.5 * (1 - u)})`; for (let k = 0; k < 6; k++) { const a2 = k / 6 * TAU; ellipse(ctx, f.x + Math.cos(a2) * u * 14, f.y - 3 + Math.sin(a2) * u * 6, 3 + u * 3, 2 + u * 2); ctx.fill(); } }
+    else if (f.type === 'target') { ctx.strokeStyle = `rgba(220,40,30,${1 - u})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y - 2, 4 + u * 30, 0, TAU); ctx.stroke(); }
     else if (f.type === 'alate') drawAnt(ctx, f.x, f.y, -Math.PI / 2 + Math.sin(f.t * 4 + f.r) * 0.3, f.r > 3 ? 1.4 : 1, 0, false, null, 'alate', t * 4 + f.r, { flying: true, wings: true });
   }
 }
@@ -534,13 +560,14 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   const w = toWorld(e.clientX, e.clientY);
   S.hover = e.pointerType === 'mouse' ? w : null;
+  S.mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size >= 2) {
     const g = pinchState(); if (gesture && g) {
       const before = toWorld(gesture.cx, gesture.cy);
-      cam.z *= g.d / gesture.d; clampCam();
+      S.zoomTarget = 0; cam.z *= g.d / gesture.d; clampCam();
       const after = toWorld(g.cx, g.cy);
       cam.x += before.x - after.x; cam.y += before.y - after.y; clampCam();
       S.follow = null;
@@ -569,15 +596,25 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('pointerleave', () => { S.hover = null; });
+canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (S.mode !== 'play') return;
-  const before = toWorld(e.clientX, e.clientY);
-  cam.z *= Math.exp(-e.deltaY * 0.0015); clampCam();
-  const after = toWorld(e.clientX, e.clientY);
-  cam.x += before.x - after.x; cam.y += before.y - after.y; clampCam();
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  zoomTo((S.zoomTarget || cam.z) * Math.exp(-clamp(dy, -240, 240) * 0.0011), e.clientX, e.clientY);
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+// zoom com animação: chega no alvo aos poucos, mantendo o ponto sob o mouse
+function camZMin() { const b = baseScale(); return Math.max(SW / (WW * b), SH / ((WH - SKY_TOP) * b)) * 1.001; }
+function zoomTo(z, sx, sy) { S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
+function updateZoom(dt) {
+  if (!S.zoomTarget) return;
+  const a = S.zoomAnchor, before = toWorld(a.x, a.y);
+  cam.z = lerp(cam.z, S.zoomTarget, 1 - Math.exp(-dt * 10));
+  if (Math.abs(cam.z - S.zoomTarget) < 0.001) { cam.z = S.zoomTarget; S.zoomTarget = 0; }
+  clampCam();
+  const after = toWorld(a.x, a.y);
+  cam.x += before.x - after.x; cam.y += before.y - after.y; clampCam();
+}
 function pinchState() {
   const a = [...pointers.values()]; if (a.length < 2) return null;
   return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.max(20, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) };
@@ -587,15 +624,20 @@ addEventListener('keydown', e => {
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
   const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 5: 'leaf', 6: 'water', 7: 'plant' }[e.key];
   if (k) selectTool(k);
-  if (e.key === '+' || e.key === '=') { cam.z *= 1.2; clampCam(); }
-  if (e.key === '-') { cam.z /= 1.2; clampCam(); }
+  if (e.key === '+' || e.key === '=') zoomTo((S.zoomTarget || cam.z) * 1.25, SW / 2, SH / 2);
+  if (e.key === '-') zoomTo((S.zoomTarget || cam.z) / 1.25, SW / 2, SH / 2);
   if (e.key === 'Escape') { selectTool('hand'); hideInspect(); }
 });
 
 function tryHit(w, ptype) {
   const tol = (ptype === 'touch' ? 26 : 16) / scale() + 4;
-  for (const b of birds) if (b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('bird'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
-  if (invaders.length && squishAt(w.x, w.y, tol + 6)) return true;
+  for (const b of birds) if (b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('scare'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
+  if (invaders.length && rallyAt(w.x, w.y, tol + 10)) {
+    sfx('rally');
+    const sol = ants.filter(a => a.caste === 'sol').length;
+    if (!S.rallyTip) { S.rallyTip = true; toast(sol ? 'Alarme! Os soldados estão a caminho dessa invasora.' : 'Alarme! Sem soldados ainda — as operárias vão defender.', 'alert', 4); }
+    return true;
+  }
   return false;
 }
 function onTap(w) {
@@ -617,12 +659,13 @@ function surfaceTool(w) {
   const now = colony.time;
   if (S.tool === 'leaf') {
     if (now < colony.leafPileT) return toast(`As folhas estão sendo colhidas… espere ${Math.ceil(colony.leafPileT - now)} s.`);
-    piles.push({ x, n: 7 }); colony.leafPileT = now + 25; sfx('drop');
+    piles.push({ x, n: 7 }); colony.leafPileT = now + TOOL_CD.leaf; sfx('leaf');
+    for (let k = 0; k < 9; k++) { const f = addFx('leaffall', x * CS + rr(-26, 26), gy - rr(110, 190)); f.gy = gy - rr(1, 5); f.col = pick(LEAF_COLS); f.life = 3.2; }
     for (let k = 0; k < 5; k++) addFx('sparkle', x * CS + rr(-8, 8), gy - rr(2, 10));
   } else if (S.tool === 'water') {
     if (now < colony.waterToolT) return toast(`O regador está enchendo… ${Math.ceil(colony.waterToolT - now)} s.`);
-    colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + 12; sfx('water');
-    for (let k = 0; k < 24; k++) addFx('water', x * CS + rr(-24, 24), gy - rr(30, 60));
+    colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + TOOL_CD.water; sfx('rainpour');
+    const cl = addFx('raincloud', x * CS, gy - 95); cl.gy = gy;
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
     if (colony.moist > 92) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
   } else if (S.tool === 'plant') {
@@ -630,7 +673,8 @@ function surfaceTool(w) {
     if (plants.some(p => Math.abs(p.x - x) < 6)) return toast('Muito perto de outra planta.');
     if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return toast('Plante sobre a grama, longe dos olheiros e do monte de terra.');
     if (now < colony.plantT) return toast(`Espere ${Math.ceil(colony.plantT - now)} s para plantar de novo.`);
-    plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + 20; sfx('drop');
+    plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + TOOL_CD.plant; sfx('sprout');
+    addFx('poof', x * CS + CS / 2, gy - 2); for (let k = 0; k < 8; k++) addFx('sparkle', x * CS + rr(-10, 10), gy - rr(4, 22));
     toast('Muda plantada! Em pouco tempo ela terá folhas.', 'good');
   }
 }
@@ -670,7 +714,8 @@ function buildHUD() {
     if (t.id === 'sep') { nav.append(document.createElement('hr')); continue; }
     const b = document.createElement('button');
     b.id = 'tool-' + t.id; b.title = t.tip;
-    b.innerHTML = (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
+    b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
+    if (['leaf', 'water', 'plant'].includes(t.id)) b.classList.add('tool-' + t.id);
     b.onclick = () => { audioInit(); sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
     nav.append(b);
   }
@@ -697,6 +742,65 @@ function buildHUD() {
   $('goalsToggle').onclick = () => { $('goals').classList.toggle('collapsed'); $('goalsToggle').textContent = $('goals').classList.contains('collapsed') ? '+' : '–'; };
   $('btnRevoada').onclick = revoada;
   refreshTools();
+}
+const TOOL_CD = { leaf: 25, water: 12, plant: 20 };
+// 0..1: quanto a ferramenta já recarregou
+function toolCharge(id) {
+  const until = id === 'leaf' ? colony.leafPileT : id === 'water' ? colony.waterToolT : id === 'plant' ? colony.plantT : 0;
+  if (!TOOL_CD[id]) return 1;
+  return clamp(1 - ((until || 0) - colony.time) / TOOL_CD[id], 0, 1);
+}
+function updateToolCharges() {
+  for (const id of ['leaf', 'water', 'plant']) {
+    const b = $('tool-' + id); if (!b) continue;
+    const c = toolCharge(id), was = b.dataset.ready === '1', now = c >= 1;
+    b.style.setProperty('--charge', c.toFixed(3));
+    b.classList.toggle('charging', !now);
+    if (now && !was && b.dataset.ready !== undefined) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); if (S.tool === id) sfx('ready'); }
+    b.dataset.ready = now ? '1' : '0';
+  }
+  const item = ['leaf', 'water', 'plant'].includes(S.tool);
+  canvas.style.cursor = S.mode !== 'play' ? 'default' : item ? 'none' : ['dig', 'room', 'fill'].includes(S.tool) ? 'crosshair' : 'grab';
+}
+// cursor desenhado: nuvem enche de água, folha fica verde, muda cresce
+function drawToolCursor(t) {
+  if (!S.mouse || !['leaf', 'water', 'plant'].includes(S.tool) || S.mode !== 'play') return;
+  const g = ctx, c = toolCharge(S.tool), ready = c >= 1, x = S.mouse.x, y = S.mouse.y;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.save(); g.translate(x, y); g.scale(1.4, 1.4);
+  const bob = ready ? Math.sin(t * 5) * 1.5 : 0;
+  g.translate(0, bob);
+  g.fillStyle = 'rgba(40,20,5,0.18)'; ellipse(g, 2, 22, 16, 4); g.fill();
+  if (S.tool === 'water') {
+    const cloud = () => { g.beginPath(); for (const [cx, cy, r] of [[-11, 2, 9], [0, -4, 12], [12, 1, 9], [3, 5, 10]]) { g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, TAU); } };
+    cloud(); g.fillStyle = '#f4f1ea'; g.fill();
+    g.save(); cloud(); g.clip();
+    const top = 15 - c * 32; g.fillStyle = ready ? '#5ea6d8' : '#8cc2e6'; g.fillRect(-24, top, 48, 40);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-24, top, 48, 2);
+    g.restore();
+    cloud(); g.strokeStyle = 'rgba(60,70,90,0.55)'; g.lineWidth = 1.5; g.stroke();
+    if (ready) { g.strokeStyle = '#5ea6d8'; g.lineWidth = 2; g.lineCap = 'round'; for (let k = 0; k < 3; k++) { const ph = (t * 1.8 + k / 3) % 1; g.globalAlpha = 1 - ph; g.beginPath(); g.moveTo(-8 + k * 8, 16 + ph * 12); g.lineTo(-9 + k * 8, 20 + ph * 12); g.stroke(); } g.globalAlpha = 1; }
+  } else if (S.tool === 'leaf') {
+    g.rotate(-0.6 + (ready ? Math.sin(t * 4) * 0.12 : 0));
+    g.translate(-12, 0);
+    leafShape(g, 26, 11, 0); g.fillStyle = '#e9e2c9'; g.fill();
+    g.save(); leafShape(g, 26, 11, 0); g.clip(); g.fillStyle = ready ? '#6f9a3c' : '#9bbd6a'; g.fillRect(0, -12, 26 * c, 24); g.restore();
+    leafShape(g, 26, 11, 0); g.strokeStyle = 'rgba(50,70,20,0.7)'; g.lineWidth = 1.3; g.stroke();
+    g.strokeStyle = 'rgba(245,250,220,0.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(2, 0); g.lineTo(23, 0); g.stroke();
+  } else {
+    g.fillStyle = '#8a5a33'; ellipse(g, 0, 14, 12, 5); g.fill();
+    const h = 4 + c * 16;
+    g.strokeStyle = '#4f7d2f'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 12); g.quadraticCurveTo(2, 12 - h * 0.5, 0, 12 - h); g.stroke();
+    if (c > 0.35) { g.save(); g.translate(0, 12 - h * 0.7); g.rotate(-2.4); leafShape(g, 9 * c, 4 * c, 0); g.fillStyle = '#7fae45'; g.fill(); g.restore(); }
+    if (c > 0.6) { g.save(); g.translate(0, 12 - h * 0.85); g.rotate(-0.6); leafShape(g, 10 * c, 4.5 * c, 0); g.fillStyle = '#6f9a3c'; g.fill(); g.restore(); }
+  }
+  g.restore();
+  // anel de carga
+  if (!ready) {
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.strokeStyle = 'rgba(60,40,20,0.2)'; g.lineWidth = 3; g.beginPath(); g.arc(x + 28, y - 25, 8, 0, TAU); g.stroke();
+    g.strokeStyle = '#b5532c'; g.beginPath(); g.arc(x + 28, y - 25, 8, -Math.PI / 2, -Math.PI / 2 + TAU * c); g.stroke();
+  }
 }
 function selectTool(id) {
   S.tool = id; refreshTools();
@@ -1073,10 +1177,12 @@ function frame(now) {
         unlockFact('agricultoras', false);
       }
     }
+    updateZoom(dtR);
     if (S.follow && ants.includes(S.follow)) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     render(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
+    updateToolCharges();
     S.hudT -= dtR; if (S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
     S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
   }

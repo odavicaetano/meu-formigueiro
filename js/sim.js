@@ -523,9 +523,25 @@ function guardAI(a, dt) {
   }
 }
 function combatMove(a, dt) {
-  const f = world.fields.inv;
-  if (f[a.ci] === UNREACH || f[a.ci] > 40) return false;
-  follow(a, dt, f, 1.25);
+  const f = world.fields.inv, rally = colony.rallyT > 0;
+  if (f[a.ci] === UNREACH || (!rally && f[a.ci] > 40)) return false;
+  follow(a, dt, f, rally ? (a.caste === 'sol' ? 1.9 : 1.5) : 1.25);
+  return true;
+}
+// o jogador aponta uma invasora: soldados (e operárias próximas) correm até ela
+function rallyAt(wx, wy, r) {
+  let hit = null, bd = r * r;
+  for (const v of invaders) { const d = (v.x - wx) ** 2 + (v.y - wy) ** 2; if (d < bd) { bd = d; hit = v; } }
+  if (!hit) return false;
+  hit.marked = 8;
+  colony.rallyT = 8; colony.invT = 0;
+  let helpers = 0;
+  for (const a of ants) {
+    if (a.caste === 'queen' || a.carry) continue;
+    if (a.caste === 'sol') a.alarmT = 10;
+    else if (helpers < 10 && Math.abs(a.x - hit.x) + Math.abs(a.y - hit.y) < 420) { a.alarmT = 8; helpers++; }
+  }
+  addFx('target', hit.x, hit.y, 1.2); addFx('alarm', hit.x, hit.y);
   return true;
 }
 
@@ -579,14 +595,16 @@ function updateInvader(a, dt) {
 }
 function resolveCombat(dt) {
   if (!invaders.length) return;
-  const cells = [];
+  const cells = [], marked = invaders.some(v => v.marked > 0);
+  colony.rallyT = Math.max(0, (colony.rallyT || 0) - dt);
   for (const v of invaders) {
-    cells.push(v.ci);
+    if (!marked || v.marked > 0) cells.push(v.ci);
+    if (v.marked > 0) v.marked -= dt;
     for (const a of ants) {
       if (a.caste === 'queen' && Math.abs(a.x - v.x) > 14) continue;
       const dx = a.x - v.x, dy = a.y - v.y;
       if (dx * dx + dy * dy < 81) {
-        const dmgToV = a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7;
+        const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1);
         v.hp -= dmgToV * dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * dt;
         a.chew = true; v.chew = true;
         if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }
@@ -618,6 +636,7 @@ function spawnBird() {
   const tgt = pick(foragers), dir = Math.random() < 0.5 ? 1 : -1;
   birds.push({ x: tgt.x - dir * 500, y: -120, dir, state: 'fly', tx: tgt.x - dir * 18, t: 0, pecks: 0 });
   toast('Um bem-te-vi está caçando formigas! Toque nele para espantar.', 'alert', 5);
+  sfx('bird');
   unlockFact('passaro');
 }
 function updateBirds(dt) {
@@ -626,7 +645,7 @@ function updateBirds(dt) {
     if (b.state === 'fly') {
       const gx = clamp(Math.round(b.tx / CS), 1, GW - 2), gy = world.top[gx] * CS;
       const dx = b.tx - b.x, dy = gy - b.y, d = Math.hypot(dx, dy);
-      if (d < 4) { b.state = 'land'; b.t = 0; b.y = gy; } else { b.x += dx / d * Math.min(d, 260 * dt); b.y += dy / d * Math.min(d, 260 * dt); b.dir = dx >= 0 ? 1 : -1; }
+      if (d < 4) { b.state = 'land'; b.t = 0; b.y = gy; sfx('bird'); } else { b.x += dx / d * Math.min(d, 260 * dt); b.y += dy / d * Math.min(d, 260 * dt); b.dir = dx >= 0 ? 1 : -1; }
     } else if (b.state === 'land' || b.state === 'peck') {
       const gx = clamp(Math.round(b.x / CS), 1, GW - 2); b.y = world.top[gx] * CS;
       if (b.state === 'land' && b.t > 1.2) { b.state = 'peck'; b.t = 0; }
@@ -639,7 +658,7 @@ function updateBirds(dt) {
           const near2 = ants.filter(a => onSurface(a) && Math.abs(a.x - b.x) < 160);
           if (near2.length) { const tg = pick(near2); b.x += clamp(tg.x - b.dir * 20 - b.x, -30, 30); b.dir = tg.x > b.x ? 1 : -1; }
         }
-        if (Math.random() < 0.3) sfx('bird');
+        if (Math.random() < 0.25) sfx('bird');
         if (b.pecks > 6) leaveBird(b);
       }
     } else if (b.state === 'leave') {
@@ -751,7 +770,9 @@ function emerge(b) {
 // ---------- efeitos ----------
 function addFx(type, x, y, life) {
   if (fx.length > 260) fx.shift();
-  fx.push({ type, x, y, t: 0, life: life || ({ dust: 0.8, splat: 3, alarm: 0.9, sparkle: 1, feather: 2.2, leafdrop: 1.5, water: 1, wastepile: 60, alate: 6 }[type] || 1), vx: rr(-12, 12), vy: rr(-20, -5), r: rr(0, TAU) });
+  const f = { type, x, y, t: 0, life: life || ({ dust: 0.8, splat: 3, alarm: 0.9, sparkle: 1, feather: 2.2, leafdrop: 1.5, water: 1, wastepile: 60, alate: 6, raincloud: 2.4, leaffall: 3, poof: 0.8, target: 1.2 }[type] || 1), vx: rr(-12, 12), vy: rr(-20, -5), r: rr(0, TAU) };
+  fx.push(f);
+  return f;
 }
 function updateFx(dt) {
   for (const f of fx) {

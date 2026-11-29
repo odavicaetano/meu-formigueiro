@@ -55,6 +55,13 @@ const SLOTS = (() => {
     current = s;
     return L ? L.data : null;
   }
+  async function peek(s) {
+    const o = owner(); let L = readLocal(o, s); const C = cloudMeta[s];
+    if (C && (!L || C.t > L.t) && CLOUD.loggedIn) {
+      try { const r = await CLOUD.loadSlot(s); if (r) { L = { name: r.name, t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); } } catch (e) { }
+    }
+    return L && L.data ? { str: L.data, t: L.t } : null;
+  }
   function begin(s, name) { current = s; const o = owner(); const L = readLocal(o, s) || {}; writeLocal(o, s, { ...L, name: name || L.name || `Formigueiro ${s}`, t: Date.now() }); }
   function nameOf(s = current) { const L = readLocal(owner(), s); return (L && L.name) || (cloudMeta[s] && cloudMeta[s].name) || `Formigueiro ${s}`; }
 
@@ -122,7 +129,7 @@ const SLOTS = (() => {
   }
   migrateLegacy();
   return {
-    N, list, refresh, load, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf,
+    N, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },
     get hasPending() { return pending || pushing; },

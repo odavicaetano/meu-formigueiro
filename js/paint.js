@@ -361,7 +361,9 @@ function buildSkyArt() {
     { h: 230, base: [104, 136, 84], top: [128, 156, 92], trees: 22, treeCol: [[78, 108, 60], [92, 124, 66], [104, 132, 70], [70, 96, 56]] },
   ];
   for (const s of specs) {
-    const c = makeCanvas(2400, s.h), g = c.getContext('2d');
+    const PAD = 150; // espaço para as copas das árvores
+    const c = makeCanvas(2400, s.h + PAD), g = c.getContext('2d');
+    g.translate(0, PAD);
     const ph = srr(0, 6);
     g.beginPath(); g.moveTo(0, s.h);
     for (let x = 0; x <= 2400; x += 12) g.lineTo(x, s.h * 0.45 + 34 * Math.sin(x * 0.0026 * TAU / 2.4 + ph) + 16 * Math.sin(x * 0.0105 + ph * 2));
@@ -373,7 +375,9 @@ function buildSkyArt() {
     g.globalCompositeOperation = 'source-over';
     for (let k = 0; k < s.trees; k++) {
       const x = srr(0, 2400), y = s.h * 0.45 + 34 * Math.sin(x * 0.0026 * TAU / 2.4 + ph) + 16 * Math.sin(x * 0.0105 + ph * 2) + 6;
-      paintTree(g, x, y, srr(40, 90) * (s === specs[0] ? 0.7 : 1), s.treeCol);
+      const th = srr(40, 90) * (s === specs[0] ? 0.7 : 1), st = _seed;
+      paintTree(g, x, y, th, s.treeCol);
+      if (x < 120 || x > 2280) { const keep = _seed; _seed = st; paintTree(g, x < 120 ? x + 2400 : x - 2400, y, th, s.treeCol); _seed = keep; }
     }
     ART.hills.push(c);
   }

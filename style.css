@@ -302,3 +302,63 @@ button.chip { min-height: 34px; padding: 5px 12px; font-size: 13.5px; border-rad
   .slot-form { padding: 12px 12px 12px 50px; }
   .slot-name { font-size: 17px; }
 }
+
+/* ---------- carga das ferramentas ---------- */
+#tools button .charge { position: absolute; left: 3px; right: 3px; bottom: 3px; height: calc((100% - 6px) * var(--charge, 1)); border-radius: 10px; pointer-events: none; transition: height .15s linear; opacity: 0; }
+#tools button.charging .charge { opacity: 1; }
+#tools button.tool-water .charge { background: linear-gradient(rgba(120,180,225,.45), rgba(80,150,210,.55)); }
+#tools button.tool-leaf .charge { background: linear-gradient(rgba(150,190,90,.45), rgba(100,150,60,.55)); }
+#tools button.tool-plant .charge { background: linear-gradient(rgba(170,200,110,.4), rgba(110,160,70,.5)); }
+#tools button.charging svg, #tools button.charging span { opacity: .55; }
+#tools button svg, #tools button span { position: relative; z-index: 1; }
+#tools button.pop { animation: toolPop .55s cubic-bezier(.2,1.6,.4,1); }
+@keyframes toolPop { 0% { transform: scale(1); } 35% { transform: scale(1.18) rotate(-4deg); } 100% { transform: scale(1); } }
+
+/* ---------- menu: formigueiros de vidro emoldurados ---------- */
+.slot { height: auto; min-height: 0; background: none; border: 0; box-shadow: none; }
+.slot:not(.editing):hover { transform: translateY(-4px) rotate(-0.6deg); box-shadow: none; }
+.slot .slot-main { min-height: 0; padding: 0; gap: 0; justify-content: flex-start; align-items: stretch; }
+.slot .frame {
+  position: relative; display: block; aspect-ratio: 2 / 1; width: 100%;
+  border: 7px solid #8a5a33; border-radius: 14px; overflow: hidden; background: #e8d6a8;
+  box-shadow: inset 0 0 0 2px rgba(255,230,190,.35), 0 6px 0 #5e3a1d, 0 12px 22px rgba(48,30,14,.28);
+  background-image: linear-gradient(#a06a3c, #7a4c28);
+}
+.slot .frame::after { /* brilho do vidro */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,.28) 0 18%, transparent 18% 32%, rgba(255,255,255,.12) 32% 36%, transparent 36%);
+}
+.slot canvas.thumb { display: block; width: 100%; height: 100%; }
+.slot .slot-num { top: 6px; left: 6px; z-index: 2; box-shadow: 0 2px 4px rgba(0,0,0,.25); }
+.slot .plate {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px;
+  margin: 10px auto 0; padding: 7px 14px 8px; width: 92%;
+  background: linear-gradient(#fbf3dc, #ecd9ab); border: 1.5px solid rgba(92,62,34,.3); border-radius: 10px;
+  box-shadow: 0 3px 0 rgba(120,80,40,.25);
+}
+.slot .slot-name { font-size: 18px; }
+.slot.empty { background: none; border: 0; }
+.slot.empty .frame { filter: saturate(.55) brightness(1.05); border-style: dashed; border-color: #b08a5e; }
+.slot.empty .slot-plus { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 46px; color: #fff8ee; text-shadow: 0 2px 8px rgba(80,40,10,.6); z-index: 2; margin: 0; }
+.slot.empty:hover .slot-plus { transform: scale(1.15); transition: transform .2s; }
+.play-badge {
+  position: absolute; right: 8px; bottom: 8px; z-index: 2; background: var(--accent); color: #fff8ee; font-size: 12.5px; font-weight: 800;
+  padding: 4px 10px; border-radius: 99px; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; box-shadow: 0 3px 8px rgba(0,0,0,.25);
+}
+.slot:hover .play-badge, .slot:focus-within .play-badge { opacity: 1; transform: none; }
+.slot-tools { top: 12px; right: 12px; z-index: 3; }
+.slot.editing .slot-form { top: 0; }
+.who { background: linear-gradient(#fbf3dc, #efdfb6); border: 1.5px solid rgba(92,62,34,.25); }
+.who-badge { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+@media (max-width: 700px) {
+  .slot { height: auto; }
+  .slot .slot-main { flex-direction: row; align-items: center; padding: 0; gap: 10px; }
+  .slot .frame { width: 128px; flex: none; border-width: 5px; border-radius: 11px; }
+  .slot .plate { margin: 0; width: auto; flex: 1; align-items: flex-start; text-align: left; padding: 6px 10px; }
+  .slot .slot-num { top: 4px; left: 4px; transform: none; width: 22px; height: 22px; font-size: 12px; }
+  .slot-tools { top: 50%; right: 8px; transform: translateY(-50%); flex-direction: column; }
+  .slot .slot-name { font-size: 16px; }
+  .play-badge { display: none; }
+  .slot.empty .slot-plus { font-size: 30px; }
+  .slot-form { padding: 12px 12px 12px 50px; }
+}
