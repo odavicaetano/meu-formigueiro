@@ -1,0 +1,444 @@
+'use strict';
+// ============================================================
+//  PINTURA: texturas procedurais com pinceladas (estilo guache)
+// ============================================================
+const ART = {};
+
+// paleta de estratos do solo, por profundidade em px abaixo do chão
+const STRATA = [
+  [0, [74, 48, 30]],     // húmus
+  [34, [112, 58, 34]],
+  [120, [150, 70, 38]],  // latossolo vermelho
+  [300, [176, 92, 48]],
+  [520, [196, 128, 70]], // argila ocre
+  [720, [180, 140, 100]],
+  [900, [150, 130, 112]], // saprólito acinzentado
+];
+const STRATA_LUT = (() => {
+  const lut = [];
+  for (let d = 0; d <= 1100; d++) {
+    let k = 0; while (k < STRATA.length - 2 && STRATA[k + 1][0] <= d) k++;
+    const [d0, c0] = STRATA[k], [d1, c1] = STRATA[k + 1];
+    lut.push(mixRGB(c0, c1, smooth(clamp((d - d0) / (d1 - d0), 0, 1))));
+  }
+  return lut;
+})();
+const soilColorAt = (d) => STRATA_LUT[clamp(d | 0, 0, 1100)];
+const groundPx = x => world.top[clamp((x / CS) | 0, 0, GW - 1)] * CS;
+// linha do chão suavizada entre os centros das colunas
+function groundSmooth(x) {
+  const u = x / CS - 0.5, c0 = clamp(Math.floor(u), 0, GW - 1), c1 = clamp(c0 + 1, 0, GW - 1), f = clamp(u - Math.floor(u), 0, 1);
+  const t0 = world.top[c0], t1 = world.top[c1];
+  if (Math.abs(t0 - t1) > 2) return (f < 0.5 ? t0 : t1) * CS;
+  return lerp(t0, t1, smooth(f)) * CS;
+}
+const MOUND_RGB = [184, 96, 52];
+
+function initArt() {
+  ART.soil = makeCanvas(WW, WH); ART.inter = makeCanvas(WW, WH);
+  ART.mask = makeCanvas(WW, WH); ART.comp = makeCanvas(WW, WH);
+  ART.sg = ART.soil.getContext('2d'); ART.ig = ART.inter.getContext('2d');
+  ART.mg = ART.mask.getContext('2d'); ART.cg = ART.comp.getContext('2d');
+  ART.grassTop = (MOUND_LIMIT - 10) * CS;
+  ART.grass = makeCanvas(WW, (SURF + 6) * CS - ART.grassTop); ART.gg = ART.grass.getContext('2d');
+  ART.roomC = makeCanvas(GW, GH); ART.rg = ART.roomC.getContext('2d');
+  ART.planC = makeCanvas(GW, GH); ART.pg = ART.planC.getContext('2d');
+  ART.waterC = makeCanvas(GW, GH); ART.wg = ART.waterC.getContext('2d');
+  ART.waterImg = ART.wg.createImageData(GW, GH);
+  ART.dirty = null;
+  buildSkyArt();
+  buildSprites();
+  ART.paper = buildPaper();
+}
+
+// ---------- solo ----------
+function paintSoil() {
+  const g = ART.sg;
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, WW, WH);
+  // camada base por pixel com ondulação dos estratos
+  const img = g.createImageData(WW, WH), d = img.data;
+  const gTop = new Float32Array(WW);
+  for (let x = 0; x < WW; x++) gTop[x] = groundSmooth(x);
+  srand(world.seed * 7 + 3);
+  const ph = [srr(0, 9), srr(0, 9), srr(0, 9)];
+  const waveX = new Float32Array(WW);
+  for (let x = 0; x < WW; x++) waveX[x] = 14 * Math.sin(x * 0.006 + ph[0]) + 7 * Math.sin(x * 0.019 + ph[1]) + 3 * Math.sin(x * 0.05 + ph[2]);
+  for (let y = 0; y < WH; y++) {
+    for (let x = 0; x < WW; x++) {
+      const p = (y * WW + x) * 4;
+      const c = world.cell[idx((x / CS) | 0, (y / CS) | 0)];
+      if (y < gTop[x] || (c === AIR && y < SURF * CS - 4 * CS)) { d[p + 3] = 0; continue; }
+      const wave = waveX[x];
+      const col = soilColorAt(y - SURF * CS + wave);
+      const n = (hash1(x * 7349 + y * 1931) - 0.5) * 16 + (hash1(((x >> 2) * 131) ^ ((y >> 2) * 977)) - 0.5) * 12;
+      d[p] = col[0] + n; d[p + 1] = col[1] + n * 0.8; d[p + 2] = col[2] + n * 0.6; d[p + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  // pinceladas horizontais de sedimento
+  for (let k = 0; k < 22000; k++) {
+    const x = srr(0, WW), y = srr(SURF * CS - 10, WH);
+    const base = soilColorAt(y - SURF * CS + srr(-30, 30));
+    const kk = srr(-30, 26);
+    g.fillStyle = rgb(base, srr(0.08, 0.28), kk);
+    ellipse(g, x, y, srr(3, 14), srr(1, 3.6), srr(-0.25, 0.25)); g.fill();
+  }
+  // grãos claros e escuros
+  for (let k = 0; k < 9000; k++) {
+    const x = srr(0, WW), y = srr(SURF * CS, WH);
+    g.fillStyle = srnd() < 0.5 ? 'rgba(255,236,200,0.22)' : 'rgba(40,18,8,0.25)';
+    ellipse(g, x, y, srr(0.6, 1.6), srr(0.5, 1.2)); g.fill();
+  }
+  // seixos
+  for (let k = 0; k < 520; k++) {
+    const x = srr(0, WW), y = srr(SURF * CS + 30, WH), r = srr(1.6, 5.5);
+    const base = soilColorAt(y - SURF * CS);
+    g.fillStyle = rgb(base, 0.9, -38); ellipse(g, x + 0.6, y + 0.9, r, r * 0.7, 0); g.fill();
+    g.fillStyle = rgb(mixRGB(base, [205, 190, 170], 0.45), 0.95); ellipse(g, x, y, r, r * 0.7, 0); g.fill();
+    g.fillStyle = 'rgba(255,250,235,0.45)'; ellipse(g, x - r * 0.3, y - r * 0.25, r * 0.4, r * 0.22, -0.4); g.fill();
+  }
+  // raízes perto da superfície
+  g.lineCap = 'round';
+  for (let k = 0; k < 70; k++) {
+    let x = srr(0, WW), y = groundPx(x) + 2, a = Math.PI / 2 + srr(-0.5, 0.5), w = srr(0.8, 2.6);
+    const len = srr(40, 200);
+    g.strokeStyle = `rgba(${srr(40, 70) | 0},${srr(24, 40) | 0},${srr(12, 24) | 0},${srr(0.35, 0.65)})`;
+    g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < len; s += 6) {
+      a += srr(-0.35, 0.35); a = clamp(a, 0.4, Math.PI - 0.4);
+      x += Math.cos(a) * 6; y += Math.sin(a) * 6; g.lineTo(x, y);
+    }
+    g.lineWidth = w; g.stroke();
+  }
+  // pedras (células ROCK) pintadas
+  paintRocks(g);
+  // tesouros visíveis no solo
+  for (const [i, id] of world.treasure) paintTreasure(g, i, id);
+  // células já escavadas/monte (ao carregar jogo salvo)
+  g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < NCELL; i++) if (world.cell[i] === MOUND) moundVisual(i, true);
+  for (let i = 0; i < NCELL; i++) if (world.cell[i] === DUG) carveVisual(i, true);
+}
+function paintRocks(g) {
+  const rc = makeCanvas(WW, WH), r = rc.getContext('2d');
+  for (let i = 0; i < NCELL; i++) if (world.cell[i] === ROCK) {
+    const deep = cy(i) >= GH - 2, h = hash1(i);
+    r.fillStyle = deep ? '#625a54' : rgb([128 + h * 10, 122 + h * 8, 114 + h * 6]);
+    ellipse(r, cx(i) * CS + CS / 2, cy(i) * CS + CS / 2, CS * 1.05, CS * 0.95, h * 3); r.fill();
+  }
+  r.globalCompositeOperation = 'source-atop';
+  srand(world.seed * 5 + 9);
+  for (let k = 0; k < 9000; k++) {
+    const x = srr(0, WW), y = srr(SURF * CS, WH);
+    if (world.cell[cellAt(x, y)] !== ROCK) continue;
+    const v = srnd();
+    r.fillStyle = v < 0.5 ? 'rgba(70,64,60,0.16)' : v < 0.9 ? 'rgba(200,196,186,0.16)' : 'rgba(255,255,250,0.22)';
+    ellipse(r, x, y, srr(1.5, 6), srr(1, 3), srr(0, 3)); r.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  g.shadowColor = 'rgba(30,12,4,0.5)'; g.shadowBlur = 6; g.shadowOffsetY = 3;
+  g.drawImage(rc, 0, 0);
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.globalCompositeOperation = 'source-atop';
+}
+function paintRockCell(g, i) {
+  const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2, h = hash1(i);
+  const deep = cy(i) >= GH - 2;
+  const base = deep ? [96, 88, 82] : [130 + h * 20, 124 + h * 18, 116 + h * 14];
+  g.fillStyle = rgb(base, 1, -22); ellipse(g, x + 1, y + 1.5, CS * 0.95, CS * 0.85); g.fill();
+  g.fillStyle = rgb(base, 1); ellipse(g, x, y, CS * 0.92, CS * 0.8, h * 3); g.fill();
+  g.fillStyle = 'rgba(255,255,245,0.18)'; ellipse(g, x - 2, y - 2, CS * 0.45, CS * 0.25, -0.5); g.fill();
+  if (h > 0.7) { g.strokeStyle = 'rgba(40,35,30,0.35)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x - 3, y); g.lineTo(x, y + 1.5); g.lineTo(x + 3, y - 1); g.stroke(); }
+}
+function paintTreasure(g, i, id) {
+  const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
+  g.save(); g.translate(x, y);
+  if (id === 'ambar') {
+    g.fillStyle = 'rgba(235,150,30,0.9)'; ellipse(g, 0, 0, 7, 5, 0.3); g.fill();
+    g.fillStyle = 'rgba(255,220,120,0.7)'; ellipse(g, -2, -2, 3, 1.5, 0.3); g.fill();
+    g.fillStyle = 'rgba(70,30,10,0.8)'; ellipse(g, 1, 0.5, 2.4, 0.9, 0.3); g.fill();
+  } else if (id === 'semente') {
+    g.fillStyle = '#6b4424'; ellipse(g, 0, 0, 5, 3.6, 0.6); g.fill();
+    g.strokeStyle = '#c59a5e'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-3, 1); g.quadraticCurveTo(0, -2, 3, -1); g.stroke();
+  } else if (id === 'osso') {
+    g.fillStyle = '#efe6d2'; g.rotate(0.3);
+    g.fillRect(-6, -1.3, 12, 2.6);
+    for (const s of [-1, 1]) { ellipse(g, s * 6, -1.4, 1.8, 1.8); g.fill(); ellipse(g, s * 6, 1.4, 1.8, 1.8); g.fill(); }
+  } else if (id === 'concha') {
+    g.fillStyle = '#e9d6c0'; g.beginPath(); g.moveTo(-6, 3); g.quadraticCurveTo(0, -9, 6, 3); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(120,90,60,0.6)'; g.lineWidth = 0.7;
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(0, 3); g.lineTo(k * 2.6, -3 + Math.abs(k)); g.stroke(); }
+  } else {
+    g.strokeStyle = 'rgba(235,225,205,0.9)'; g.lineWidth = 1.2; g.beginPath();
+    for (let a = 0; a < 12; a += 0.3) { const r = a * 0.55; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.stroke();
+  }
+  g.restore();
+}
+
+function paintInterior() {
+  const g = ART.ig;
+  g.fillStyle = '#563220'; g.fillRect(0, 0, WW, WH);
+  srand(world.seed * 13 + 1);
+  for (let k = 0; k < 15000; k++) {
+    const x = srr(0, WW), y = srr(SURF * CS - 40, WH);
+    const deep = clamp((y - SURF * CS) / 900, 0, 1);
+    const base = mixRGB([96, 56, 34], [112, 90, 70], deep);
+    g.fillStyle = rgb(base, srr(0.15, 0.45), srr(-22, 18));
+    ellipse(g, x, y, srr(2, 9), srr(1, 4), srr(-0.6, 0.6)); g.fill();
+  }
+  for (let k = 0; k < 5000; k++) {
+    g.fillStyle = 'rgba(255,220,170,0.08)';
+    ellipse(g, srr(0, WW), srr(SURF * CS, WH), srr(0.5, 1.4), srr(0.5, 1.2)); g.fill();
+  }
+}
+
+// forma de bolha irregular determinística por célula
+function blobPath(g, i, scale = 1) {
+  const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
+  const r = CS * 0.9 * scale;
+  g.beginPath();
+  const a0 = hash1(i * 3 + 1) * TAU;
+  for (let k = 0; k <= 10; k++) {
+    const a = a0 + (k / 10) * TAU;
+    const rr2 = r * (0.9 + 0.2 * hash1(i * 31 + k));
+    const px = x + Math.cos(a) * rr2, py = y + Math.sin(a) * rr2;
+    k ? g.lineTo(px, py) : g.moveTo(px, py);
+  }
+  g.closePath();
+}
+function markDirty(i, pad = 16) {
+  const x = cx(i) * CS, y = cy(i) * CS;
+  const r = { x0: x - pad, y0: y - pad, x1: x + CS + pad, y1: y + CS + pad };
+  const d = ART.dirty;
+  ART.dirty = d ? { x0: Math.min(d.x0, r.x0), y0: Math.min(d.y0, r.y0), x1: Math.max(d.x1, r.x1), y1: Math.max(d.y1, r.y1) } : r;
+}
+function carveVisual(i, bulk = false) {
+  const sg = ART.sg, mg = ART.mg;
+  sg.globalCompositeOperation = 'destination-out';
+  blobPath(sg, i); sg.fillStyle = '#000'; sg.fill();
+  sg.globalCompositeOperation = 'source-over';
+  mg.fillStyle = '#fff'; blobPath(mg, i, 1.02); mg.fill();
+  if (!bulk) { markDirty(i); ART.grassDirty = true; }
+}
+function fillVisual(i) {
+  const sg = ART.sg, mg = ART.mg;
+  const y = cy(i) * CS + CS / 2;
+  mg.globalCompositeOperation = 'destination-out'; blobPath(mg, i, 1.05); mg.fill(); mg.globalCompositeOperation = 'source-over';
+  const base = soilColorAt(y - SURF * CS);
+  sg.fillStyle = rgb(base, 1, -6); blobPath(sg, i, 1.05); sg.fill();
+  for (let k = 0; k < 6; k++) {
+    sg.fillStyle = rgb(base, 0.35, rr(-25, 20));
+    ellipse(sg, cx(i) * CS + rr(0, CS), cy(i) * CS + rr(0, CS), rr(1.5, 4), rr(1, 2.5), rr(-0.4, 0.4)); sg.fill();
+  }
+  // restaura vizinhos ainda escavados
+  for (const [dx, dy] of NB) {
+    const j = i + dy * GW + dx; if (j >= 0 && j < NCELL && world.cell[j] === DUG) carveVisual(j, true);
+  }
+  markDirty(i, 24); ART.grassDirty = true;
+}
+function moundVisual(i, bulk = false) {
+  const sg = ART.sg;
+  const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
+  sg.globalCompositeOperation = 'source-over';
+  const up = world.cell[i - GW] === MOUND ? 0 : 1;
+  sg.fillStyle = rgb(MOUND_RGB, 1, hash1(i) * 16 - 8 + up * 10); blobPath(sg, i, 1.25); sg.fill();
+  if (up) { sg.fillStyle = 'rgba(240,170,110,0.35)'; ellipse(sg, x - 1, y - 3, CS * 0.7, CS * 0.3); sg.fill(); }
+  for (let k = 0; k < 5; k++) {
+    const h = hash1(i * 17 + k);
+    sg.fillStyle = h < 0.5 ? 'rgba(120,52,24,0.45)' : 'rgba(230,160,100,0.4)';
+    ellipse(sg, x + (hash1(i * 5 + k) - 0.5) * 12, y + (hash1(i * 9 + k) - 0.5) * 10, 1 + h * 2.2, 0.8 + h * 1.4); sg.fill();
+  }
+  if (!bulk) { markDirty(i); ART.grassDirty = true; }
+}
+// composição: interior (só onde escavado) + solo com sombra interna
+function composite(rect) {
+  const g = ART.cg;
+  const x0 = clamp(Math.floor(rect.x0), 0, WW), y0 = clamp(Math.floor(rect.y0), 0, WH);
+  const x1 = clamp(Math.ceil(rect.x1), 0, WW), y1 = clamp(Math.ceil(rect.y1), 0, WH);
+  const w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
+  g.save();
+  g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(x0, y0, w, h);
+  g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
+  g.globalCompositeOperation = 'source-in';
+  g.drawImage(ART.inter, x0, y0, w, h, x0, y0, w, h);
+  // sombra do solo projetada para dentro dos túneis
+  const ex = 24, ax = clamp(x0 - ex, 0, WW), ay = clamp(y0 - ex, 0, WH), aw = clamp(x1 + ex, 0, WW) - ax, ah = clamp(y1 + ex, 0, WH) - ay;
+  g.globalCompositeOperation = 'source-atop';
+  g.shadowColor = 'rgba(18,8,2,0.85)'; g.shadowBlur = 9; g.shadowOffsetY = 4; g.shadowOffsetX = 1;
+  g.drawImage(ART.soil, ax, ay, aw, ah, ax, ay, aw, ah);
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; g.shadowOffsetX = 0;
+  g.globalCompositeOperation = 'source-over';
+  g.drawImage(ART.soil, ax, ay, aw, ah, ax, ay, aw, ah);
+  // borda clara na boca dos túneis (luz rasante)
+  g.restore();
+}
+function flushArt() {
+  if (ART.dirty) { composite(ART.dirty); ART.dirty = null; }
+  if (ART.grassDirty && (!ART.grassT || performance.now() - ART.grassT > 250)) { paintGrass(); ART.grassDirty = false; ART.grassT = performance.now(); }
+}
+function fullRepaint() {
+  ART.mg.clearRect(0, 0, WW, WH);
+  paintSoil(); paintInterior();
+  composite({ x0: 0, y0: 0, x1: WW, y1: WH });
+  paintGrass(); paintRooms(); paintPlan();
+}
+
+// ---------- grama ----------
+function paintGrass() {
+  const g = ART.gg, oy = ART.grassTop;
+  g.clearRect(0, 0, ART.grass.width, ART.grass.height);
+  g.lineCap = 'round';
+  for (let x = 0; x < GW; x++) {
+    const t = world.top[x], tc = world.cell[idx(x, t)];
+    if (tc === MOUND || tc === DUG) continue;
+    if (x > 0 && world.cell[idx(x - 1, world.top[x - 1])] === DUG) continue;
+    if (x < GW - 1 && world.cell[idx(x + 1, world.top[x + 1])] === DUG) continue;
+    const gy = t * CS - oy + 2;
+    const n = 5 + ((hash1(x * 91) * 5) | 0);
+    for (let k = 0; k < n; k++) {
+      const h = hash1(x * 131 + k * 17), px = x * CS + h * CS, gy = groundSmooth(px) - oy + 2;
+      const len = 5 + hash1(x * 7 + k) * 13, bend = (hash1(x * 3 + k * 5) - 0.5) * 9;
+      const cols = ['#6f8d3e', '#86a24a', '#5a7a35', '#9db45c', '#a7a35a'];
+      g.strokeStyle = cols[(h * cols.length) | 0];
+      g.lineWidth = 1 + h * 1.3;
+      g.beginPath(); g.moveTo(px, gy + 2); g.quadraticCurveTo(px + bend * 0.3, gy - len * 0.6, px + bend, gy - len); g.stroke();
+    }
+    if (hash1(x * 77) > 0.93) { // florzinha
+      const px = x * CS + 4, py = gy - 10 - hash1(x) * 6;
+      g.strokeStyle = '#5a7a35'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, gy); g.lineTo(px, py); g.stroke();
+      g.fillStyle = hash1(x * 5) > 0.5 ? '#f3d36b' : '#f2efe6';
+      for (let p = 0; p < 5; p++) { ellipse(g, px + Math.cos(p * 1.26) * 2, py + Math.sin(p * 1.26) * 2, 1.6, 1.6); g.fill(); }
+    }
+  }
+  // borda escura do torrão
+  g.fillStyle = 'rgba(50,30,15,0.25)';
+  for (let x = 0; x < GW; x++) { const t = world.top[x]; if (world.cell[idx(x, t)] === SOIL) for (let s = 0; s < CS; s += 2) g.fillRect(x * CS + s, groundSmooth(x * CS + s) - oy, 2, 2); }
+}
+
+// ---------- sobreposições de baixa resolução (suaves quando ampliadas) ----------
+function paintRooms() {
+  const g = ART.rg, img = g.createImageData(GW, GH), d = img.data;
+  for (let i = 0; i < NCELL; i++) {
+    const r = world.room[i]; if (!r) continue;
+    const c = ROOMS[r].color, p = i * 4;
+    d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; d[p + 3] = world.cell[i] === DUG ? 70 : 120;
+  }
+  g.putImageData(img, 0, 0);
+  world.roomsDirty = false;
+}
+function paintPlan() {
+  const g = ART.pg, img = g.createImageData(GW, GH), d = img.data;
+  for (let i = 0; i < NCELL; i++) {
+    if (!world.plan[i] || !diggable(i)) continue;
+    const p = i * 4; d[p] = 255; d[p + 1] = 236; d[p + 2] = 190; d[p + 3] = 150;
+  }
+  g.putImageData(img, 0, 0);
+  world.planDirty = false;
+}
+function paintWater() {
+  const d = ART.waterImg.data, w = world.water;
+  for (let i = 0; i < NCELL; i++) {
+    const v = w[i], p = i * 4;
+    if (v < 0.03) { d[p + 3] = 0; continue; }
+    d[p] = 70; d[p + 1] = 130; d[p + 2] = 170; d[p + 3] = clamp(60 + v * 150, 0, 200);
+  }
+  ART.wg.putImageData(ART.waterImg, 0, 0);
+}
+
+// ---------- céu, colinas, nuvens ----------
+function buildSkyArt() {
+  srand(99);
+  // colinas distantes em duas camadas
+  ART.hills = [];
+  const specs = [
+    { h: 260, base: [150, 172, 160], top: [176, 196, 182], trees: 34, treeCol: [[120, 146, 132], [136, 160, 140], [110, 136, 124]] },
+    { h: 230, base: [104, 136, 84], top: [128, 156, 92], trees: 22, treeCol: [[78, 108, 60], [92, 124, 66], [104, 132, 70], [70, 96, 56]] },
+  ];
+  for (const s of specs) {
+    const c = makeCanvas(2400, s.h), g = c.getContext('2d');
+    const ph = srr(0, 6);
+    g.beginPath(); g.moveTo(0, s.h);
+    for (let x = 0; x <= 2400; x += 12) g.lineTo(x, s.h * 0.45 + 34 * Math.sin(x * 0.0026 * TAU / 2.4 + ph) + 16 * Math.sin(x * 0.0105 + ph * 2));
+    g.lineTo(2400, s.h); g.closePath();
+    const gr = g.createLinearGradient(0, 0, 0, s.h); gr.addColorStop(0, rgb(s.top)); gr.addColorStop(1, rgb(s.base));
+    g.fillStyle = gr; g.fill();
+    g.globalCompositeOperation = 'source-atop';
+    for (let k = 0; k < 2600; k++) { g.fillStyle = rgb(s.base, srr(0.08, 0.2), srr(-20, 24)); ellipse(g, srr(0, 2400), srr(0, s.h), srr(3, 16), srr(2, 6), srr(-0.3, 0.3)); g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+    for (let k = 0; k < s.trees; k++) {
+      const x = srr(0, 2400), y = s.h * 0.45 + 34 * Math.sin(x * 0.0026 * TAU / 2.4 + ph) + 16 * Math.sin(x * 0.0105 + ph * 2) + 6;
+      paintTree(g, x, y, srr(40, 90) * (s === specs[0] ? 0.7 : 1), s.treeCol);
+    }
+    ART.hills.push(c);
+  }
+  // nuvens
+  ART.clouds = [];
+  for (let k = 0; k < 5; k++) {
+    const c = makeCanvas(360, 150), g = c.getContext('2d');
+    for (let j = 0; j < 46; j++) {
+      const x = 180 + srr(-130, 130) * (1 - j / 70), y = 90 + srr(-34, 20) * (j / 46) - Math.abs(srr(0, 20));
+      const r = srr(18, 44);
+      const gr = g.createRadialGradient(x, y - r * 0.3, 2, x, y, r);
+      gr.addColorStop(0, 'rgba(255,253,246,0.55)'); gr.addColorStop(0.7, 'rgba(250,244,232,0.25)'); gr.addColorStop(1, 'rgba(240,232,220,0)');
+      g.fillStyle = gr; ellipse(g, x, y, r, r * 0.8); g.fill();
+    }
+    ART.clouds.push(c);
+  }
+  ART.cloudPos = Array.from({ length: 7 }, (_, k) => ({ x: srr(0, 3000), y: srr(30, 220), s: srr(0.6, 1.3), v: srr(4, 10), k: k % 5 }));
+}
+function paintTree(g, x, y, h, cols) {
+  g.strokeStyle = 'rgba(70,52,38,0.55)'; g.lineWidth = h * 0.06; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + h * 0.05, y - h * 0.5, x - h * 0.02, y - h * 0.7); g.stroke();
+  for (let k = 0; k < 26; k++) {
+    const a = srr(0, TAU), r = Math.sqrt(srnd()) * h * 0.38;
+    g.fillStyle = rgb(pick(cols), srr(0.5, 0.85), srr(-10, 14));
+    ellipse(g, x + Math.cos(a) * r, y - h * 0.78 + Math.sin(a) * r * 0.62, h * srr(0.1, 0.2), h * srr(0.08, 0.15), srr(0, TAU)); g.fill();
+  }
+}
+function buildPaper() {
+  const c = makeCanvas(256, 256), g = c.getContext('2d');
+  const img = g.createImageData(256, 256), d = img.data;
+  for (let i = 0; i < 256 * 256; i++) {
+    const n = hash1(i * 2654435761 >>> 0) * 0.6 + hash1((i >> 3) * 97) * 0.4;
+    const v = 128 + (n - 0.5) * 70; d[i * 4] = v; d[i * 4 + 1] = v * 0.96; d[i * 4 + 2] = v * 0.88; d[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  for (let k = 0; k < 220; k++) { g.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '60,40,20'},0.06)`; g.lineWidth = rr(0.5, 1.5); g.beginPath(); const x = rr(0, 256), y = rr(0, 256); g.moveTo(x, y); g.lineTo(x + rr(-20, 20), y + rr(-6, 6)); g.stroke(); }
+  return c;
+}
+
+// ---------- sprites (fungo, folhas) ----------
+function buildSprites() {
+  ART.fungus = [];
+  for (let k = 0; k < 6; k++) {
+    const c = makeCanvas(40, 40), g = c.getContext('2d');
+    for (let j = 0; j < 22; j++) {
+      const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 12;
+      const x = 20 + Math.cos(a) * r, y = 22 + Math.sin(a) * r * 0.75, s = rr(3, 6.5);
+      g.fillStyle = 'rgba(120,110,90,0.35)'; ellipse(g, x + 0.8, y + 1.3, s, s * 0.9); g.fill();
+      const l = rr(222, 248);
+      g.fillStyle = `rgb(${l},${l - 4},${l - 20})`; ellipse(g, x, y, s, s * 0.9); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.6)'; ellipse(g, x - s * 0.3, y - s * 0.35, s * 0.35, s * 0.25); g.fill();
+    }
+    for (let j = 0; j < 14; j++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(150,170,110,0.5)' : 'rgba(170,140,90,0.45)'; ellipse(g, rr(10, 30), rr(12, 32), rr(0.6, 1.4), rr(0.5, 1)); g.fill(); }
+    ART.fungus.push(c);
+  }
+}
+
+// folha (forma) em coordenadas locais
+function leafShape(g, len, wid, cut) {
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.bezierCurveTo(len * 0.25, -wid, len * 0.75, -wid * 0.9, len, 0);
+  if (cut > 0) {
+    const r = len * 0.22 * cut;
+    g.lineTo(len - r * 0.3, r * 0.4);
+    g.arc(len * 0.72, wid * 0.5, r, -0.2, Math.PI * 0.9, false);
+  }
+  g.bezierCurveTo(len * 0.7, wid * 0.95, len * 0.25, wid * 0.9, 0, 0);
+  g.closePath();
+}

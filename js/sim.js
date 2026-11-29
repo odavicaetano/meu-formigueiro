@@ -1,0 +1,842 @@
+'use strict';
+// ============================================================
+//  SIMULAÇÃO: colônia, formigas, cria, fungo, eventos
+// ============================================================
+const DAY = 180; // segundos de jogo por dia
+const MAX_ANTS = 320;
+const NAMES = ['Ana', 'Bia', 'Cacau', 'Duda', 'Iara', 'Jaci', 'Lua', 'Mel', 'Nina', 'Pipoca', 'Rosa', 'Tainá', 'Uiara', 'Zuzu', 'Açaí', 'Jabuticaba',
+  'Pitanga', 'Caju', 'Amora', 'Juçara', 'Ipê', 'Jandaia', 'Moema', 'Potira', 'Araci', 'Yara', 'Jurema', 'Iracema', 'Cecília', 'Clarice', 'Rita', 'Gal',
+  'Elis', 'Marisa', 'Bebel', 'Dalva', 'Guta', 'Lia', 'Nanda', 'Teca', 'Cora', 'Dora', 'Fafá', 'Kika', 'Lili', 'Maju', 'Nara', 'Quitéria', 'Sol', 'Vivi'];
+
+const JOBS = {
+  forage: { name: 'Cortadeira', verb: 'Coletando folhas' },
+  dig: { name: 'Escavadeira', verb: 'Cavando túneis' },
+  garden: { name: 'Jardineira', verb: 'Cuidando do fungo' },
+  nurse: { name: 'Babá', verb: 'Cuidando da cria' },
+  guard: { name: 'Soldado', verb: 'Vigiando a entrada' },
+  idle: { name: 'Generalista', verb: 'Descansando' },
+  queen: { name: 'Rainha', verb: 'Pondo ovos' },
+};
+
+const colony = {};
+let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [];
+let queen = null, nextId = 1;
+const occ = new Int32Array(NCELL);  // id da última formiga em cada célula (encontros)
+const trail = new Float32Array(GW);  // feromônio de trilha na superfície
+
+function resetColony() {
+  Object.assign(colony, {
+    time: DAY * 0.3, moist: 62, leaves: 0, waste: 0, trash: 0, reserve: 0,
+    rain: 0, rainTarget: 0, rainLeft: 0, nextRain: DAY * 1.6, nextRaid: DAY * 4.2, nextBird: DAY * 1.2,
+    raid: null, starveT: 0, born: 0, deaths: 0, lostBrood: 0, revoadas: 0, raidsWon: 0, birdsScared: 0,
+    weights: { forage: 2, dig: 2, garden: 2, nurse: 2 },
+    founding: false, foundStep: 0, layT: 0, assignT: 0, fieldT: 0, waterT: 0, invT: 0,
+    found: [], goalsDone: [], treasures: 0, leafPileT: 0, plantT: 0, waterToolT: 0, alarm: 0,
+  });
+  ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; queen = null; nextId = 1;
+  trail.fill(0);
+}
+
+// ---------- criação ----------
+function newAnt(caste, x, y) {
+  const s = { min: 0.95, med: 1.25, sol: 1.7, queen: 2.2 }[caste];
+  const a = {
+    id: nextId++, caste, s, job: caste === 'sol' ? 'guard' : caste === 'queen' ? 'queen' : 'idle',
+    x, y, h: rr(-3, 3), ci: cellAt(x, y), nci: 0, wx: x, wy: y, wp: false,
+    state: 'start', t: 0, carry: null, gait: rr(0, 6), moving: false, hp: { min: 2, med: 2.5, sol: 7, queen: 40 }[caste],
+    age: 0, life: DAY * rr(6, 9) * (caste === 'sol' ? 1.4 : 1), name: pick(NAMES),
+    spd: ({ min: 17, med: 24, sol: 18, queen: 9 }[caste]) * rr(0.9, 1.12),
+    pause: 0, target: -1, tx: 0, plant: null, leaf: null, leafCol: null, pt: 0, alarmT: 0,
+  };
+  if (caste === 'queen') { a.name = 'Rainha'; a.life = DAY * 9999; }
+  return a;
+}
+function spawnAntAtCell(caste, i) {
+  const a = newAnt(caste, cx(i) * CS + CS / 2, cy(i) * CS + CS / 2);
+  a.ci = i; a.y = antFloorY(i); ants.push(a); return a;
+}
+
+// ---------- movimento ----------
+function antFloorY(i) {
+  const y = cy(i), c = world.cell[i];
+  if (c === AIR) return y * CS + CS - 2.5;
+  const b = world.cell[i + GW];
+  return y * CS + CS / 2 + (b !== DUG && b !== AIR ? 1.8 : 0);
+}
+function setWp(a, j) {
+  a.nci = j; a.wp = true;
+  let side = 0;
+  if (world.cell[j] === AIR && j + GW < NCELL && world.cell[j + GW] === AIR) side = isSolidT(world.cell[j - 1]) ? -2.5 : isSolidT(world.cell[j + 1]) ? 2.5 : 0;
+  a.wx = cx(j) * CS + CS / 2 + (side || rr(-2, 2));
+  a.wy = antFloorY(j) + rr(-0.8, 0.8);
+}
+function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
+function stepMove(a, dt, mul = 1) {
+  const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
+  const v = a.spd * mul * waterSlow(a.ci) * dt;
+  a.moving = true;
+  if (d > 0.01) { const want = Math.atan2(dy, dx); a.h += angDiff(a.h, want) * Math.min(1, dt * 11); }
+  if (d <= v) { a.x = a.wx; a.y = a.wy; a.ci = a.nci; a.gait += d * 0.55 / a.s; a.wp = false; return true; }
+  a.x += dx / d * v; a.y += dy / d * v; a.gait += v * 0.55 / a.s;
+  return false;
+}
+// segue um campo de distância; 0 = andando, 1 = chegou, 2 = inalcançável
+function follow(a, dt, field, mul = 1) {
+  if (a.wp) { if (!stepMove(a, dt, mul)) return 0; onCellEnter(a); }
+  const here = field[a.ci];
+  if (here === 0) return 1;
+  if (here === UNREACH) return 2;
+  let best = here, n = 0, pickJ = -1;
+  const i = a.ci, x = i % GW, walk = world.walk;
+  for (let k = 0; k < 8; k++) {
+    const dx = NB[k][0], dy = NB[k][1], nx = x + dx;
+    if (nx < 0 || nx >= GW) continue;
+    const j = i + dy * GW + dx; if (j < 0 || j >= NCELL || !walk[j]) continue;
+    if (dx && dy && isSolidT(world.cell[i + dx]) && isSolidT(world.cell[i + dy * GW])) continue;
+    const v = field[j];
+    if (v < best) { best = v; n = 1; pickJ = j; }
+    else if (v === best && v < here) { n++; if (Math.random() * n < 1) pickJ = j; }
+  }
+  if (pickJ < 0) return 2;
+  setWp(a, pickJ); stepMove(a, dt * 0.2, mul);
+  return 0;
+}
+function surfCell(x) { x = clamp(x, 1, GW - 2); return (world.top[x] - 1) * GW + x; }
+function walkSurface(a, dt, tx, mul = 1) {
+  if (a.wp) { if (!stepMove(a, dt, mul)) return false; onCellEnter(a); }
+  const x = a.ci % GW, y = cy(a.ci);
+  const g = world.top[x] - 1;
+  const nx = x === tx ? x : x + (tx > x ? 1 : -1), t2 = world.top[nx] - 1;
+  let next;
+  if (x === tx) { if (y >= g) return true; next = idx(x, y + 1); }
+  else if (t2 < y - 1) next = idx(x, y - 1);                 // sobe a parede
+  else if (t2 <= y + 1) next = idx(nx, t2);                  // passo normal
+  else next = y < g ? idx(x, y + 1) : idx(nx, y + 1);        // desce a borda
+  if (!world.walk[next]) next = surfCell(nx);
+  setWp(a, next);
+  if (world.cell[a.ci] === AIR && trail) trail[x] = Math.min(10, trail[x] + (a.carry === 'leaf' || a.carry === 'petal' ? 0.6 : 0.12));
+  return false;
+}
+function wander(a, dt, roomId) {
+  if (a.wp) { if (stepMove(a, dt, 0.45)) onCellEnter(a); return; }
+  if (a.pause > 0) { a.pause -= dt; a.moving = false; return; }
+  if (Math.random() < 0.35) { a.pause = rr(0.4, 1.8); return; }
+  const i = a.ci, x = i % GW, opts = [];
+  for (let k = 0; k < 8; k++) {
+    const nx = x + NB[k][0]; if (nx < 1 || nx >= GW - 1) continue;
+    const j = i + NB[k][1] * GW + NB[k][0];
+    if (j < 0 || j >= NCELL || !world.walk[j]) continue;
+    if (roomId && world.room[j] !== roomId && world.room[i] === roomId) continue;
+    if (world.cell[j] === AIR && world.cell[i] !== AIR) continue;
+    opts.push(j);
+  }
+  if (opts.length) setWp(a, pick(opts));
+}
+function onCellEnter(a) {
+  const prev = occ[a.ci];
+  occ[a.ci] = a.id;
+  if (prev && prev !== a.id && a.pause <= 0 && Math.random() < 0.06) { a.pause = rr(0.3, 0.7); a.tap = true; }
+}
+function ensureWalkable(a) {
+  if (world.walk[a.ci]) return;
+  // empurra para a célula livre mais próxima
+  const x0 = cx(a.ci), y0 = cy(a.ci);
+  for (let r = 1; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = x0 + dx, y = y0 + dy; if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
+    const j = idx(x, y); if (world.walk[j]) { a.ci = j; a.x = cx(j) * CS + CS / 2; a.y = antFloorY(j); a.wp = false; return; }
+  }
+}
+function onSurface(a) { return world.cell[a.ci] === AIR; }
+function fieldFor(name) { return world.fields[name]; }
+
+// ---------- tarefas ----------
+function jobDemand() {
+  const st = world.stats;
+  const nest = st.dug > 0;
+  return {
+    forage: colony.rain > 0.3 ? 0.05 : 1,
+    dig: st.plan > 0 && world.fields.dig ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
+    garden: st.gardenCells.length ? (0.35 + Math.min(1, colony.leaves / 12) + (colony.waste > 1 ? 0.3 : 0)) : 0,
+    nurse: nest ? Math.min(1.3, 0.1 + brood.length / 8) : 0,
+  };
+}
+function assignJobs() {
+  const workers = ants.filter(a => a.caste !== 'queen' && a.caste !== 'sol');
+  if (!workers.length) return;
+  const dem = jobDemand(), w = colony.weights;
+  const want = {}; let tot = 0;
+  for (const k of ['forage', 'dig', 'garden', 'nurse']) { want[k] = dem[k] * (w[k] + 0.0001); tot += want[k]; }
+  const cnt = { forage: 0, dig: 0, garden: 0, nurse: 0, idle: 0 };
+  for (const a of workers) cnt[a.job] = (cnt[a.job] || 0) + 1;
+  const n = workers.length;
+  const target = {};
+  for (const k in want) target[k] = tot > 0 ? Math.round(n * want[k] / tot) : 0;
+  // castas preferem tarefas
+  const pref = a => a.caste === 'min' ? ['garden', 'nurse', 'dig', 'forage'] : ['forage', 'dig', 'garden', 'nurse'];
+  let changes = Math.max(2, (n * 0.12) | 0);
+  for (const a of workers) {
+    if (changes <= 0 && a.job !== 'idle') continue;
+    if (a.carry || a.state === 'climb' || a.state === 'cut' || a.state === 'down') continue;
+    const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
+    if (!over) continue;
+    for (const k of pref(a)) {
+      if ((cnt[k] || 0) < (target[k] || 0)) {
+        if (a.job !== 'idle') changes--; cnt[a.job]--; cnt[k]++; releaseClaim(a); clearTask(a); a.job = k; a.state = 'start'; break;
+      }
+    }
+  }
+}
+
+// ---------- atualização das formigas ----------
+function updateAnt(a, dt) {
+  a.age += dt; a.moving = false; a.tap = false;
+  ensureWalkable(a);
+  if (a.alarmT > 0) { a.alarmT -= dt; if (invaders.length && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
+  switch (a.job) {
+    case 'queen': return queenAI(a, dt);
+    case 'forage': return forageAI(a, dt);
+    case 'dig': return digAI(a, dt);
+    case 'garden': return gardenAI(a, dt);
+    case 'nurse': return nurseAI(a, dt);
+    case 'guard': return guardAI(a, dt);
+    default: return idleAI(a, dt);
+  }
+}
+function goHomeIdle(a, dt) {
+  const f = world.fields.r1;
+  if (f[a.ci] !== UNREACH && f[a.ci] > 3) { follow(a, dt, f); return; }
+  wander(a, dt);
+}
+function idleAI(a, dt) {
+  if (a.carry) return dropCarry(a, dt);
+  if (onSurface(a) && world.stats.dug > 0) { if (follow(a, dt, world.fields.r1) === 2) follow(a, dt, world.fields.r2); return; }
+  wander(a, dt);
+}
+function dropCarry(a, dt) {
+  // carga sem destino: leva para o jardim/real ou larga
+  const f = (a.carry === 'leaf' || a.carry === 'petal') ? world.fields.r2 : world.fields.r1;
+  const r = follow(a, dt, f);
+  if (r === 1 || r === 2) { if (a.carry === 'leaf' || a.carry === 'petal') colony.leaves++; a.carry = null; }
+}
+
+function queenAI(a, dt) {
+  const f = world.fields.r1;
+  if (colony.founding && colony.foundStep < 2) return foundingQueen(a, dt);
+  if (f[a.ci] !== UNREACH && f[a.ci] > 0) { follow(a, dt, f, 1); return; }
+  wander(a, dt * 0.5, ROOM_ROYAL);
+  // postura
+  colony.layT -= dt;
+  const nurses = ants.filter(n => n.job === 'nurse').length;
+  const cap = Math.min(6 + world.stats.nurseryCells.length * 1.2 + world.stats.royalCells.length * 0.3, 5 + nurses * 2.5 + ants.length * 0.25);
+  const food = fungusTotal();
+  if (colony.layT <= 0) {
+    const rate = colony.founding ? 7 : food > 2 ? 3.2 : food > 0.6 ? 6 : 14;
+    colony.layT = rate * rr(0.8, 1.3);
+    if (brood.length < cap && ants.length + brood.length < MAX_ANTS && (food > 0.25 || colony.reserve > 0)) {
+      brood.push(newBrood('egg', a.ci));
+      if (colony.reserve > 0) colony.reserve -= 1;
+    }
+  }
+}
+function foundingQueen(a, dt) {
+  // a içá cava sozinha o primeiro canal e a câmara
+  const r = digAI(a, dt, true);
+  if (world.stats.plan === 0 && !a.carry) {
+    colony.foundStep = 2;
+    toast('A rainha terminou a primeira câmara e começa a pôr ovos.', 'good');
+  }
+  return r;
+}
+function newBrood(type, ci) {
+  const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false };
+  b.x = cx(ci) * CS + CS / 2 + b.ox; b.y = antFloorY(ci) + b.oy;
+  return b;
+}
+
+function forageAI(a, dt) {
+  const st = a.state;
+  if (colony.rain > 0.35 && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down') {
+    // trilha lavada pela chuva: esperam no ninho
+    if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
+    return;
+  }
+  if (st === 'start' || st === 'out') {
+    if (a.carry) { a.state = 'home'; return; }
+    const r = follow(a, dt, world.fields.out);
+    if (r === 1) { if (!chooseForage(a)) { a.state = 'loiter'; a.t = rr(2, 5); } }
+    else if (r === 2) wander(a, dt);
+    else a.state = 'out';
+  } else if (st === 'loiter') {
+    a.t -= dt; wander(a, dt);
+    if (a.t <= 0) { if (!chooseForage(a)) { a.t = 3; } }
+  } else if (st === 'walk') {
+    if (walkSurface(a, dt, a.tx)) {
+      if (a.pile) {
+        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = pick(LEAF_COLS); sfx('cut'); a.state = 'home'; }
+        else { a.pile = null; a.state = 'out'; }
+      } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
+        a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
+      } else { a.state = 'out'; releaseClaim(a); }
+    }
+  } else if (st === 'climb' || st === 'down') {
+    const L = a.leaf, p = a.plant;
+    if (!p || !plants.includes(p)) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); return; }
+    const lw = leafWorld(p, L), base = plantBase(p);
+    const len = Math.hypot(lw.x - base.x, lw.y - base.y) + 1;
+    a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * a.spd * 0.8 / len, 0, 1);
+    const mx = base.x + (lw.x - base.x) * 0.15;
+    const u = a.pt;
+    const px = u < 0.5 ? lerp(base.x, mx, u * 2) : lerp(mx, lw.x, (u - 0.5) * 2);
+    const py = lerp(base.y - 2, lw.y, u);
+    const ang = Math.atan2(py - a.y, px - a.x);
+    if (Math.hypot(px - a.x, py - a.y) > 0.05) a.h += angDiff(a.h, ang) * Math.min(1, dt * 10);
+    a.gait += Math.hypot(px - a.x, py - a.y) * 0.55 / a.s;
+    a.x = px; a.y = py; a.moving = true;
+    if (st === 'climb' && a.pt >= 1) { a.state = 'cut'; a.t = rr(1.6, 3.2); }
+    if (st === 'down' && a.pt <= 0) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); }
+  } else if (st === 'cut') {
+    a.t -= dt; a.chew = true;
+    if (Math.random() < dt * 4) sfx('cut');
+    if (a.t <= 0) {
+      const L = a.leaf;
+      if (L && L.hp > 0.05) { L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = L.col; }
+      a.state = 'down';
+    }
+  } else if (st === 'home') {
+    if (!a.carry) { a.state = 'out'; return; }
+    let f = world.fields.r2;
+    if (f[a.ci] === UNREACH) f = world.fields.r1;
+    if (f[a.ci] === UNREACH) f = world.fields.out;
+    const r = follow(a, dt, f);
+    if (r === 1 || r === 2) {
+      if (f !== world.fields.out || r === 1) { colony.leaves++; a.carry = null; a.state = 'out'; }
+      else wander(a, dt);
+    }
+  }
+}
+function placeOnSurface(a) {
+  const x = clamp(Math.round((a.x - CS / 2) / CS), 1, GW - 2);
+  a.ci = surfCell(x); a.y = antFloorY(a.ci); a.wp = false;
+}
+function releaseClaim(a) { if (a.leaf) a.leaf.claim = Math.max(0, a.leaf.claim - 1); a.leaf = null; }
+function chooseForage(a) {
+  const x = a.ci % GW;
+  let best = null, bw = 0;
+  for (const p of piles) if (p.n > 0) { const w = (2 + p.n) / (1 + Math.abs(p.x - x) / 30); if (w > bw) { bw = w; best = { pile: p }; } }
+  for (const p of plants) {
+    if (p.grow < 0.5) continue;
+    let avail = 0; for (const L of p.leaves) if (L.hp > 0.05 && L.claim < 2) avail++;
+    if (!avail) continue;
+    const dist = Math.abs(p.x - x);
+    let tr = 0; for (let k = Math.min(x, p.x); k <= Math.max(x, p.x); k++) tr += trail[k];
+    tr /= (dist + 1);
+    const w = Math.sqrt(avail) * (1 + tr * 0.4) / (1 + dist / 25) * rr(0.6, 1.4);
+    if (w > bw) { bw = w; best = { plant: p }; }
+  }
+  if (!best) return false;
+  if (best.pile) { a.pile = best.pile; a.plant = null; a.tx = best.pile.x; }
+  else {
+    const p = best.plant, opts = p.leaves.filter(L => L.hp > 0.05 && L.claim < 2);
+    const L = pick(opts); L.claim++;
+    a.pile = null; a.plant = p; a.leaf = L; a.tx = p.x;
+  }
+  a.state = 'walk';
+  return true;
+}
+
+function digPower(a) { return a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.4 : a.caste === 'min' ? 0.7 : 1.1; }
+function hardness(i) { return world.cell[i] === MOUND ? 0.6 : 1.1 + (cy(i) - SURF) * 0.012; }
+function digAI(a, dt, isQueen) {
+  const st = a.state;
+  if (st === 'start' || st === 'go') {
+    if (a.carry === 'soil') { a.state = 'haul'; return; }
+    const r = follow(a, dt, world.fields.dig);
+    a.state = 'go';
+    if (r === 1) {
+      const t = findDigTarget(a.ci);
+      if (t >= 0) { a.target = t; a.state = 'dig'; } else { a.pause = 0.3; }
+    } else if (r === 2) { a.noDig = (a.noDig || 0) + dt; if (!isQueen && a.noDig > 3) { a.noDig = 0; a.job = 'idle'; a.state = 'start'; } else wander(a, dt); }
+  } else if (st === 'dig') {
+    const t = a.target;
+    if (!world.plan[t] || !diggable(t)) { a.state = 'go'; return; }
+    const tx = cx(t) * CS + CS / 2, ty = cy(t) * CS + CS / 2;
+    a.h += angDiff(a.h, Math.atan2(ty - a.y, tx - a.x)) * Math.min(1, dt * 8);
+    a.chew = true;
+    world.prog[t] += dt * digPower(a) * (colony.moist > 30 ? 1 : 0.75);
+    if (Math.random() < dt * 5) sfx('dig');
+    if (Math.random() < dt * 8) addFx('dust', tx + rr(-3, 3), ty + rr(-3, 3));
+    if (world.prog[t] >= hardness(t)) {
+      digCell(t);
+      if (isQueen) { a.carry = null; a.state = 'go'; colony.layT = 2; }
+      else { a.carry = 'soil'; a.state = 'haul'; }
+    }
+  } else if (st === 'haul') {
+    const r = follow(a, dt, world.fields.out);
+    if (r === 1) {
+      const x = a.ci % GW, side = Math.random() < 0.5 ? -1 : 1;
+      a.tx = clamp(x + side * Math.round(rr(3, 11)), 2, GW - 3);
+      a.state = 'dump';
+    } else if (r === 2) { a.carry = null; a.state = 'go'; }
+  } else if (st === 'dump') {
+    if (walkSurface(a, dt, a.tx)) {
+      if (!depositSoil(a.tx)) depositSoil(a.tx + (Math.random() < 0.5 ? -4 : 4));
+      sfx('drop');
+      a.carry = null; a.state = 'go';
+    }
+  }
+}
+function findDigTarget(i) {
+  const opts = [];
+  for (const d of [1, -1, GW, -GW]) {
+    const j = i + d; if (j < 0 || j >= NCELL) continue;
+    if (Math.abs((j % GW) - (i % GW)) > 1) continue;
+    if (world.plan[j] && diggable(j)) opts.push(j);
+  }
+  if (!opts.length) return -1;
+  // prefere cavar para baixo e para os lados (mais natural)
+  opts.sort((p, q) => world.prog[q] - world.prog[p]);
+  return opts[0];
+}
+
+function gardenAI(a, dt) {
+  const f2 = world.fields.r2;
+  if (f2[a.ci] === UNREACH && !a.carry) { a.job = 'idle'; return; }
+  const st = a.state;
+  if (st === 'start' || st === 'go') {
+    if (a.carry === 'waste') { a.state = 'trash'; return; }
+    const r = follow(a, dt, f2); a.state = 'go';
+    if (r === 1) { a.state = 'tend'; a.t = rr(2.5, 4.5); }
+  } else if (st === 'tend') {
+    a.t -= dt; a.chew = Math.random() < 0.6;
+    wander(a, dt * 0.6, ROOM_GARDEN);
+    if (a.t <= 0) {
+      if (colony.leaves > 0) { colony.leaves--; growFungus(0.55, a.ci); colony.waste += 0.18; }
+      else growFungus(0.04, a.ci);
+      if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
+      else { a.state = 'tend'; a.t = rr(2.5, 4.5); }
+    }
+  } else if (st === 'trash') {
+    let f = world.fields.r4; const useRoom = f[a.ci] !== UNREACH;
+    if (!useRoom) f = world.fields.out;
+    const r = follow(a, dt, f);
+    if (r === 1) {
+      if (useRoom) { colony.trash++; a.carry = null; a.state = 'go'; }
+      else { a.tx = clamp((a.ci % GW) + (Math.random() < 0.5 ? -16 : 16), 2, GW - 3); a.state = 'dumpWaste'; }
+    } else if (r === 2) { a.carry = null; a.state = 'go'; }
+  } else if (st === 'dumpWaste') {
+    if (walkSurface(a, dt, a.tx)) { addFx('wastepile', a.x, a.y, 60); a.carry = null; a.state = 'go'; }
+  }
+}
+
+function nurseAI(a, dt) {
+  const f1 = world.fields.r1, f2 = world.fields.r2, f3 = world.fields.r3;
+  const hasN = world.stats.nurseryCells.length > 0;
+  const st = a.state;
+  if (st === 'start' || st === 'decide') {
+    a.task = null;
+    // 1) alimentar larvas com fome
+    const starving = brood.find(b => b.type === 'larva' && b.hunger > 0.9 && !b.feedClaim && !b.carried);
+    if (starving && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { starving.feedClaim = a.id; a.task = { b: starving }; a.state = 'getFood'; return; }
+    // 2) ovos fora do berçário -> levar
+    if (hasN && f3[a.ci] !== UNREACH) {
+      const loose = brood.find(b => !b.carried && !b.claim && world.room[b.ci] !== ROOM_NURSERY);
+      if (loose) { loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
+    }
+    // 2) cria afogando
+    const wet = brood.find(b => !b.carried && !b.claim && world.water[b.ci] > 0.3);
+    if (wet) { wet.claim = a.id; a.task = { b: wet, rescue: true }; a.state = 'fetch'; return; }
+    // 3) alimentar larvas famintas
+    const hungry = brood.find(b => b.type === 'larva' && b.hunger > 0.5 && !b.feedClaim);
+    if (hungry && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { hungry.feedClaim = a.id; a.task = { b: hungry }; a.state = 'getFood'; return; }
+    a.state = 'rest'; a.t = rr(2, 4);
+  } else if (st === 'fetch') {
+    const b = a.task && a.task.b;
+    if (!b || !brood.includes(b)) { a.state = 'decide'; return; }
+    const f = fieldToRoomOf(b.ci);
+    const r = follow(a, dt, f);
+    if (r === 1 || near(a, b.x, b.y, 10)) {
+      b.carried = true; a.carry = b.type; a.state = 'bring';
+    } else if (r === 2) { b.claim = 0; a.state = 'decide'; }
+  } else if (st === 'bring') {
+    const b = a.task.b;
+    let f = a.task.rescue ? driestRoomField(b) : f3;
+    if (f[a.ci] === UNREACH) f = f1;
+    if (f[a.ci] === UNREACH) f = world.fields.out;
+    const r = follow(a, dt, f);
+    if (r === 1 || r === 2) {
+      if (brood.includes(b)) { b.ci = a.ci; b.x = a.x + rr(-3, 3); b.y = antFloorY(a.ci) + rr(-1, 1); b.carried = false; b.claim = 0; }
+      a.carry = null; a.state = 'decide';
+    }
+  } else if (st === 'getFood') {
+    const r = follow(a, dt, f2);
+    if (r === 1) { if (takeFungus(0.12, a.ci)) { a.carry = 'fungus'; a.state = 'feed'; } else { a.state = 'decide'; clearFeed(a); } }
+    else if (r === 2) { a.state = 'decide'; clearFeed(a); }
+  } else if (st === 'feed') {
+    const b = a.task && a.task.b;
+    if (!b || !brood.includes(b)) { a.carry = null; a.state = 'decide'; return; }
+    const r = follow(a, dt, fieldToRoomOf(b.ci));
+    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
+    else if (r === 2) { a.carry = null; clearFeed(a); a.state = 'decide'; }
+  } else if (st === 'rest') {
+    a.t -= dt;
+    if (hasN && f3[a.ci] !== UNREACH && f3[a.ci] > 0) follow(a, dt, f3); else wander(a, dt * 0.6, ROOM_NURSERY);
+    if (a.t <= 0) a.state = 'decide';
+  }
+}
+function clearTask(a) {
+  if (a.task && a.task.b) { if (a.task.b.claim === a.id) a.task.b.claim = 0; if (a.task.b.feedClaim === a.id) a.task.b.feedClaim = 0; }
+  a.task = null; a.pile = null;
+}
+function clearFeed(a) { if (a.task && a.task.b) a.task.b.feedClaim = 0; }
+function near(a, x, y, r) { return Math.abs(a.x - x) < r && Math.abs(a.y - y) < r; }
+function fieldToRoomOf(ci) {
+  const r = world.room[ci];
+  if (r && world.cell[ci] === DUG) return world.fields['r' + r];
+  // sem câmara: usa o campo cuja fonte está mais perto
+  let best = world.fields.r1, bv = UNREACH;
+  for (let k = 1; k <= 4; k++) { const f = world.fields['r' + k]; if (f[ci] < bv) { bv = f[ci]; best = f; } }
+  return best;
+}
+function driestRoomField(b) {
+  for (const r of [3, 1, 2]) {
+    const cells = r === 3 ? world.stats.nurseryCells : r === 1 ? world.stats.royalCells : world.stats.gardenCells;
+    if (cells.some(i => world.water[i] < 0.1)) return world.fields['r' + r];
+  }
+  return world.fields.r1;
+}
+
+function guardAI(a, dt) {
+  if (invaders.length) { if (combatMove(a, dt)) return; }
+  const fo = world.fields.out;
+  if (a.state === 'start' || a.state === 'go') {
+    a.state = 'go';
+    const v = fo[a.ci];
+    if (v === UNREACH) { wander(a, dt); return; }
+    if (v > 2) follow(a, dt, fo); else { a.state = 'watch'; a.t = rr(6, 14); }
+  } else if (a.state === 'watch') {
+    a.t -= dt; wander(a, dt * 0.7);
+    if (a.t <= 0) { a.state = Math.random() < 0.4 ? 'patrol' : 'go'; a.t = rr(8, 14); }
+  } else if (a.state === 'patrol') {
+    a.t -= dt;
+    const r = follow(a, dt, world.fields.r1);
+    if (r !== 0 || a.t <= 0) a.state = 'go';
+  }
+}
+function combatMove(a, dt) {
+  const f = world.fields.inv;
+  if (f[a.ci] === UNREACH || f[a.ci] > 40) return false;
+  follow(a, dt, f, 1.25);
+  return true;
+}
+
+// ---------- invasores: formigas-de-correição ----------
+function startRaid() {
+  const n = clamp(Math.round(6 + ants.length * 0.18 + colony.raidsWon * 3), 6, 40);
+  const side = Math.random() < 0.5 ? 1 : GW - 2;
+  colony.raid = { toSpawn: n, side, t: 0, total: n, stolen: 0, killed: 0 };
+  toast('Formigas-de-correição atacam! Toque nelas para ajudar os soldados.', 'alert', 6);
+  unlockFact('correicao');
+  sfx('alarm');
+}
+function updateRaid(dt) {
+  const R = colony.raid; if (!R) return;
+  R.t -= dt;
+  if (R.toSpawn > 0 && R.t <= 0) {
+    R.t = 0.35; R.toSpawn--;
+    const i = surfCell(R.side);
+    const a = newAnt('med', cx(i) * CS + CS / 2, antFloorY(i));
+    a.caste = 'army'; a.s = 1.3; a.hp = 2.2; a.spd = 30; a.ci = i; a.state = 'in'; a.job = 'raid';
+    invaders.push(a);
+  }
+  if (R.toSpawn <= 0 && invaders.length === 0) {
+    colony.raid = null;
+    if (R.killed >= R.total * 0.5) { colony.raidsWon++; toast(`A colônia resistiu ao ataque! ${R.killed} invasoras derrotadas.`, 'good', 5); }
+    else toast(`As correições foram embora levando ${R.stolen} crias.`, 'alert', 5);
+    colony.nextRaid = colony.time + DAY * rr(3, 5);
+  }
+}
+function updateInvader(a, dt) {
+  ensureWalkable(a);
+  a.moving = false;
+  const brf = world.stats.nurseryCells.length ? world.fields.r3 : world.fields.r1;
+  if (a.state === 'in') {
+    if (onSurface(a) && world.entrances.length) {
+      const x = a.ci % GW;
+      let ex = world.entrances[0]; for (const e of world.entrances) if (Math.abs(e - x) < Math.abs(ex - x)) ex = e;
+      if (Math.abs(ex - x) > 1) { walkSurface(a, dt, ex); return; }
+    }
+    const r = follow(a, dt, brf);
+    if (r === 1) {
+      const b = brood.find(b => !b.carried && Math.abs(b.x - a.x) < 40 && Math.abs(b.y - a.y) < 30);
+      if (b) { brood.splice(brood.indexOf(b), 1); a.carry = b.type; colony.lostBrood++; if (colony.raid) colony.raid.stolen++; }
+      a.state = 'flee';
+    } else if (r === 2) { a.state = 'flee'; }
+  } else if (a.state === 'flee') {
+    if (!onSurface(a)) { if (follow(a, dt, world.fields.out) === 2) wander(a, dt); return; }
+    const tx = colony.raid ? colony.raid.side : 1;
+    if (walkSurface(a, dt, tx < GW / 2 ? 1 : GW - 2)) { a.dead = true; a.gone = true; }
+  }
+}
+function resolveCombat(dt) {
+  if (!invaders.length) return;
+  const cells = [];
+  for (const v of invaders) {
+    cells.push(v.ci);
+    for (const a of ants) {
+      if (a.caste === 'queen' && Math.abs(a.x - v.x) > 14) continue;
+      const dx = a.x - v.x, dy = a.y - v.y;
+      if (dx * dx + dy * dy < 81) {
+        const dmgToV = a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7;
+        v.hp -= dmgToV * dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * dt;
+        a.chew = true; v.chew = true;
+        if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }
+        if (a.alarmT <= 0) a.alarmT = 6;
+      }
+    }
+  }
+  // alerta: formigas próximas entram em modo de defesa
+  if (colony.alarm > 0) for (const a of ants) if (a.caste !== 'queen' && !a.carry && Math.random() < dt * 0.4 && world.fields.inv[a.ci] < 20) a.alarmT = 8;
+  colony.invT -= dt;
+  if (colony.invT <= 0) { rebuildInvField(cells); colony.invT = 0.4; }
+}
+function squishAt(wx, wy, r) {
+  let hit = null, bd = r * r;
+  for (const v of invaders) { const d = (v.x - wx) ** 2 + (v.y - wy) ** 2; if (d < bd) { bd = d; hit = v; } }
+  if (hit) {
+    hit.dead = true; if (colony.raid) colony.raid.killed++;
+    addFx('splat', hit.x, hit.y, 4); sfx('squish');
+    if (hit.carry) { brood.push(newBrood(hit.carry, hit.ci)); colony.lostBrood--; if (colony.raid) colony.raid.stolen--; }
+    return true;
+  }
+  return false;
+}
+
+// ---------- pássaro ----------
+function spawnBird() {
+  const foragers = ants.filter(a => onSurface(a));
+  if (foragers.length < 3) return;
+  const tgt = pick(foragers), dir = Math.random() < 0.5 ? 1 : -1;
+  birds.push({ x: tgt.x - dir * 500, y: -120, dir, state: 'fly', tx: tgt.x - dir * 18, t: 0, pecks: 0 });
+  toast('Um bem-te-vi está caçando formigas! Toque nele para espantar.', 'alert', 5);
+  unlockFact('passaro');
+}
+function updateBirds(dt) {
+  for (const b of birds) {
+    b.t += dt;
+    if (b.state === 'fly') {
+      const gx = clamp(Math.round(b.tx / CS), 1, GW - 2), gy = world.top[gx] * CS;
+      const dx = b.tx - b.x, dy = gy - b.y, d = Math.hypot(dx, dy);
+      if (d < 4) { b.state = 'land'; b.t = 0; b.y = gy; } else { b.x += dx / d * Math.min(d, 260 * dt); b.y += dy / d * Math.min(d, 260 * dt); b.dir = dx >= 0 ? 1 : -1; }
+    } else if (b.state === 'land' || b.state === 'peck') {
+      const gx = clamp(Math.round(b.x / CS), 1, GW - 2); b.y = world.top[gx] * CS;
+      if (b.state === 'land' && b.t > 1.2) { b.state = 'peck'; b.t = 0; }
+      if (b.state === 'peck' && b.t > 0.9) {
+        b.t = 0; b.pecks++;
+        const beak = b.x + b.dir * 22;
+        const prey = ants.find(a => a.caste !== 'queen' && onSurface(a) && Math.abs(a.x - beak) < 22);
+        if (prey) { prey.dead = true; prey.cause = 'pássaro'; addFx('splat', prey.x, prey.y, 2); }
+        else { // anda até outra formiga
+          const near2 = ants.filter(a => onSurface(a) && Math.abs(a.x - b.x) < 160);
+          if (near2.length) { const tg = pick(near2); b.x += clamp(tg.x - b.dir * 20 - b.x, -30, 30); b.dir = tg.x > b.x ? 1 : -1; }
+        }
+        if (Math.random() < 0.3) sfx('bird');
+        if (b.pecks > 6) leaveBird(b);
+      }
+    } else if (b.state === 'leave') {
+      b.x += b.dir * 240 * dt; b.y -= 200 * dt;
+      if (b.y < -400) b.gone = true;
+    }
+  }
+  birds = birds.filter(b => !b.gone);
+}
+function leaveBird(b) { b.state = 'leave'; b.t = 0; for (let k = 0; k < 6; k++) addFx('feather', b.x + rr(-10, 10), b.y - 12 + rr(-6, 6)); }
+
+// ---------- fungo ----------
+function fungusTotal() {
+  let s = 0; for (const i of world.stats.gardenCells) s += world.fungus[i]; return s;
+}
+function growFungus(amount, near) {
+  const cells = world.stats.gardenCells; if (!cells.length) return;
+  const m = clamp((colony.moist - 12) / 45, 0.15, 1.2) * (colony.waste > 4 ? 0.6 : 1);
+  amount *= m;
+  for (let k = 0; k < 6 && amount > 0; k++) {
+    let i = near != null && world.room[near] === ROOM_GARDEN && Math.random() < 0.5 ? near : pick(cells);
+    // espalha para vizinhos do jardim
+    if (world.fungus[i] > 0.9) { const j = i + pick([1, -1, GW, -GW]); if (world.room[j] === ROOM_GARDEN && world.cell[j] === DUG) i = j; }
+    const add = Math.min(amount, 1 - world.fungus[i]);
+    world.fungus[i] += add; amount -= add;
+  }
+}
+function takeFungus(amount, near) {
+  const cells = world.stats.gardenCells; if (!cells.length) return false;
+  let got = 0;
+  const order = near != null && world.fungus[near] > 0 ? [near] : [];
+  for (let k = 0; k < 14 && got < amount; k++) {
+    const i = order.length ? order.pop() : pick(cells);
+    const take = Math.min(world.fungus[i], amount - got);
+    world.fungus[i] -= take; got += take;
+  }
+  return got >= amount * 0.5;
+}
+function consumeFood(dt) {
+  let need = 0;
+  for (const a of ants) need += a.caste === 'sol' ? 0.0042 : a.caste === 'queen' ? 0.006 : 0.0026;
+  need *= dt;
+  const cells = world.stats.gardenCells;
+  let total = fungusTotal();
+  if (total >= need && cells.length) {
+    let left = need;
+    for (let k = 0; k < 20 && left > 1e-6; k++) { const i = pick(cells); const tk = Math.min(world.fungus[i], left); world.fungus[i] -= tk; left -= tk; }
+    colony.starveT = Math.max(0, colony.starveT - dt);
+  } else if (colony.reserve > 0) {
+    colony.reserve = Math.max(0, colony.reserve - need * 2);
+  } else {
+    colony.starveT += dt;
+    if (colony.starveT > 10) {
+      colony.starveT = 4;
+      const victims = ants.filter(a => a.caste !== 'queen').sort((p, q) => (q.age / q.life) - (p.age / p.life));
+      if (victims.length) { victims[0].dead = true; victims[0].cause = 'fome'; toast('Uma operária morreu de fome. O jardim de fungos precisa de folhas!', 'alert'); }
+    }
+  }
+  // fungo resseca ou apodrece
+  const dry = colony.moist < 20 ? 0.0025 : 0;
+  for (const i of cells) {
+    if (dry) world.fungus[i] = Math.max(0, world.fungus[i] - dry * dt);
+    if (world.water[i] > 0.35) world.fungus[i] = Math.max(0, world.fungus[i] - 0.02 * dt);
+  }
+  // folhas sem jardineiras se decompõem devagar
+  if (colony.leaves > 0 && Math.random() < dt * 0.04) { colony.leaves--; growFungus(0.2); }
+}
+
+// ---------- cria ----------
+function updateBrood(dt) {
+  const T = { egg: 26, larva: 30, pupa: 24 };
+  const cap = MAX_ANTS;
+  for (const b of brood) {
+    if (b.carried) continue;
+    const inN = world.room[b.ci] === ROOM_NURSERY;
+    const speed = (inN ? 1 : 0.6) * (colony.founding ? 1.6 : 1);
+    if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
+    if (b.type === 'egg') { b.t += dt * speed; if (b.t > T.egg) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
+    else if (b.type === 'larva') {
+      b.hunger = Math.min(2, b.hunger + dt / 30);
+      if (colony.founding && colony.reserve > 0 && b.hunger > 0.5) { b.hunger = 0; b.fed++; colony.reserve -= 0.6; }
+      if (b.hunger < 1.2) b.t += dt * speed;
+      if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
+      if (b.t > T.larva && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
+    } else {
+      b.t += dt * speed;
+      if (b.t > T.pupa && ants.length < cap) { b.dead = true; emerge(b); }
+    }
+  }
+  brood = brood.filter(b => !b.dead);
+}
+function emerge(b) {
+  const workers = ants.filter(a => a.caste !== 'queen');
+  const sol = workers.filter(a => a.caste === 'sol').length;
+  const mins = workers.filter(a => a.caste === 'min').length;
+  let caste = 'med';
+  if (workers.length >= 40 && sol < workers.length * 0.08) caste = 'sol';
+  else if (mins < workers.length * 0.35 || workers.length < 3) caste = 'min';
+  const a = spawnAntAtCell(caste, b.ci);
+  a.x = b.x; a.y = b.y;
+  colony.born++;
+  addFx('sparkle', a.x, a.y - 4);
+  sfx('birth');
+  if (caste === 'sol' && sol === 0) { toast('Nasceu o primeiro soldado da colônia!', 'good', 5); unlockFact('soldado'); }
+  if (colony.born === 1) { toast('Nasceu a primeira operária! Agora você pode dar ordens.', 'good', 5); unlockFact('ciclo'); }
+  if (colony.founding && colony.born >= 3) colony.founding = false;
+}
+
+// ---------- efeitos ----------
+function addFx(type, x, y, life) {
+  if (fx.length > 260) fx.shift();
+  fx.push({ type, x, y, t: 0, life: life || ({ dust: 0.8, splat: 3, alarm: 0.9, sparkle: 1, feather: 2.2, leafdrop: 1.5, water: 1, wastepile: 60, alate: 6 }[type] || 1), vx: rr(-12, 12), vy: rr(-20, -5), r: rr(0, TAU) });
+}
+function updateFx(dt) {
+  for (const f of fx) {
+    f.t += dt;
+    if (f.type === 'feather') { f.x += f.vx * dt; f.y += 18 * dt; f.r += dt * 2; }
+    if (f.type === 'dust') { f.x += f.vx * dt * 0.3; f.y += f.vy * dt * 0.3; }
+    if (f.type === 'alate') { f.y -= 50 * dt; f.x += Math.sin(f.t * 3 + f.r) * 40 * dt; }
+  }
+  fx = fx.filter(f => f.t < f.life);
+}
+
+// ---------- tempo, chuva, eventos ----------
+function dayFactor() { // 1 = meio-dia, 0 = meia-noite
+  const ph = (colony.time % DAY) / DAY;
+  return clamp(0.5 - 0.5 * Math.cos(ph * TAU) * 1.25 + 0.1, 0, 1);
+}
+function updateWeather(dt) {
+  if (colony.rainLeft > 0) {
+    colony.rainLeft -= dt; colony.rainTarget = colony.rainLeft > 4 ? 1 : 0;
+    if (colony.rainLeft <= 0) { colony.nextRain = colony.time + DAY * rr(1.6, 2.6); toast('A chuva passou. As cortadeiras voltam a marcar a trilha.', ''); }
+  } else if (colony.time > colony.nextRain && !colony.founding) {
+    colony.rainLeft = rr(30, 55); toast('Começou a chover! A água pode entrar pelos olheiros.', 'alert', 5); unlockFact('chuva');
+  }
+  colony.rain += (colony.rainTarget - colony.rain) * Math.min(1, dt * 0.5);
+  if (colony.rain > 0.3) { trail.fill(0); colony.moist = Math.min(100, colony.moist + dt * 0.5); }
+  // umidade cai devagar; câmaras fundas seguram melhor
+  const g = world.stats.gardenCells;
+  let depth = 0; for (const i of g) depth += cy(i) - SURF; depth = g.length ? depth / g.length : 0;
+  const keep = clamp(depth / 50, 0, 0.7);
+  colony.moist = Math.max(0, colony.moist - dt * 0.028 * (1 - keep) * (dayFactor() > 0.6 ? 1.3 : 0.8));
+  for (let x = 0; x < GW; x++) trail[x] *= Math.pow(0.97, dt);
+  // água
+  colony.waterT -= dt;
+  if (colony.waterT <= 0) {
+    colony.waterT = 1 / 15;
+    const soaked = waterStep(colony.rain > 0.1 ? colony.rain : 0);
+    colony.moist = Math.min(100, colony.moist + soaked * 0.4);
+    ART.waterNeeds = true;
+  }
+}
+function updateEvents(dt) {
+  if (colony.founding) return;
+  if (!colony.raid && colony.time > colony.nextRaid && ants.length >= 18 && world.entrances.length) startRaid();
+  if (!birds.length && colony.time > colony.nextBird && dayFactor() > 0.55 && colony.rain < 0.2) {
+    spawnBird(); colony.nextBird = colony.time + DAY * rr(1.2, 2.2);
+  }
+  // plantas rebrotam e mudas crescem
+  for (const p of plants) {
+    if (p.grow < 1) p.grow = Math.min(1, p.grow + dt / (DAY * 0.6));
+    for (const L of p.leaves) if (L.hp < 1 && L.regrow !== undefined) {
+      if (L.hp <= 0) { L.regrow -= dt; if (L.regrow <= 0) L.hp = 0.06; }
+      else L.hp = Math.min(1, L.hp + dt / (DAY * 0.35));
+    }
+  }
+  piles = piles.filter(p => p.n > 0);
+}
+
+function simStep(dt) {
+  colony.time += dt;
+  if (world.fieldsDirty && (colony.fieldT -= dt) <= 0) { rebuildFields(); colony.fieldT = 0.25; }
+  colony.assignT -= dt;
+  if (colony.assignT <= 0) { assignJobs(); colony.assignT = 1.5; }
+  updateWeather(dt);
+  updateEvents(dt);
+  updateRaid(dt);
+  colony.alarm = Math.max(0, colony.alarm - dt);
+  for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (a.hp <= 0) { a.dead = true; a.cause = 'luta'; } }
+  for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
+  resolveCombat(dt);
+  updateBirds(dt);
+  updateBrood(dt);
+  consumeFood(dt);
+  updateFx(dt);
+  const before = ants.length;
+  for (const a of ants) if (a.dead) {
+    colony.deaths++;
+    if (a.carry && a.carry !== 'soil' && a.carry !== 'leaf' && a.carry !== 'petal' && a.carry !== 'fungus' && a.carry !== 'waste') {
+      const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
+    }
+    if (a.leaf) releaseClaim(a);
+    if (a === queen) onQueenDeath();
+  }
+  if (before) ants = ants.filter(a => !a.dead);
+  invaders = invaders.filter(v => !v.dead);
+  // crias órfãs de carregadoras mortas
+  for (const b of brood) if (b.carried && !ants.some(a => a.id === b.claim)) { b.carried = false; b.claim = 0; }
+}
+function onQueenDeath() { toast('A rainha morreu… A colônia não terá novas operárias.', 'alert', 8); }

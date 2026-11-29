@@ -1,0 +1,77 @@
+'use strict';
+// Áudio procedural leve (WebAudio): vento, chuva, grilos, pássaros e efeitos
+const SND = { ctx: null, master: null, vol: 0.5, last: {} };
+
+function audioInit() {
+  if (SND.ctx) { if (SND.ctx.state === 'suspended') SND.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const ctx = new AC(); SND.ctx = ctx;
+  SND.master = ctx.createGain(); SND.master.gain.value = SND.vol * 0.6; SND.master.connect(ctx.destination);
+  // ruído base
+  const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
+  SND.noise = buf;
+  const white = ctx.createBuffer(1, len, ctx.sampleRate), wd = white.getChannelData(0);
+  for (let i = 0; i < len; i++) wd[i] = Math.random() * 2 - 1;
+  SND.white = white;
+  const loop = (buffer, type, freq, q) => {
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const gn = ctx.createGain(); gn.gain.value = 0;
+    src.connect(f); f.connect(gn); gn.connect(SND.master); src.start();
+    return gn;
+  };
+  SND.wind = loop(buf, 'lowpass', 500, 0.5);
+  SND.rain = loop(white, 'bandpass', 2400, 0.4);
+  SND.under = loop(buf, 'lowpass', 180, 0.7);
+}
+function audioVolume(v) { SND.vol = v; if (SND.master) SND.master.gain.value = v * 0.6; }
+function audioAmbient(day, rain, underground) {
+  if (!SND.ctx) return;
+  const now = SND.ctx.currentTime;
+  SND.wind.gain.setTargetAtTime(0.08 + rain * 0.05, now, 0.5);
+  SND.rain.gain.setTargetAtTime(rain * 0.22, now, 0.8);
+  SND.under.gain.setTargetAtTime(underground * 0.12, now, 0.8);
+  if (Math.random() < 0.004 && day > 0.5 && rain < 0.2) chirp();
+  if (Math.random() < 0.03 && day < 0.3) cricket();
+}
+function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0) {
+  if (!SND.ctx) return;
+  const ctx = SND.ctx, t0 = ctx.currentTime + delay;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  o.connect(g); g.connect(SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function noiseBurst(dur, freq, vol, type = 'bandpass') {
+  if (!SND.ctx) return;
+  const ctx = SND.ctx, t0 = ctx.currentTime;
+  const s = ctx.createBufferSource(); s.buffer = SND.white;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  s.connect(f); f.connect(g); g.connect(SND.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
+}
+function sfx(kind) {
+  if (!SND.ctx) return;
+  const now = performance.now();
+  const gap = { dig: 90, cut: 140, step: 60 }[kind] || 30;
+  if (SND.last[kind] && now - SND.last[kind] < gap) return;
+  SND.last[kind] = now;
+  switch (kind) {
+    case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
+    case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
+    case 'click': tone(660, 0.08, 'triangle', 0.08); break;
+    case 'paint': noiseBurst(0.05, 900, 0.035); break;
+    case 'squish': tone(160, 0.14, 'sine', 0.25, -90); noiseBurst(0.08, 500, 0.08); break;
+    case 'drop': tone(300, 0.12, 'sine', 0.12, -120); break;
+    case 'water': noiseBurst(0.5, 1800, 0.08); break;
+    case 'goal': [523, 659, 784, 1046].forEach((f, k) => tone(f, 0.4, 'sine', 0.12, 0, k * 0.09)); break;
+    case 'find': [784, 988, 1318].forEach((f, k) => tone(f, 0.5, 'triangle', 0.1, 0, k * 0.1)); break;
+    case 'alarm': tone(880, 0.15, 'square', 0.04); tone(660, 0.15, 'square', 0.04, 0, 0.17); break;
+    case 'birth': tone(990, 0.12, 'sine', 0.05, 200); break;
+    case 'bird': chirp(); break;
+  }
+}
+function chirp() { const f = rr(2400, 3600); tone(f, 0.09, 'sine', 0.05, 900); tone(f * 0.85, 0.12, 'sine', 0.05, -500, 0.12); }
+function cricket() { const f = rr(4200, 4800); for (let k = 0; k < 3; k++) tone(f, 0.03, 'sine', 0.018, 0, k * 0.05); }

@@ -1,0 +1,895 @@
+'use strict';
+// ============================================================
+//  INTERFACE: renderização, câmera, entrada, HUD, intro, save
+// ============================================================
+const canvas = $('world');
+const ctx = canvas.getContext('2d');
+let SW = innerWidth, SH = innerHeight, DPR = 1;
+const cam = { x: WW / 2, y: SURF * CS, z: 1, tx: null, ty: null, tz: null };
+const S = { // estado da interface
+  mode: 'menu', paused: false, speed: 1, tool: 'hand', roomType: ROOM_GARDEN, brush: 1,
+  follow: null, inspectT: 0, hudT: 0, saveT: 0, showTrail: false, lowFx: false, volume: 0.5,
+  pointer: null, hover: null, introDone: false, lastPaint: null, t: 0,
+};
+const SAVE_KEY = 'meu-formigueiro-v4';
+const PREF_KEY = 'meu-formigueiro-prefs';
+
+// ---------- ícones ----------
+const ICON = {
+  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
+  dig: '<path d="M14 4l6 6M17 7 7.5 16.5M5 14l5 5-3.5 1.5a2 2 0 0 1-2.6-2.6Z"/>',
+  room: '<ellipse cx="12" cy="14" rx="8" ry="5"/><path d="M12 9V3M9 3h6"/>',
+  fill: '<path d="M3 20h18M6 20l2-7h8l2 7M9 13l1-4h4l1 4"/>',
+  leaf: '<path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21 14 11"/>',
+  water: '<path d="M12 3c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>',
+  plant: '<path d="M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9ZM12 11c0-5 4-8 9-8 0 5-3 8-9 8Z"/>',
+  brush1: '<circle cx="12" cy="12" r="3"/>',
+  brush2: '<circle cx="12" cy="12" r="7"/>',
+  pause: '<path d="M9 5v14M15 5v14"/>',
+  play: '<path d="m8 5 11 7-11 7z"/>',
+  tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  diary: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+
+const TOOLS = [
+  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la.' },
+  { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
+  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara: jardim, berçário, câmara real ou lixeira.' },
+  { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
+  { id: 'sep' },
+  { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
+  { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
+  { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
+  { id: 'sep' },
+  { id: 'brush', label: 'Pincel', tip: 'Alterna pincel fino e largo.' },
+];
+
+// ---------- inicialização ----------
+function resize() {
+  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(SW * DPR); canvas.height = Math.round(SH * DPR);
+  ctx.imageSmoothingQuality = 'high';
+  S.vignette = null;
+}
+const onResize = () => { resize(); if (typeof titleResize === 'function') titleResize(); };
+addEventListener('resize', onResize);
+if (window.visualViewport) visualViewport.addEventListener('resize', onResize);
+const baseScale = () => clamp(Math.min(SW / (SW < 700 ? 400 : 620), SH / 520), 0.55, 2.4);
+const scale = () => baseScale() * cam.z;
+const toWorld = (sx, sy) => ({ x: cam.x + (sx - SW / 2) / scale(), y: cam.y + (sy - SH / 2) / scale() });
+const toScreen = (wx, wy) => ({ x: (wx - cam.x) * scale() + SW / 2, y: (wy - cam.y) * scale() + SH / 2 });
+function clampCam() {
+  cam.z = clamp(cam.z, 0.45, 4);
+  const sc = scale(), hw = SW / 2 / sc, hh = SH / 2 / sc;
+  cam.x = hw * 2 >= WW ? WW / 2 : clamp(cam.x, hw, WW - hw);
+  cam.y = clamp(cam.y, -260 + hh, WH - hh + 30);
+}
+
+terrainHooks.carve = i => carveVisual(i);
+terrainHooks.fill = i => fillVisual(i);
+terrainHooks.mound = i => moundVisual(i);
+terrainHooks.treasure = (id, i) => {
+  colony.treasures++;
+  unlockFact(id, true);
+  const p = { x: cx(i) * CS, y: cy(i) * CS };
+  for (let k = 0; k < 8; k++) addFx('sparkle', p.x + rr(-8, 8), p.y + rr(-8, 8));
+  sfx('find');
+};
+
+// ---------- cenários ----------
+function carveShape(cells, mode, roomType = 0) {
+  for (const i of cells) {
+    if (world.cell[i] === ROCK || world.cell[i] === AIR) continue;
+    if (roomType) world.room[i] = roomType;
+    if (mode === 'dig') { world.cell[i] = DUG; } else world.plan[i] = 1;
+  }
+}
+function ellipseCells(x0, y0, rx, ry) {
+  const out = [];
+  for (let y = Math.floor(y0 - ry); y <= y0 + ry; y++) for (let x = Math.floor(x0 - rx); x <= x0 + rx; x++) {
+    if (x < 1 || x >= GW - 1 || y < 1 || y >= GH - 2) continue;
+    if (((x - x0) / (rx + 0.3)) ** 2 + ((y - y0) / (ry + 0.3)) ** 2 <= 1) out.push(idx(x, y));
+  }
+  return out;
+}
+function lineCells(x0, y0, x1, y1, w = 1) {
+  const out = new Set(), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2) + 1;
+  for (let k = 0; k <= n; k++) {
+    const x = Math.round(lerp(x0, x1, k / n)), y = Math.round(lerp(y0, y1, k / n));
+    for (let dy = 0; dy < w; dy++) for (let dx = 0; dx < w; dx++) if (x + dx > 0 && x + dx < GW - 1 && y + dy < GH - 2) out.add(idx(x + dx, y + dy));
+  }
+  return [...out];
+}
+function clearRocks(x0, y0, rx, ry) { for (const i of ellipseCells(x0, y0, rx, ry)) if (world.cell[i] === ROCK && cy(i) < GH - 2) world.cell[i] = SOIL; }
+function makePlants() {
+  plants = [];
+  const xs = [GW * 0.5 - 30, GW * 0.5 + 24, GW * 0.5 - 62, GW * 0.5 + 58, GW * 0.5 + 92, GW * 0.5 - 96, 16, GW - 16];
+  const kinds = ['arbusto', 'flor', 'capim', 'arbusto', 'capim', 'flor', 'arbusto', 'arbusto'];
+  xs.forEach((x, k) => plants.push(makePlant(clamp(Math.round(x + rr(-4, 4)), 4, GW - 5), kinds[k], world.seed * 31 + k)));
+}
+function newGame(kind) {
+  resetColony();
+  generateWorld((Math.random() * 1e9) | 0);
+  const x0 = (GW / 2) | 0, t0 = world.top[x0];
+  makePlants();
+  if (kind === 'found') {
+    clearRocks(x0, t0 + 10, 8, 10);
+    carveShape(lineCells(x0, t0, x0, t0 + 9, 2), 'plan');
+    carveShape(ellipseCells(x0 - 1, t0 + 12, 3.2, 1.6), 'plan', ROOM_ROYAL);
+    carveShape(ellipseCells(x0 + 4, t0 + 12, 2.2, 1.4), 'plan', ROOM_GARDEN);
+    colony.founding = true; colony.foundStep = 0; colony.reserve = 26; colony.moist = 70;
+    rebuildFields();
+    queen = newAnt('queen', x0 * CS - 300, -160);
+    queen.state = 'landing'; queen.ci = surfCell(x0); queen.landX = x0 * CS + CS / 2; queen.landY = antFloorY(surfCell(x0));
+    ants.push(queen);
+    colony.nextRain = DAY * 2.2; colony.nextRaid = DAY * 5; colony.nextBird = DAY * 1.8;
+    unlockFact('fundacao', false);
+  } else {
+    clearRocks(x0, t0 + 18, 18, 16);
+    const T = (a, b, c, d, w = 2) => carveShape(lineCells(a, b, c, d, w), 'dig');
+    T(x0, t0, x0, t0 + 6); T(x0, t0 + 6, x0 - 4, t0 + 12); T(x0 - 4, t0 + 12, x0 + 2, t0 + 20); T(x0 + 2, t0 + 20, x0 + 2, t0 + 26);
+    T(x0 - 2, t0 + 11, x0 + 10, t0 + 14); T(x0 - 4, t0 + 15, x0 - 12, t0 + 18);
+    carveShape(ellipseCells(x0 + 13, t0 + 15, 5, 2.4), 'dig', ROOM_GARDEN);
+    carveShape(ellipseCells(x0 - 15, t0 + 19, 4, 2), 'dig', ROOM_NURSERY);
+    carveShape(ellipseCells(x0 + 2, t0 + 28, 4, 2), 'dig', ROOM_ROYAL);
+    for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+    rebuildFields();
+    for (let k = 0; k < 70; k++) depositSoil(x0 + Math.round(rr(-10, 10)));
+    rebuildFields();
+    const rc = world.stats.royalCells, gc = world.stats.gardenCells, nc = world.stats.nurseryCells;
+    queen = spawnAntAtCell('queen', pick(rc));
+    for (let k = 0; k < 24; k++) { const a = spawnAntAtCell(k < 9 ? 'min' : 'med', pick([...gc, ...nc, ...rc])); a.age = rr(0, DAY * 3); }
+    spawnAntAtCell('sol', pick(rc));
+    for (const i of gc) world.fungus[i] = rr(0.55, 0.9);
+    for (let k = 0; k < 8; k++) { const b = newBrood(pick(['egg', 'larva', 'larva', 'pupa']), pick(nc)); b.fed = 2; brood.push(b); }
+    colony.leaves = 5;
+    colony.nextBird = DAY * 0.9; colony.nextRain = DAY * 1.4; colony.nextRaid = DAY * 3.2;
+  }
+  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+  for (let x = 0; x < GW; x++) recalcTop(x);
+  rebuildFields();
+  colony.startDug = world.stats.dug + (kind === 'found' ? world.stats.plan : 0);
+  for (const g of GOALS) if (g.check()) colony.goalsDone.push(g.id);
+  fullRepaint();
+  cam.x = x0 * CS; cam.y = (t0 + 6) * CS; cam.z = 1.2; clampCam();
+}
+
+// ---------- salvar/carregar ----------
+function saveGame() {
+  if (!S.loaded || !ants.length) return;
+  try {
+    const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
+    const data = {
+      v: 4, seed: world.seed,
+      cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq),
+      treasure: [...world.treasure.keys()],
+      colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights')),
+      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci]),
+      brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
+      plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
+      piles: piles.map(p => [p.x, p.n]),
+    };
+    data.colony.raid = null;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (e) { /* armazenamento cheio ou bloqueado */ }
+}
+function loadGame() {
+  let data; try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
+  if (!data || data.v !== 4) return false;
+  resetColony();
+  generateWorld(data.seed);
+  rleDecode(data.cell, world.cell); rleDecode(data.room, world.room); rleDecode(data.plan, world.plan);
+  const fq = new Uint8Array(NCELL); rleDecode(data.fungus, fq); for (let i = 0; i < NCELL; i++) world.fungus[i] = fq[i] / 20;
+  const keep = new Set(data.treasure); for (const k of [...world.treasure.keys()]) if (!keep.has(k)) world.treasure.delete(k);
+  Object.assign(colony, data.colony); colony.raid = null;
+  colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
+  for (let x = 0; x < GW; x++) recalcTop(x);
+  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+  rebuildFields();
+  for (const [caste, job, age, life, name, ci] of data.ants) {
+    let c = ci; if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
+    const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = life; a.name = name; a.state = 'start';
+    if (caste === 'queen') queen = a;
+  }
+  for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, ci); b.t = t; b.fed = fed; brood.push(b); }
+  plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
+    const p = makePlant(x, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
+  });
+  piles = (data.piles || []).map(([x, n]) => ({ x, n }));
+  fullRepaint();
+  const x0 = world.entrances[0] ?? GW / 2;
+  cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
+  return true;
+}
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx })); } catch (e) { } }
+function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } audioVolume(S.volume); }
+
+// ---------- renderização ----------
+const rainDrops = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), v: rr(0.8, 1.3) }));
+const fireflies = Array.from({ length: 16 }, () => ({ x: rr(0, WW), y: rr(-120, 0), p: rr(0, 6) }));
+
+function skyColors(day, rain) {
+  const night = [[18, 26, 52], [44, 54, 84]], dawn = [[120, 150, 186], [246, 196, 150]], noon = [[132, 186, 214], [244, 232, 200]];
+  const top = day < 0.5 ? mixRGB(night[0], dawn[0], day * 2) : mixRGB(dawn[0], noon[0], (day - 0.5) * 2);
+  const bot = day < 0.5 ? mixRGB(night[1], dawn[1], day * 2) : mixRGB(dawn[1], noon[1], (day - 0.5) * 2);
+  const grey = [150, 156, 160];
+  return [mixRGB(top, mixRGB(grey, top, 0.4), rain * 0.7), mixRGB(bot, grey, rain * 0.6)];
+}
+function drawSky(day, rain) {
+  const g = ctx, sc = scale();
+  const groundS = toScreen(0, SURF * CS).y;
+  if (groundS < -40) { g.fillStyle = '#2e1a10'; g.fillRect(0, 0, SW, SH); return; }
+  const [top, bot] = skyColors(day, rain);
+  const gr = g.createLinearGradient(0, Math.min(0, groundS - 600), 0, groundS);
+  gr.addColorStop(0, rgb(top)); gr.addColorStop(1, rgb(bot));
+  g.fillStyle = gr; g.fillRect(0, 0, SW, Math.max(0, groundS + 40));
+  // sol / lua
+  const ph = (colony.time % DAY) / DAY;
+  const ang = ph * TAU - Math.PI / 2;
+  const sx = SW / 2 + Math.cos(ang + Math.PI) * SW * 0.42, sy = groundS - 40 + Math.sin(ang + Math.PI) * Math.min(groundS + 200, 520) * -1;
+  if (sy < groundS) {
+    if (day > 0.35) {
+      const sg = g.createRadialGradient(sx, sy, 4, sx, sy, 90); sg.addColorStop(0, `rgba(255,245,210,${0.9 - rain * 0.6})`); sg.addColorStop(0.25, `rgba(255,226,160,${0.4 - rain * 0.3})`); sg.addColorStop(1, 'rgba(255,220,160,0)');
+      g.fillStyle = sg; g.beginPath(); g.arc(sx, sy, 90, 0, TAU); g.fill();
+    }
+  }
+  const mx = SW / 2 + Math.cos(ang) * SW * 0.42, my = groundS - 40 + Math.sin(ang) * Math.min(groundS + 200, 520) * -1;
+  if (day < 0.45 && my < groundS) {
+    g.fillStyle = `rgba(245,240,220,${0.9 - day})`; g.beginPath(); g.arc(mx, my, 16, 0, TAU); g.fill();
+    g.fillStyle = rgb(top, 0.9); g.beginPath(); g.arc(mx + 6, my - 3, 14, 0, TAU); g.fill();
+    for (let k = 0; k < 40; k++) { const x = (hash1(k * 11) * SW), y = hash1(k * 7) * groundS * 0.8; g.fillStyle = `rgba(255,255,240,${(0.5 - day) * hash1(k)})`; g.fillRect(x, y, 1.5, 1.5); }
+  }
+  // nuvens
+  for (const c of ART.cloudPos) {
+    c.x += c.v * 0.016 * (1 + rain * 2);
+    const px = ((c.x - cam.x * 0.08) % 3000 + 3000) % 3000 - 400;
+    const py = groundS - 520 + c.y - (cam.y - SURF * CS) * 0.05;
+    g.globalAlpha = 0.85 - (1 - day) * 0.5;
+    if (rain > 0.1) g.filter = 'none';
+    g.drawImage(ART.clouds[c.k], px * (SW / 1400), py, 360 * c.s, 150 * c.s);
+  }
+  g.globalAlpha = 1;
+  // colinas com paralaxe
+  const hsc = clamp(sc * 0.7 + 0.3, 0.6, 1.6);
+  ART.hills.forEach((h, k) => {
+    const par = k === 0 ? 0.15 : 0.35, w = h.width * hsc, hh = h.height * hsc;
+    let ox = -((cam.x * sc * par) % w); if (ox > 0) ox -= w;
+    const y = groundS - hh + (k === 0 ? 10 : 22) * hsc;
+    const dim = 0.35 + day * 0.65;
+    g.globalAlpha = 1;
+    for (let x = ox; x < SW; x += w) g.drawImage(h, x, y, w, hh);
+    if (dim < 1) { g.fillStyle = `rgba(20,26,50,${(1 - dim) * 0.55})`; g.fillRect(0, y, SW, hh); }
+  });
+}
+
+function visibleRect() {
+  const a = toWorld(0, 0), b = toWorld(SW, SH);
+  return { x0: a.x - 30, y0: a.y - 30, x1: b.x + 30, y1: b.y + 30 };
+}
+function render(dt) {
+  const t = S.t, day = dayFactor(), rain = colony.rain || 0;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  drawSky(day, rain);
+  if (world.roomsDirty) paintRooms();
+  if (world.planDirty) paintPlan();
+  if (ART.waterNeeds) { paintWater(); ART.waterNeeds = false; }
+  flushArt();
+  const sc = scale(), V = visibleRect();
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
+  // solo + túneis
+  const sx = clamp(V.x0, 0, WW), sy = clamp(V.y0, 0, WH), sw = clamp(V.x1, 0, WW) - sx, sh = clamp(V.y1, 0, WH) - sy;
+  if (sw > 0 && sh > 0) ctx.drawImage(ART.comp, sx, sy, sw, sh, sx, sy, sw, sh);
+  // salas e plano (baixa resolução ampliada = manchas suaves)
+  ctx.globalAlpha = 0.6; ctx.drawImage(ART.roomC, 0, 0, GW, GH, 0, 0, WW, WH);
+  ctx.globalAlpha = 0.32 + 0.16 * Math.sin(t * 3); ctx.drawImage(ART.planC, 0, 0, GW, GH, 0, 0, WW, WH);
+  ctx.globalAlpha = 1;
+  drawPlanOutline(V);
+  // fungo
+  drawFungus(V, t);
+  drawRoomStuff(t);
+  // água
+  ctx.globalAlpha = 0.9; ctx.drawImage(ART.waterC, 0, 0, GW, GH, 0, 0, WW, WH); ctx.globalAlpha = 1;
+  // cria
+  for (const b of brood) if (!b.carried && b.x > V.x0 && b.x < V.x1 && b.y > V.y0 && b.y < V.y1) drawBroodShape(ctx, b.type, b.x, b.y, 1.15, t + b.ox, b.type === 'larva' && b.hunger > 1);
+  // superfície
+  ctx.drawImage(ART.grass, 0, ART.grassTop);
+  drawTrail(V);
+  const wind = 0.3 + rain * 0.8;
+  for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawPlant(ctx, p, t, wind); }
+  for (const p of piles) drawPile(p);
+  // formigas
+  for (const a of ants) {
+    if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
+    const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
+    const opts = { chew: a.chew, tap: a.tap, leafCol: a.leafCol, wings: a.wings, flying: a.state === 'landing' };
+    drawAnt(ctx, a.x, a.y, a.h, a.s, a.gait, a.moving, a.carry, type, t + a.id, opts);
+  }
+  for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAnt(ctx, v.x, v.y, v.h, v.s, v.gait, v.moving, v.carry, 'army', t + v.id, { chew: v.chew });
+  if (S.follow && ants.includes(S.follow)) {
+    const a = S.follow; ctx.strokeStyle = 'rgba(255,240,190,0.85)'; ctx.lineWidth = 1.2 / sc * 1.5; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * a.s + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  }
+  for (const b of birds) drawBird(ctx, b, t);
+  drawFx(t);
+  drawBrushPreview();
+  // céu noturno e vaga-lumes (coordenadas de mundo)
+  if (day < 0.4) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of fireflies) {
+      const fx2 = f.x + Math.sin(t * 0.7 + f.p) * 30, fy = SURF * CS - 30 + f.y * 0.5 + Math.cos(t * 0.9 + f.p) * 14;
+      const a = (0.4 - day) * 2 * (0.5 + 0.5 * Math.sin(t * 3 + f.p * 5));
+      const gg = ctx.createRadialGradient(fx2, fy, 0, fx2, fy, 6); gg.addColorStop(0, `rgba(230,255,140,${a})`); gg.addColorStop(1, 'rgba(230,255,140,0)');
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(fx2, fy, 6, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // camada de tela
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const night = 1 - day;
+  if (night > 0.05) {
+    const gs = toScreen(0, SURF * CS).y;
+    const ng = ctx.createLinearGradient(0, gs - 140 * scale(), 0, gs + 40 * scale());
+    ng.addColorStop(0, `rgba(16,22,52,${night * 0.42})`); ng.addColorStop(1, `rgba(16,12,30,${night * 0.14})`);
+    ctx.fillStyle = ng; ctx.fillRect(0, 0, SW, SH);
+  }
+  if (rain > 0.02) drawRain(rain, dt);
+  if (!S.lowFx) {
+    ctx.globalAlpha = 0.1; ctx.globalCompositeOperation = 'multiply';
+    if (!S.paperPat) S.paperPat = ctx.createPattern(ART.paper, 'repeat');
+    ctx.fillStyle = S.paperPat; ctx.fillRect(0, 0, SW, SH);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+  if (!S.vignette) { const v = ctx.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * 0.35, SW / 2, SH / 2, Math.max(SW, SH) * 0.75); v.addColorStop(0, 'rgba(40,20,5,0)'); v.addColorStop(1, 'rgba(40,20,5,0.32)'); S.vignette = v; }
+  ctx.fillStyle = S.vignette; ctx.fillRect(0, 0, SW, SH);
+}
+function drawPlanOutline(V) {
+  // pontinhos indicando onde as escavadeiras vão cavar
+  if (!world.stats.plan) return;
+  ctx.fillStyle = 'rgba(255,240,200,0.55)';
+  const x0 = clamp((V.x0 / CS) | 0, 0, GW - 1), x1 = clamp((V.x1 / CS) | 0, 0, GW - 1), y0 = clamp((V.y0 / CS) | 0, 0, GH - 1), y1 = clamp((V.y1 / CS) | 0, 0, GH - 1);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = idx(x, y); if (!world.plan[i] || !diggable(i)) continue;
+    const p = world.prog[i];
+    ctx.globalAlpha = 0.35 + p * 0.4;
+    ctx.fillRect(x * CS + 3, y * CS + 3, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawFungus(V, t) {
+  const cells = world.stats.gardenCells;
+  for (const i of cells) {
+    const f = world.fungus[i]; if (f < 0.04) continue;
+    const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
+    if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
+    const s = 7 + f * 13 + Math.sin(t * 0.8 + i) * 0.4;
+    ctx.drawImage(ART.fungus[i % 6], x - s / 2, y - s * 0.55, s, s);
+  }
+}
+function drawRoomStuff(t) {
+  // folhas esperando no jardim
+  const g = world.stats.gardenCells;
+  if (g.length && colony.leaves > 0) {
+    const n = Math.min(colony.leaves, 26);
+    for (let k = 0; k < n; k++) {
+      const i = g[(k * 7) % g.length], x = cx(i) * CS + CS / 2 + (hash1(k) - 0.5) * 6, y = antFloorY(i) + 1;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(hash1(k * 3) * TAU);
+      ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 6, 2.4, 0.5); ctx.fill(); ctx.restore();
+    }
+  }
+  const tr = world.stats.trashCells;
+  if (tr.length && colony.trash > 0) {
+    const n = Math.min(colony.trash * 2, tr.length * 4);
+    for (let k = 0; k < n; k++) {
+      const i = tr[k % tr.length], x = cx(i) * CS + CS / 2 + (hash1(k * 5) - 0.5) * 7, y = antFloorY(i) + 1 - Math.floor(k / tr.length) * 1.5;
+      ctx.fillStyle = k % 3 ? '#8b8063' : '#a1946f'; ellipse(ctx, x, y, 1.8, 1.3); ctx.fill();
+    }
+  }
+}
+function drawTrail(V) {
+  const strong = S.showTrail;
+  for (let x = Math.max(0, (V.x0 / CS) | 0); x < Math.min(GW, (V.x1 / CS) | 0); x++) {
+    const v = trail[x]; if (v < 0.15) continue;
+    const y = world.top[x] * CS - 1.5;
+    ctx.fillStyle = strong ? `rgba(255,120,200,${Math.min(0.85, v * 0.12)})` : `rgba(240,225,170,${Math.min(0.35, v * 0.05)})`;
+    ctx.fillRect(x * CS, y, CS, strong ? 2.4 : 1.4);
+  }
+}
+function drawPile(p) {
+  const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
+  for (let k = 0; k < p.n; k++) {
+    ctx.save(); ctx.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); ctx.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
+    ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 11, 4.5, 0); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,250,200,0.5)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(9, 0); ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawFx(t) {
+  for (const f of fx) {
+    const u = f.t / f.life;
+    if (f.type === 'dust') { ctx.fillStyle = `rgba(200,150,100,${0.5 * (1 - u)})`; ellipse(ctx, f.x, f.y, 1 + u * 2, 1 + u * 2); ctx.fill(); }
+    else if (f.type === 'splat') { ctx.fillStyle = `rgba(120,140,60,${0.6 * (1 - u)})`; ellipse(ctx, f.x, f.y + 1, 4 + u * 2, 2 + u); ctx.fill(); }
+    else if (f.type === 'alarm') { ctx.strokeStyle = `rgba(230,70,40,${0.7 * (1 - u)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(f.x, f.y, 3 + u * 16, 0, TAU); ctx.stroke(); }
+    else if (f.type === 'sparkle') {
+      ctx.fillStyle = `rgba(255,240,170,${1 - u})`;
+      const r = 2.5 * (1 - u) + 0.5; ctx.save(); ctx.translate(f.x, f.y - u * 8); ctx.rotate(u * 3);
+      ctx.fillRect(-r, -0.4, r * 2, 0.8); ctx.fillRect(-0.4, -r, 0.8, r * 2); ctx.restore();
+    }
+    else if (f.type === 'feather') { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.r); ctx.fillStyle = `rgba(110,90,60,${1 - u})`; ellipse(ctx, 0, 0, 4, 1.3); ctx.fill(); ctx.restore(); }
+    else if (f.type === 'water') { ctx.fillStyle = `rgba(110,170,220,${0.8 * (1 - u)})`; ellipse(ctx, f.x + f.vx * u, f.y + u * 30, 1.2, 2.2); ctx.fill(); }
+    else if (f.type === 'wastepile') { ctx.fillStyle = `rgba(130,120,92,${Math.min(1, (1 - u) * 3)})`; ellipse(ctx, f.x, f.y + 1, 3, 1.4); ctx.fill(); }
+    else if (f.type === 'alate') drawAnt(ctx, f.x, f.y, -Math.PI / 2 + Math.sin(f.t * 4 + f.r) * 0.3, f.r > 3 ? 1.4 : 1, 0, false, null, 'alate', t * 4 + f.r, { flying: true, wings: true });
+  }
+}
+function drawRain(rain, dt) {
+  const n = (rainDrops.length * rain) | 0;
+  ctx.strokeStyle = 'rgba(200,215,230,0.45)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = 0; k < n; k++) {
+    const d = rainDrops[k];
+    d.y += d.v * dt * 1.4; d.x += dt * 0.06;
+    if (d.y > 1) { d.y -= 1; d.x = Math.random(); }
+    const x = (d.x % 1) * SW, y = d.y * SH;
+    ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 14);
+  }
+  ctx.stroke();
+}
+function drawBrushPreview() {
+  if (!S.hover || !['dig', 'room', 'fill'].includes(S.tool) || S.mode !== 'play') return;
+  const p = S.hover, r = (S.brush + 0.5) * CS;
+  ctx.strokeStyle = S.tool === 'fill' ? 'rgba(80,40,20,0.8)' : S.tool === 'room' ? rgb(ROOMS[S.roomType].color, 0.95) : 'rgba(255,240,200,0.9)';
+  ctx.lineWidth = 1.2 / scale() * 1.5; ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+}
+
+// ---------- entrada ----------
+const pointers = new Map();
+let gesture = null;
+canvas.addEventListener('pointerdown', e => {
+  audioInit();
+  if (S.mode === 'menu') { titleTap(e.clientX, e.clientY); return; }
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
+  if (pointers.size === 2) { gesture = pinchState(); S.lastPaint = null; return; }
+  const w = toWorld(e.clientX, e.clientY);
+  if (e.button === 0 && tryHit(w, e.pointerType)) { pointers.get(e.pointerId).consumed = true; return; }
+  if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y); S.lastPaint = w; }
+});
+canvas.addEventListener('pointermove', e => {
+  const w = toWorld(e.clientX, e.clientY);
+  S.hover = e.pointerType === 'mouse' ? w : null;
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size >= 2) {
+    const g = pinchState(); if (gesture && g) {
+      const before = toWorld(gesture.cx, gesture.cy);
+      cam.z *= g.d / gesture.d; clampCam();
+      const after = toWorld(g.cx, g.cy);
+      cam.x += before.x - after.x; cam.y += before.y - after.y; clampCam();
+      S.follow = null;
+    }
+    gesture = g; return;
+  }
+  if (p.consumed) return;
+  if (p.paint) {
+    S.hover = w;
+    const L = S.lastPaint || w, d = Math.hypot(w.x - L.x, w.y - L.y), n = Math.ceil(d / 4);
+    for (let k = 1; k <= n; k++) paintAt(lerp(L.x, w.x, k / n), lerp(L.y, w.y, k / n));
+    S.lastPaint = w; return;
+  }
+  if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 6 || p.moved) {
+    p.moved = true;
+    cam.x -= dx / scale(); cam.y -= dy / scale(); clampCam();
+    S.follow = null; hideInspect();
+  }
+});
+function endPointer(e) {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) gesture = null;
+  if (p.paint) { S.lastPaint = null; return; }
+  if (!p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) onTap(toWorld(e.clientX, e.clientY));
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', () => { S.hover = null; });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); if (S.mode !== 'play') return;
+  const before = toWorld(e.clientX, e.clientY);
+  cam.z *= Math.exp(-e.deltaY * 0.0015); clampCam();
+  const after = toWorld(e.clientX, e.clientY);
+  cam.x += before.x - after.x; cam.y += before.y - after.y; clampCam();
+}, { passive: false });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+function pinchState() {
+  const a = [...pointers.values()]; if (a.length < 2) return null;
+  return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.max(20, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) };
+}
+addEventListener('keydown', e => {
+  if (S.mode !== 'play' || !$('modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
+  if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 5: 'leaf', 6: 'water', 7: 'plant' }[e.key];
+  if (k) selectTool(k);
+  if (e.key === '+' || e.key === '=') { cam.z *= 1.2; clampCam(); }
+  if (e.key === '-') { cam.z /= 1.2; clampCam(); }
+  if (e.key === 'Escape') { selectTool('hand'); hideInspect(); }
+});
+
+function tryHit(w, ptype) {
+  const tol = (ptype === 'touch' ? 26 : 16) / scale() + 4;
+  for (const b of birds) if (b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('bird'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
+  if (invaders.length && squishAt(w.x, w.y, tol + 6)) return true;
+  return false;
+}
+function onTap(w) {
+  if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
+  if (S.tool !== 'hand') return;
+  // selecionar formiga
+  let best = null, bd = ((18 / scale()) + 6) ** 2;
+  for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
+  if (best) { S.follow = best; showInspect(best); sfx('click'); if (best.caste === 'queen') unlockFact('rainha'); return; }
+  hideInspect();
+  const i = cellAt(w.x, w.y), r = world.room[i];
+  if (r && world.cell[i] === DUG) toast(`<b>${ROOMS[r].name}</b> — ${ROOMS[r].tip}`);
+}
+function surfaceTool(w) {
+  const x = clamp(Math.round((w.x - CS / 2) / CS), 2, GW - 3);
+  const gy = world.top[x] * CS;
+  if (w.y > gy + 60) { toast('Use essa ferramenta na superfície, sobre a grama.'); return; }
+  const now = colony.time;
+  if (S.tool === 'leaf') {
+    if (now < colony.leafPileT) return toast(`As folhas estão sendo colhidas… espere ${Math.ceil(colony.leafPileT - now)} s.`);
+    piles.push({ x, n: 7 }); colony.leafPileT = now + 25; sfx('drop');
+    for (let k = 0; k < 5; k++) addFx('sparkle', x * CS + rr(-8, 8), gy - rr(2, 10));
+  } else if (S.tool === 'water') {
+    if (now < colony.waterToolT) return toast(`O regador está enchendo… ${Math.ceil(colony.waterToolT - now)} s.`);
+    colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + 12; sfx('water');
+    for (let k = 0; k < 24; k++) addFx('water', x * CS + rr(-24, 24), gy - rr(30, 60));
+    for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
+    if (colony.moist > 92) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
+  } else if (S.tool === 'plant') {
+    if (plants.length >= 10) return toast('Já há muitas plantas por aqui.');
+    if (plants.some(p => Math.abs(p.x - x) < 6)) return toast('Muito perto de outra planta.');
+    if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return toast('Plante sobre a grama, longe dos olheiros e do monte de terra.');
+    if (now < colony.plantT) return toast(`Espere ${Math.ceil(colony.plantT - now)} s para plantar de novo.`);
+    plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + 20; sfx('drop');
+    toast('Muda plantada! Em pouco tempo ela terá folhas.', 'good');
+  }
+}
+function paintAt(wx, wy) {
+  const gx = Math.round((wx - CS / 2) / CS), gy = Math.round((wy - CS / 2) / CS), r = S.brush;
+  let changed = false;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (dx * dx + dy * dy > r * r + r * 0.6) continue;
+    const x = gx + dx, y = gy + dy; if (x < 1 || x >= GW - 1 || y < 1 || y >= GH - 2) continue;
+    const i = idx(x, y), c = world.cell[i];
+    if (S.tool === 'dig') {
+      if ((c === SOIL || c === MOUND) && !world.plan[i]) { world.plan[i] = 1; changed = true; }
+    } else if (S.tool === 'room') {
+      if (c === DUG || c === SOIL || c === MOUND) {
+        if (world.room[i] !== S.roomType) { world.room[i] = S.roomType; changed = true; }
+        if (c !== DUG && !world.plan[i]) { world.plan[i] = 1; changed = true; }
+      }
+    } else if (S.tool === 'fill') {
+      if (world.plan[i]) { world.plan[i] = 0; changed = true; }
+      if (c !== DUG && world.room[i]) { world.room[i] = 0; changed = true; }
+      if (c === DUG && canFill(i)) { fillCell(i); changed = true; }
+    }
+  }
+  if (changed) { world.planDirty = world.roomsDirty = world.fieldsDirty = true; sfx('paint'); }
+}
+function canFill(i) {
+  if (queen && queen.ci === i) return false;
+  for (const b of brood) if (b.ci === i) return false;
+  // não fechar a última conexão da rainha com a superfície por acidente? (permitido; é estratégia)
+  return true;
+}
+
+// ---------- HUD ----------
+function buildHUD() {
+  const nav = $('tools');
+  for (const t of TOOLS) {
+    if (t.id === 'sep') { nav.append(document.createElement('hr')); continue; }
+    const b = document.createElement('button');
+    b.id = 'tool-' + t.id; b.title = t.tip;
+    b.innerHTML = (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
+    b.onclick = () => { audioInit(); sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
+    nav.append(b);
+  }
+  const rp = $('roomPicker');
+  for (let r = 1; r <= 4; r++) {
+    const R = ROOMS[r], b = document.createElement('button');
+    b.dataset.room = r;
+    b.innerHTML = `<span class="dot" style="background:${rgb(R.color)}"></span>${R.name}`;
+    b.title = R.tip;
+    b.onclick = () => { S.roomType = r; refreshTools(); toast(`<b>${R.name}</b>: ${R.tip}`); rp.hidden = true; };
+    rp.append(b);
+  }
+  const note = document.createElement('p'); note.textContent = 'Pinte sobre túneis ou sobre a terra: as operárias cavam a câmara.'; rp.append(note);
+  $('btnPause').innerHTML = svg('pause');
+  $('btnTasks').innerHTML = svg('tasks');
+  $('btnDiary').innerHTML = svg('diary');
+  $('btnMenu').innerHTML = svg('menu');
+  $('btnPause').onclick = togglePause;
+  $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
+  $('btnTasks').onclick = openTasks;
+  $('btnDiary').onclick = openDiary;
+  $('btnMenu').onclick = openPauseMenu;
+  $('goalsToggle').onclick = () => { $('goals').classList.toggle('collapsed'); $('goalsToggle').textContent = $('goals').classList.contains('collapsed') ? '+' : '–'; };
+  $('btnRevoada').onclick = revoada;
+  refreshTools();
+}
+function selectTool(id) {
+  S.tool = id; refreshTools();
+  const t = TOOLS.find(t => t.id === id);
+  $('roomPicker').hidden = id !== 'room' || !$('roomPicker').hidden && S._lastTool === 'room';
+  S._lastTool = id;
+  if (id !== 'hand') toast(t.tip);
+}
+function toggleBrush() { S.brush = S.brush === 1 ? 2 : 1; refreshTools(); toast(S.brush === 1 ? 'Pincel fino: túneis estreitos.' : 'Pincel largo: câmaras e galerias.'); }
+function refreshTools() {
+  for (const t of TOOLS) {
+    if (t.id === 'sep') continue;
+    const b = $('tool-' + t.id); if (!b) continue;
+    b.classList.toggle('on', t.id === S.tool);
+    if (t.id === 'brush') b.innerHTML = svg(S.brush === 1 ? 'brush1' : 'brush2') + `<span>${S.brush === 1 ? 'Fino' : 'Largo'}</span>`;
+    if (t.id === 'room') {
+      let sw = b.querySelector('.swatch'); if (!sw) { sw = document.createElement('i'); sw.className = 'swatch'; b.append(sw); }
+      sw.style.background = rgb(ROOMS[S.roomType].color);
+    }
+  }
+  for (const b of $('roomPicker').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.room === S.roomType);
+}
+function togglePause() { S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); if (S.paused) toast('Jogo pausado.'); }
+function updateHUD() {
+  const f = fungusTotal(), gc = world.stats.gardenCells.length;
+  $('vDay').textContent = Math.floor(colony.time / DAY) + 1;
+  $('stDay').querySelector('i').textContent = dayFactor() > 0.45 ? '☀' : '☾';
+  $('vPop').textContent = ants.length;
+  $('vFungus').textContent = gc ? Math.round(f / gc * 100) + '%' : '—';
+  $('vLeaves').textContent = colony.leaves;
+  $('vMoist').textContent = Math.round(colony.moist) + '%';
+  $('vBrood').textContent = brood.length;
+  $('stFungus').classList.toggle('warn', (gc && f < 1.5) || colony.starveT > 0);
+  $('stMoist').classList.toggle('warn', colony.moist < 22 || colony.moist > 95);
+  updateGoals();
+  if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
+}
+function updateGoals() {
+  const list = $('goalList'); let html = '', shown = 0, firstOpen = true;
+  for (const g of GOALS) {
+    const done = colony.goalsDone.includes(g.id);
+    if (!done && g.check()) { colony.goalsDone.push(g.id); onGoal(g); }
+  }
+  const done = GOALS.filter(g => colony.goalsDone.includes(g.id));
+  const lastDone = done.slice(-1);
+  for (const g of lastDone) html += `<li class="done"><span class="box"></span><span>${g.text}</span></li>`;
+  for (const g of GOALS) {
+    if (colony.goalsDone.includes(g.id) || shown >= 3) continue;
+    html += `<li class="${firstOpen ? 'current' : ''}"><span class="box"></span><span>${g.text}<span class="prog">${g.prog()}</span></span></li>`;
+    shown++; firstOpen = false;
+  }
+  if (!shown) html += `<li class="current"><span class="box"></span><span>Colônia completa! Faça revoadas e explore.</span></li>`;
+  if (list.innerHTML !== html) list.innerHTML = html;
+  $('btnRevoada').hidden = !colony.goalsDone.includes('pop120') || colony.revoadaT > colony.time;
+}
+function onGoal(g) {
+  sfx('goal');
+  toast(`Objetivo concluído: ${g.text.replace(/<[^>]+>/g, '')}`, 'good', 4);
+  if (g.fact) unlockFact(g.fact, true);
+  piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
+}
+function showInspect(a) {
+  const el = $('inspect'); el.hidden = false;
+  const now = performance.now();
+  if (now - S.inspectT < 200 && el.dataset.id == a.id) { antThumb(el.querySelector('canvas'), a); return; }
+  S.inspectT = now;
+  const cast = a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'min' ? 'Operária mínima' : 'Operária média';
+  const job = JOBS[a.job] || JOBS.idle;
+  const carry = { leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
+  const days = (a.age / DAY).toFixed(1);
+  const depth = depthCm(cy(a.ci));
+  if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="mini" id="inspClose" aria-label="Fechar">✕</button>`; el.dataset.id = a.id; $('inspClose').onclick = hideInspect; }
+  el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}`;
+  antThumb(el.querySelector('canvas'), a);
+}
+function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = ''; S.follow = null; }
+
+let toastQ = [];
+function toast(html, kind = '', secs = 3.2) {
+  const box = $('toast');
+  if ([...box.children].some(c => c.dataset.html === html)) return;
+  const m = document.createElement('div'); m.className = 'msg ' + kind; m.innerHTML = html; m.dataset.html = html;
+  box.append(m);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => { m.classList.add('out'); setTimeout(() => m.remove(), 450); }, secs * 1000);
+}
+function unlockFact(id, announce = true) {
+  if (!FACTS[id] || colony.found.includes(id)) return;
+  colony.found.push(id);
+  if (announce) toast(`📖 Nova descoberta no diário: <b>${FACTS[id].t}</b>`, 'good', 4.5);
+}
+function revoada() {
+  const ent = world.entrances.length ? world.entrances : [GW >> 1];
+  for (let k = 0; k < 36; k++) { const x = pick(ent); addFx('alate', x * CS + rr(-10, 10), world.top[x] * CS - rr(0, 20)); fx[fx.length - 1].r = rr(0, 6); }
+  colony.revoadas++; colony.revoadaT = colony.time + DAY * 2;
+  unlockFact('revoada', true);
+  sfx('goal');
+  toast(`Revoada nupcial! Içás e bitus voam para fundar novas colônias. (${colony.revoadas}ª revoada)`, 'good', 6);
+}
+
+// ---------- modais ----------
+function openModal(html, onReady) {
+  $('sheet').innerHTML = html; $('modal').hidden = false;
+  onReady && onReady();
+}
+function closeModal() { $('modal').hidden = true; if (S.mode === 'play' && S.modalPaused) { S.paused = false; S.modalPaused = false; } }
+$('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
+function openTasks() {
+  const cnt = {}; for (const a of ants) cnt[a.job] = (cnt[a.job] || 0) + 1;
+  const rows = [['forage', 'Coleta de folhas', 'cortam e trazem folhas'], ['dig', 'Escavação', 'cavam o que você desenhar'], ['garden', 'Jardinagem', 'transformam folhas em fungo'], ['nurse', 'Cuidado da cria', 'alimentam larvas e levam ovos']];
+  openModal(`<h2>Divisão de tarefas</h2><p class="small-note">As formigas se organizam sozinhas conforme a necessidade. Aqui você dá mais ou menos prioridade a cada trabalho.</p>
+    ${rows.map(([k, n, d]) => `<div class="task-row"><span class="name">${n}</span><span class="count">${cnt[k] || 0} formigas · ${d}</span><div class="dots">${[0, 1, 2, 3, 4].map(v => `<button data-job="${k}" data-v="${v}" class="${colony.weights[k] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}
+    <p class="small-note">Soldados: ${cnt.guard || 0} · Sem tarefa: ${cnt.idle || 0}</p>
+    <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`, () => {
+    for (const b of $('sheet').querySelectorAll('[data-job]')) b.onclick = () => { colony.weights[b.dataset.job] = +b.dataset.v; colony.assignT = 0; openTasks(); sfx('click'); };
+    $('mClose').onclick = closeModal;
+  });
+}
+function openDiary() {
+  const ids = Object.keys(FACTS);
+  const n = colony.found.length;
+  openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Jogue, cumpra objetivos e cave fundo para encontrar mais.</p>
+    ${ids.map(id => colony.found.includes(id) ? `<div class="fact"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? — ainda não descoberto</div>`).join('')}
+    <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado.</p>
+    <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { $('mClose').onclick = closeModal; });
+}
+function openHow() {
+  openModal(`<h2>Como jogar</h2>
+  <p>Você cuida de uma colônia de <b>saúvas</b>, as formigas-cortadeiras que cultivam fungo.</p>
+  <h3>O ciclo da colônia</h3>
+  <ul><li><b>Cortadeiras</b> sobem nas plantas, cortam folhas e trazem para o ninho.</li>
+  <li><b>Jardineiras</b> transformam as folhas em <b>fungo</b> — a comida de todas.</li>
+  <li><b>Babás</b> levam fungo às larvas. A <b>rainha</b> põe ovos se houver comida.</li>
+  <li><b>Escavadeiras</b> cavam o que você desenhar e levam a terra para fora, formando o monte.</li></ul>
+  <h3>Suas ferramentas</h3>
+  <ul><li><b>Cavar</b>: desenhe túneis na terra.</li><li><b>Câmara</b>: pinte jardim, berçário, câmara real ou lixeira.</li>
+  <li><b>Aterrar</b>: fecha túneis (ótimo para barrar invasores) e cancela planos.</li>
+  <li><b>Folhas, Regar, Plantar</b>: toque na superfície para ajudar.</li></ul>
+  <h3>Perigos</h3>
+  <ul><li><b>Chuva</b> entra pelos olheiros e escorre para o fundo. Deixe a cria em câmaras acima de um "poço".</li>
+  <li><b>Formigas-de-correição</b> invadem para roubar a cria: toque nelas!</li>
+  <li><b>Bem-te-vis</b> caçam cortadeiras na superfície: toque para espantar.</li>
+  <li>Pouca <b>umidade</b> seca o fungo; sem <b>lixeira</b> o jardim adoece.</li></ul>
+  <p class="small-note">Mouse: arraste para mover, roda para zoom, botão direito para mover com qualquer ferramenta. Toque: um dedo pinta/move, dois dedos movem e dão zoom. Teclas 1–7 trocam a ferramenta; espaço pausa.</p>
+  <div class="actions"><button class="primary" id="mClose">Entendi</button></div>`, () => { $('mClose').onclick = closeModal; });
+}
+function openSettings() {
+  openModal(`<h2>Configurações</h2>
+  <label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(S.volume * 100)}"></label>
+  <label>Destacar trilhas de feromônio <input type="checkbox" id="sTrail" ${S.showTrail ? 'checked' : ''}></label>
+  <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
+  <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
+  <div class="actions"><button id="sErase">Apagar progresso</button><button class="primary" id="mClose">Concluir</button></div>`, () => {
+    $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
+    $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
+    $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
+    $('sErase').onclick = () => { if (confirm('Apagar a colônia salva? Isso não pode ser desfeito.')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
+    $('mClose').onclick = closeModal;
+  });
+}
+function openPauseMenu() {
+  if (!S.paused) { S.paused = true; S.modalPaused = true; }
+  openModal(`<h2>Pausa</h2>
+  <p>Dia ${Math.floor(colony.time / DAY) + 1} · ${ants.length} formigas · ${colony.born} nascimentos · ${colony.revoadas} revoadas</p>
+  <div class="actions" style="flex-direction:column">
+  <button class="primary" id="mClose">Continuar</button><button id="mHow">Como jogar</button><button id="mCfg">Configurações</button>
+  <button id="mFound">Nova colônia: fundar com uma rainha</button><button id="mReady">Nova colônia já formada</button>
+  <button id="mHome">Voltar à tela inicial</button></div>`, () => {
+    $('mClose').onclick = closeModal; $('mHow').onclick = openHow; $('mCfg').onclick = openSettings;
+    $('mHome').onclick = () => { closeModal(); S.paused = false; goMenu(); };
+    const fresh = kind => { if (!confirm('Começar uma colônia nova? A colônia atual será substituída.')) return; closeModal(); S.paused = false; newColony(kind); };
+    $('mFound').onclick = () => fresh('found'); $('mReady').onclick = () => fresh('ready');
+  });
+}
+
+// ---------- fluxo de telas ----------
+function goMenu() {
+  saveGame();
+  S.mode = 'menu'; $('hud').hidden = true; $('menu').hidden = false;
+  hideInspect();
+  titleReturn();
+  cam.tx = null;
+}
+// chamado quando as formigas terminam de escrever o título
+function onTitleFormed() {
+  audioInit();
+  if (!S.loaded && localStorage.getItem(SAVE_KEY)) S.loaded = loadGame();
+  const isNew = !S.loaded;
+  S.loaded = true;
+  enterPlay();
+  if (isNew) toast('Bem-vindo ao seu formigueiro! Desenhe túneis com <b>Cavar</b> e pinte câmaras.', 'good', 6);
+  else toast(`De volta ao formigueiro: dia ${Math.floor(colony.time / DAY) + 1}, ${ants.length} formigas.`, 'good', 4);
+  saveGame();
+}
+function enterPlay() {
+  S.mode = 'play'; $('menu').hidden = true; $('hud').hidden = false;
+  titleExit();
+  selectTool('hand');
+}
+function newColony(kind) {
+  newGame(kind);
+  S.loaded = true;
+  selectTool('hand'); hideInspect();
+  if (kind === 'found') {
+    cam.x = (GW / 2) * CS; cam.y = (SURF + 2) * CS; cam.z = 1.5; clampCam();
+    toast('Uma içá acaba de pousar depois da revoada…', '', 5);
+  } else toast('Sua colônia está pronta. Desenhe túneis com <b>Cavar</b> e pinte câmaras!', 'good', 6);
+  saveGame();
+}
+$('menu').addEventListener('pointerdown', e => titleTap(e.clientX, e.clientY));
+
+// rainha pousando (fundação)
+function updateLanding(dt) {
+  const q = queen; if (!q || q.state !== 'landing') return;
+  q.wings = true;
+  const dx = q.landX - q.x, dy = q.landY - q.y, d = Math.hypot(dx, dy);
+  if (d < 2) {
+    q.x = q.landX; q.y = q.landY; q.state = 'shed'; q.t = 1.2; q.wp = false;
+  } else {
+    const v = Math.min(d, 120 * dt);
+    q.x += dx / d * v; q.y += dy / d * v + Math.sin(S.t * 6) * 0.6;
+    q.h = Math.atan2(dy, dx) * 0.4;
+  }
+  return true;
+}
+
+// ---------- laço principal ----------
+let last = performance.now();
+function frame(now) {
+  const dtR = Math.min(0.05, (now - last) / 1000); last = now;
+  S.t += dtR;
+  if (S.mode === 'menu') {
+    updateTitle(dtR); drawTitleScreen();
+  } else {
+    if (!S.paused) {
+      const steps = S.speed;
+      for (let k = 0; k < steps; k++) {
+        if (queen && queen.state === 'landing') { updateLanding(dtR); colony.time += dtR; }
+        else if (queen && queen.state === 'shed') {
+          queen.t -= dtR;
+          if (queen.t <= 0) { queen.wings = false; queen.state = 'start'; for (let j = 0; j < 2; j++) addFx('feather', queen.x + rr(-6, 6), queen.y - 8); toast('Ela cortou as próprias asas e começa a cavar o ninho.', '', 5); }
+        } else simStep(dtR);
+      }
+      if (colony.founding && colony.foundStep === 2 && !colony.seeded) {
+        colony.seeded = true; for (const i of world.stats.gardenCells) world.fungus[i] = 0.5;
+        unlockFact('agricultoras', false);
+      }
+    }
+    if (S.follow && ants.includes(S.follow)) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
+    else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
+    render(dtR);
+    if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
+    S.hudT -= dtR; if (S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
+    S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 15; }
+  }
+  if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1));
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+addEventListener('pagehide', saveGame);
+
+// ---------- partida ----------
+function boot() {
+  resize(); loadPrefs(); initArt(); buildHUD();
+  // mundo de fundo no menu: colônia salva ou uma colônia de demonstração
+  if (localStorage.getItem(SAVE_KEY) && loadGame()) S.loaded = true;
+  else { newGame('ready'); S.loaded = false; }
+  cam.x = (world.entrances[0] ?? GW / 2) * CS; cam.y = (SURF - 4) * CS; cam.z = 1.25; clampCam();
+  const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
+}
+boot();

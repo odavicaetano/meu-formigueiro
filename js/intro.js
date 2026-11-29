@@ -1,0 +1,237 @@
+'use strict';
+// ============================================================
+//  TELA DE ABERTURA: formiguinhas andando na tela amarela que,
+//  ao apertar play, formam as palavras "Meu, Formigueiro".
+// ============================================================
+const TITLE_FONT = '900 100px "Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif';
+const title = { ants: [], stage: 'wander', t: 0, exitT: 0, formT: 0, step: 6, s: 0.6, layout: null };
+
+function titleLayout() {
+  const el = $('titleSpace');
+  const g = makeCanvas(8, 8).getContext('2d'); g.font = TITLE_FONT;
+  const m = s => g.measureText(s).width / 100;
+  const maxW = Math.min(SW * 0.92, 1150);
+  let lines, fs;
+  const fOne = maxW / m('Formigueiro');
+  fs = Math.min(fOne, SH * 0.22, 175); lines = [['Meu,', 0.72], ['Formigueiro', 1]];
+  const lh = lines.map(([, k]) => fs * k * 0.98);
+  const H = lh.reduce((a, b) => a + b, 0) + fs * 0.12;
+  el.style.height = H + 'px';
+  title.layout = { lines, fs, lh };
+}
+
+function titleTargets() {
+  const L = title.layout, r = $('titleSpace').getBoundingClientRect();
+  if (!L || r.height < 5 || SW < 50 || SH < 50) return [];
+  const off = makeCanvas(SW, SH), g = off.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#000';
+  let y = r.top;
+  L.lines.forEach(([txt, k], i) => {
+    g.font = TITLE_FONT.replace('100px', (L.fs * k).toFixed(1) + 'px');
+    g.fillText(txt, r.left + r.width / 2, y + L.fs * k * 0.8);
+    y += L.lh[i];
+  });
+  const img = g.getImageData(0, 0, SW, SH).data;
+  const y0 = Math.max(0, Math.floor(r.top - 10)), y1 = Math.min(SH - 1, Math.ceil(r.bottom + L.fs * 0.3));
+  const sample = st => {
+    const pts = []; let row = 0;
+    for (let yy = y0; yy < y1; yy += st * 0.87, row++)
+      for (let xx = (row % 2) * st / 2; xx < SW; xx += st) {
+        const px = xx + (hash1((xx * 13 + yy * 7) | 0) - 0.5) * st * 0.25, py = yy + (hash1((xx * 3 + yy * 11) | 0) - 0.5) * st * 0.25;
+        if (img[((py | 0) * SW + (px | 0)) * 4 + 3] > 120) pts.push([px, py]);
+      }
+    return pts;
+  };
+  const cap = SW < 700 ? 1100 : 1600;
+  let step = clamp(L.fs / 16, 2.4, 7), pts = sample(step);
+  while (pts.length > cap) { step *= Math.sqrt(pts.length / (cap * 0.92)); pts = sample(step); }
+  title.step = step; title.s = step * 1.6 / 13;
+  return pts;
+}
+
+function makeTitleAnt(x, y) {
+  return { x, y, rest: rr(-0.55, 0.55) + (Math.random() < 0.5 ? 0 : Math.PI), h: rr(0, TAU), v: rr(35, 75), turn: 0, gait: rr(0, 6), wob: rr(0, 6), pause: 0, moving: true, state: 'wander', tx: 0, ty: 0, delay: 0, s: title.s * rr(0.92, 1.08) };
+}
+function edgeSpawn() {
+  const side = (Math.random() * 4) | 0;
+  return side === 0 ? [-10, rr(0, SH)] : side === 1 ? [SW + 10, rr(0, SH)] : side === 2 ? [rr(0, SW), -10] : [rr(0, SW), SH + 10];
+}
+function fitAntCount(n, fromEdges) {
+  while (title.ants.length < n) { const [x, y] = fromEdges ? edgeSpawn() : [rr(0, SW), rr(0, SH)]; title.ants.push(makeTitleAnt(x, y)); }
+  if (title.ants.length > n) title.ants.length = n;
+  const sw = clamp(Math.min(SW, SH) / 700, 0.62, 0.95);
+  for (const a of title.ants) { a.ts = title.s * rr(0.92, 1.08); if (title.stage === 'wander' || fromEdges) a.s = sw * rr(0.9, 1.1); }
+}
+
+// o mesmo papel texturizado no fundo da página, para nenhuma borda lisa aparecer
+function paperBackground() {
+  if (!ART.paper) return;
+  const c = makeCanvas(256, 256), g = c.getContext('2d');
+  g.fillStyle = '#f3dea0'; g.fillRect(0, 0, 256, 256);
+  g.globalAlpha = 0.22; g.globalCompositeOperation = 'multiply'; g.drawImage(ART.paper, 0, 0);
+  const url = 'url(' + c.toDataURL() + ')';
+  document.documentElement.style.background = url; document.body.style.background = url;
+}
+function titleInit() {
+  paperBackground();
+  titleLayout();
+  const pts = titleTargets();
+  fitAntCount(Math.max(pts.length, 200), false);
+  setTitleStage('wander');
+}
+function setTitleStage(st) {
+  title.stage = st;
+  const m = $('menu');
+  m.classList.toggle('stage-wander', st === 'wander');
+  m.classList.toggle('stage-ready', st === 'ready');
+}
+function titleForm(fromEdges = false) {
+  titleLayout();
+  const pts = titleTargets();
+  if (!pts.length) { setTitleStage('ready'); return; }
+  fitAntCount(pts.length, fromEdges);
+  // emparelha formigas e alvos pela posição, para os caminhos não se cruzarem demais
+  const A = [...title.ants].sort((p, q) => p.x - q.x), P = [...pts].sort((p, q) => p[0] - q[0]);
+  A.forEach((a, k) => { a.tx = P[k][0]; a.ty = P[k][1]; a.state = 'go'; a.goV = 0; a.delay = rr(0, 0.45); a.pause = 0; });
+  title.formT = 0;
+  setTitleStage('form');
+}
+function titleSnap() {
+  for (const a of title.ants) if (a.state === 'go') { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; }
+}
+function titleTap(x, y) {
+  if (title.stage === 'form') { titleSnap(); return; }
+  if (title.stage === 'ready') { title.readyT = 99; return; }
+  if (title.stage === 'wander') { audioInit(); titleForm(); }
+}
+function titleExit() {
+  setTitleStage('exit'); title.stage = 'exit'; title.exitT = 1;
+  const cxs = SW / 2, cys = SH / 2;
+  for (const a of title.ants) { a.state = 'flee'; a.h = Math.atan2(a.y - cys, a.x - cxs) + rr(-0.5, 0.5); a.v = rr(160, 260); }
+}
+function titleReturn() {
+  title.exitT = 0;
+  setTitleStage('wander');
+  titleLayout();
+  const pts = titleTargets();
+  fitAntCount(Math.max(pts.length, 200), true);
+  for (const a of title.ants) { a.state = 'wander'; a.h = Math.atan2(SH / 2 - a.y, SW / 2 - a.x) + rr(-0.6, 0.6); }
+}
+function titleResize() {
+  if (S.mode !== 'menu') return;
+  if (title.stage === 'wander') { titleLayout(); const pts = titleTargets(); fitAntCount(Math.max(pts.length, 200), false); }
+  else titleForm(false);
+}
+
+function updateTitle(dt) {
+  title.t += dt;
+  const A = title.ants, M = 24;
+  let pending = 0;
+  for (const a of A) {
+    if (a.state === 'hold') { a.moving = false; continue; }
+    if (a.state === 'flee') {
+      a.v = Math.min(a.v * (1 + dt * 1.5), 420);
+      a.x += Math.cos(a.h) * a.v * dt; a.y += Math.sin(a.h) * a.v * dt; a.gait += a.v * dt / (a.s * 2.4); a.moving = true;
+      if (a.x < -40 || a.x > SW + 40 || a.y < -40 || a.y > SH + 40) a.gone = true;
+      continue;
+    }
+    if (a.state === 'go' && a.delay <= 0) {
+      pending++;
+      const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
+      if (d < 0.8 || title.formT > 6) { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; continue; }
+      if (!a.goV) a.goV = clamp(d / 2.6, 60, 240);
+      a.s += (a.ts - a.s) * Math.min(1, dt * (d < 60 ? 5 : 1.2));
+      // anda sempre em direção ao alvo (sem órbitas), desacelerando no fim
+      const sp = a.goV * clamp(d / 30, 0.25, 1);
+      const step = Math.min(sp * dt, d);
+      const wig = Math.sin(title.t * 6 + a.wob) * 0.35 * Math.min(1, d / 40);
+      const dir = Math.atan2(dy, dx) + wig;
+      a.x += Math.cos(dir) * step; a.y += Math.sin(dir) * step;
+      if (d > 3) a.h += angDiff(a.h, dir) * Math.min(1, dt * 8);
+      a.gait += step / (a.s * 2.4); a.moving = true;
+      continue;
+    }
+    // vagando pela tela
+    if (a.state === 'go') { a.delay -= dt; pending++; }
+    if (a.pause > 0) { a.pause -= dt; a.moving = false; continue; }
+    if (Math.random() < dt * 0.12) { a.pause = rr(0.3, 1.4); continue; }
+    a.turn = clamp(a.turn + rr(-7, 7) * dt, -2.4, 2.4);
+    a.h += a.turn * dt;
+    if (a.x < M || a.x > SW - M || a.y < M || a.y > SH - M) a.h += angDiff(a.h, Math.atan2(SH / 2 - a.y, SW / 2 - a.x)) * Math.min(1, dt * 3);
+    const v = a.v * clamp(Math.min(SW, SH) / 700, 0.7, 1.2);
+    a.x += Math.cos(a.h) * v * dt; a.y += Math.sin(a.h) * v * dt;
+    a.gait += v * dt / (a.s * 2.4); a.moving = true;
+  }
+  if (title.stage === 'form') {
+    title.formT += dt;
+    if (!pending) { title.formT2 = (title.formT2 || 0) + dt; if (title.formT2 > 0.5) { title.formT2 = 0; setTitleStage('ready'); title.readyT = 0; } }
+  }
+  if (title.stage === 'ready' && S.mode === 'menu') { title.readyT += dt; if (title.readyT > 1.6) onTitleFormed(); }
+  if (title.exitT > 0) title.exitT = Math.max(0, title.exitT - dt * 0.8);
+  if (A.some(a => a.gone)) {
+    title.ants = A.filter(a => !a.gone);
+  }
+}
+
+function drawTinyAnts(g, list, t) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = '#4a2615'; g.fillStyle = '#3a1b0d'; g.lineWidth = 0.62;
+  const hips = [1.0, 0.2, -0.6], feet = [[3.4, 3.0], [0.4, 3.9], [-3.2, 3.3]];
+  for (const a of list) {
+    g.save(); g.translate(a.x, a.y); g.rotate(a.h); g.scale(a.s, a.s);
+    g.beginPath();
+    const amp = a.moving ? 1.15 : 0;
+    for (let i = 0; i < 3; i++) for (let sd = -1; sd <= 1; sd += 2) {
+      const sw = Math.sin(a.gait + ((i + (sd > 0 ? 1 : 0)) % 2) * Math.PI) * amp;
+      const fx = feet[i][0] + sw, fy = feet[i][1] * sd;
+      g.moveTo(hips[i], 0); g.lineTo((hips[i] + fx) / 2 + (i === 0 ? 0.6 : i === 2 ? -0.6 : 0), fy * 0.72 + sd * 0.35); g.lineTo(fx, fy);
+    }
+    const w = Math.sin(t * 6 + a.wob) * 0.35;
+    g.moveTo(3.7, -0.5); g.lineTo(4.9, -1.8); g.lineTo(6.4, -1.3 + w);
+    g.moveTo(3.7, 0.5); g.lineTo(4.9, 1.8); g.lineTo(6.4, 1.3 - w);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-0.5, 0); g.ellipse(-3.2, 0, 2.7, 1.95, 0, 0, TAU);
+    g.moveTo(-0.6, 0); g.ellipse(-1.2, 0, 0.6, 0.55, 0, 0, TAU);
+    g.moveTo(2.1, 0); g.ellipse(0.6, 0, 1.5, 0.95, 0, 0, TAU);
+    g.moveTo(4.2, 0); g.ellipse(2.95, 0, 1.3, 1.25, 0, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+}
+
+function drawCream(alpha) {
+  const g = ctx;
+  g.globalAlpha = alpha;
+  const gr = g.createRadialGradient(SW / 2, SH * 0.45, 0, SW / 2, SH * 0.45, Math.hypot(SW, SH) * 0.6);
+  gr.addColorStop(0, '#f8e7ae'); gr.addColorStop(1, '#ecd085');
+  g.fillStyle = gr; g.fillRect(0, 0, SW, SH);
+  if (ART.paper) {
+    g.globalAlpha = alpha * 0.22; g.globalCompositeOperation = 'multiply';
+    if (!S.paperPat) S.paperPat = g.createPattern(ART.paper, 'repeat');
+    g.fillStyle = S.paperPat; g.fillRect(0, 0, SW, SH);
+    g.globalCompositeOperation = 'source-over';
+  }
+  g.globalAlpha = 1;
+}
+function drawVignette(alpha) {
+  if (!title.vig || title.vigW !== SW || title.vigH !== SH) {
+    const v = ctx.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * 0.3, SW / 2, SH / 2, Math.hypot(SW, SH) * 0.62);
+    v.addColorStop(0, 'rgba(120,70,20,0)'); v.addColorStop(0.7, 'rgba(120,70,20,0.10)'); v.addColorStop(1, 'rgba(95,52,14,0.38)');
+    title.vig = v; title.vigW = SW; title.vigH = SH;
+  }
+  ctx.globalAlpha = alpha; ctx.fillStyle = title.vig; ctx.fillRect(0, 0, SW, SH); ctx.globalAlpha = 1;
+}
+function drawTitleScreen() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawCream(1);
+  drawTinyAnts(ctx, title.ants, S.t);
+  drawVignette(1);
+}
+function drawTitleExit() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const k = smooth(title.exitT);
+  if (k > 0) drawCream(k);
+  drawTinyAnts(ctx, title.ants, S.t);
+  if (k > 0) drawVignette(k);
+}

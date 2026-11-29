@@ -1,0 +1,290 @@
+'use strict';
+// ============================================================
+//  MUNDO: grade de solo escavável, campos de distância, água
+// ============================================================
+const CS = 8;               // tamanho da célula em px de mundo
+const GW = 220, GH = 132;   // largura/altura da grade
+const WW = GW * CS, WH = GH * CS;
+const SURF = 34;            // linha nominal do chão
+const MOUND_LIMIT = SURF - 16;
+const NCELL = GW * GH;
+const CM_PER_CELL = 4;      // escala exibida: 1 célula ≈ 4 cm
+
+const AIR = 0, SOIL = 1, DUG = 2, ROCK = 3, MOUND = 4;
+const UNREACH = 65535;
+
+const ROOM_NONE = 0, ROOM_ROYAL = 1, ROOM_GARDEN = 2, ROOM_NURSERY = 3, ROOM_TRASH = 4;
+const ROOMS = [
+  null,
+  { id: 1, key: 'royal', name: 'Câmara real', color: [222, 166, 64], tip: 'Onde a rainha vive e põe os ovos. Melhor bem funda.' },
+  { id: 2, key: 'garden', name: 'Jardim de fungos', color: [236, 236, 214], tip: 'As folhas viram fungo aqui: é a comida da colônia. Precisa de umidade.' },
+  { id: 3, key: 'nursery', name: 'Berçário', color: [238, 170, 160], tip: 'Ovos, larvas e pupas ficam aqui, cuidados pelas babás.' },
+  { id: 4, key: 'trash', name: 'Lixeira', color: [128, 120, 92], tip: 'Restos do jardim. Sem lixeira o fungo adoece.' },
+];
+
+const world = {
+  seed: 1,
+  cell: new Uint8Array(NCELL),
+  room: new Uint8Array(NCELL),
+  plan: new Uint8Array(NCELL),
+  prog: new Float32Array(NCELL),
+  water: new Float32Array(NCELL),
+  fungus: new Float32Array(NCELL),
+  walk: new Uint8Array(NCELL),
+  top: new Int16Array(GW),
+  treasure: new Map(),       // célula -> id de curiosidade
+  fields: {},
+  fieldsDirty: true,
+  roomsDirty: true,
+  planDirty: true,
+  wet: false,
+  entrances: [],             // colunas com olheiro
+  stats: { plan: 0, dug: 0, rooms: [0, 0, 0, 0, 0], maxDepth: 0, olheiros: 0, gardenCells: [], nurseryCells: [], royalCells: [], trashCells: [] },
+};
+for (const k of ['out', 'dig', 'r1', 'r2', 'r3', 'r4', 'inv']) world.fields[k] = new Uint16Array(NCELL).fill(UNREACH);
+
+const idx = (x, y) => y * GW + x;
+const cx = i => i % GW;
+const cy = i => (i / GW) | 0;
+const isSolidT = t => t === SOIL || t === ROCK || t === MOUND;
+const diggable = i => { const t = world.cell[i]; return t === SOIL || t === MOUND; };
+const cellAt = (x, y) => idx(clamp((x / CS) | 0, 0, GW - 1), clamp((y / CS) | 0, 0, GH - 1));
+const depthCm = y => Math.max(0, (y - SURF)) * CM_PER_CELL;
+
+function computeWalk(i) {
+  const t = world.cell[i];
+  if (t === DUG) return 1;
+  if (t === AIR) {
+    const y = cy(i);
+    if (y >= GH - 1 || y < 1) return 0;
+    const b = world.cell[i + GW];
+    if (b !== AIR) return 1;
+    // escalar paredes: ar ao lado de terra sólida
+    const x = i % GW;
+    if (y > MOUND_LIMIT - 2 && ((x > 0 && isSolidT(world.cell[i - 1])) || (x < GW - 1 && isSolidT(world.cell[i + 1])))) return 1;
+    return 0;
+  }
+  return 0;
+}
+function refreshWalkAround(i) {
+  for (const j of [i, i - GW, i + GW, i - 1, i + 1]) if (j >= 0 && j < NCELL) world.walk[j] = computeWalk(j);
+}
+function recalcTop(x) {
+  let y = 0; while (y < GH && world.cell[idx(x, y)] === AIR) y++;
+  world.top[x] = y;
+}
+
+// ---------- geração ----------
+function generateWorld(seed) {
+  world.seed = seed; srand(seed);
+  const { cell, room, plan, prog, water, fungus } = world;
+  cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); fungus.fill(0);
+  world.treasure.clear();
+  const p1 = srr(0, 6), p2 = srr(0, 6);
+  for (let x = 0; x < GW; x++) {
+    const t = Math.round(SURF + 1.6 * Math.sin(x * 0.045 + p1) + 1.0 * Math.sin(x * 0.12 + p2));
+    for (let y = 0; y < t; y++) cell[idx(x, y)] = AIR;
+  }
+  // rocha de fundo e bordas
+  for (let x = 0; x < GW; x++) { cell[idx(x, GH - 1)] = ROCK; cell[idx(x, GH - 2)] = ROCK; }
+  for (let y = SURF - 2; y < GH; y++) { if (cell[idx(0, y)] !== AIR) cell[idx(0, y)] = ROCK; if (cell[idx(GW - 1, y)] !== AIR) cell[idx(GW - 1, y)] = ROCK; }
+  // pedras espalhadas
+  const mid = GW / 2;
+  for (let k = 0; k < 26; k++) {
+    const rx = srr(1.4, 4.2), ry = rx * srr(0.55, 0.9);
+    const x0 = srr(4, GW - 4), y0 = srr(SURF + 6, GH - 4);
+    if (Math.abs(x0 - mid) < 14 && y0 < SURF + 30) continue;
+    for (let y = Math.floor(y0 - ry); y <= y0 + ry; y++) for (let x = Math.floor(x0 - rx); x <= x0 + rx; x++) {
+      if (x < 1 || x >= GW - 1 || y < SURF || y >= GH) continue;
+      const d = ((x - x0) / rx) ** 2 + ((y - y0) / ry) ** 2;
+      if (d < 1 + srr(-0.25, 0.1)) cell[idx(x, y)] = ROCK;
+    }
+  }
+  // tesouros enterrados (viram curiosidades)
+  const spots = [['ambar', 0.25, 0.7], ['semente', 0.6, 0.25], ['osso', 0.78, 0.55], ['concha', 0.12, 0.4], ['fossil', 0.45, 0.85]];
+  for (const [id, fx, fy] of spots) {
+    let x = Math.round(fx * GW + srr(-8, 8)), y = Math.round(SURF + 8 + fy * (GH - SURF - 14));
+    x = clamp(x, 3, GW - 4); y = clamp(y, SURF + 6, GH - 4);
+    const i = idx(x, y); cell[i] = SOIL; world.treasure.set(i, id);
+  }
+  for (let x = 0; x < GW; x++) recalcTop(x);
+  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+  world.fieldsDirty = world.roomsDirty = world.planDirty = true;
+}
+
+// ---------- alterações de terreno ----------
+const terrainHooks = { carve: null, fill: null, mound: null, treasure: null };
+
+function digCell(i) {
+  const t = world.cell[i];
+  if (t !== SOIL && t !== MOUND) return false;
+  world.cell[i] = DUG; world.plan[i] = 0; world.prog[i] = 0;
+  refreshWalkAround(i);
+  const x = cx(i); if (cy(i) <= world.top[x]) recalcTop(x);
+  terrainHooks.carve && terrainHooks.carve(i);
+  if (world.treasure.has(i)) { const id = world.treasure.get(i); world.treasure.delete(i); terrainHooks.treasure && terrainHooks.treasure(id, i); }
+  world.fieldsDirty = world.planDirty = true;
+  return true;
+}
+function fillCell(i) {
+  if (world.cell[i] !== DUG) return false;
+  world.cell[i] = SOIL; world.room[i] = 0; world.water[i] = 0; world.fungus[i] = 0;
+  refreshWalkAround(i);
+  const x = cx(i); if (cy(i) <= world.top[x] + 1) recalcTop(x);
+  terrainHooks.fill && terrainHooks.fill(i);
+  world.fieldsDirty = world.roomsDirty = true;
+  return true;
+}
+// deposita uma porção de terra na superfície, perto da coluna x (forma o murundum)
+function depositSoil(x) {
+  x = clamp(x | 0, 2, GW - 3);
+  for (let step = 0; step < 10; step++) {
+    const t = world.top[x];
+    let moved = false;
+    for (const s of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
+      const nx = x + s; if (nx < 2 || nx > GW - 3) continue;
+      if (world.top[nx] > t + 1 && !holeNear(nx)) { x = nx; moved = true; break; }
+    }
+    if (!moved) break;
+  }
+  const t = world.top[x];
+  if (t - 1 < MOUND_LIMIT || holeNear(x)) return false;
+  const i = idx(x, t - 1);
+  if (world.cell[i] !== AIR) return false;
+  world.cell[i] = MOUND;
+  world.water[i] = 0;
+  world.top[x] = t - 1;
+  refreshWalkAround(i);
+  terrainHooks.mound && terrainHooks.mound(i);
+  world.fieldsDirty = true;
+  return true;
+}
+function holeNear(x) {
+  for (let k = 0; k <= 0; k++) {
+    const xx = x + k; if (xx < 0 || xx >= GW) continue;
+    const t = world.top[xx];
+    if (world.cell[idx(xx, t)] === DUG) return true;
+  }
+  return false;
+}
+
+// ---------- campos de distância (BFS multi-fonte) ----------
+const BFSQ = new Int32Array(NCELL);
+const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+function bfs(out, test) {
+  out.fill(UNREACH);
+  const walk = world.walk;
+  let h = 0, t = 0;
+  for (let i = 0; i < NCELL; i++) if (walk[i] && test(i)) { out[i] = 0; BFSQ[t++] = i; }
+  while (h < t) {
+    const i = BFSQ[h++], d = out[i] + 1, x = i % GW;
+    for (let k = 0; k < 8; k++) {
+      const dx = NB[k][0], dy = NB[k][1];
+      const nx = x + dx; if (nx < 0 || nx >= GW) continue;
+      const j = i + dy * GW + dx; if (j < 0 || j >= NCELL || !walk[j]) continue;
+      if (dx && dy && isSolidT(world.cell[i + dx]) && isSolidT(world.cell[i + dy * GW])) continue;
+      const dd = (dx && dy) ? d + 0 : d;
+      if (out[j] > dd) { out[j] = dd; BFSQ[t++] = j; }
+    }
+  }
+  return t;
+}
+function digFrontier(i) {
+  const x = i % GW;
+  const c = world.plan;
+  if (x > 0 && c[i - 1] && diggable(i - 1)) return true;
+  if (x < GW - 1 && c[i + 1] && diggable(i + 1)) return true;
+  if (i - GW >= 0 && c[i - GW] && diggable(i - GW)) return true;
+  if (i + GW < NCELL && c[i + GW] && diggable(i + GW)) return true;
+  return false;
+}
+function rebuildFields() {
+  const { cell, room, fields } = world;
+  bfs(fields.out, i => cell[i] === AIR);
+  bfs(fields.dig, digFrontier);
+  for (let r = 1; r <= 4; r++) bfs(fields['r' + r], i => cell[i] === DUG && room[i] === r);
+  world.fieldsDirty = false;
+  rebuildStats();
+}
+function rebuildInvField(cells) {
+  const set = new Set(cells);
+  bfs(world.fields.inv, i => set.has(i));
+}
+
+function rebuildStats() {
+  const { cell, room, plan } = world, st = world.stats;
+  st.plan = 0; st.dug = 0; st.rooms = [0, 0, 0, 0, 0]; st.maxDepth = 0;
+  st.gardenCells = []; st.nurseryCells = []; st.royalCells = []; st.trashCells = [];
+  for (let i = 0; i < NCELL; i++) {
+    if (plan[i] && diggable(i)) st.plan++;
+    if (cell[i] === DUG) {
+      st.dug++;
+      const y = cy(i); if (y > st.maxDepth) st.maxDepth = y;
+      const r = room[i];
+      if (r) {
+        st.rooms[r]++;
+        if (r === 2) st.gardenCells.push(i); else if (r === 3) st.nurseryCells.push(i); else if (r === 1) st.royalCells.push(i); else st.trashCells.push(i);
+      }
+    }
+  }
+  // olheiros: colunas onde o túnel chega à superfície (agrupadas)
+  const ent = []; let prev = -9;
+  for (let x = 0; x < GW; x++) {
+    const t = world.top[x];
+    if (cell[idx(x, t)] === DUG) { if (x - prev > 2) ent.push(x); prev = x; }
+  }
+  world.entrances = ent; st.olheiros = ent.length;
+}
+
+// ---------- água (autômato celular simples) ----------
+function waterStep(rain) {
+  const w = world.water, c = world.cell;
+  let any = false, soaked = 0;
+  if (rain > 0) {
+    for (let x = 1; x < GW - 1; x++) {
+      const t = world.top[x], i = idx(x, t);
+      if (c[i] === DUG) { w[i] = Math.min(1.2, w[i] + rain * 0.05); any = true; }
+    }
+  }
+  if (!any && !world.wet) return 0;
+  for (let y = GH - 3; y >= 1; y--) {
+    const dir = (y & 1) ? 1 : -1;
+    for (let k = 1; k < GW - 1; k++) {
+      const x = dir > 0 ? k : GW - 1 - k, i = y * GW + x;
+      let v = w[i]; if (v <= 0) continue;
+      if (c[i] !== DUG) { w[i] = 0; continue; }
+      any = true;
+      const b = i + GW;
+      if (c[b] === DUG && w[b] < 1) { const m = Math.min(v, 1 - w[b]); w[b] += m; v -= m; }
+      if (v > 0.02) {
+        const l = i - 1, r = i + 1;
+        if (c[l] === DUG && w[l] < v) { const d = (v - w[l]) / 3; w[l] += d; v -= d; }
+        if (c[r] === DUG && w[r] < v) { const d = (v - w[r]) / 3; w[r] += d; v -= d; }
+      }
+      const s = Math.min(v, 0.0016 + (y > SURF + 30 ? 0.0012 : 0));
+      v -= s; soaked += s;
+      w[i] = v < 0.003 ? 0 : v;
+    }
+  }
+  world.wet = any;
+  return soaked;
+}
+
+// ---------- serialização (RLE) ----------
+function rleEncode(arr) {
+  const out = []; let prev = arr[0], n = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    if (v === prev && n < 60000) n++; else { out.push(n > 1 ? prev + 'x' + n : '' + prev); prev = v; n = 1; }
+  }
+  out.push(n > 1 ? prev + 'x' + n : '' + prev);
+  return out.join(',');
+}
+function rleDecode(str, arr) {
+  let p = 0;
+  for (const part of str.split(',')) {
+    const k = part.indexOf('x');
+    const v = +(k < 0 ? part : part.slice(0, k)), n = k < 0 ? 1 : +part.slice(k + 1);
+    for (let j = 0; j < n && p < arr.length; j++) arr[p++] = v;
+  }
+}
