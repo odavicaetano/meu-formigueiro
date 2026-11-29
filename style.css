@@ -482,3 +482,10 @@ button.link:hover { background: #fffaf0; color: var(--ink); border-color: rgba(9
 .loading-card canvas { width: 160px; height: 160px; }
 .loading-card p { margin: -6px 0 0; font-family: var(--title-font); font-size: 17px; font-weight: 700; color: var(--ink); text-align: center; max-width: 70vw; }
 @media (max-width: 700px) { .loading-card canvas { width: 130px; height: 130px; } .loading-card p { font-size: 15px; } }
+
+/* ícones de traço dentro de botões e avisos */
+svg.mi { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; }
+svg.mi-xs { width: .95em; height: .95em; }
+.mini-ic svg.mi, button.mini svg.mi { width: 15px; height: 15px; }
+.btn-line { display: inline-flex; align-items: center; gap: 6px; }
+.play-badge { display: inline-flex; align-items: center; gap: 4px; }

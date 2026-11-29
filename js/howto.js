@@ -177,7 +177,7 @@ function openHow(start) {
     <div class="howto-art"><canvas width="840" height="320" aria-hidden="true"></canvas></div>
     <div class="howto-body"><span class="howto-step"></span><h2 class="howto-title"></h2><p class="howto-lead"></p><ul class="howto-tips"></ul></div>
     <div class="howto-nav"><button id="hPrev" aria-label="Anterior">←</button><div class="howto-dots"></div><button class="primary" id="hNext">Próximo →</button></div>
-    <button class="mini howto-close" id="mClose" aria-label="Fechar">✕</button></div>`, () => {
+    <button class="mini howto-close" id="mClose" aria-label="Fechar">${mi('close')}</button></div>`, () => {
     $('mClose').onclick = closeHow;
     $('hPrev').onclick = () => showHowPage(howPage - 1);
     $('hNext').onclick = () => howPage >= HOW_PAGES.length - 1 ? closeHow() : showHowPage(howPage + 1);

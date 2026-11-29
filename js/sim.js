@@ -892,7 +892,7 @@ function updateFx(dt) {
       if (f.y >= f.gy) {
         f.y = f.gy; f.landed = true; f.t = 0; f.life = 25; sfx('drop');
         (colony.sprouts = colony.sprouts || []).push({ x: f.sx, at: colony.time + 4 });
-        toast('Um sabiá passou e deixou cair uma sementinha no seu terreno. Fique de olho! 🐦');
+        toast('Um sabiá passou e deixou cair uma sementinha no seu terreno. Fique de olho!');
       }
     }
   }
@@ -945,7 +945,7 @@ function updateEvents(dt) {
         plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
-        toast('A sementinha do sabiá germinou: nasceu uma muda nova! 🌱', 'good');
+        toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good');
         unlockFact('ornitocoria');
       }
     }
@@ -956,10 +956,13 @@ function updateEvents(dt) {
   }
   // plantas rebrotam e mudas crescem
   for (const p of plants) {
-    if (p.grow < 1) p.grow = Math.min(1, p.grow + dt / (DAY * 0.6));
+    if (colony.rain > 0.4) p.wetT = Math.max(p.wetT || 0, DAY * 0.3);
+    const boost = (p.wetT || 0) > 0 ? 3 : 1;
+    if (p.wetT > 0) p.wetT -= dt;
+    if (p.grow < 1) p.grow = Math.min(1, p.grow + dt * boost / (DAY * 0.6));
     for (const L of p.leaves) if (L.hp < 1 && L.regrow !== undefined) {
-      if (L.hp <= 0) { L.regrow -= dt; if (L.regrow <= 0) L.hp = 0.06; }
-      else L.hp = Math.min(1, L.hp + dt / (DAY * 0.35));
+      if (L.hp <= 0) { L.regrow -= dt * boost; if (L.regrow <= 0) L.hp = 0.06; }
+      else L.hp = Math.min(1, L.hp + dt * boost / (DAY * 0.35));
     }
   }
   piles = piles.filter(p => p.n > 0);

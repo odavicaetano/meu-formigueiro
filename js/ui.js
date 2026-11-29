@@ -42,6 +42,19 @@ const STAT_ICON = {
   drop: '<path d="M12 3.5c-3 4.8-6.5 8.4-6.5 12a6.5 6.5 0 0 0 13 0c0-3.6-3.5-7.2-6.5-12z"/>',
   egg: '<path d="M12 3.5c3.6 0 6.5 5.4 6.5 9.6a6.5 6.5 0 0 1-13 0C5.5 8.9 8.4 3.5 12 3.5z"/>',
 };
+// ícones pequenos de traço para botões e textos (sem emojis)
+const MINI_ICON = {
+  cloud: '<path d="M7 17h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 10.7a3.2 3.2 0 0 0 0 6.3z"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  pencil: '<path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
+  trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9 7V4.5h6V7"/>',
+  crown: '<path d="M3.5 18.5h17M4.5 8.5l4 4 3.5-6.5 3.5 6.5 4-4-1.8 10H6.3z"/>',
+  home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
+  nest: '<path d="M3 13.5h18M12 13.5V8"/><ellipse cx="8" cy="17.5" rx="3.5" ry="2"/><ellipse cx="16.5" cy="17" rx="3" ry="1.8"/><path d="M8.5 6.5c0-1.5 1.5-3 3.5-3s3.5 1.5 3.5 3"/>',
+  book: '<path d="M4 5.5A2 2 0 0 1 6 4h13v14H6a2 2 0 0 0-2 2zM4 20V5.5M8 8h7"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+};
+const mi = (k, cls = 'mi') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MINI_ICON[k]}</svg>`;
 const statSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${STAT_ICON[k]}</svg>`;
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
@@ -691,6 +704,9 @@ function surfaceTool(w) {
   } else if (S.tool === 'water') {
     if (now < colony.waterToolT) return toast(`O regador está enchendo… ${Math.ceil(colony.waterToolT - now)} s.`);
     colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + TOOL_CD.water; sfx('rainpour');
+    const watered = plants.filter(p => Math.abs(p.x - x) <= 7);
+    for (const p of watered) { p.wetT = DAY * 0.6; for (let k = 0; k < 4; k++) addFx('sparkle', p.x * CS + rr(-10, 10), gy - rr(6, 30)); }
+    if (watered.length && !S.waterTip) { S.waterTip = true; toast('Plantas regadas crescem e rebrotam bem mais rápido por um tempo.', 'good'); }
     const cl = addFx('raincloud', x * CS, gy - 110); cl.gy = gy;
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
     if (colony.moist > 92) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
@@ -911,7 +927,7 @@ function showInspect(a) {
   const carry = { morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
   const days = (a.age / DAY).toFixed(1);
   const depth = depthCm(cy(a.ci));
-  if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="mini" id="inspClose" aria-label="Fechar">✕</button>`; el.dataset.id = a.id; $('inspClose').onclick = hideInspect; }
+  if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="mini" id="inspClose" aria-label="Fechar">${mi('close')}</button>`; el.dataset.id = a.id; $('inspClose').onclick = hideInspect; }
   el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}`;
   antThumb(el.querySelector('canvas'), a);
 }
@@ -942,7 +958,7 @@ function pumpToasts() {
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
   colony.found.push(id);
-  if (announce) toast(`📖 Nova descoberta no diário: <b>${FACTS[id].t}</b>`, 'good', 4.5);
+  if (announce) toast(`${mi('book')} Nova descoberta no diário: <b>${FACTS[id].t}</b>`, 'good', 4.5);
 }
 function revoada() {
   const ent = world.entrances.length ? world.entrances : [GW >> 1];
@@ -1020,8 +1036,8 @@ function openPauseMenu() {
   <p>Dia ${Math.floor(colony.time / DAY) + 1} · ${ants.length} formigas · ${colony.born} nascimentos · ${colony.revoadas} revoadas</p>
   <div class="actions" style="flex-direction:column">
   <button class="primary" id="mClose">Continuar</button><button id="mHow">Como jogar</button><button id="mCfg">Configurações</button>
-  ${CLOUD.enabled ? '<button id="mAcc">' + (CLOUD.loggedIn ? 'Conta @' + esc(CLOUD.user) : '☁ Salvar na nuvem (entrar)') + '</button>' : ''}
-  <button id="mHome">⌂ Menu principal <small class="btn-sub">salva e volta aos formigueiros</small></button></div>`, () => {
+  ${CLOUD.enabled ? '<button id="mAcc">' + (CLOUD.loggedIn ? 'Conta @' + esc(CLOUD.user) : mi('cloud') + ' Salvar na nuvem (entrar)') + '</button>' : ''}
+  <button id="mHome"><span class="btn-line">${mi('home')} Menu principal</span><small class="btn-sub">salva e volta aos formigueiros</small></button></div>`, () => {
     $('mClose').onclick = closeModal; $('mHow').onclick = () => openHow(0); $('mCfg').onclick = openSettings;
     $('mHome').onclick = () => { closeModal(); S.paused = false; goMenu(); };
     if ($('mAcc')) $('mAcc').onclick = () => openAccount();

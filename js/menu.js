@@ -21,18 +21,18 @@ const MENU = (() => {
     if (!CLOUD.enabled) return ant + '<span class="who-name">Jogando neste aparelho</span>';
     if (CLOUD.loggedIn) return `${ant}<span class="who-name">@${escH(CLOUD.user)}</span>
       <button class="link" data-act="account">Minha conta</button><button class="link" data-act="switch">Trocar de conta</button>`;
-    return `${ant}<span class="who-name">Jogando sem conta</span><button class="chip" data-act="login">☁ Entrar ou criar conta</button>`;
+    return `${ant}<span class="who-name">Jogando sem conta</span><button class="chip" data-act="login">${mi('cloud')} Entrar ou criar conta</button>`;
   }
   function slotHTML(s) {
     if (s.empty) return `<div class="slot empty" data-slot="${s.slot}">
       <button class="slot-main" data-act="new"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="slot-plus">+</span></span>
         <span class="plate"><span class="slot-name">Novo formigueiro</span><span class="slot-meta">toque para começar</span></span></button></div>`;
     return `<div class="slot" data-slot="${s.slot}">
-      <button class="slot-main" data-act="play" title="Jogar"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="play-badge">▶ Jogar</span></span>
+      <button class="slot-main" data-act="play" title="Jogar"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="play-badge">${mi('play')} Jogar</span></span>
         <span class="plate"><span class="slot-name">${escH(s.name)}</span>
         <span class="slot-meta">Dia ${s.day || 1} · ${s.ants || 0} formigas</span>
-        <span class="slot-time">${s.cloud ? '☁ ' : ''}${timeAgo(s.t)}</span></span></button>
-      <div class="slot-tools"><button class="mini-ic" data-act="rename" title="Renomear" aria-label="Renomear">✎</button><button class="mini-ic" data-act="delete" title="Apagar" aria-label="Apagar">🗑</button></div></div>`;
+        <span class="slot-time">${s.cloud ? mi('cloud', 'mi mi-xs') + ' ' : ''}${timeAgo(s.t)}</span></span></button>
+      <div class="slot-tools"><button class="mini-ic" data-act="rename" title="Renomear" aria-label="Renomear">${mi('pencil')}</button><button class="mini-ic" data-act="delete" title="Apagar" aria-label="Apagar">${mi('trash')}</button></div></div>`;
   }
   function render() {
     const m = el(); if (!m) return;
@@ -136,8 +136,8 @@ const MENU = (() => {
     c.classList.add('editing');
     c.innerHTML = `<div class="slot-form"><span class="slot-num">${slot}</span>
       <input class="slot-input" maxlength="24" value="Formigueiro ${slot}" aria-label="Nome do formigueiro">
-      <div class="slot-choices"><button class="primary" data-act="start-found">👑 Começar com uma rainha</button>
-      <button data-act="start-ready">🏡 Colônia já formada</button></div>
+      <div class="slot-choices"><button class="primary" data-act="start-found">${mi('crown')} Começar com uma rainha</button>
+      <button data-act="start-ready">${mi('nest')} Colônia já formada</button></div>
       <button class="link" data-act="cancel">Cancelar</button></div>`;
     const i = c.querySelector('input'); i.focus(); i.select();
   }

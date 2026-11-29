@@ -232,6 +232,7 @@ function drawPlant(g, p, t, wind) {
     }
     g.restore();
   }
+  if ((p.wetT || 0) > 0) { g.fillStyle = 'rgba(160,205,235,0.55)'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
   if (p.flowers) for (const f of p.flowers) { const k = f.y / -80; g.fillStyle = '#f6d56a'; ellipse(g, f.x + sw * k, f.y, 2.2, 2.2); g.fill(); }
   g.restore();
 }
