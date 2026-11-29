@@ -33,7 +33,7 @@ const ICON = {
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   diary: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  antHead: '<path d="M12 8c-4 0-6.5 2.7-6.5 6.2 0 3.8 3 6.3 6.5 6.3s6.5-2.5 6.5-6.3C18.5 10.7 16 8 12 8Z"/><path d="M8.5 8.8 6 4.5 3.5 3M15.5 8.8 18 4.5 20.5 3M9 19.8l-2 2M15 19.8l2 2"/><circle cx="9.2" cy="13.3" r=".85" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.3" r=".85" fill="currentColor" stroke="none"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/>',
 };
 const STAT_ICON = {
@@ -776,8 +776,10 @@ function buildHUD() {
   const statIcons = ['sun', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statSvg(statIcons[k]); });
   $('btnPause').innerHTML = svg('pause');
+  $('btnTasks').innerHTML = svg('tasks');
   $('btnMenu').insertAdjacentHTML('afterbegin', svg('menu'));
   $('btnPause').onclick = togglePause;
+  $('btnTasks').onclick = () => { closeQuickMenu(); sfx('click'); openTasks(); };
   $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
   $('btnMenu').onclick = e => { e.stopPropagation(); toggleQuickMenu(); };
   // pincel fino/largo como opção das ferramentas de desenho
@@ -887,9 +889,8 @@ function refreshTools() {
 // ---------- menu compacto (funções secundárias) ----------
 function buildQuickMenu() {
   const items = [
-    ['tasks', 'tasks', 'Divisão de tarefas', ''],
     ['diary', 'diary', 'Diário de descobertas', ''],
-    ...(CLOUD.enabled ? [['account', 'user', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
+    ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
     ['how', 'howto', 'Como jogar', ''],
     ['cfg', 'gear', 'Configurações', ''],
     ['sep'],
@@ -899,7 +900,7 @@ function buildQuickMenu() {
     `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span></button>`).join('');
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    if (q === 'tasks') openTasks(); else if (q === 'diary') openDiary(); else if (q === 'account') openAccount();
+    if (q === 'diary') openDiary(); else if (q === 'account') openAccount();
     else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'home') goMenu();
   };
 }

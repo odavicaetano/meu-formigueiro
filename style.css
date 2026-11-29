@@ -562,7 +562,7 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 @media (max-width: 700px) {
   :root { --ctl: 42px; --icon: 21px; }
   .top-right { top: calc(8px + var(--st)); right: calc(8px + var(--sr)); left: auto; justify-content: flex-end; }
-  .top-left { top: calc(8px + var(--st)); left: calc(8px + var(--sl)); right: calc(8px + var(--sr) + 150px); max-width: none; gap: 6px; }
+  .top-left { top: calc(8px + var(--st)); left: calc(8px + var(--sl)); right: calc(8px + var(--sr) + 180px); max-width: none; gap: 6px; }
   .stats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 5px; padding-bottom: 2px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .stats::-webkit-scrollbar { display: none; }
   .stat { flex: none; padding: 4px 8px; }
@@ -616,3 +616,9 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
   .stat { height: var(--bar-h); }
 }
 #btnMenu { min-height: 0; }
+
+/* Controle de tarefas no grupo principal; preserva a altura dos blocos. */
+#btnTasks { flex: none; }
+@media (max-width: 420px) {
+  .top-left { top: calc(8px + var(--st) + var(--bar-h) + 8px); right: calc(8px + var(--sr)); }
+}
