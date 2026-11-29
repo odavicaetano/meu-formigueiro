@@ -214,3 +214,20 @@ button.icon.wide { width: 50px; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) {
   #btnRevoada { animation: none; }
 }
+
+/* ---------- CONTA ---------- */
+.tabs { display: flex; gap: 6px; margin: 10px 0 6px; }
+.tabs button { flex: 1; box-shadow: none; min-height: 40px; }
+.tabs button.on { background: var(--accent); color: #fff8ee; }
+.sheet label.field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; margin: 10px 0; font-size: 13.5px; }
+.sheet label.field .opt { font-weight: 400; color: var(--ink-soft); }
+.sheet input[type=text], .sheet input:not([type]), .sheet input[type=password], .sheet input[type=email] {
+  font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 11px; border: 1.5px solid var(--line); background: #fffdf6; color: var(--ink); user-select: text; -webkit-user-select: text;
+}
+.sheet input:focus { outline: 3px solid rgba(226, 162, 74, .5); border-color: var(--accent); }
+.form-msg { min-height: 1em; margin: 4px 0; font-size: 13px !important; font-weight: 700; }
+.form-msg.alert { color: var(--warn) !important; }
+.form-msg.good { color: #2f6d1c !important; }
+.sheet a { color: var(--accent-dark); font-weight: 700; }
+#btnAccount.on { color: #2f6d1c; }
+button:disabled { opacity: .6; cursor: wait; }

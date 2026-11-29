@@ -30,6 +30,8 @@ const ICON = {
   tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   diary: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
@@ -162,7 +164,7 @@ function saveGame() {
   try {
     const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
     const data = {
-      v: 4, seed: world.seed,
+      v: 4, t: Date.now(), seed: world.seed,
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights')),
@@ -172,11 +174,14 @@ function saveGame() {
       piles: piles.map(p => [p.x, p.n]),
     };
     data.colony.raid = null;
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const str = JSON.stringify(data);
+    localStorage.setItem(SAVE_KEY, str);
+    if (typeof cloudMarkDirty === 'function') cloudMarkDirty();
+    return str;
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
-function loadGame() {
-  let data; try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
+function loadGame(str) {
+  let data; try { data = JSON.parse(str || localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
   if (!data || data.v !== 4) return false;
   resetColony();
   generateWorld(data.seed);
@@ -669,6 +674,7 @@ function buildHUD() {
   $('btnTasks').onclick = openTasks;
   $('btnDiary').onclick = openDiary;
   $('btnMenu').onclick = openPauseMenu;
+  if (CLOUD.enabled) { $('btnAccount').hidden = false; $('btnAccount').onclick = () => openAccount(); refreshAccountBtn(); }
   $('goalsToggle').onclick = () => { $('goals').classList.toggle('collapsed'); $('goalsToggle').textContent = $('goals').classList.contains('collapsed') ? '+' : '–'; };
   $('btnRevoada').onclick = revoada;
   refreshTools();
@@ -838,12 +844,113 @@ function openPauseMenu() {
   <p>Dia ${Math.floor(colony.time / DAY) + 1} · ${ants.length} formigas · ${colony.born} nascimentos · ${colony.revoadas} revoadas</p>
   <div class="actions" style="flex-direction:column">
   <button class="primary" id="mClose">Continuar</button><button id="mHow">Como jogar</button><button id="mCfg">Configurações</button>
+  ${CLOUD.enabled ? '<button id="mAcc">' + (CLOUD.loggedIn ? 'Conta: ' + CLOUD.user : 'Entrar / criar conta') + '</button>' : ''}
   <button id="mFound">Nova colônia: fundar com uma rainha</button><button id="mReady">Nova colônia já formada</button>
   <button id="mHome">Voltar à tela inicial</button></div>`, () => {
     $('mClose').onclick = closeModal; $('mHow').onclick = openHow; $('mCfg').onclick = openSettings;
     $('mHome').onclick = () => { closeModal(); S.paused = false; goMenu(); };
     const fresh = kind => { if (!confirm('Começar uma colônia nova? A colônia atual será substituída.')) return; closeModal(); S.paused = false; newColony(kind); };
+    if ($('mAcc')) $('mAcc').onclick = () => openAccount();
     $('mFound').onclick = () => fresh('found'); $('mReady').onclick = () => fresh('ready');
+  });
+}
+
+// ---------- conta e nuvem ----------
+function refreshAccountBtn() {
+  const b = $('btnAccount'); if (!b) return;
+  b.innerHTML = svg(CLOUD.loggedIn ? 'cloud' : 'user');
+  b.classList.toggle('on', CLOUD.loggedIn);
+  b.title = CLOUD.loggedIn ? 'Conectado como ' + CLOUD.user : 'Entrar ou criar conta';
+}
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function formMsg(text, kind = 'alert') { const m = $('accMsg'); if (m) { m.className = 'form-msg ' + kind; m.textContent = text; } }
+async function busy(btn, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = 'Aguarde…';
+  try { await fn(); } catch (e) { formMsg(e.message || String(e)); } finally { btn.disabled = false; btn.textContent = old; }
+}
+async function afterLogin(isNew) {
+  saveGame();
+  const r = await CLOUD.syncAfterLogin(isNew);
+  if (r === 'baixado') {
+    const str = CLOUD.takeCloudSave();
+    if (str && loadGame(str)) { S.loaded = true; localStorage.setItem(SAVE_KEY, str); saveGame(); await CLOUD.flush(true); toast(`Formigueiro carregado da nuvem: dia ${Math.floor(colony.time / DAY) + 1}, ${ants.length} formigas.`, 'good', 5); }
+  } else toast('Seu formigueiro agora está salvo na nuvem.', 'good', 4);
+  refreshAccountBtn();
+}
+function openAccount(tab) {
+  if (!S.paused) { S.paused = true; S.modalPaused = true; }
+  if (CLOUD.loggedIn && !tab) return openAccountInfo();
+  tab = tab || 'login';
+  const tabs = `<div class="tabs"><button data-t="login" class="${tab === 'login' ? 'on' : ''}">Entrar</button><button data-t="signup" class="${tab === 'signup' ? 'on' : ''}">Criar conta</button></div>`;
+  let body = '';
+  if (tab === 'login') body = `
+    <label class="field">Usuário<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label class="field">Senha<input id="fPass" type="password" autocomplete="current-password"></label>
+    <p class="form-msg" id="accMsg"></p>
+    <div class="actions"><button class="primary" id="fGo">Entrar</button></div>
+    <p class="small-note"><a href="#" id="fForgot">Esqueci minha senha</a></p>`;
+  else if (tab === 'signup') body = `
+    <label class="field">Usuário<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: davi_formiga"></label>
+    <label class="field">Senha<input id="fPass" type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
+    <label class="field">Repita a senha<input id="fPass2" type="password" autocomplete="new-password"></label>
+    <label class="field">E-mail para recuperar a senha <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="só usado se você esquecer a senha"></label>
+    <p class="small-note">Sem e-mail, não há como recuperar a conta se você esquecer a senha.</p>
+    <p class="form-msg" id="accMsg"></p>
+    <div class="actions"><button class="primary" id="fGo">Criar conta</button></div>`;
+  else body = `
+    <p>Digite seu usuário. Se houver um e-mail cadastrado, enviamos um código de 6 números.</p>
+    <label class="field">Usuário<input id="fUser" autocapitalize="none" spellcheck="false"></label>
+    <div class="actions"><button id="fSend">Enviar código</button></div>
+    <label class="field">Código recebido<input id="fCode" inputmode="numeric" maxlength="6"></label>
+    <label class="field">Nova senha<input id="fPass" type="password" autocomplete="new-password"></label>
+    <p class="form-msg" id="accMsg"></p>
+    <div class="actions"><button class="primary" id="fGo">Trocar senha</button></div>
+    <p class="small-note"><a href="#" id="fBack">Voltar para entrar</a></p>`;
+  openModal(`<h2>${tab === 'forgot' ? 'Recuperar senha' : 'Sua conta'}</h2>
+    <p class="small-note">Salve seu formigueiro na nuvem e continue em qualquer aparelho. Só usuário e senha.</p>
+    ${tab === 'forgot' ? '' : tabs}${body}
+    <div class="actions"><button id="mClose">Fechar</button></div>`, () => {
+    $('mClose').onclick = closeModal;
+    for (const b of $('sheet').querySelectorAll('.tabs button')) b.onclick = () => openAccount(b.dataset.t);
+    const go = $('fGo');
+    const submitOnEnter = () => { for (const i of $('sheet').querySelectorAll('input')) i.onkeydown = e => { if (e.key === 'Enter') go.click(); }; };
+    if (tab === 'login') {
+      $('fForgot').onclick = e => { e.preventDefault(); openAccount('forgot'); };
+      go.onclick = () => busy(go, async () => { await CLOUD.signIn($('fUser').value, $('fPass').value); closeModal(); await afterLogin(false); });
+    } else if (tab === 'signup') {
+      go.onclick = () => busy(go, async () => {
+        if ($('fPass').value !== $('fPass2').value) throw new Error('As senhas não são iguais.');
+        await CLOUD.signUp($('fUser').value, $('fPass').value, $('fEmail').value);
+        closeModal(); await afterLogin(true);
+        toast(`Conta <b>${esc(CLOUD.user)}</b> criada!`, 'good', 4);
+      });
+    } else {
+      $('fBack').onclick = e => { e.preventDefault(); openAccount('login'); };
+      $('fSend').onclick = () => busy($('fSend'), async () => { await CLOUD.requestReset($('fUser').value); formMsg('Se essa conta tiver e-mail cadastrado, o código chega em instantes (veja também o spam).', 'good'); });
+      go.onclick = () => busy(go, async () => {
+        await CLOUD.confirmReset($('fUser').value, $('fCode').value, $('fPass').value);
+        formMsg('Senha trocada! Entrando…', 'good');
+        await CLOUD.signIn($('fUser').value, $('fPass').value); closeModal(); await afterLogin(false);
+      });
+    }
+    submitOnEnter();
+    const first = $('sheet').querySelector('input'); if (first && matchMedia('(pointer:fine)').matches) first.focus();
+  });
+}
+async function openAccountInfo() {
+  openModal(`<h2>Conectado como <span style="color:var(--accent)">${esc(CLOUD.user)}</span></h2>
+    <p>Seu formigueiro é salvo automaticamente na nuvem a cada 30 segundos e quando você sai do jogo.</p>
+    <p class="small-note" id="syncInfo">${CLOUD.lastSync ? 'Última sincronização: ' + new Date(CLOUD.lastSync).toLocaleTimeString('pt-BR') : 'Ainda não sincronizado nesta sessão.'}</p>
+    <label class="field">E-mail para recuperar a senha <span class="opt">(opcional)</span><input id="fEmail" type="email" placeholder="carregando…"></label>
+    <p class="form-msg" id="accMsg"></p>
+    <div class="actions"><button id="fSaveEmail">Salvar e-mail</button><button id="fSync">Sincronizar agora</button></div>
+    <div class="actions"><button id="fOut">Sair da conta</button><button class="primary" id="mClose">Fechar</button></div>`, async () => {
+    $('mClose').onclick = closeModal;
+    $('fOut').onclick = () => { CLOUD.signOut(); refreshAccountBtn(); closeModal(); toast('Você saiu da conta. O jogo continua salvo neste aparelho.'); };
+    $('fSync').onclick = () => busy($('fSync'), async () => { saveGame(); await CLOUD.push(localStorage.getItem(SAVE_KEY)); formMsg('Sincronizado agora.', 'good'); });
+    $('fSaveEmail').onclick = () => busy($('fSaveEmail'), async () => { await CLOUD.setRecoveryEmail($('fEmail').value); formMsg('E-mail de recuperação salvo.', 'good'); });
+    try { const p = await CLOUD.getProfile(); if ($('fEmail')) { $('fEmail').value = (p && p.recovery_email) || ''; $('fEmail').placeholder = 'só usado se você esquecer a senha'; } }
+    catch (e) { formMsg(e.message); if (!CLOUD.loggedIn) refreshAccountBtn(); }
   });
 }
 
@@ -858,7 +965,9 @@ function goMenu() {
 // chamado quando as formigas terminam de escrever o título
 function onTitleFormed() {
   audioInit();
-  if (!S.loaded && localStorage.getItem(SAVE_KEY)) S.loaded = loadGame();
+  const cloudStr = typeof cloudPreferredSave === 'function' ? cloudPreferredSave() : null;
+  if (cloudStr) S.loaded = loadGame(cloudStr) || S.loaded;
+  else if (!S.loaded && localStorage.getItem(SAVE_KEY)) S.loaded = loadGame();
   const isNew = !S.loaded;
   S.loaded = true;
   enterPlay();
@@ -931,7 +1040,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-addEventListener('pagehide', saveGame);
+addEventListener('pagehide', () => { saveGame(); if (typeof cloudFlush === 'function') cloudFlush(true); });
 
 // ---------- partida ----------
 function boot() {
@@ -940,6 +1049,7 @@ function boot() {
   if (localStorage.getItem(SAVE_KEY) && loadGame()) S.loaded = true;
   else { newGame('ready'); S.loaded = false; }
   cam.x = (world.entrances[0] ?? GW / 2) * CS; cam.y = (SURF - 4) * CS; cam.z = 1.25; clampCam();
+  if (CLOUD.enabled && CLOUD.loggedIn) CLOUD.syncAfterLogin(false).catch(() => { });
   const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
 }

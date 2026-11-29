@@ -17,6 +17,16 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - **Objetivos e diário.** São 12 objetivos e um diário com 25 descobertas adaptadas das referências, algumas delas escondidas no solo (âmbar, fóssil, semente...). No fim vem a revoada nupcial.
 - Ferramentas: Mover, Cavar, Câmara, Aterrar, Folhas, Regar, Plantar e pincel fino/largo. Divisão de tarefas ajustável, velocidade 1×/2×/4× e salvamento automático (`localStorage`, chave v4).
 
+## Contas e save na nuvem
+
+- Conta só com **usuário e senha** (o e-mail é opcional e serve apenas para recuperar a senha).
+- O save continua no navegador e é sincronizado com o Supabase a cada 30 s e ao sair, comprimido (gzip + base64, ~3–4 KB por colônia). O terreno é regenerado a partir da semente; o save guarda só o que o jogador mudou.
+- Quem joga sem conta e depois cria uma leva o formigueiro junto; em outro aparelho vale o save mais recente.
+- Banco:  (tabelas , ,  com RLS: cada jogador só acessa o próprio save).
+- Funções:  (cadastro sem confirmação de e-mail) e  (código de 6 dígitos, 10 min, 5 tentativas).
+- **Recuperação por e-mail:** para ativar, crie uma conta no [Resend](https://resend.com), verifique um domínio e defina os segredos  e  (ex.: ) nas Edge Functions do projeto. Sem isso, o restante funciona e o jogo avisa que a recuperação ainda não está ativa.
+- Configuração do cliente em  (URL e chave pública do projeto).
+
 ## Estrutura
 
 ```
@@ -30,6 +40,7 @@ js/audio.js     sons procedurais (WebAudio)
 js/sim.js       IA das formigas, cria, fungo, eventos
 js/content.js   curiosidades e objetivos
 js/intro.js     tela de abertura: formigas que formam o título
+js/cloud.js     contas e sincronização com o Supabase (sem bibliotecas)
 js/ui.js        render, câmera, entrada, intro, HUD e salvamento
 ```
 
