@@ -595,7 +595,7 @@ canvas.addEventListener('pointerdown', e => {
   if (pointers.size === 2) { gesture = pinchState(); S.lastPaint = null; return; }
   const w = toWorld(e.clientX, e.clientY);
   if (e.button === 0 && tryHit(w, e.pointerType)) { pointers.get(e.pointerId).consumed = true; return; }
-  if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y); S.lastPaint = w; }
+  if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y, e.pointerType); S.lastPaint = w; }
 });
 canvas.addEventListener('pointermove', e => {
   const w = toWorld(e.clientX, e.clientY);
@@ -618,7 +618,7 @@ canvas.addEventListener('pointermove', e => {
   if (p.paint) {
     S.hover = w;
     const L = S.lastPaint || w, d = Math.hypot(w.x - L.x, w.y - L.y), n = Math.ceil(d / 4);
-    for (let k = 1; k <= n; k++) paintAt(lerp(L.x, w.x, k / n), lerp(L.y, w.y, k / n));
+    for (let k = 1; k <= n; k++) paintAt(lerp(L.x, w.x, k / n), lerp(L.y, w.y, k / n), e.pointerType);
     S.lastPaint = w; return;
   }
   if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 6 || p.moved) {
@@ -632,7 +632,11 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) gesture = null;
   if (p.paint) { S.lastPaint = null; saveSoon(); return; }
-  if (!p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) onTap(toWorld(e.clientX, e.clientY));
+  if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
+    const w = toWorld(e.clientX, e.clientY);
+    // O pássaro pode entrar na área entre pressionar e soltar.
+    if (!tryHit(w, e.pointerType)) onTap(w);
+  }
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
@@ -669,9 +673,32 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('quickMenu').hidden) return closeQuickMenu(); selectTool('hand'); hideInspect(); }
 });
 
+// Área de interação do bem-te-vi: cobre corpo, bico, cauda e a margem de toque.
+// A ave em fuga também consome o toque, sem contar outro susto.
+function birdAt(w, ptype = 'mouse', extra = 0) {
+  const pad = (ptype === 'touch' ? 26 : 16) / scale() + 4 + extra;
+  let best = null, bd = Infinity;
+  for (const b of birds) {
+    if (b.kind === 'sabia' || b.gone) continue;
+    const dx = w.x - b.x, dy = w.y - (b.y - 12);
+    const d = (dx / (28 + pad)) ** 2 + (dy / (23 + pad)) ** 2;
+    if (d <= 1 && (d < bd || (best?.state === 'leave' && b.state !== 'leave'))) {
+      if (best && best.state !== 'leave' && b.state === 'leave') continue;
+      best = b; bd = d;
+    }
+  }
+  return best;
+}
 function tryHit(w, ptype) {
   const tol = (ptype === 'touch' ? 26 : 16) / scale() + 4;
-  for (const b of birds) if (b.kind !== 'sabia' && b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('scare'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
+  const bird = birdAt(w, ptype);
+  if (bird) {
+    if (bird.state !== 'leave') {
+      leaveBird(bird); colony.birdsScared++; sfx('scare');
+      toast('Você espantou o bem-te-vi!', 'good'); saveSoon();
+    }
+    return true;
+  }
   if (invaders.length && rallyAt(w.x, w.y, tol + 10)) {
     sfx('rally');
     const sol = ants.filter(a => a.caste === 'sol').length;
@@ -722,7 +749,9 @@ function surfaceTool(w) {
     toast('Muda plantada! Em pouco tempo ela terá folhas.', 'good');
   }
 }
-function paintAt(wx, wy) {
+function paintAt(wx, wy, ptype = 'mouse') {
+  // Não desenhar sob a ave, inclusive durante um arrasto já iniciado.
+  if (birdAt({ x: wx, y: wy }, ptype, (S.brush + 0.5) * CS)) return;
   const gx = Math.round((wx - CS / 2) / CS), gy = Math.round((wy - CS / 2) / CS), r = S.brush;
   let changed = false;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
