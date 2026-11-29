@@ -790,7 +790,7 @@ function drawToolCursor(t) {
     cloud(); const cg = g.createLinearGradient(0, -16, 0, 9); cg.addColorStop(0, '#ffffff'); cg.addColorStop(1, '#dfe6ec'); g.fillStyle = cg; g.fill();
     g.save(); cloud(); g.clip();
     const top = 9 - c * 25, wave = Math.sin(t * 4) * 1.2;
-    g.fillStyle = ready ? '#5ea6d8' : '#8cc2e6';
+    g.fillStyle = ready ? '#4f9bd3' : '#74b3e0';
     g.beginPath(); g.moveTo(-26, top + wave); g.quadraticCurveTo(0, top - wave * 2, 26, top + wave); g.lineTo(26, 20); g.lineTo(-26, 20); g.closePath(); g.fill();
     g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(-26, top - 0.5, 52, 1.5);
     g.restore();
@@ -811,12 +811,7 @@ function drawToolCursor(t) {
     if (c > 0.6) { g.save(); g.translate(0, 12 - h * 0.85); g.rotate(-0.6); leafShape(g, 10 * c, 4.5 * c, 0); g.fillStyle = '#6f9a3c'; g.fill(); g.restore(); }
   }
   g.restore();
-  // anel de carga
-  if (!ready) {
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    g.strokeStyle = 'rgba(60,40,20,0.2)'; g.lineWidth = 3; g.beginPath(); g.arc(x + 28, y - 25, 8, 0, TAU); g.stroke();
-    g.strokeStyle = '#b5532c'; g.beginPath(); g.arc(x + 28, y - 25, 8, -Math.PI / 2, -Math.PI / 2 + TAU * c); g.stroke();
-  }
+
 }
 function selectTool(id) {
   S.tool = id; refreshTools();
