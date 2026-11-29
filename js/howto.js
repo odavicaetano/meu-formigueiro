@@ -1,0 +1,217 @@
+'use strict';
+// ============================================================
+//  COMO JOGAR — carrossel ilustrado (cenas animadas com a arte do jogo)
+// ============================================================
+const HOW_ICON = {
+  crown: '<path d="M3 18h18M4 8l4 4 4-7 4 7 4-4-2 10H6z"/>',
+  fungus: '<path d="M4 13a8 6 0 0 1 16 0z"/><path d="M10 13v6h4v-6"/>',
+  egg: '<path d="M12 3c4 0 7 6 7 10a7 7 0 0 1-14 0c0-4 3-10 7-10z"/>',
+  alert: '<path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17h.01"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  bird: '<path d="M3 12c4 0 6-4 10-4 3 0 5 2 8 1-2 3-4 4-7 4l-3 5-1-4c-3 0-5-1-7-2z"/>',
+  mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>',
+  touch: '<path d="M9 11V5a2 2 0 0 1 4 0v6m0-1a2 2 0 0 1 4 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-3a1.5 1.5 0 0 1 2.4-1.8L9 15"/>',
+  key: '<rect x="3" y="7" width="18" height="11" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/>',
+  cycle: '<path d="M20 12a8 8 0 1 1-3-6.3M20 4v5h-5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  drop: '<path d="M12 3c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>',
+};
+const hsvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${HOW_ICON[k] || ICON[k] || ''}</svg>`;
+
+// ---------- peças de cenário ----------
+function hwSky(g, W, gy) {
+  const s = g.createLinearGradient(0, 0, 0, gy); s.addColorStop(0, '#b9d6e3'); s.addColorStop(1, '#f2e8c8');
+  g.fillStyle = s; g.fillRect(0, 0, W, gy);
+  g.fillStyle = '#a9c09a'; g.beginPath(); g.moveTo(0, gy); for (let x = 0; x <= W; x += 10) g.lineTo(x, gy - 18 - 10 * Math.sin(x * 0.02)); g.lineTo(W, gy); g.fill();
+}
+function hwSoil(g, W, H, gy) {
+  for (let y = gy; y < H; y += 2) { g.fillStyle = rgb(soilColorAt((y - gy) * 6)); g.fillRect(0, y, W, 2); }
+  for (let k = 0; k < 70; k++) { g.fillStyle = k % 2 ? 'rgba(255,220,170,.18)' : 'rgba(40,16,6,.22)'; ellipse(g, hash1(k * 7) * W, gy + 6 + hash1(k * 13) * (H - gy), 1 + hash1(k) * 2.5, 0.8 + hash1(k * 3) * 1.4); g.fill(); }
+  g.fillStyle = '#7fa548'; g.fillRect(0, gy - 3, W, 4);
+  g.strokeStyle = '#6f9a3c'; g.lineWidth = 1.2;
+  for (let x = 2; x < W; x += 5) { const h = 4 + hash1(x) * 7; g.beginPath(); g.moveTo(x, gy); g.quadraticCurveTo(x + 1, gy - h * 0.6, x + (hash1(x * 3) - 0.5) * 4, gy - h); g.stroke(); }
+}
+function hwTunnel(g, pts, w) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(30,12,4,.35)'; g.lineWidth = w + 3; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y + 1.5) : g.moveTo(x, y + 1.5)); g.stroke();
+  g.strokeStyle = '#5a3420'; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+}
+function hwRoom(g, x, y, rx, ry, tint) {
+  g.fillStyle = 'rgba(30,12,4,.35)'; ellipse(g, x, y + 2, rx + 2, ry + 2); g.fill();
+  g.fillStyle = '#5a3420'; ellipse(g, x, y, rx, ry); g.fill();
+  if (tint) { g.fillStyle = tint; ellipse(g, x, y, rx, ry); g.fill(); }
+}
+function hwLabel(g, x, y, text) {
+  g.font = '700 10px "Trebuchet MS", sans-serif'; const w = g.measureText(text).width + 12;
+  g.fillStyle = 'rgba(251,245,228,.92)'; g.beginPath(); g.roundRect(x - w / 2, y - 9, w, 16, 8); g.fill();
+  g.fillStyle = '#3a2616'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y);
+}
+function hwArrow(g, x0, x1, y, t) {
+  g.strokeStyle = 'rgba(181,83,44,.75)'; g.lineWidth = 2; g.setLineDash([4, 4]); g.lineDashOffset = -t * 20;
+  g.beginPath(); g.moveTo(x0, y); g.lineTo(x1 - 6, y); g.stroke(); g.setLineDash([]);
+  g.fillStyle = 'rgba(181,83,44,.85)'; g.beginPath(); g.moveTo(x1, y); g.lineTo(x1 - 7, y - 4); g.lineTo(x1 - 7, y + 4); g.closePath(); g.fill();
+}
+function hwFungus(g, x, y, s) { if (ART.fungus) g.drawImage(ART.fungus[0], x - s / 2, y - s * 0.6, s, s); }
+const walkX = (t, x0, x1, speed) => { const L = x1 - x0, p = (t * speed) % (2 * L); return p < L ? [x0 + p, 0] : [x1 - (p - L), Math.PI]; };
+
+// ---------- páginas ----------
+const HOW_PAGES = [
+  {
+    title: 'Bem-vindo ao seu formigueiro',
+    lead: 'Você cuida de uma colônia de saúvas: as formigas que cortam folhas para cultivar o próprio alimento.',
+    tips: [['crown', 'A <b>rainha</b> vive lá no fundo e põe todos os ovos.'], ['leaf', 'As <b>cortadeiras</b> sobem nas plantas e trazem pedaços de folha.'], ['fungus', 'As folhas viram <b>fungo</b>, a comida de todas.']],
+    draw(g, W, H, t) {
+      const gy = 58; hwSky(g, W, gy); hwSoil(g, W, H, gy);
+      hwTunnel(g, [[210, gy], [205, 95], [160, 118], [120, 122]], 14); hwTunnel(g, [[205, 95], [280, 112]], 12);
+      hwRoom(g, 110, 124, 34, 15); hwRoom(g, 300, 116, 34, 15, 'rgba(236,236,214,.15)');
+      for (let k = 0; k < 6; k++) hwFungus(g, 280 + k * 8, 121, 16);
+      drawAnt(g, 112, 124, 0, 2.4, 0, false, null, 'queen', t, {});
+      for (let k = 0; k < 4; k++) drawBroodShape(g, 'egg', 132 + k * 6, 128, 1.1, t);
+      const [x, a] = walkX(t, 30, 390, 28); drawAnt(g, x, gy - 4, a, 2.1, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
+      hwLabel(g, 110, 100, 'rainha'); hwLabel(g, 300, 92, 'jardim de fungo');
+    },
+  },
+  {
+    title: 'O ciclo da comida',
+    lead: 'Tudo gira em torno do jardim de fungo. Mais folhas → mais fungo → mais formigas.',
+    tips: [['leaf', '<b>Folha</b> cortada vai para o jardim.'], ['fungus', 'As <b>jardineiras</b> picam a folha e o fungo cresce.'], ['egg', 'As <b>babás</b> levam fungo às larvas, que viram formigas novas.']],
+    draw(g, W, H, t) {
+      g.fillStyle = '#f3e6c4'; g.fillRect(0, 0, W, H);
+      const y = 78, xs = [40, 125, 210, 295, 380];
+      g.save(); g.translate(xs[0], y); g.rotate(-0.4 + Math.sin(t * 2) * 0.1); g.fillStyle = '#6f9a3c'; leafShape(g, 30, 13, 0); g.fill(); g.restore();
+      drawAnt(g, xs[1] - 6, y + 12, 0, 2.8, t * 12, true, 'leaf', 'worker', t, { leafCol: '#83a947' });
+      for (let k = 0; k < 5; k++) hwFungus(g, xs[2] - 18 + k * 9, y + 14 - (k % 2) * 6, 32 + (k % 2) * 8);
+      drawBroodShape(g, 'larva', xs[3], y + 4, 4.2, t, false);
+      drawAnt(g, xs[4] - 4, y + 12, 0, 2.6, t * 10, true, null, 'worker', t, {});
+      for (let k = 0; k < 4; k++) hwArrow(g, xs[k] + 24, xs[k + 1] - 22, y, t);
+      ['folha', 'cortadeira', 'fungo', 'larva', 'formiga nova'].forEach((s, k) => hwLabel(g, xs[k], y + 46, s));
+    },
+  },
+  {
+    title: 'Cave e organize o ninho',
+    lead: 'Você desenha, as formigas executam. Elas cavam e levam a terra para fora, formando o monte.',
+    tips: [['dig', '<b>Cavar</b>: desenhe túneis na terra (pincel fino ou largo).'], ['room', '<b>Câmara</b>: pinte jardim, berçário, câmara real ou lixeira.'], ['fill', '<b>Aterrar</b>: fecha túneis e cancela planos.']],
+    draw(g, W, H, t) {
+      const gy = 46; hwSky(g, W, gy); hwSoil(g, W, H, gy);
+      g.fillStyle = '#b8603a'; g.beginPath(); g.moveTo(150, gy); g.quadraticCurveTo(170, gy - 24, 192, gy); g.fill();
+      hwTunnel(g, [[200, gy], [200, 80], [140, 100]], 13); hwTunnel(g, [[200, 80], [270, 96]], 12);
+      hwRoom(g, 100, 108, 34, 14, 'rgba(238,170,160,.35)'); hwRoom(g, 300, 104, 32, 14, 'rgba(236,236,214,.35)');
+      // plano pontilhado sendo cavado
+      const prog = (t * 0.25) % 1;
+      g.fillStyle = 'rgba(255,240,200,.75)'; for (let k = 0; k < 14; k++) { const x = 300 + k * 7, y = 118 + k * 1.8; if (k / 14 > prog) { ellipse(g, x, y, 1.6, 1.6); g.fill(); } }
+      hwTunnel(g, [[300, 116], [300 + 98 * prog, 116 + 25 * prog]], 11);
+      drawAnt(g, 300 + 98 * prog, 116 + 25 * prog, 0.25, 1.5, t * 16, true, 'soil', 'worker', t, { chew: true });
+      for (let k = 0; k < 3; k++) drawBroodShape(g, 'larva', 88 + k * 12, 112, 1.3, t);
+      hwLabel(g, 100, 84, 'berçário'); hwLabel(g, 300, 82, 'jardim'); hwLabel(g, 366, 150, 'túnel planejado');
+    },
+  },
+  {
+    title: 'Dê uma ajuda lá de cima',
+    lead: 'Use as ferramentas da superfície. Elas recarregam com o tempo: o ícone vai enchendo até ficar pronto.',
+    tips: [['leaf', '<b>Folhas</b>: deixa um monte de folhas perto do ninho.'], ['water', '<b>Regar</b>: chuvinha que deixa o solo úmido (o fungo agradece).'], ['plant', '<b>Plantar</b>: uma muda que vira arbusto cheio de folhas.']],
+    draw(g, W, H, t) {
+      const gy = 120; hwSky(g, W, gy); hwSoil(g, W, H, gy);
+      // folhas caindo
+      for (let k = 0; k < 6; k++) { const ph = (t * 0.35 + k / 6) % 1, x = 70 + (hash1(k) - 0.5) * 50 + Math.sin(t * 3 + k) * 8, y = 10 + ph * (gy - 14); g.save(); g.translate(x, y); g.rotate(t * 2 + k); g.fillStyle = LEAF_COLS[k % 5]; leafShape(g, 12, 5, 0); g.fill(); g.restore(); }
+      for (let k = 0; k < 5; k++) { g.save(); g.translate(58 + k * 6, gy - 2 - (k % 2) * 2); g.rotate(k); g.fillStyle = LEAF_COLS[k % 5]; leafShape(g, 11, 4.5, 0); g.fill(); g.restore(); }
+      // chuvinha localizada
+      g.strokeStyle = 'rgba(90,150,210,.8)'; g.lineWidth = 1.4;
+      for (let k = 0; k < 16; k++) { const ph = (t * 1.6 + hash1(k * 7)) % 1, x = 210 + (hash1(k * 3) - 0.5) * 60, y = 18 + ph * (gy - 24); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1, y + 6); g.stroke(); }
+      // muda crescendo
+      const gr = (t * 0.3) % 1, h = 8 + gr * 40;
+      g.strokeStyle = '#4f7d2f'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(350, gy); g.quadraticCurveTo(354, gy - h / 2, 350, gy - h); g.stroke();
+      for (let k = 0; k < Math.floor(gr * 6); k++) { g.save(); g.translate(350, gy - 8 - k * 6); g.rotate(k % 2 ? -0.6 : -2.5); g.fillStyle = LEAF_COLS[k % 5]; leafShape(g, 12, 5, 0); g.fill(); g.restore(); }
+      hwLabel(g, 70, 140, 'Folhas'); hwLabel(g, 210, 140, 'Regar'); hwLabel(g, 350, 140, 'Plantar');
+    },
+  },
+  {
+    title: 'Fique de olho nos perigos',
+    lead: 'A colônia se vira sozinha, mas às vezes precisa de você.',
+    tips: [['drop', '<b>Chuva</b> entra pelos olheiros e escorre para o fundo: deixe a cria acima de um "poço".'], ['shield', '<b>Formigas-de-correição</b> querem roubar a cria: toque nelas para chamar os soldados.'], ['bird', '<b>Bem-te-vis</b> caçam cortadeiras: toque no pássaro para espantar.']],
+    draw(g, W, H, t) {
+      const gy = 80; hwSky(g, W, gy); hwSoil(g, W, H, gy);
+      hwTunnel(g, [[70, gy], [70, 130]], 13); g.fillStyle = 'rgba(80,140,190,.75)'; g.fillRect(64, 130 - 12 - Math.sin(t) * 3, 12, 18);
+      g.strokeStyle = 'rgba(90,150,210,.8)'; g.lineWidth = 1.3; for (let k = 0; k < 10; k++) { const ph = (t * 1.7 + hash1(k)) % 1, x = 40 + hash1(k * 5) * 60, y = 6 + ph * (gy - 10); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1, y + 5); g.stroke(); }
+      const [ax] = walkX(t, 150, 250, 22);
+      drawAnt(g, ax, gy - 3, 0, 1.5, t * 15, true, null, 'army', t, {});
+      g.strokeStyle = 'rgba(220,40,30,.9)'; g.lineWidth = 1.6; g.beginPath(); g.arc(ax, gy - 5, 12 + Math.sin(t * 8) * 2, 0, TAU); g.stroke();
+      drawAnt(g, ax - 34, gy - 3, 0, 2.1, t * 18, true, null, 'soldier', t, {});
+      g.fillStyle = '#d6332a'; g.font = 'bold 14px Georgia, serif'; g.textAlign = 'center'; g.fillText('!', ax - 34, gy - 22);
+      drawBird(g, { x: 345, y: gy, dir: -1, state: 'peck', t: t }, t);
+      hwLabel(g, 70, 150, 'chuva'); hwLabel(g, 200, 150, 'correição'); hwLabel(g, 345, 150, 'bem-te-vi');
+    },
+  },
+  {
+    title: 'Controles',
+    lead: 'Tudo funciona com mouse ou com os dedos. O jogo salva sozinho a cada ação.',
+    tips: [['mouse', '<b>Mouse:</b> arraste para mover, rodinha para zoom, botão direito move com qualquer ferramenta.'], ['touch', '<b>Toque:</b> um dedo pinta ou move; dois dedos movem e dão zoom.'], ['key', '<b>Teclado:</b> 1 a 7 trocam a ferramenta, espaço pausa, + e − dão zoom.']],
+    draw(g, W, H, t) {
+      g.fillStyle = '#f3e6c4'; g.fillRect(0, 0, W, H);
+      // mouse
+      g.save(); g.translate(90, 78);
+      g.fillStyle = '#fffaf0'; g.strokeStyle = '#6e5640'; g.lineWidth = 2; g.beginPath(); g.roundRect(-22, -36, 44, 72, 22); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(0, -36); g.lineTo(0, -8); g.stroke();
+      g.fillStyle = '#b5532c'; g.beginPath(); g.roundRect(-3, -26 + Math.sin(t * 4) * 3, 6, 12, 3); g.fill();
+      g.restore();
+      // mão com dois dedos
+      g.save(); g.translate(215, 82); const sp = 10 + Math.sin(t * 2) * 8;
+      g.fillStyle = '#e9c7a3'; g.strokeStyle = '#8a6040'; g.lineWidth = 2;
+      for (const s of [-1, 1]) { g.beginPath(); g.roundRect(s * sp - 6, -40, 12, 40, 6); g.fill(); g.stroke(); }
+      g.beginPath(); g.roundRect(-sp - 10, -6, sp * 2 + 20, 36, 14); g.fill(); g.stroke();
+      g.restore();
+      // teclas
+      const keys = ['1', '2', '3', 'esp', '+', '−'];
+      keys.forEach((k, i) => { const x = 300 + (i % 3) * 34, y = 52 + Math.floor(i / 3) * 34, pressed = Math.floor(t * 2) % keys.length === i;
+        g.fillStyle = pressed ? '#e8c9a0' : '#fffaf0'; g.strokeStyle = '#6e5640'; g.lineWidth = 1.6; g.beginPath(); g.roundRect(x - 14, y - 13 + (pressed ? 2 : 0), 28, 26, 6); g.fill(); g.stroke();
+        g.fillStyle = '#3a2616'; g.font = '700 11px "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, x, y + (pressed ? 2 : 0)); });
+      hwLabel(g, 90, 140, 'mouse'); hwLabel(g, 215, 140, 'toque'); hwLabel(g, 334, 140, 'teclado');
+    },
+  },
+];
+
+let howPage = 0, howRAF = 0;
+function openHow(start = 0) {
+  howPage = start;
+  if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
+  openModal(`<div class="howto">
+    <div class="howto-art"><canvas width="840" height="320" aria-hidden="true"></canvas></div>
+    <div class="howto-body"><span class="howto-step"></span><h2 class="howto-title"></h2><p class="howto-lead"></p><ul class="howto-tips"></ul></div>
+    <div class="howto-nav"><button id="hPrev" aria-label="Anterior">←</button><div class="howto-dots"></div><button class="primary" id="hNext">Próximo →</button></div>
+    <button class="mini howto-close" id="mClose" aria-label="Fechar">✕</button></div>`, () => {
+    $('mClose').onclick = closeHow;
+    $('hPrev').onclick = () => showHowPage(howPage - 1);
+    $('hNext').onclick = () => howPage >= HOW_PAGES.length - 1 ? closeHow() : showHowPage(howPage + 1);
+    $('sheet').classList.add('wide');
+    const dots = $('sheet').querySelector('.howto-dots');
+    dots.innerHTML = HOW_PAGES.map((_, i) => `<button data-p="${i}" aria-label="Página ${i + 1}"></button>`).join('');
+    for (const d of dots.children) d.onclick = () => showHowPage(+d.dataset.p);
+    showHowPage(howPage);
+    cancelAnimationFrame(howRAF);
+    const loop = () => {
+      const cv = $('sheet').querySelector('.howto-art canvas');
+      if (!cv || $('modal').hidden) return;
+      const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 420, 160);
+      g.save(); HOW_PAGES[howPage].draw(g, 420, 160, performance.now() / 1000); g.restore();
+      howRAF = requestAnimationFrame(loop);
+    };
+    howRAF = requestAnimationFrame(loop);
+  });
+}
+function showHowPage(i) {
+  howPage = clamp(i, 0, HOW_PAGES.length - 1);
+  const p = HOW_PAGES[howPage], sh = $('sheet');
+  sh.querySelector('.howto-step').textContent = `${howPage + 1} de ${HOW_PAGES.length}`;
+  sh.querySelector('.howto-title').textContent = p.title;
+  sh.querySelector('.howto-lead').textContent = p.lead;
+  sh.querySelector('.howto-tips').innerHTML = p.tips.map(([ic, txt]) => `<li><i class="howto-ic">${hsvg(ic)}</i><span>${txt}</span></li>`).join('');
+  [...sh.querySelectorAll('.howto-dots button')].forEach((d, k) => d.classList.toggle('on', k === howPage));
+  $('hPrev').disabled = howPage === 0;
+  $('hNext').textContent = howPage === HOW_PAGES.length - 1 ? 'Vamos jogar!' : 'Próximo →';
+  const body = sh.querySelector('.howto-body'); body.classList.remove('in'); void body.offsetWidth; body.classList.add('in');
+}
+function closeHow() { cancelAnimationFrame(howRAF); $('sheet').classList.remove('wide'); closeModal(); }
+addEventListener('keydown', e => {
+  if ($('modal').hidden || !$('sheet').querySelector('.howto')) return;
+  if (e.key === 'ArrowRight') showHowPage(howPage + 1);
+  if (e.key === 'ArrowLeft') showHowPage(howPage - 1);
+});

@@ -236,7 +236,8 @@ function drawPlant(g, p, t, wind) {
 function drawBird(g, b, t) {
   g.save(); g.translate(b.x, b.y); if (b.dir < 0) g.scale(-1, 1);
   const s = 1.25; g.scale(s, s);
-  const flying = b.state === 'fly' || b.state === 'leave';
+  const flying = b.state === 'fly' || b.state === 'leave' || b.state === 'pass';
+  if (b.kind === 'sabia') return drawSabia(g, b, t, flying);
   const peck = b.state === 'peck' ? Math.max(0, Math.sin(b.t * 9)) : 0;
   if (!flying) { g.fillStyle = 'rgba(20,10,0,0.2)'; ellipse(g, 0, 2, 11, 2); g.fill(); }
   if (!flying) { g.strokeStyle = '#3c3026'; g.lineWidth = 1; g.beginPath(); g.moveTo(-1, -4); g.lineTo(-2, 1); g.moveTo(2, -4); g.lineTo(3, 1); g.stroke(); }
@@ -258,6 +259,22 @@ function drawBird(g, b, t) {
   g.fillStyle = '#f7f2e6'; ellipse(g, 9.5, -12.5, 3, 1.6); g.fill();
   g.fillStyle = '#111'; ellipse(g, 10.3, -15.1, 0.8, 0.8); g.fill();
   g.fillStyle = '#2a2420'; g.beginPath(); g.moveTo(12.5, -15); g.lineTo(17.5, -13.6); g.lineTo(12.6, -12.8); g.closePath(); g.fill();
+  g.restore();
+}
+
+// sabiá-laranjeira em voo (passa e espalha sementes)
+function drawSabia(g, b, t, flying) {
+  g.scale(1.1, 1.1);
+  const flap = Math.sin(t * 18) * 0.9;
+  g.fillStyle = '#7d6446'; g.beginPath(); g.moveTo(-8, -9); g.lineTo(-19, -7); g.lineTo(-17, -4); g.closePath(); g.fill();
+  g.fillStyle = '#8a6c4a'; ellipse(g, -1, -10, 10, 5.5, -0.1); g.fill();
+  g.fillStyle = '#d98a3d'; ellipse(g, 1, -7.5, 7.5, 4, -0.1); g.fill();
+  g.save(); g.translate(-2, -12); g.rotate(-0.25 + flap);
+  g.fillStyle = '#6e5639'; ellipse(g, -3, 0, 9, 3.4, -0.1); g.fill(); g.restore();
+  g.fillStyle = '#8a6c4a'; ellipse(g, 8, -14, 4.4, 4); g.fill();
+  g.fillStyle = '#f0e6d2'; ellipse(g, 8.6, -11.8, 2.4, 1.2); g.fill();
+  g.fillStyle = '#111'; ellipse(g, 9.6, -14.6, 0.75, 0.75); g.fill();
+  g.fillStyle = '#d8b04a'; g.beginPath(); g.moveTo(12, -14.3); g.lineTo(15.8, -13.4); g.lineTo(12, -12.6); g.closePath(); g.fill();
   g.restore();
 }
 

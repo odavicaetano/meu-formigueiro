@@ -362,3 +362,53 @@ button.chip { min-height: 34px; padding: 5px 12px; font-size: 13.5px; border-rad
   .slot.empty .slot-plus { font-size: 30px; }
   .slot-form { padding: 12px 12px 12px 50px; }
 }
+
+/* ---------- molduras de terra (sem vidro) ---------- */
+.slot .frame {
+  aspect-ratio: auto; padding: 6px; border: 0; border-radius: 14px; overflow: visible;
+  background:
+    radial-gradient(circle at 30% 40%, rgba(255,214,160,.28) 0 1px, transparent 1.6px) 0 0 / 9px 8px,
+    radial-gradient(circle at 70% 60%, rgba(40,16,6,.35) 0 1.2px, transparent 2px) 0 0 / 7px 9px,
+    linear-gradient(#9c5b33, #6c3b1e);
+  box-shadow: inset 0 2px 0 rgba(255,214,160,.25), inset 0 -3px 0 rgba(40,16,6,.25), 0 5px 0 #4a2812, 0 10px 20px rgba(48,30,14,.28);
+}
+.slot .frame::after { content: none; }
+.slot .frame::before { /* tufinhos de grama na borda de cima */
+  content: ""; position: absolute; left: 6px; right: 6px; top: -6px; height: 10px; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 100%, #7fa548 0 42%, transparent 46%) 0 0 / 11px 10px repeat-x,
+              radial-gradient(ellipse at 50% 100%, #5f8a35 0 38%, transparent 42%) 5px 2px / 13px 8px repeat-x;
+}
+.slot canvas.thumb { aspect-ratio: 2 / 1; height: auto; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.slot.empty .frame { filter: saturate(.7) brightness(1.04); border: 0; opacity: .9; }
+.slot.empty .slot-plus { inset: 6px; }
+.slot .slot-num { top: 10px; left: 10px; }
+.who-ant { width: 60px; height: 40px; margin: -10px -2px -10px -6px; }
+.who-badge { display: none; }
+@media (max-width: 700px) { .slot .frame { padding: 4px; } .slot .frame::before { top: -5px; height: 8px; } .slot .slot-num { top: 6px; left: 6px; } }
+
+/* ---------- Como jogar (carrossel ilustrado) ---------- */
+.sheet.wide { width: min(560px, 100%); padding: 0; overflow: hidden; }
+.howto { position: relative; display: flex; flex-direction: column; }
+.howto-art { padding: 14px 14px 0; }
+.howto-art canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 840 / 320; border-radius: 14px;
+  box-shadow: 0 0 0 5px #8a5a33, 0 6px 0 5px #5e3a1d, 0 12px 24px rgba(48,30,14,.25);
+  margin-bottom: 14px;
+}
+.howto-body { padding: 10px 22px 4px; }
+.howto-body.in { animation: howIn .35s ease both; }
+@keyframes howIn { from { opacity: 0; transform: translateX(14px); } }
+.howto-step { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.howto-title { margin: 2px 0 4px !important; font-size: 23px !important; }
+.howto-lead { margin: 0 0 10px; font-size: 15px !important; color: var(--ink-soft) !important; }
+.howto-tips { list-style: none; padding: 0 !important; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.howto-tips li { display: flex; gap: 10px; align-items: center; background: #f6ecd2; border-radius: 12px; padding: 7px 10px; font-size: 14px; line-height: 1.35; }
+.howto-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff8ee; display: inline-flex; align-items: center; justify-content: center; }
+.howto-ic svg { width: 19px; height: 19px; }
+.howto-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 22px 18px; }
+.howto-nav > button { min-width: 52px; }
+.howto-dots { display: flex; gap: 7px; }
+.howto-dots button { width: 9px; height: 9px; min-height: 0; padding: 0; border-radius: 50%; border: 0; box-shadow: none; background: rgba(92,62,34,.25); transition: width .2s, background .2s; }
+.howto-dots button.on { width: 24px; border-radius: 6px; background: var(--accent); }
+.howto-close { position: absolute; top: 20px; right: 20px; background: rgba(251,245,228,.9); }
+@media (max-width: 700px) { .howto-body { padding: 8px 16px 2px; } .howto-nav { padding: 12px 16px 16px; } .howto-tips li { font-size: 13px; } .howto-title { font-size: 20px !important; } }

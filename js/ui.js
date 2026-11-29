@@ -247,7 +247,7 @@ function drawSky(day, rain) {
   const [top, bot] = skyColors(day, rain);
   const gr = g.createLinearGradient(0, Math.min(0, groundS - 600), 0, groundS);
   gr.addColorStop(0, rgb(top)); gr.addColorStop(1, rgb(bot));
-  g.fillStyle = gr; g.fillRect(0, 0, SW, Math.max(0, groundS + 40));
+  g.fillStyle = gr; g.fillRect(0, 0, SW, SH);
   // sol / lua
   const ph = (colony.time % DAY) / DAY;
   const ang = ph * TAU - Math.PI / 2;
@@ -283,7 +283,8 @@ function drawSky(day, rain) {
     const dim = 0.35 + day * 0.65;
     g.globalAlpha = 1;
     for (let x = ox; x < SW; x += w) g.drawImage(h, x, y, w, hh);
-    if (dim < 1) { g.fillStyle = `rgba(20,26,50,${(1 - dim) * 0.55})`; g.fillRect(0, y, SW, hh); }
+    g.fillStyle = k === 0 ? '#96ac9e' : '#688854'; g.fillRect(0, y + hh - 2, SW, SH);
+    if (dim < 1) { g.fillStyle = `rgba(20,26,50,${(1 - dim) * 0.55})`; g.fillRect(0, y, SW, SH); }
   });
 }
 
@@ -508,15 +509,16 @@ function drawFx(t) {
     else if (f.type === 'raincloud') {
       const a = Math.min(1, f.t * 4, (f.life - f.t) * 2.5), bx = f.x + Math.sin(f.t * 2) * 3, by = f.y - Math.min(1, f.t * 3) * 10 + 10;
       if (f.t < f.life - 0.5) { ctx.strokeStyle = `rgba(110,170,220,${0.75 * a})`; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k < 14; k++) { const ph = (f.t * 2.2 + hash1(k * 7)) % 1, dx = (hash1(k * 13) - 0.5) * 46; const yy = by + 8 + ph * ((f.gy || by + 90) - by - 8); ctx.moveTo(bx + dx, yy); ctx.lineTo(bx + dx - 1, yy + 6); } ctx.stroke(); }
-      ctx.globalAlpha = a;
-      ctx.fillStyle = '#9aa7b4'; for (const [cx2, cy2, r] of [[-20, 4, 13], [0, -3, 17], [19, 3, 13], [6, 7, 13]]) { ellipse(ctx, bx + cx2, by + cy2 + 2, r, r * 0.8); ctx.fill(); }
-      ctx.fillStyle = '#e8edf1'; for (const [cx2, cy2, r] of [[-20, 2, 12], [0, -5, 16], [19, 1, 12], [6, 4, 12]]) { ellipse(ctx, bx + cx2, by + cy2, r, r * 0.8); ctx.fill(); }
-      ctx.globalAlpha = 1;
+      if (f.t < f.life - 0.5 && f.gy) { ctx.fillStyle = `rgba(150,195,230,${0.5 * a})`; for (let k = 0; k < 5; k++) { const ph = (f.t * 3 + hash1(k * 5)) % 1; ellipse(ctx, bx + (hash1(k * 11) - 0.5) * 44, f.gy - 1, 1 + ph * 4, 0.6 + ph * 1.2); ctx.fill(); } }
     }
     else if (f.type === 'leaffall') {
       const fall = Math.min(1, f.t / 1.6), y2 = lerp(f.y, f.gy || f.y + 120, smooth(fall)), x2 = f.x + Math.sin(f.t * 5 + f.r) * 10 * (1 - fall);
       ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 2); ctx.translate(x2, y2); ctx.rotate(f.r + Math.sin(f.t * 6) * 0.8 * (1 - fall));
       ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, 11, 4.5, 0); ctx.fill(); ctx.restore();
+    }
+    else if (f.type === 'dropping') {
+      if (!f.landed) { ctx.fillStyle = '#f2efe6'; ellipse(ctx, f.x, f.y, 2.4, 3); ctx.fill(); ctx.fillStyle = '#5b4632'; ellipse(ctx, f.x + 0.6, f.y + 0.8, 1.2, 1.2); ctx.fill(); }
+      else { const a = Math.min(1, (f.life - f.t) / 3); ctx.fillStyle = `rgba(240,236,224,${0.9 * a})`; ellipse(ctx, f.x, f.y, 5, 1.8); ctx.fill(); ctx.fillStyle = `rgba(90,70,50,${0.8 * a})`; ellipse(ctx, f.x + 1, f.y - 0.6, 1.4, 1); ctx.fill(); ellipse(ctx, f.x - 1.6, f.y - 0.4, 1, 0.8); ctx.fill(); }
     }
     else if (f.type === 'poof') { ctx.fillStyle = `rgba(150,105,60,${0.5 * (1 - u)})`; for (let k = 0; k < 6; k++) { const a2 = k / 6 * TAU; ellipse(ctx, f.x + Math.cos(a2) * u * 14, f.y - 3 + Math.sin(a2) * u * 6, 3 + u * 3, 2 + u * 2); ctx.fill(); } }
     else if (f.type === 'target') { ctx.strokeStyle = `rgba(220,40,30,${1 - u})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y - 2, 4 + u * 30, 0, TAU); ctx.stroke(); }
@@ -631,7 +633,7 @@ addEventListener('keydown', e => {
 
 function tryHit(w, ptype) {
   const tol = (ptype === 'touch' ? 26 : 16) / scale() + 4;
-  for (const b of birds) if (b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('scare'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
+  for (const b of birds) if (b.kind !== 'sabia' && b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('scare'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
   if (invaders.length && rallyAt(w.x, w.y, tol + 10)) {
     sfx('rally');
     const sol = ants.filter(a => a.caste === 'sol').length;
@@ -665,12 +667,13 @@ function surfaceTool(w) {
   } else if (S.tool === 'water') {
     if (now < colony.waterToolT) return toast(`O regador está enchendo… ${Math.ceil(colony.waterToolT - now)} s.`);
     colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + TOOL_CD.water; sfx('rainpour');
-    const cl = addFx('raincloud', x * CS, gy - 95); cl.gy = gy;
+    const cl = addFx('raincloud', x * CS, gy - 110); cl.gy = gy;
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
     if (colony.moist > 92) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
   } else if (S.tool === 'plant') {
-    if (plants.length >= 10) return toast('Já há muitas plantas por aqui.');
-    if (plants.some(p => Math.abs(p.x - x) < 6)) return toast('Muito perto de outra planta.');
+    if (plants.length >= 28) return toast('O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
+    const near = plants.find(p => Math.abs(p.x - x) < 4);
+    if (near) return toast('Já tem uma planta bem aqui. Tente um pouco mais para o lado.');
     if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return toast('Plante sobre a grama, longe dos olheiros e do monte de terra.');
     if (now < colony.plantT) return toast(`Espere ${Math.ceil(colony.plantT - now)} s para plantar de novo.`);
     plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + TOOL_CD.plant; sfx('sprout');
@@ -772,14 +775,27 @@ function drawToolCursor(t) {
   g.translate(0, bob);
   g.fillStyle = 'rgba(40,20,5,0.18)'; ellipse(g, 2, 22, 16, 4); g.fill();
   if (S.tool === 'water') {
-    const cloud = () => { g.beginPath(); for (const [cx, cy, r] of [[-11, 2, 9], [0, -4, 12], [12, 1, 9], [3, 5, 10]]) { g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, TAU); } };
-    cloud(); g.fillStyle = '#f4f1ea'; g.fill();
+    // silhueta de nuvem: um só contorno, base reta, topo com três "bolhas"
+    const cloud = (grow = 0) => {
+      const e = grow;
+      g.beginPath();
+      g.moveTo(-15 - e, 8 + e);
+      g.bezierCurveTo(-22 - e, 8 + e, -22 - e, -2 - e, -14, -2 - e * 0.5);
+      g.bezierCurveTo(-14, -11 - e, -3, -14 - e, 1, -8 - e * 0.5);
+      g.bezierCurveTo(4, -17 - e, 18 + e, -15 - e, 16 + e * 0.5, -4);
+      g.bezierCurveTo(23 + e, -4, 24 + e, 8 + e, 16 + e, 8 + e);
+      g.closePath();
+    };
+    cloud(1.6); g.fillStyle = 'rgba(60,72,92,0.45)'; g.fill();
+    cloud(); const cg = g.createLinearGradient(0, -16, 0, 9); cg.addColorStop(0, '#ffffff'); cg.addColorStop(1, '#dfe6ec'); g.fillStyle = cg; g.fill();
     g.save(); cloud(); g.clip();
-    const top = 15 - c * 32; g.fillStyle = ready ? '#5ea6d8' : '#8cc2e6'; g.fillRect(-24, top, 48, 40);
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-24, top, 48, 2);
+    const top = 9 - c * 25, wave = Math.sin(t * 4) * 1.2;
+    g.fillStyle = ready ? '#5ea6d8' : '#8cc2e6';
+    g.beginPath(); g.moveTo(-26, top + wave); g.quadraticCurveTo(0, top - wave * 2, 26, top + wave); g.lineTo(26, 20); g.lineTo(-26, 20); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(-26, top - 0.5, 52, 1.5);
     g.restore();
-    cloud(); g.strokeStyle = 'rgba(60,70,90,0.55)'; g.lineWidth = 1.5; g.stroke();
-    if (ready) { g.strokeStyle = '#5ea6d8'; g.lineWidth = 2; g.lineCap = 'round'; for (let k = 0; k < 3; k++) { const ph = (t * 1.8 + k / 3) % 1; g.globalAlpha = 1 - ph; g.beginPath(); g.moveTo(-8 + k * 8, 16 + ph * 12); g.lineTo(-9 + k * 8, 20 + ph * 12); g.stroke(); } g.globalAlpha = 1; }
+    g.fillStyle = 'rgba(255,255,255,0.8)'; ellipse(g, -6, -6, 5, 2.2, -0.3); g.fill();
+    if (ready) { g.strokeStyle = '#5ea6d8'; g.lineWidth = 2; g.lineCap = 'round'; for (let k = 0; k < 3; k++) { const ph = (t * 1.8 + k / 3) % 1; g.globalAlpha = 1 - ph; g.beginPath(); g.moveTo(-8 + k * 8, 11 + ph * 12); g.lineTo(-9 + k * 8, 15 + ph * 12); g.stroke(); } g.globalAlpha = 1; }
   } else if (S.tool === 'leaf') {
     g.rotate(-0.6 + (ready ? Math.sin(t * 4) * 0.12 : 0));
     g.translate(-12, 0);
@@ -904,6 +920,7 @@ function revoada() {
 
 // ---------- modais ----------
 function openModal(html, onReady) {
+  $('sheet').classList.remove('wide');
   $('sheet').innerHTML = html; $('modal').hidden = false;
   onReady && onReady();
 }

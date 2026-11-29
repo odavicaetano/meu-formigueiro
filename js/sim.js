@@ -642,6 +642,15 @@ function spawnBird() {
 function updateBirds(dt) {
   for (const b of birds) {
     b.t += dt;
+    if (b.state === 'pass') {
+      b.x += b.dir * 170 * dt; b.y += Math.sin(b.t * 3) * 12 * dt;
+      if (!b.dropped && (b.x - b.tx) * b.dir >= 0) {
+        b.dropped = true; sfx('bird');
+        const f = addFx('dropping', b.x, b.y - 8, 8); f.gy = world.top[b.sx] * CS - 1; f.sx = b.sx; f.vy = 0;
+      }
+      if (Math.abs(b.x - b.tx) > 1100 && b.dropped) b.gone = true;
+      continue;
+    }
     if (b.state === 'fly') {
       const gx = clamp(Math.round(b.tx / CS), 1, GW - 2), gy = world.top[gx] * CS;
       const dx = b.tx - b.x, dy = gy - b.y, d = Math.hypot(dx, dy);
@@ -667,6 +676,18 @@ function updateBirds(dt) {
     }
   }
   birds = birds.filter(b => !b.gone);
+}
+function spawnSeedBird() {
+  const e = world.entrances[0] ?? (GW >> 1);
+  let x = -1;
+  for (let k = 0; k < 30; k++) {
+    const c = clamp(Math.round(e + rr(-70, 70)), 4, GW - 5);
+    if (Math.abs(c - e) < 6 || holeNear(c) || world.cell[idx(c, world.top[c])] === MOUND || plants.some(p => Math.abs(p.x - c) < 5)) continue;
+    x = c; break;
+  }
+  if (x < 0 || plants.length >= 28) return;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  birds.push({ kind: 'sabia', x: x * CS - dir * 900, y: SURF * CS - rr(150, 220), dir, state: 'pass', t: 0, tx: x * CS + CS / 2, dropped: false, sx: x });
 }
 function leaveBird(b) { b.state = 'leave'; b.t = 0; for (let k = 0; k < 6; k++) addFx('feather', b.x + rr(-10, 10), b.y - 12 + rr(-6, 6)); }
 
@@ -780,6 +801,14 @@ function updateFx(dt) {
     if (f.type === 'feather') { f.x += f.vx * dt; f.y += 18 * dt; f.r += dt * 2; }
     if (f.type === 'dust') { f.x += f.vx * dt * 0.3; f.y += f.vy * dt * 0.3; }
     if (f.type === 'alate') { f.y -= 50 * dt; f.x += Math.sin(f.t * 3 + f.r) * 40 * dt; }
+    if (f.type === 'dropping' && !f.landed) {
+      f.vy += 420 * dt; f.y += f.vy * dt; f.x += Math.sin(f.t * 9) * 6 * dt;
+      if (f.y >= f.gy) {
+        f.y = f.gy; f.landed = true; f.t = 0; f.life = 25; sfx('drop');
+        (colony.sprouts = colony.sprouts || []).push({ x: f.sx, at: colony.time + 4 });
+        toast('Um sabiá passou e fez cocô no seu terreno… com uma semente dentro! Fique de olho. 🐦', '', 5);
+      }
+    }
   }
   fx = fx.filter(f => f.t < f.life);
 }
@@ -816,7 +845,23 @@ function updateWeather(dt) {
 function updateEvents(dt) {
   if (colony.founding) return;
   if (!colony.raid && colony.time > colony.nextRaid && ants.length >= 18 && world.entrances.length) startRaid();
-  if (!birds.length && colony.time > colony.nextBird && dayFactor() > 0.55 && colony.rain < 0.2) {
+  if (colony.time > (colony.nextSeedBird || DAY * 0.8) && dayFactor() > 0.5 && colony.rain < 0.2) {
+    spawnSeedBird(); colony.nextSeedBird = colony.time + DAY * rr(1.2, 2.2);
+  }
+  if (colony.sprouts && colony.sprouts.length) {
+    for (const s of colony.sprouts) if (colony.time >= s.at && !s.done) {
+      s.done = true;
+      if (plants.length < 28 && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
+        plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
+        for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
+        sfx('sprout');
+        toast('A semente que veio no cocô do sabiá germinou: nasceu uma muda nova! 🌱', 'good', 5);
+        unlockFact('ornitocoria');
+      }
+    }
+    colony.sprouts = colony.sprouts.filter(s => !s.done);
+  }
+  if (!birds.some(b => b.kind !== 'sabia') && colony.time > colony.nextBird && dayFactor() > 0.55 && colony.rain < 0.2) {
     spawnBird(); colony.nextBird = colony.time + DAY * rr(1.2, 2.2);
   }
   // plantas rebrotam e mudas crescem

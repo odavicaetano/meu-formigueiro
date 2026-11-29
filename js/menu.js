@@ -17,10 +17,11 @@ const MENU = (() => {
   const escH = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function whoHTML() {
-    if (!CLOUD.enabled) return '<span class="who-name">Jogando neste aparelho</span>';
-    if (CLOUD.loggedIn) return `<span class="who-badge">🐜</span><span class="who-name">@${escH(CLOUD.user)}</span>
+    const ant = '<canvas class="who-ant" width="96" height="64" aria-hidden="true"></canvas>';
+    if (!CLOUD.enabled) return ant + '<span class="who-name">Jogando neste aparelho</span>';
+    if (CLOUD.loggedIn) return `${ant}<span class="who-name">@${escH(CLOUD.user)}</span>
       <button class="link" data-act="account">Minha conta</button><span class="dot-sep">·</span><button class="link" data-act="switch">Entrar em outra conta</button>`;
-    return `<span class="who-name">Jogando sem conta</span><button class="chip" data-act="login">☁ Entrar ou criar conta</button>`;
+    return `${ant}<span class="who-name">Jogando sem conta</span><button class="chip" data-act="login">☁ Entrar ou criar conta</button>`;
   }
   function slotHTML(s) {
     if (s.empty) return `<div class="slot empty" data-slot="${s.slot}">
@@ -186,7 +187,18 @@ const MENU = (() => {
     } catch (err) { toast(err.message || String(err), 'alert'); render(); }
     busyNow = false;
   }
+  // a formiguinha com a folha "anda" sem sair do lugar
+  function animateAnt() {
+    const cv = el().querySelector('canvas.who-ant');
+    if (cv && $('menu').classList.contains('menu-on')) {
+      const g = cv.getContext('2d'), now = performance.now() / 1000;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      drawAnt(g, 44, 44, 0, 3.1, now * 9, true, 'leaf', 'worker', now, { leafCol: '#6f9a3c' });
+    }
+    requestAnimationFrame(animateAnt);
+  }
   function init() {
+    requestAnimationFrame(animateAnt);
     el().addEventListener('click', onClick);
     el().addEventListener('keydown', e => {
       if (e.key !== 'Enter' || !e.target.classList.contains('slot-input')) return;
