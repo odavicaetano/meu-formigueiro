@@ -584,3 +584,35 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 }
 @media (max-width: 360px) { #tools button span { display: none; } #tools button { min-height: 44px; width: 42px; } }
 @media (max-height: 520px) and (min-width: 701px) { #tools button { min-height: 46px; } }
+
+/* ---------- carregamento discreto: só as formigas no canto ---------- */
+#loading { inset: auto calc(18px + var(--sr)) calc(18px + var(--sb)) auto; background: none; pointer-events: none; align-items: center; justify-content: flex-end; }
+#loading .loading-card { flex-direction: row-reverse; gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; transform: none; }
+#loading .loading-card canvas { width: 64px; height: 64px; }
+#loading .loading-card p {
+  margin: 0; font-size: 14px; max-width: 60vw; text-align: right; color: var(--ink);
+  text-shadow: 0 0 3px #fbf5e4, 0 0 8px rgba(251,245,228,.95), 0 0 14px rgba(251,245,228,.8);
+}
+@media (max-width: 700px) {
+  #loading { bottom: calc(86px + var(--sb)); right: calc(12px + var(--sr)); }
+  #loading .loading-card canvas { width: 54px; height: 54px; }
+  #loading .loading-card p { font-size: 13px; }
+}
+
+/* ---------- blocos da barra superior com a mesma altura ---------- */
+:root { --bar-h: 42px; }
+.stats { align-items: stretch; }
+.stat { height: var(--bar-h); box-sizing: border-box; align-items: center; padding-top: 0; padding-bottom: 0; border-radius: var(--radius); }
+.top-right { align-items: stretch; }
+.top-right .seg { height: var(--bar-h); box-sizing: border-box; align-items: center; }
+.top-right .seg > button.icon { width: calc(var(--bar-h) - 6px); height: calc(var(--bar-h) - 6px); }
+.top-right .seg > button.icon.wide { width: calc(var(--bar-h) + 2px); }
+#btnMenu { width: var(--bar-h); height: var(--bar-h); }
+#quickMenu { top: calc(10px + var(--bar-h) + 8px + var(--st)); }
+@media (max-width: 700px) {
+  :root { --bar-h: 40px; }
+  .top-right { top: calc(8px + var(--st)); }
+  #quickMenu { top: calc(8px + var(--bar-h) + 8px + var(--st)); }
+  .stat { height: var(--bar-h); }
+}
+#btnMenu { min-height: 0; }

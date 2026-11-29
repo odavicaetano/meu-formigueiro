@@ -1227,12 +1227,14 @@ function showLoading(text = 'Carregando…') {
     if (el.hidden) return;
     const t = performance.now() / 1000;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 160, 160);
-    g.strokeStyle = 'rgba(110,86,64,.28)'; g.lineWidth = 2; g.setLineDash([2, 7]);
-    g.beginPath(); g.arc(80, 80, 48, 0, TAU); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = 'rgba(251,245,228,.75)'; g.lineWidth = 3.5; g.setLineDash([3, 10]);
+    g.beginPath(); g.arc(80, 80, 46, 0, TAU); g.stroke(); g.setLineDash([]);
+    g.shadowColor = 'rgba(251,245,228,.95)'; g.shadowBlur = 7;
     for (let k = 0; k < 3; k++) {
       const a = t * 1.4 + k * TAU / 3;
-      drawAnt(g, 80 + Math.cos(a) * 48, 80 + Math.sin(a) * 48, a + Math.PI / 2, 1.55, t * 15 + k, true, k === 0 ? 'leaf' : null, 'worker', t + k, { leafCol: '#7f9a52' });
+      drawAnt(g, 80 + Math.cos(a) * 46, 80 + Math.sin(a) * 46, a + Math.PI / 2, 3.2, t * 15 + k, true, k === 0 ? 'leaf' : null, 'worker', t + k, { leafCol: '#7f9a52' });
     }
+    g.shadowColor = 'transparent'; g.shadowBlur = 0;
     loadRAF = requestAnimationFrame(loop);
   };
   loop();
