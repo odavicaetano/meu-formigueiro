@@ -20,7 +20,7 @@ const MENU = (() => {
     const ant = '<canvas class="who-ant" width="96" height="64" aria-hidden="true"></canvas>';
     if (!CLOUD.enabled) return ant + '<span class="who-name">Jogando neste aparelho</span>';
     if (CLOUD.loggedIn) return `${ant}<span class="who-name">@${escH(CLOUD.user)}</span>
-      <button class="link" data-act="account">Minha conta</button><span class="dot-sep">·</span><button class="link" data-act="switch">Entrar em outra conta</button>`;
+      <button class="link" data-act="account">Minha conta</button><button class="link" data-act="switch">Trocar de conta</button>`;
     return `${ant}<span class="who-name">Jogando sem conta</span><button class="chip" data-act="login">☁ Entrar ou criar conta</button>`;
   }
   function slotHTML(s) {
@@ -138,7 +138,7 @@ const MENU = (() => {
       <input class="slot-input" maxlength="24" value="Formigueiro ${slot}" aria-label="Nome do formigueiro">
       <div class="slot-choices"><button class="primary" data-act="start-found">👑 Começar com uma rainha</button>
       <button data-act="start-ready">🏡 Colônia já formada</button></div>
-      <button class="link" data-act="cancel">cancelar</button></div>`;
+      <button class="link" data-act="cancel">Cancelar</button></div>`;
     const i = c.querySelector('input'); i.focus(); i.select();
   }
   function renameForm(slot) {
@@ -164,7 +164,7 @@ const MENU = (() => {
     audioInit(); sfx('click');
     if (act === 'login' || act === 'switch') return openAccount('login');
     if (act === 'account') return openAccount();
-    if (act === 'how') return openHow();
+    if (act === 'how') return openHow(0);
     if (act === 'cfg') return openSettings();
     if (act === 'new') return newForm(slot);
     if (act === 'cancel') return render();
@@ -177,14 +177,19 @@ const MENU = (() => {
       else if (act === 'start-found' || act === 'start-ready') {
         const name = c.querySelector('input').value.trim() || `Formigueiro ${slot}`;
         SLOTS.begin(slot, name);
+        showLoading('Preparando o terreno…'); await nextFrame();
         startColony(act === 'start-found' ? 'found' : 'ready');
+        hideLoading();
       } else if (act === 'play') {
         c.classList.add('chosen');
+        showLoading('Abrindo ' + SLOTS.nameOf(slot) + '…');
         const str = await SLOTS.load(slot);
-        if (!str || !loadGame(str)) { toast('Não foi possível abrir esse formigueiro.', 'alert'); render(); }
-        else resumeColony();
+        await nextFrame();
+        const ok = !!str && loadGame(str);
+        if (!ok) { hideLoading(0); toast('Não foi possível abrir esse formigueiro.', 'alert'); render(); }
+        else { resumeColony(); hideLoading(); }
       }
-    } catch (err) { toast(err.message || String(err), 'alert'); render(); }
+    } catch (err) { hideLoading(0); toast(err.message || String(err), 'alert'); render(); }
     busyNow = false;
   }
   // a formiguinha com a folha "anda" sem sair do lugar

@@ -19,7 +19,7 @@ const JOBS = {
 };
 
 const colony = {};
-let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [];
+let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [], carcasses = [];
 let queen = null, nextId = 1;
 const occ = new Int32Array(NCELL);  // id da última formiga em cada célula (encontros)
 const trail = new Float32Array(GW);  // feromônio de trilha na superfície
@@ -33,7 +33,7 @@ function resetColony() {
     founding: false, foundStep: 0, layT: 0, assignT: 0, fieldT: 0, waterT: 0, invT: 0,
     found: [], goalsDone: [], treasures: 0, leafPileT: 0, plantT: 0, waterToolT: 0, alarm: 0,
   });
-  ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; queen = null; nextId = 1;
+  ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
   trail.fill(0);
 }
 
@@ -176,7 +176,7 @@ function assignJobs() {
   let changes = Math.max(2, (n * 0.12) | 0);
   for (const a of workers) {
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.carry || a.state === 'climb' || a.state === 'cut' || a.state === 'down') continue;
+    if (a.carry || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
     if (!over) continue;
     for (const k of pref(a)) {
@@ -255,7 +255,7 @@ function newBrood(type, ci) {
 
 function forageAI(a, dt) {
   const st = a.state;
-  if (colony.rain > 0.35 && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down') {
+  if (colony.rain > 0.35 && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // trilha lavada pela chuva: esperam no ninho
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
     return;
@@ -271,7 +271,10 @@ function forageAI(a, dt) {
     if (a.t <= 0) { if (!chooseForage(a)) { a.t = 3; } }
   } else if (st === 'walk') {
     if (walkSurface(a, dt, a.tx)) {
-      if (a.pile) {
+      if (a.carc) {
+        if (a.carc.amount > 0 && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
+        else { dropCarc(a); a.state = 'out'; }
+      } else if (a.pile) {
         if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = pick(LEAF_COLS); sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
@@ -294,6 +297,14 @@ function forageAI(a, dt) {
     a.x = px; a.y = py; a.moving = true;
     if (st === 'climb' && a.pt >= 1) { a.state = 'cut'; a.t = rr(1.6, 3.2); }
     if (st === 'down' && a.pt <= 0) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); }
+  } else if (st === 'nibble') {
+    a.t -= dt; a.chew = true;
+    if (Math.random() < dt * 3) sfx('cut');
+    if (a.t <= 0) {
+      const c = a.carc;
+      if (c && c.amount > 0 && carcasses.includes(c)) { c.amount--; a.carry = 'morsel'; a.leafCol = c.col; }
+      dropCarc(a); a.state = a.carry ? 'home' : 'out';
+    }
   } else if (st === 'cut') {
     a.t -= dt; a.chew = true;
     if (Math.random() < dt * 4) sfx('cut');
@@ -310,10 +321,36 @@ function forageAI(a, dt) {
     if (f[a.ci] === UNREACH) f = world.fields.out;
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
-      if (f !== world.fields.out || r === 1) { colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null; }
+      if (f !== world.fields.out || r === 1) { if (a.carry === 'morsel') growFungus(0.35, a.ci); colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null; }
       else wander(a, dt);
     }
   }
+}
+function dropCarc(a) { if (a.carc) a.carc.claims = Math.max(0, a.carc.claims - 1); a.carc = null; }
+// um inseto chega ao fim da vida perto do ninho (raro, de leve)
+function spawnCarcass() {
+  const e = world.entrances[0] ?? (GW >> 1);
+  for (let k = 0; k < 30; k++) {
+    const x = clamp(Math.round(e + (Math.random() < 0.5 ? -1 : 1) * rr(12, 55)), 4, GW - 5);
+    if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND || plants.some(p => Math.abs(p.x - x) < 3) || carcasses.some(c => Math.abs(c.x - x) < 8)) continue;
+    const kind = Math.random() < 0.5 ? 'borboleta' : 'gafanhoto';
+    const max = kind === 'gafanhoto' ? 10 : 7;
+    carcasses.push({ x, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'falling', drop: kind === 'borboleta' ? rr(160, 220) : 26, t: 0, seed: Math.random() * 10 });
+    toast(kind === 'borboleta'
+      ? 'Uma borboleta chegou ao fim da vida perto do formigueiro. As operárias vão levar pedacinhos para adubar o jardim de fungos.'
+      : 'Um gafanhoto chegou ao fim da vida perto do formigueiro. As operárias vão levar pedacinhos para adubar o jardim de fungos.');
+    unlockFact('restos');
+    return true;
+  }
+  return false;
+}
+function updateCarcasses(dt) {
+  for (const c of carcasses) {
+    c.t += dt;
+    if (c.state === 'falling') { c.drop = Math.max(0, c.drop - dt * (c.kind === 'borboleta' ? 38 : 60)); if (c.drop <= 0) c.state = 'rest'; }
+    if (c.amount <= 0 && c.state !== 'gone') { c.state = 'fading'; c.fade = (c.fade || 1) - dt * 0.5; if (c.fade <= 0) c.state = 'gone'; }
+  }
+  carcasses = carcasses.filter(c => c.state !== 'gone');
 }
 function placeOnSurface(a) {
   const x = clamp(Math.round((a.x - CS / 2) / CS), 1, GW - 2);
@@ -324,6 +361,7 @@ function chooseForage(a) {
   const x = a.ci % GW;
   let best = null, bw = 0;
   for (const p of piles) if (p.n > 0) { const w = (2 + p.n) / (1 + Math.abs(p.x - x) / 30); if (w > bw) { bw = w; best = { pile: p }; } }
+  for (const c of carcasses) if (c.state === 'rest' && c.amount > c.claims) { const w = (4 + c.amount) / (1 + Math.abs(c.x - x) / 40); if (w > bw) { bw = w; best = { carc: c }; } }
   for (const p of plants) {
     if (p.grow < 0.5) continue;
     let avail = 0; for (const L of p.leaves) if (L.hp > 0.05 && L.claim < 2) avail++;
@@ -335,7 +373,8 @@ function chooseForage(a) {
     if (w > bw) { bw = w; best = { plant: p }; }
   }
   if (!best) return false;
-  if (best.pile) { a.pile = best.pile; a.plant = null; a.tx = best.pile.x; }
+  if (best.carc) { a.carc = best.carc; best.carc.claims++; a.pile = null; a.plant = null; a.tx = best.carc.x; }
+  else if (best.pile) { a.pile = best.pile; a.plant = null; a.tx = best.pile.x; }
   else {
     const p = best.plant, opts = p.leaves.filter(L => L.hp > 0.05 && L.claim < 2);
     const L = pick(opts); L.claim++;
@@ -532,7 +571,7 @@ function fieldOfCell(ci) {
 }
 function clearTask(a) {
   if (a.task && a.task.b) { if (a.task.b.claim === a.id) a.task.b.claim = 0; if (a.task.b.feedClaim === a.id) a.task.b.feedClaim = 0; }
-  a.task = null; a.pile = null;
+  a.task = null; a.pile = null; dropCarc(a);
 }
 function clearFeed(a) { if (a.task && a.task.b) a.task.b.feedClaim = 0; }
 function near(a, x, y, r) { return Math.abs(a.x - x) < r && Math.abs(a.y - y) < r; }
@@ -895,6 +934,10 @@ function updateEvents(dt) {
   if (colony.time > (colony.nextSeedBird || DAY * 0.8) && dayFactor() > 0.5 && colony.rain < 0.2) {
     spawnSeedBird(); colony.nextSeedBird = colony.time + DAY * rr(1.2, 2.2);
   }
+  if (colony.time > (colony.nextCarcass || DAY * 1.6) && carcasses.length < 2 && !colony.raid) {
+    spawnCarcass(); colony.nextCarcass = colony.time + DAY * rr(2.2, 3.8);
+  }
+  updateCarcasses(dt);
   if (colony.sprouts && colony.sprouts.length) {
     for (const s of colony.sprouts) if (colony.time >= s.at && !s.done) {
       s.done = true;

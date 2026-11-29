@@ -366,7 +366,7 @@ function buildSkyArt() {
     g.translate(0, PAD);
     const ph = srr(0, 6);
     g.beginPath(); g.moveTo(0, s.h);
-    for (let x = 0; x <= 2400; x += 12) g.lineTo(x, s.h * 0.45 + 34 * Math.sin(x * 0.0026 * TAU / 2.4 + ph) + 16 * Math.sin(x * 0.0105 + ph * 2));
+    for (let x = 0; x <= 2400; x += 12) g.lineTo(x, s.h * 0.45 + 34 * Math.sin(x * TAU / 2400 * 3 + ph) + 16 * Math.sin(x * TAU / 2400 * 10 + ph * 2));
     g.lineTo(2400, s.h); g.closePath();
     const gr = g.createLinearGradient(0, 0, 0, s.h); gr.addColorStop(0, rgb(s.top)); gr.addColorStop(1, rgb(s.base));
     g.fillStyle = gr; g.fill();
@@ -374,7 +374,7 @@ function buildSkyArt() {
     for (let k = 0; k < 2600; k++) { g.fillStyle = rgb(s.base, srr(0.08, 0.2), srr(-20, 24)); ellipse(g, srr(0, 2400), srr(0, s.h), srr(3, 16), srr(2, 6), srr(-0.3, 0.3)); g.fill(); }
     g.globalCompositeOperation = 'source-over';
     for (let k = 0; k < s.trees; k++) {
-      const x = srr(0, 2400), y = s.h * 0.45 + 34 * Math.sin(x * 0.0026 * TAU / 2.4 + ph) + 16 * Math.sin(x * 0.0105 + ph * 2) + 6;
+      const x = srr(0, 2400), y = s.h * 0.45 + 34 * Math.sin(x * TAU / 2400 * 3 + ph) + 16 * Math.sin(x * TAU / 2400 * 10 + ph * 2) + 6;
       const th = srr(40, 90) * (s === specs[0] ? 0.7 : 1), st = _seed;
       paintTree(g, x, y, th, s.treeCol);
       if (x < 120 || x > 2280) { const keep = _seed; _seed = st; paintTree(g, x < 120 ? x + 2400 : x - 2400, y, th, s.treeCol); _seed = keep; }

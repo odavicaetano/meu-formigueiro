@@ -117,6 +117,10 @@ function drawCargo(g, carry, x, y, t, opts) {
     g.fillStyle = col; leafShape(g, 10.5, 4.4, 0.7); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(0.5, 0); g.lineTo(9, 0); g.stroke();
     g.fillStyle = 'rgba(255,255,230,0.18)'; ellipse(g, 4.5, -1.3, 3, 0.9); g.fill();
+  } else if (carry === 'morsel') {
+    g.fillStyle = (opts && opts.leafCol) || '#9a8a55';
+    g.beginPath(); g.moveTo(0, -1.4); g.lineTo(2.6, -1); g.lineTo(3, 1.2); g.lineTo(0.4, 1.6); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,240,200,.35)'; ellipse(g, 1.2, -0.4, 0.9, 0.5); g.fill();
   } else if (carry === 'soil') {
     g.fillStyle = '#7a3e1c'; ellipse(g, 1.2, 0.4, 1.9, 1.7); g.fill();
     g.fillStyle = 'rgba(230,160,100,0.6)'; ellipse(g, 0.7, -0.3, 0.8, 0.5); g.fill();
@@ -275,6 +279,43 @@ function drawSabia(g, b, t, flying) {
   g.fillStyle = '#f0e6d2'; ellipse(g, 8.6, -11.8, 2.4, 1.2); g.fill();
   g.fillStyle = '#111'; ellipse(g, 9.6, -14.6, 0.75, 0.75); g.fill();
   g.fillStyle = '#d8b04a'; g.beginPath(); g.moveTo(12, -14.3); g.lineTo(15.8, -13.4); g.lineTo(12, -12.6); g.closePath(); g.fill();
+  g.restore();
+}
+
+// inseto caído (sem exagero): gafanhoto de lado ou borboleta com asas abertas
+function drawCarcass(g, c, t) {
+  const bx = c.x * CS + CS / 2, gy = world.top[c.x] * CS;
+  const p = Math.max(0.35, c.amount / c.max), a = c.state === 'fading' ? Math.max(0, c.fade) : 1;
+  g.save(); g.globalAlpha = a;
+  if (c.kind === 'borboleta') {
+    const sway = c.state === 'falling' ? Math.sin(c.t * 3 + c.seed) * 10 : 0;
+    const flap = c.state === 'falling' ? 0.4 + Math.sin(c.t * 7) * 0.35 : 0.05;
+    g.translate(bx + sway, gy - 1.5 - c.drop);
+    g.rotate(c.state === 'falling' ? Math.sin(c.t * 2) * 0.3 : -0.08);
+    g.scale(p, p);
+    g.fillStyle = 'rgba(40,20,5,.12)'; if (c.state !== 'falling') { ellipse(g, 0, 2, 9, 1.4); g.fill(); }
+    for (const s of [-1, 1]) {
+      g.save(); g.scale(s, 1); g.rotate(-0.25 - flap);
+      g.fillStyle = c.col; ellipse(g, 5, -3.5, 5.2, 3.4, -0.35); g.fill();
+      g.fillStyle = '#b98a50'; ellipse(g, 4, 0.5, 3.4, 2.2, 0.3); g.fill();
+      g.fillStyle = 'rgba(70,45,25,.55)'; ellipse(g, 8.4, -5.2, 1.6, 1.1, -0.4); g.fill();
+      g.fillStyle = 'rgba(255,245,220,.7)'; ellipse(g, 5.6, -4, 1, 0.7); g.fill();
+      g.restore();
+    }
+    g.fillStyle = '#4a3a2c'; ellipse(g, 0, -1, 0.9, 3.6); g.fill();
+    g.strokeStyle = '#4a3a2c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(0, -4.4); g.lineTo(-1.6, -7); g.moveTo(0, -4.4); g.lineTo(1.6, -7); g.stroke();
+  } else {
+    g.translate(bx, gy - 2.2 - c.drop * (c.state === 'falling' ? 1 : 0));
+    g.rotate(0.12); g.scale(p, p);
+    g.fillStyle = 'rgba(40,20,5,.14)'; ellipse(g, 0, 2, 10, 1.4); g.fill();
+    g.fillStyle = '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
+    g.fillStyle = '#96a058'; ellipse(g, -1.5, -2, 6, 1.1, -0.05); g.fill();
+    g.fillStyle = '#6f7a40'; ellipse(g, 6.8, -1.6, 2.4, 2.1); g.fill();
+    g.fillStyle = '#2d2a20'; ellipse(g, 7.6, -2.2, 0.55, 0.55); g.fill();
+    g.strokeStyle = '#6a7438'; g.lineWidth = 1.1; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-1, 0); g.lineTo(-5.5, -4.5); g.lineTo(-9, 1.2); g.stroke();
+    g.lineWidth = 0.6; g.beginPath(); g.moveTo(3, 0.6); g.lineTo(4.5, 2.2); g.moveTo(5, 0.5); g.lineTo(6.5, 2); g.moveTo(8.4, -3.2); g.quadraticCurveTo(11, -7, 13.5, -6.2); g.stroke();
+  }
   g.restore();
 }
 

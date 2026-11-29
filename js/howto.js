@@ -170,8 +170,8 @@ const HOW_PAGES = [
 ];
 
 let howPage = 0, howRAF = 0;
-function openHow(start = 0) {
-  howPage = start;
+function openHow(start) {
+  howPage = Number.isInteger(start) ? start : 0;
   if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
   openModal(`<div class="howto">
     <div class="howto-art"><canvas width="840" height="320" aria-hidden="true"></canvas></div>
