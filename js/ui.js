@@ -283,15 +283,18 @@ function render(dt) {
   const sx = clamp(V.x0, 0, WW), sy = clamp(V.y0, 0, WH), sw = clamp(V.x1, 0, WW) - sx, sh = clamp(V.y1, 0, WH) - sy;
   if (sw > 0 && sh > 0) ctx.drawImage(ART.comp, sx, sy, sw, sh, sx, sy, sw, sh);
   // salas e plano (baixa resolução ampliada = manchas suaves)
-  ctx.globalAlpha = 0.6; ctx.drawImage(ART.roomC, 0, 0, GW, GH, 0, 0, WW, WH);
-  ctx.globalAlpha = 0.32 + 0.16 * Math.sin(t * 3); ctx.drawImage(ART.planC, 0, 0, GW, GH, 0, 0, WW, WH);
+  const lx = clamp(Math.floor(V.x0 / CS) - 2, 0, GW), ly = clamp(Math.floor(V.y0 / CS) - 2, 0, GH);
+  const lw = clamp(Math.ceil(V.x1 / CS) + 2, 0, GW) - lx, lh = clamp(Math.ceil(V.y1 / CS) + 2, 0, GH) - ly;
+  const low = img => { if (lw > 0 && lh > 0) ctx.drawImage(img, lx, ly, lw, lh, lx * CS, ly * CS, lw * CS, lh * CS); };
+  ctx.globalAlpha = 0.6; low(ART.roomC);
+  if (world.stats.plan) { ctx.globalAlpha = 0.32 + 0.16 * Math.sin(t * 3); low(ART.planC); }
   ctx.globalAlpha = 1;
   drawPlanOutline(V);
   // fungo
   drawFungus(V, t);
   drawRoomStuff(t);
   // água
-  ctx.globalAlpha = 0.9; ctx.drawImage(ART.waterC, 0, 0, GW, GH, 0, 0, WW, WH); ctx.globalAlpha = 1;
+  if (world.wet || colony.rain > 0.02) { ctx.globalAlpha = 0.9; low(ART.waterC); } ctx.globalAlpha = 1;
   // cria
   for (const b of brood) if (!b.carried && b.x > V.x0 && b.x < V.x1 && b.y > V.y0 && b.y < V.y1) drawBroodShape(ctx, b.type, b.x, b.y, 1.15, t + b.ox, b.type === 'larva' && b.hunger > 1);
   // superfície
@@ -305,9 +308,11 @@ function render(dt) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     const opts = { chew: a.chew, tap: a.tap, leafCol: a.leafCol, wings: a.wings, flying: a.state === 'landing' };
-    drawAnt(ctx, a.x, a.y, a.h, a.s, a.gait, a.moving, a.carry, type, t + a.id, opts);
+    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, a.gait, a.moving, a.carry, type, t + a.id, opts);
+    else drawAntFast(a, type, sc, a.leafCol);
   }
-  for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAnt(ctx, v.x, v.y, v.h, v.s, v.gait, v.moving, v.carry, 'army', t + v.id, { chew: v.chew });
+  for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   if (S.follow && ants.includes(S.follow)) {
     const a = S.follow; ctx.strokeStyle = 'rgba(255,240,190,0.85)'; ctx.lineWidth = 1.2 / sc * 1.5; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * a.s + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
@@ -336,14 +341,60 @@ function render(dt) {
     ctx.fillStyle = ng; ctx.fillRect(0, 0, SW, SH);
   }
   if (rain > 0.02) drawRain(rain, dt);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(screenOverlay(), 0, 0);
+}
+// papel granulado + vinheta numa única imagem pronta (blend normal, barato)
+function screenOverlay() {
+  const key = canvas.width + 'x' + canvas.height + (S.lowFx ? 'L' : '');
+  if (S.overlay && S.overlayKey === key) return S.overlay;
+  const c = makeCanvas(canvas.width, canvas.height), g = c.getContext('2d');
   if (!S.lowFx) {
-    ctx.globalAlpha = 0.1; ctx.globalCompositeOperation = 'multiply';
-    if (!S.paperPat) S.paperPat = ctx.createPattern(ART.paper, 'repeat');
-    ctx.fillStyle = S.paperPat; ctx.fillRect(0, 0, SW, SH);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    if (!S.grainTex) {
+      const src = ART.paper.getContext('2d').getImageData(0, 0, 256, 256), d = src.data;
+      const out = new ImageData(256, 256), o = out.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = d[i];
+        if (v < 128) { o[i] = 50; o[i + 1] = 32; o[i + 2] = 14; o[i + 3] = (128 - v) * 0.36; }
+        else { o[i] = 255; o[i + 1] = 248; o[i + 2] = 230; o[i + 3] = (v - 128) * 0.16; }
+      }
+      S.grainTex = makeCanvas(256, 256); S.grainTex.getContext('2d').putImageData(out, 0, 0);
+    }
+    g.fillStyle = g.createPattern(S.grainTex, 'repeat');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillRect(0, 0, SW, SH);
   }
-  if (!S.vignette) { const v = ctx.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * 0.35, SW / 2, SH / 2, Math.max(SW, SH) * 0.75); v.addColorStop(0, 'rgba(40,20,5,0)'); v.addColorStop(1, 'rgba(40,20,5,0.32)'); S.vignette = v; }
-  ctx.fillStyle = S.vignette; ctx.fillRect(0, 0, SW, SH);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const v = g.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * 0.35, SW / 2, SH / 2, Math.max(SW, SH) * 0.75);
+  v.addColorStop(0, 'rgba(40,20,5,0)'); v.addColorStop(1, 'rgba(40,20,5,0.32)');
+  g.fillStyle = v; g.fillRect(0, 0, SW, SH);
+  S.overlay = c; S.overlayKey = key;
+  return c;
+}
+// formigas do jogo: cada pose é desenhada uma vez e depois só carimbada
+const antCache = new Map();
+const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
+function antSprite(type, frame, carry, leafCol, ppu) {
+  const key = type + '|' + frame + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu;
+  let c = antCache.get(key);
+  if (c) return c;
+  if (antCache.size > 500) antCache.clear();
+  c = makeCanvas(SPR_W * ppu, SPR_H * ppu);
+  const g = c.getContext('2d');
+  g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
+  const moving = frame < 8;
+  drawAnt(g, 0, 0, 0, 1, moving ? frame / 8 * TAU : 0, moving, carry, type, frame * 0.7, { leafCol });
+  antCache.set(key, c);
+  return c;
+}
+function drawAntFast(a, type, sc, leafCol) {
+  const px = DPR * sc * a.s;                       // pixels de tela por unidade da formiga
+  const ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
+  let f = 8;
+  if (a.moving) { f = Math.floor(a.gait / TAU * 8) % 8; if (f < 0) f += 8; }
+  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' ? leafCol : null, ppu);
+  const k = px / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k, fl = Math.cos(a.h) < 0 ? -1 : 1;
+  ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
+  ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
 }
 function drawPlanOutline(V) {
   // pontinhos indicando onde as escavadeiras vão cavar

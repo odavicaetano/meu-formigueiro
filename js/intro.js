@@ -173,35 +173,59 @@ function updateTitle(dt) {
   }
 }
 
-function drawTinyAnts(g, list, t) {
+// desenho vetorial de uma formiga vista de cima (usado só para gerar os sprites)
+function tinyAntShape(g, gait, amp, w) {
+  const hips = [1.0, 0.2, -0.6], feet = [[3.4, 3.0], [0.4, 3.9], [-3.2, 3.3]];
   g.lineCap = 'round'; g.lineJoin = 'round';
   g.strokeStyle = '#4a2615'; g.fillStyle = '#3a1b0d'; g.lineWidth = 0.62;
-  const hips = [1.0, 0.2, -0.6], feet = [[3.4, 3.0], [0.4, 3.9], [-3.2, 3.3]];
-  for (const a of list) {
-    g.save(); g.translate(a.x, a.y); g.rotate(a.h); g.scale(a.s, a.s);
-    g.beginPath();
-    const amp = a.moving ? 1.15 : 0;
-    for (let i = 0; i < 3; i++) for (let sd = -1; sd <= 1; sd += 2) {
-      const sw = Math.sin(a.gait + ((i + (sd > 0 ? 1 : 0)) % 2) * Math.PI) * amp;
-      const fx = feet[i][0] + sw, fy = feet[i][1] * sd;
-      g.moveTo(hips[i], 0); g.lineTo((hips[i] + fx) / 2 + (i === 0 ? 0.6 : i === 2 ? -0.6 : 0), fy * 0.72 + sd * 0.35); g.lineTo(fx, fy);
-    }
-    const w = Math.sin(t * 6 + a.wob) * 0.35;
-    g.moveTo(3.7, -0.5); g.lineTo(4.9, -1.8); g.lineTo(6.4, -1.3 + w);
-    g.moveTo(3.7, 0.5); g.lineTo(4.9, 1.8); g.lineTo(6.4, 1.3 - w);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(-0.5, 0); g.ellipse(-3.2, 0, 2.7, 1.95, 0, 0, TAU);
-    g.moveTo(-0.6, 0); g.ellipse(-1.2, 0, 0.6, 0.55, 0, 0, TAU);
-    g.moveTo(2.1, 0); g.ellipse(0.6, 0, 1.5, 0.95, 0, 0, TAU);
-    g.moveTo(4.2, 0); g.ellipse(2.95, 0, 1.3, 1.25, 0, 0, TAU);
-    g.fill();
-    g.restore();
+  g.beginPath();
+  for (let i = 0; i < 3; i++) for (let sd = -1; sd <= 1; sd += 2) {
+    const sw = Math.sin(gait + ((i + (sd > 0 ? 1 : 0)) % 2) * Math.PI) * amp;
+    const fx = feet[i][0] + sw, fy = feet[i][1] * sd;
+    g.moveTo(hips[i], 0); g.lineTo((hips[i] + fx) / 2 + (i === 0 ? 0.6 : i === 2 ? -0.6 : 0), fy * 0.72 + sd * 0.35); g.lineTo(fx, fy);
   }
+  g.moveTo(3.7, -0.5); g.lineTo(4.9, -1.8); g.lineTo(6.4, -1.3 + w);
+  g.moveTo(3.7, 0.5); g.lineTo(4.9, 1.8); g.lineTo(6.4, 1.3 - w);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(-0.5, 0); g.ellipse(-3.2, 0, 2.7, 1.95, 0, 0, TAU);
+  g.moveTo(-0.6, 0); g.ellipse(-1.2, 0, 0.6, 0.55, 0, 0, TAU);
+  g.moveTo(2.1, 0); g.ellipse(0.6, 0, 1.5, 0.95, 0, 0, TAU);
+  g.moveTo(4.2, 0); g.ellipse(2.95, 0, 1.3, 1.25, 0, 0, TAU);
+  g.fill();
+}
+// folha de sprites: 8 poses de caminhada + 4 poses paradas (antenas mexendo)
+const WALK_FRAMES = 8, IDLE_FRAMES = 4;
+const antSheet = { c: null, ppu: 0, fw: 0, fh: 0, ox: 0, oy: 0 };
+function buildAntSheet() {
+  const ppu = Math.ceil(1.3 * DPR * 2) + 1; // pixels por unidade, folgado para não borrar
+  if (antSheet.c && antSheet.ppu === ppu) return;
+  const fw = Math.ceil(15.5 * ppu), fh = Math.ceil(11 * ppu), ox = 6.8 * ppu, oy = 5.5 * ppu;
+  const c = makeCanvas(fw * (WALK_FRAMES + IDLE_FRAMES), fh), g = c.getContext('2d');
+  for (let f = 0; f < WALK_FRAMES + IDLE_FRAMES; f++) {
+    g.setTransform(ppu, 0, 0, ppu, f * fw + ox, oy);
+    if (f < WALK_FRAMES) tinyAntShape(g, f / WALK_FRAMES * TAU, 1.15, Math.sin(f) * 0.2);
+    else tinyAntShape(g, 0, 0, Math.sin((f - WALK_FRAMES) / IDLE_FRAMES * TAU) * 0.35);
+  }
+  Object.assign(antSheet, { c, ppu, fw, fh, ox, oy });
+}
+function drawTinyAnts(g, list, t) {
+  buildAntSheet();
+  const { c, ppu, fw, fh, ox, oy } = antSheet;
+  for (const a of list) {
+    let f;
+    if (a.moving) { f = Math.floor(a.gait / TAU * WALK_FRAMES) % WALK_FRAMES; if (f < 0) f += WALK_FRAMES; }
+    else f = WALK_FRAMES + (Math.floor((t * 1.6 + a.wob) % IDLE_FRAMES + IDLE_FRAMES) % IDLE_FRAMES);
+    const k = a.s * DPR / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k;
+    g.setTransform(co, si, -si, co, a.x * DPR, a.y * DPR);
+    g.drawImage(c, f * fw, 0, fw, fh, -ox, -oy, fw, fh);
+  }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
 }
 
 function drawCream(alpha) {
-  const g = ctx;
+  const g = window.__bgTarget || ctx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.globalAlpha = alpha;
   const gr = g.createRadialGradient(SW / 2, SH * 0.45, 0, SW / 2, SH * 0.45, Math.hypot(SW, SH) * 0.6);
   gr.addColorStop(0, '#f8e7ae'); gr.addColorStop(1, '#ecd085');
@@ -220,18 +244,28 @@ function drawVignette(alpha) {
     v.addColorStop(0, 'rgba(120,70,20,0)'); v.addColorStop(0.7, 'rgba(120,70,20,0.10)'); v.addColorStop(1, 'rgba(95,52,14,0.38)');
     title.vig = v; title.vigW = SW; title.vigH = SH;
   }
-  ctx.globalAlpha = alpha; ctx.fillStyle = title.vig; ctx.fillRect(0, 0, SW, SH); ctx.globalAlpha = 1;
+  const g = window.__bgTarget || ctx;
+  g.globalAlpha = alpha; g.fillStyle = title.vig; g.fillRect(0, 0, SW, SH); g.globalAlpha = 1;
+}
+const titleBg = { c: null, w: 0, h: 0 };
+function titleBackground() {
+  if (titleBg.c && titleBg.w === canvas.width && titleBg.h === canvas.height) return titleBg.c;
+  const c = makeCanvas(canvas.width, canvas.height), g = c.getContext('2d');
+  // reaproveita as funções de pintura apontando para o canvas de cache
+  const draw = () => { drawCream(1); drawVignette(1); };
+  window.__bgTarget = g; draw(); window.__bgTarget = null;
+  Object.assign(titleBg, { c, w: canvas.width, h: canvas.height });
+  return c;
 }
 function drawTitleScreen() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(titleBackground(), 0, 0);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawCream(1);
   drawTinyAnts(ctx, title.ants, S.t);
-  drawVignette(1);
 }
 function drawTitleExit() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const k = smooth(title.exitT);
-  if (k > 0) drawCream(k);
+  if (k > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = k; ctx.drawImage(titleBackground(), 0, 0); ctx.globalAlpha = 1; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
   drawTinyAnts(ctx, title.ants, S.t);
-  if (k > 0) drawVignette(k);
 }
