@@ -28,6 +28,9 @@ const ICON = {
   pause: '<path d="M9 5v14M15 5v14"/>',
   play: '<path d="m8 5 11 7-11 7z"/>',
   tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  howto: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.6M12 17.2h.01"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   diary: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -67,8 +70,6 @@ const TOOLS = [
   { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
-  { id: 'sep' },
-  { id: 'brush', label: 'Pincel', tip: 'Alterna pincel fino e largo.' },
 ];
 
 // ---------- inicialização ----------
@@ -665,7 +666,7 @@ addEventListener('keydown', e => {
   if (k) selectTool(k);
   if (e.key === '+' || e.key === '=') zoomTo((S.zoomTarget || cam.z) * 1.25, SW / 2, SH / 2);
   if (e.key === '-') zoomTo((S.zoomTarget || cam.z) / 1.25, SW / 2, SH / 2);
-  if (e.key === 'Escape') { selectTool('hand'); hideInspect(); }
+  if (e.key === 'Escape') { if (!$('quickMenu').hidden) return closeQuickMenu(); selectTool('hand'); hideInspect(); }
 });
 
 function tryHit(w, ptype) {
@@ -775,15 +776,18 @@ function buildHUD() {
   const statIcons = ['sun', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statSvg(statIcons[k]); });
   $('btnPause').innerHTML = svg('pause');
-  $('btnTasks').innerHTML = svg('tasks');
-  $('btnDiary').innerHTML = svg('diary');
-  $('btnMenu').innerHTML = svg('menu');
+  $('btnMenu').insertAdjacentHTML('afterbegin', svg('menu'));
   $('btnPause').onclick = togglePause;
   $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
-  $('btnTasks').onclick = openTasks;
-  $('btnDiary').onclick = openDiary;
-  $('btnMenu').onclick = openPauseMenu;
-  if (CLOUD.enabled) { $('btnAccount').hidden = false; $('btnAccount').onclick = () => openAccount(); refreshAccountBtn(); }
+  $('btnMenu').onclick = e => { e.stopPropagation(); toggleQuickMenu(); };
+  // pincel fino/largo como opção das ferramentas de desenho
+  for (const b of $('brushSeg').querySelectorAll('button')) {
+    b.innerHTML = svg(b.dataset.brush === '1' ? 'brush1' : 'brush2') + `<span>${b.dataset.brush === '1' ? 'Fino' : 'Largo'}</span>`;
+    b.onclick = () => { S.brush = +b.dataset.brush; refreshTools(); sfx('click'); };
+  }
+  buildQuickMenu();
+  refreshAccountBtn();
+  if (matchMedia('(max-width: 700px)').matches) { $('goals').classList.add('collapsed'); $('goalsToggle').textContent = '+'; }
   $('goalsToggle').onclick = () => { $('goals').classList.toggle('collapsed'); $('goalsToggle').textContent = $('goals').classList.contains('collapsed') ? '+' : '–'; };
   $('btnRevoada').onclick = revoada;
   refreshTools();
@@ -856,26 +860,63 @@ function drawToolCursor(t) {
 
 }
 function selectTool(id) {
+  const again = S.tool === id;
   S.tool = id; refreshTools();
   const t = TOOLS.find(t => t.id === id);
-  $('roomPicker').hidden = id !== 'room' || !$('roomPicker').hidden && S._lastTool === 'room';
+  // opções aparecem só para as ferramentas de desenho; tocar de novo em Câmara abre/fecha os tipos
+  $('roomPicker').hidden = id !== 'room' || (again && !$('roomPicker').hidden);
+  $('toolOpts').hidden = !['dig', 'room', 'fill'].includes(id);
   S._lastTool = id;
-  if (id !== 'hand') toast(t.tip);
+  closeQuickMenu();
+  if (id !== 'hand' && !again) toast(t.tip);
 }
-function toggleBrush() { S.brush = S.brush === 1 ? 2 : 1; refreshTools(); toast(S.brush === 1 ? 'Pincel fino: túneis estreitos.' : 'Pincel largo: câmaras e galerias.'); }
+function toggleBrush() { S.brush = S.brush === 1 ? 2 : 1; refreshTools(); }
 function refreshTools() {
   for (const t of TOOLS) {
     if (t.id === 'sep') continue;
     const b = $('tool-' + t.id); if (!b) continue;
     b.classList.toggle('on', t.id === S.tool);
-    if (t.id === 'brush') b.innerHTML = svg(S.brush === 1 ? 'brush1' : 'brush2') + `<span>${S.brush === 1 ? 'Fino' : 'Largo'}</span>`;
     if (t.id === 'room') {
       let sw = b.querySelector('.swatch'); if (!sw) { sw = document.createElement('i'); sw.className = 'swatch'; b.append(sw); }
       sw.style.background = rgb(ROOMS[S.roomType].color);
     }
   }
   for (const b of $('roomPicker').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.room === S.roomType);
+  for (const b of $('brushSeg').querySelectorAll('button')) { const on = +b.dataset.brush === S.brush; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
+// ---------- menu compacto (funções secundárias) ----------
+function buildQuickMenu() {
+  const items = [
+    ['tasks', 'tasks', 'Divisão de tarefas', ''],
+    ['diary', 'diary', 'Diário de descobertas', ''],
+    ...(CLOUD.enabled ? [['account', 'user', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
+    ['how', 'howto', 'Como jogar', ''],
+    ['cfg', 'gear', 'Configurações', ''],
+    ['sep'],
+    ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
+  ];
+  $('quickMenu').innerHTML = items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
+    `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span></button>`).join('');
+  for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
+    const q = b.dataset.q; closeQuickMenu(); sfx('click');
+    if (q === 'tasks') openTasks(); else if (q === 'diary') openDiary(); else if (q === 'account') openAccount();
+    else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'home') goMenu();
+  };
+}
+function toggleQuickMenu() { $('quickMenu').hidden ? openQuickMenu() : closeQuickMenu(); }
+function openQuickMenu() {
+  refreshAccountBtn();
+  const m = $('quickMenu'); m.hidden = false; requestAnimationFrame(() => m.classList.add('open'));
+  $('btnMenu').setAttribute('aria-expanded', 'true'); $('btnMenu').classList.add('on');
+  const first = m.querySelector('button'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
+}
+function closeQuickMenu() {
+  const m = $('quickMenu'); if (m.hidden) return;
+  m.classList.remove('open'); $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
+  setTimeout(() => { if (!m.classList.contains('open')) m.hidden = true; }, 180);
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#quickMenu, #btnMenu')) closeQuickMenu(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeQuickMenu(); });
 function togglePause() { S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); if (S.paused) toast('Jogo pausado.'); }
 function updateHUD() {
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
@@ -1046,12 +1087,13 @@ function openPauseMenu() {
 
 // ---------- conta e nuvem ----------
 function refreshAccountBtn() {
-  const b = $('btnAccount'); if (!b) return;
-  b.innerHTML = svg(CLOUD.loggedIn ? 'cloud' : 'user');
-  b.classList.toggle('on', CLOUD.loggedIn);
-  b.classList.toggle('saving', CLOUD.loggedIn && SLOTS.status === 'saving');
-  b.classList.toggle('offline', CLOUD.loggedIn && SLOTS.status === 'offline');
-  b.title = !CLOUD.loggedIn ? 'Entrar ou criar conta' : SLOTS.status === 'offline' ? 'Sem conexão: salvo neste aparelho, envia quando voltar' : 'Salvo na nuvem como @' + CLOUD.user;
+  const dot = document.querySelector('#btnMenu .sync-dot'); if (!dot) return;
+  const on = CLOUD.enabled && CLOUD.loggedIn, st = SLOTS.status;
+  dot.hidden = !on;
+  dot.className = 'sync-dot ' + (st === 'saving' ? 'saving' : st === 'offline' ? 'offline' : 'ok');
+  const txt = !CLOUD.enabled ? '' : !on ? 'entrar para salvar na nuvem' : st === 'offline' ? 'sem conexão · salvo no aparelho' : st === 'saving' ? 'salvando…' : '@' + CLOUD.user + ' · salvo na nuvem';
+  const q = $('qmSync'); if (q) q.textContent = txt;
+  $('btnMenu').title = on ? 'Menu · ' + txt : 'Menu';
 }
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function formMsg(text, kind = 'alert') { const m = $('accMsg'); if (m) { m.className = 'form-msg ' + kind; m.textContent = text; } }
@@ -1224,7 +1266,7 @@ function enterPlay() {
   MENU.hide();
   titleExit();
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
-  selectTool('hand'); refreshAccountBtn();
+  selectTool('hand'); refreshAccountBtn(); closeQuickMenu();
 }
 function startColony(kind) {
   newGame(kind);

@@ -489,3 +489,98 @@ svg.mi-xs { width: .95em; height: .95em; }
 .mini-ic svg.mi, button.mini svg.mi { width: 15px; height: 15px; }
 .btn-line { display: inline-flex; align-items: center; gap: 6px; }
 .play-badge { display: inline-flex; align-items: center; gap: 4px; }
+
+/* =========================================================
+   INTERFACE DO JOGO — ícones monocromáticos e layout enxuto
+   ========================================================= */
+:root { --icon: 22px; --stroke: 1.9; --ctl: 44px; --gap: 6px; --radius: 13px; }
+
+/* ícones: mesmo traço, tamanho e cor em todo o HUD */
+#hud svg, #quickMenu svg, #toolOpts svg { width: var(--icon); height: var(--icon); stroke-width: var(--stroke); transition: transform .15s ease; }
+#tools svg .f, #tools svg .f2, #toolOpts svg .f { fill: currentColor; opacity: .14; stroke: none; }
+#tools svg .seed, #tools svg .dot { fill: currentColor; opacity: .45; stroke: none; }
+#tools svg .egg { fill: none; stroke: currentColor; stroke-width: 1.2; }
+#tools svg .drop { stroke: currentColor; }
+#tools button.on svg .f, #tools button.on svg .f2, #toolOpts button.on svg .f { opacity: .3; }
+#tools button .swatch { display: none; }
+#tools button.charging .charge, #tools button .charge { background: linear-gradient(rgba(110,86,64,.10), rgba(110,86,64,.2)) !important; }
+
+/* estados: normal · passar o mouse · pressionado · selecionado · desabilitado · carregando */
+#hud button:not(:disabled):hover svg, #toolOpts button:not(:disabled):hover svg, #quickMenu button:hover svg { transform: translateY(-1px); }
+#hud button:active, #toolOpts button:active, #quickMenu button:active { transform: scale(.94); }
+#hud button:disabled { opacity: .4; cursor: default; }
+#tools button.on, #toolOpts .seg button.on, #btnMenu.on { background: var(--accent); color: #fff8ee; border-color: var(--accent-dark); box-shadow: 0 3px 10px rgba(133,70,43,.3); }
+#tools button.charging svg, #tools button.charging span { opacity: .5; }
+
+/* barra superior: só o essencial (tempo + menu) */
+.top-right { gap: var(--gap); align-items: flex-start; }
+.seg { display: inline-flex; background: var(--paper); border: 1.5px solid var(--line); border-radius: calc(var(--radius) + 2px); padding: 2px; gap: 2px; box-shadow: 0 3px 12px rgba(48,30,14,.12); }
+.seg > button { box-shadow: none; border-color: transparent; background: transparent; min-height: 0; }
+.seg > button:hover { background: rgba(255,255,255,.6); }
+.top-right .seg > button.icon { width: calc(var(--ctl) - 4px); height: calc(var(--ctl) - 4px); }
+button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius); }
+#btnMenu { position: relative; }
+.sync-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--paper-solid); background: #6b7f4a; }
+.sync-dot.saving { background: #b8944a; animation: pulseIc 1s ease-in-out infinite; }
+.sync-dot.offline { background: var(--danger); }
+
+/* menu compacto expansível */
+#quickMenu {
+  position: absolute; z-index: 8; top: calc(10px + var(--ctl) + 8px + var(--st)); right: calc(10px + var(--sr));
+  width: 264px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--paper-solid); transform-origin: top right; opacity: 0; transform: translateY(-6px) scale(.97);
+  transition: opacity .16s ease, transform .16s ease;
+}
+#quickMenu.open { opacity: 1; transform: none; }
+#quickMenu button {
+  justify-content: flex-start; gap: 12px; width: 100%; min-height: 46px; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: transparent; box-shadow: none; text-align: left; font-weight: 600;
+}
+#quickMenu button:hover, #quickMenu button:focus-visible { background: #f1e6cb; }
+#quickMenu button svg { color: var(--ink-soft); }
+#quickMenu button span { display: flex; flex-direction: column; line-height: 1.2; }
+#quickMenu button b { font-size: 14.5px; }
+#quickMenu button small { font-size: 11.5px; color: var(--ink-soft); font-weight: 600; }
+#quickMenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+
+/* opções das ferramentas de desenho (pincel + tipo de câmara) */
+#toolOpts { position: absolute; z-index: 6; left: calc(84px + var(--sl)); top: 50%; transform: translateY(-38%); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+#toolOpts #roomPicker { position: static; transform: none; }
+.brush-seg > button { display: inline-flex; flex-direction: row; gap: 6px; padding: 6px 12px; font-size: 13px; border-radius: 11px; color: var(--ink); }
+.brush-seg svg { width: 18px !important; height: 18px !important; }
+#roomPicker button { gap: 10px; }
+
+/* barra lateral: ritmo uniforme */
+#tools { gap: var(--gap); }
+#tools button { width: 62px; min-height: 58px; gap: 3px; }
+#tools hr { margin: 1px 6px; }
+
+/* objetivos: recolhível, nunca por cima dos controles */
+#goals header button.mini { width: 26px; height: 26px; }
+
+/* ---------- mobile ---------- */
+@media (max-width: 700px) {
+  :root { --ctl: 42px; --icon: 21px; }
+  .top-right { top: calc(8px + var(--st)); right: calc(8px + var(--sr)); left: auto; justify-content: flex-end; }
+  .top-left { top: calc(8px + var(--st)); left: calc(8px + var(--sl)); right: calc(8px + var(--sr) + 150px); max-width: none; gap: 6px; }
+  .stats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 5px; padding-bottom: 2px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .stats::-webkit-scrollbar { display: none; }
+  .stat { flex: none; padding: 4px 8px; }
+  #goals { position: static; width: auto; max-width: 100%; padding: 6px 10px; }
+  #goals header { font-size: 11.5px; }
+  #goals.collapsed { width: max-content; }
+  #quickMenu { top: calc(8px + var(--ctl) + 8px + var(--st)); right: calc(8px + var(--sr)); width: min(280px, calc(100vw - 16px)); }
+  /* ferramentas viram um dock no rodapé (alcance do polegar) */
+  #tools {
+    top: auto; bottom: calc(10px + var(--sb)); left: 50%; transform: translateX(-50%); translate: none;
+    flex-direction: row; padding: 5px; gap: 3px; border-radius: 18px; max-width: calc(100vw - 12px);
+  }
+  #tools hr { border-top: 0; border-left: 1px solid var(--line); margin: 6px 1px; }
+  #tools button { width: 46px; min-height: 52px; padding: 4px 1px 3px; font-size: 9px; }
+  #toolOpts { left: 50%; top: auto; bottom: calc(80px + var(--sb)); transform: translateX(-50%); align-items: center; }
+  #toolOpts #roomPicker { width: min(300px, calc(100vw - 24px)); }
+  .bottom-center { left: 50%; width: calc(100vw - 20px); bottom: calc(82px + var(--sb)); }
+  #toolOpts:not([hidden]) ~ .bottom-center { bottom: calc(132px + var(--sb)); }
+}
+@media (max-width: 360px) { #tools button span { display: none; } #tools button { min-height: 44px; width: 42px; } }
+@media (max-height: 520px) and (min-width: 701px) { #tools button { min-height: 46px; } }
