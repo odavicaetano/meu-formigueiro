@@ -129,7 +129,7 @@ function updateTitle(dt) {
   const A = title.ants, M = 24;
   let pending = 0;
   for (const a of A) {
-    if (a.state === 'hold') { a.moving = false; continue; }
+    if (a.state === 'hold') { a.moving = false; a.gait += dt * 13.2; continue; }
     if (a.state === 'flee') {
       a.v = Math.min(a.v * (1 + dt * 1.5), 420);
       a.x += Math.cos(a.h) * a.v * dt; a.y += Math.sin(a.h) * a.v * dt; a.gait += a.v * dt / (a.s * 2.4); a.moving = true;
@@ -154,7 +154,7 @@ function updateTitle(dt) {
     }
     // vagando pela tela
     if (a.state === 'go') { a.delay -= dt; pending++; }
-    if (a.pause > 0) { a.pause -= dt; a.moving = false; continue; }
+    if (a.pause > 0) { a.pause -= dt; a.moving = false; a.gait += dt * 13.2; continue; }
     if (Math.random() < dt * 0.12) { a.pause = rr(0.3, 1.4); continue; }
     a.turn = clamp(a.turn + rr(-7, 7) * dt, -2.4, 2.4);
     a.h += a.turn * dt;
@@ -195,8 +195,8 @@ function tinyAntShape(g, gait, amp, w) {
   g.moveTo(4.2, 0); g.ellipse(2.95, 0, 1.3, 1.25, 0, 0, TAU);
   g.fill();
 }
-// folha de sprites: 8 poses de caminhada + 4 poses paradas (antenas mexendo)
-const WALK_FRAMES = 8, IDLE_FRAMES = 4;
+// folha de sprites: 8 poses de caminhada + 8 poses paradas (pernas e antenas mexendo)
+const WALK_FRAMES = 8, IDLE_FRAMES = 8;
 const antSheet = { c: null, ppu: 0, fw: 0, fh: 0, ox: 0, oy: 0 };
 function buildAntSheet() {
   const ppu = Math.ceil(1.3 * DPR * 2) + 1; // pixels por unidade, folgado para não borrar
@@ -206,7 +206,7 @@ function buildAntSheet() {
   for (let f = 0; f < WALK_FRAMES + IDLE_FRAMES; f++) {
     g.setTransform(ppu, 0, 0, ppu, f * fw + ox, oy);
     if (f < WALK_FRAMES) tinyAntShape(g, f / WALK_FRAMES * TAU, 1.15, Math.sin(f) * 0.2);
-    else tinyAntShape(g, 0, 0, Math.sin((f - WALK_FRAMES) / IDLE_FRAMES * TAU) * 0.35);
+    else tinyAntShape(g, (f - WALK_FRAMES) / IDLE_FRAMES * TAU, 0.46, Math.sin((f - WALK_FRAMES) / IDLE_FRAMES * TAU) * 0.35);
   }
   Object.assign(antSheet, { c, ppu, fw, fh, ox, oy });
 }
@@ -216,7 +216,7 @@ function drawTinyAnts(g, list, t) {
   for (const a of list) {
     let f;
     if (a.moving) { f = Math.floor(a.gait / TAU * WALK_FRAMES) % WALK_FRAMES; if (f < 0) f += WALK_FRAMES; }
-    else f = WALK_FRAMES + (Math.floor((t * 1.6 + a.wob) % IDLE_FRAMES + IDLE_FRAMES) % IDLE_FRAMES);
+    else f = WALK_FRAMES + ((Math.floor(a.gait / TAU * IDLE_FRAMES) % IDLE_FRAMES + IDLE_FRAMES) % IDLE_FRAMES);
     const k = a.s * DPR / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k;
     g.setTransform(co, si, -si, co, a.x * DPR, a.y * DPR);
     g.drawImage(c, f * fw, 0, fw, fh, -ox, -oy, fw, fh);
