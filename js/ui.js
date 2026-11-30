@@ -873,7 +873,7 @@ function onTap(w) {
   // selecionar formiga
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
-  if (best) { S.follow = best; showInspect(best); sfx('click'); if (best.caste === 'queen') unlockFact('rainha'); return; }
+  if (best) { S.follow = best; showInspect(best); sfx('antWhistle'); if (best.caste === 'queen') unlockFact('rainha'); return; }
   hideInspect();
   const i = cellAt(w.x, w.y), r = world.room[i];
   if (r && world.cell[i] === DUG) toast(`<b>${ROOMS[r].name}</b> — ${ROOMS[r].tip}`);
@@ -1263,7 +1263,8 @@ function openQuickMenu() {
   const first = m.querySelector('button'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
 }
 function closeQuickMenu() {
-  const m = $('quickMenu'); if (m.hidden) return;
+  const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
+  audioInit(); sfx('menuWood');
   m.classList.remove('open'); $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
   setTimeout(() => { if (!m.classList.contains('open')) m.hidden = true; }, 180);
 }
@@ -1437,7 +1438,7 @@ function openModal(html, onReady) {
   $('sheet').innerHTML = html; $('modal').hidden = false;
   onReady && onReady();
 }
-function closeModal() { if(S.restoreBusy) return; $('modal').hidden = true; if (S.mode === 'play' && S.modalPaused) { S.paused = false; S.modalPaused = false; } }
+function closeModal() { if(S.restoreBusy || $('modal').hidden) return; audioInit(); sfx('menuWood'); $('modal').hidden = true; if (S.mode === 'play' && S.modalPaused) { S.paused = false; S.modalPaused = false; } }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 function openTasks() {
   const cnt = {}; for (const a of ants) cnt[a.job] = (cnt[a.job] || 0) + 1;
