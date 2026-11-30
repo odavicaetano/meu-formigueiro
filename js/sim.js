@@ -36,7 +36,7 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0); ecoFoes = []; travelFields.clear(); travelVersion=-1; priorityFood=null;priorityFoodUntil=0;
+  trail.fill(0); ecoFoes = []; travelFields.clear(); travelVersion=-1; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;
   if (typeof ECO !== 'undefined') ECO.reset();
 }
 
@@ -166,6 +166,17 @@ function travelToSurface(a,dt,tx){
   if(!f||f[a.ci]===UNREACH)return 2;
   return follow(a,dt,f);
 }
+// Um destino de coleta é um ponto do mundo, nunca uma coordenada da câmera.
+// Se houver um obstáculo sobre o ponto exato, aproxima por uma célula vizinha.
+function carcassField(c,ci){
+  const x=clamp(Math.round(c.x),1,GW-2);
+  for(const col of [x,x-1,x+1]){
+    if(col<1||col>GW-2)continue;
+    const i=surfCell(col),f=travelField(i);
+    if(f&&f[ci]!==UNREACH)return f;
+  }
+  return null;
+}
 function patrolNest(a,dt){
   const rooms=world.chambers.filter(c=>c.field[a.ci]!==UNREACH);
   if(rooms.length<2){wander(a,dt);return;}
@@ -253,7 +264,7 @@ function assignJobs() {
   let changes = Math.max(2, (n * 0.12) | 0);
   for (const a of workers) {
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.carry || a.chore || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.carry || a.chore || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
     if (!over) continue;
     for (const k of pref(a)) {
@@ -334,6 +345,16 @@ function newBrood(type, ci) {
 
 function forageAI(a, dt) {
   const st = a.state;
+  // Preserva a expedição durante a chuva, em vez de esquecer a carcaça e voltar à planta mais próxima.
+  if(a.carc&&['walk','carcShelter'].includes(st)){
+    if(!carcasses.includes(a.carc)||a.carc.amount<=0){dropCarc(a);a.state='out';a.wp=false;return;}
+    if(colony.rain>.35||a.fearT>0){
+      if(st!=='carcShelter'){a.state='carcShelter';a.wp=false;}
+      if(onSurface(a)){const f=world.fields.r1[a.ci]!==UNREACH?world.fields.r1:world.fields.r2;if(f[a.ci]!==UNREACH)follow(a,dt,f);}
+      return;
+    }
+    if(st==='carcShelter'){a.state='walk';a.wp=false;return;}
+  }
   if ((colony.rain > 0.35 || a.fearT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // Solta reservas quando o clima interrompe a expedição.
     if(st!=='start'&&st!=='out'){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.state='out';a.wp=false;}
@@ -360,11 +381,12 @@ function forageAI(a, dt) {
     if(r!==0){a.investigateTarget=null;a.investigateUntil=0;a.state='out';a.wp=false;}
   } else if (st === 'walk') {
     const valid=a.carc?carcasses.includes(a.carc)&&a.carc.amount>0:a.pile?piles.includes(a.pile)&&a.pile.n>0:a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>0.05;
-    const r=valid?travelToSurface(a,dt,a.tx):2;
-    if(r===2){a.failedFood=a.pile||a.carc||a.plant;a.failedUntil=colony.time+12;releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.state='out';a.wp=false;return;}
+    const cf=valid&&a.carc?carcassField(a.carc,a.ci):null;
+    const r=valid?(a.carc?(cf?follow(a,dt,cf):2):travelToSurface(a,dt,a.tx)):2;
+    if(r===2){a.failedFood=a.pile||a.carc||a.plant;a.failedUntil=colony.time+4;releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.state='out';a.wp=false;return;}
     if (r===1) {
       if (a.carc) {
-        if (a.carc.amount > 0 && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
+        if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
         if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); a.pile=null;sfx('cut'); a.state = 'home'; }
@@ -457,7 +479,7 @@ function updateCarcasses(dt) {
   for (const c of carcasses) {
     c.t += dt;
     if (c.state === 'falling') { c.drop = Math.max(0, c.drop - dt * (c.kind === 'borboleta' ? 38 : 60)); if (c.drop <= 0) c.state = 'rest'; }
-    if (c.amount <= 0 && c.state !== 'gone') { c.state = 'fading'; c.fade = (c.fade || 1) - dt * 0.5; if (c.fade <= 0) c.state = 'gone'; }
+    if (c.amount <= 0 && c.state !== 'gone') { c.state = 'fading'; c.fade = (c.fade ?? 1) - dt * 0.5; if (c.fade <= 0) c.state = 'gone'; }
   }
   carcasses = carcasses.filter(c => c.state !== 'gone');
 }
@@ -472,17 +494,53 @@ function startScoutWalk(a){
   if(Math.abs(tx-x)<2)tx=clamp(x-dir*40,1,GW-2);
   a.tx=tx;a.state='explore';
 }
-let priorityFood=null,priorityFoodUntil=0;
+let priorityFood=null,priorityFoodUntil=0,carcassDispatchAt=0;
+function carcassCrew(c){return ants.filter(a=>!a.dead&&a.job==='forage'&&a.carc===c&&['walk','nibble','carcShelter'].includes(a.state));}
+function assignCarcass(a,c){
+  releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.carc=c;c.claims=carcassCrew(c).length+1;
+  a.tx=clamp(Math.round(c.x),1,GW-2);a.lastFood=c;a.state='walk';a.wp=false;a.exitCol=null;
+  a.investigateTarget=null;a.investigateUntil=0;a.failedFood=null;
+}
+function dispatchCarcass(c,manual=false){
+  if(!carcasses.includes(c)||c.state!=='rest'||c.amount<=0||colony.rain>.35)return;
+  const foragers=ants.filter(a=>!a.dead&&a.job==='forage');
+  // Deixa operárias para as folhas: até um terço da força coletora (ou três por inseto).
+  const max=Math.min(c.amount,3,Math.max(1,Math.ceil(foragers.length/3)));
+  let have=carcassCrew(c).length;
+  if(have>=max)return;
+  const candidates=[];
+  for(const a of foragers){
+    if(a.carry||a.carc||a.chore||a.task||a.alarmT>0||a.fearT>0||!['start','out','loiter','explore','walk'].includes(a.state))continue;
+    if(a.failedFood===c&&colony.time<(a.failedUntil||0))continue;
+    if(!manual&&a.investigateTarget&&a.investigateUntil>colony.time)continue;
+    const f=carcassField(c,a.ci);if(!f)continue;
+    candidates.push({a,cost:f[a.ci]+(a.state==='walk'?40:0)});
+  }
+  candidates.sort((p,q)=>p.cost-q.cost);
+  const overall=Math.max(1,Math.ceil(foragers.length/2));
+  let total=foragers.filter(a=>a.carc&&carcasses.includes(a.carc)).length;
+  for(const {a} of candidates){if(have>=max||total>=overall)break;assignCarcass(a,c);have++;total++;}
+  c.claims=carcassCrew(c).length;
+}
+function dispatchCarcassCrews(){
+  if(colony.time<carcassDispatchAt)return;
+  carcassDispatchAt=colony.time+1.5;
+  const active=carcasses.filter(c=>c.state==='rest'&&c.amount>0);
+  const preferred=activePriorityFood();
+  active.sort((a,b)=>Number(b===preferred)-Number(a===preferred)||(b.t||0)-(a.t||0));
+  for(const c of active){c.claims=carcassCrew(c).length;dispatchCarcass(c,c===preferred);}
+}
 function activePriorityFood(){
   if(!priorityFood||colony.time>=priorityFoodUntil||
-    !(piles.includes(priorityFood)&&priorityFood.n>0||carcasses.includes(priorityFood)&&priorityFood.amount>0&&priorityFood.state==='rest')){
+    !(piles.includes(priorityFood)&&priorityFood.n>0||carcasses.includes(priorityFood)&&priorityFood.amount>0&&['falling','rest'].includes(priorityFood.state))){
     priorityFood=null;
   }
   return priorityFood;
 }
 function prioritizeFood(item){
-  if(!(piles.includes(item)&&item.n>0||carcasses.includes(item)&&item.amount>0&&item.state==='rest'))return false;
+  if(!(piles.includes(item)&&item.n>0||carcasses.includes(item)&&item.amount>0&&['falling','rest'].includes(item.state)))return false;
   priorityFood=item;priorityFoodUntil=colony.time+Math.max(75,Math.ceil(GW*CS/15)+30);
+  if(carcasses.includes(item)){dispatchCarcass(item,true);return true;}
   const capacity=Math.min(3,item.n??item.amount);
   let assigned=ants.filter(a=>!a.dead&&a.job==='forage'&&(a.pile===item||a.carc===item)&&['walk','nibble'].includes(a.state)).length;
   if(assigned>=capacity)return true;
@@ -504,7 +562,7 @@ function chooseForage(a,only=null) {
   const x=a.ci%GW,role=forageRole(a),candidates=[],preferred=activePriorityFood();
   // Reservas calculadas apenas na escolha, sem contadores órfãos em montes de folhas.
   const busy=new Map();
-  for(const b of ants)if(b!==a&&!b.dead&&b.job==='forage'&&['walk','climb','cut','nibble'].includes(b.state)){
+  for(const b of ants)if(b!==a&&!b.dead&&b.job==='forage'&&['walk','climb','cut','nibble','carcShelter'].includes(b.state)){
     const item=b.pile||b.carc||b.plant;if(item)busy.set(item,(busy.get(item)||0)+1);
   }
   const add=(item,kind,amount,capacity,bonus)=>{
@@ -520,7 +578,7 @@ function chooseForage(a,only=null) {
     candidates.push({item,kind,w});
   };
   for(const p of piles)if(p.n>0)add(p,'pile',p.n,Math.max(1,Math.min(3,p.n)),1.2);
-  for(const c of carcasses)if(c.state==='rest'&&c.amount>c.claims)add(c,'carc',c.amount,Math.min(3,c.amount),2);
+  for(const c of carcasses)if(c.state==='rest'&&c.amount>0)add(c,'carc',c.amount,Math.min(3,c.amount),4);
   for(const p of plants){
     if(p.grow<.5)continue;
     const avail=p.leaves.filter(L=>L.hp>.05&&L.claim<2).length;
@@ -530,10 +588,10 @@ function chooseForage(a,only=null) {
   for(const {item,kind} of candidates){
     if(!only&&item===a.failedFood&&colony.time<(a.failedUntil||0))continue;
     // Verifica alcançabilidade antes de reservar.
-    const f=travelField(surfCell(item.x));if(!f||f[a.ci]===UNREACH)continue;
+    const f=kind==='carc'?carcassField(item,a.ci):travelField(surfCell(item.x));if(!f||f[a.ci]===UNREACH)continue;
+    if(kind==='carc'){assignCarcass(a,item);return true;}
     releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;
-    if(kind==='carc'){a.carc=item;item.claims++;}
-    else if(kind==='pile')a.pile=item;
+    if(kind==='pile')a.pile=item;
     else{const opts=item.leaves.filter(L=>L.hp>.05&&L.claim<2);if(!opts.length)continue;a.plant=item;a.leaf=pick(opts);a.leaf.claim++;}
     a.tx=clamp(Math.round(item.x),1,GW-2);a.lastFood=item;a.state='walk';a.wp=false;a.exitCol=null;a.investigateTarget=null;a.investigateUntil=0;return true;
   }
@@ -1199,6 +1257,7 @@ function simStep(dt) {
   updateWeather(dt);
   updateEvents(dt);
   ECO.step(dt); ecoFoes = ECO.foes();
+  dispatchCarcassCrews();
   autoPlan(dt);
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);

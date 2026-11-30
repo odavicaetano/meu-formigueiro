@@ -94,13 +94,14 @@ const scale = () => baseScale() * cam.z;
 const toWorld = (sx, sy) => ({ x: cam.x + (sx - SW / 2) / scale(), y: cam.y + (sy - SH / 2) / scale() });
 const toScreen = (wx, wy) => ({ x: (wx - cam.x) * scale() + SW / 2, y: (wy - cam.y) * scale() + SH / 2 });
 const SKY_TOP = -260; // quanto de céu acima do mundo pode aparecer
+// Esconde somente as células de contenção rochosas, preservando toda a área jogável.
+const VIEW_LEFT=CS,VIEW_RIGHT=WW-CS,VIEW_BOTTOM=WH-2*CS;
 function clampCam() {
-  const b = baseScale();
-  const zMin = Math.max(SW / (WW * b), SH / ((WH - SKY_TOP) * b)) * 1.001;
-  cam.z = clamp(cam.z, zMin, Math.max(zMin, 4));
-  const sc = scale(), hw = SW / 2 / sc, hh = SH / 2 / sc;
-  cam.x = clamp(cam.x, hw, WW - hw);
-  cam.y = clamp(cam.y, SKY_TOP + hh, WH - hh);
+  const zMin=camZMin();
+  cam.z=clamp(cam.z,zMin,Math.max(zMin,4));
+  const sc=scale(),hw=SW/2/sc,hh=SH/2/sc;
+  cam.x=clamp(cam.x,VIEW_LEFT+hw,VIEW_RIGHT-hw);
+  cam.y=clamp(cam.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
 }
 
 terrainHooks.carve = i => carveVisual(i);
@@ -268,7 +269,7 @@ function loadGame(str) {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
   piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: 'fruta' } : { x: x + off, n }));
-  carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: x + off, kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
+  carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
   fullRepaint();
@@ -455,7 +456,7 @@ function resourceAt(w,ptype){
   const tol=(ptype==='touch'?19:12)/scale()+4;
   let hit=null,dist=Infinity;
   const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
-  for(const c of carcasses)if(c.state==='rest'&&c.amount>0)check(c,c.x*CS+CS/2,world.top[c.x]*CS-4);
+  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0)check(c,c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*3+c.seed)*10:0),world.top[c.x]*CS-4-(c.drop||0));
   for(const p of piles)if(p.n>0)check(p,p.x*CS+CS/2,world.top[p.x]*CS-3);
   return hit;
 }
@@ -485,7 +486,7 @@ function refreshEventEdges(){
   const chosen={left:null,right:null};
   for(const m of eventMarkersNow){
     const p=toScreen(m.x,m.y);
-    if(p.x>=22&&p.x<=SW-22&&p.y>=18&&p.y<=SH-18)continue;
+    if(p.x>=0&&p.x<=SW&&p.y>=0&&p.y<=SH)continue;
     const side=p.x<SW/2?'left':'right',distance=Math.hypot(p.x-SW/2,p.y-SH/2);
     const score=m.priority*10000-distance;
     if(!chosen[side]||score>chosen[side].score)chosen[side]={m,p,score};
@@ -510,7 +511,9 @@ function refreshEventEdges(){
 }
 function focusEnvironmentalEvent(b){
   const m=b._marker;if(!m)return;
-  hideInspect();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};sfx('click');
+  hideInspect();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};
+  if(m.food&&carcasses.includes(m.item))prioritizeFood(m.item);
+  sfx('click');
 }
 function resetEventMarkers(){
   S.eventCamera=null;eventMarkersNow=[];eventRefreshAt=0;
@@ -778,7 +781,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 // zoom com animação: chega no alvo aos poucos, mantendo o ponto sob o mouse
-function camZMin() { const b = baseScale(); return Math.max(SW / (WW * b), SH / ((WH - SKY_TOP) * b)) * 1.001; }
+function camZMin() { const b=baseScale();return Math.max(SW/((VIEW_RIGHT-VIEW_LEFT)*b),SH/((VIEW_BOTTOM-SKY_TOP)*b))*1.002; }
 function zoomTo(z, sx, sy) { S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
 function updateZoom(dt) {
   if (!S.zoomTarget) return;
@@ -1898,11 +1901,13 @@ function frame(now) {
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     else if(S.eventCamera){
       const p=S.eventCamera,hw=SW/2/scale(),hh=SH/2/scale();
-      const tx=clamp(p.x,hw,WW-hw),ty=clamp(p.y,SKY_TOP+hh,WH-hh);
+      const tx=clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
       const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*7);
       cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
       if(Math.hypot(cam.x-tx,cam.y-ty)<1)S.eventCamera=null;
     }
+    // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
+    clampCam();
     render(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     updateToolCharges();
