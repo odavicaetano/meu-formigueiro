@@ -1926,7 +1926,7 @@ function frame(now) {
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
     S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
   }
-  if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0);
+  if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play');
   requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.pushNow(true); } });
