@@ -388,7 +388,7 @@ function render(dt) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     const opts = { chew: a.chew, tap: a.tap, leafCol: a.leafCol, wings: a.wings, flying: a.state === 'landing' };
-    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, a.gait, a.moving, a.carry, type, t + a.id, opts);
+    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, a.moving ? a.gait : t * 13.2 + (a.id || 0) * 1.618, a.moving, a.carry, type, t + a.id, opts);
     else drawAntFast(a, type, sc, a.leafCol);
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
@@ -567,15 +567,16 @@ function antSprite(type, frame, carry, leafCol, ppu) {
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
-  drawAnt(g, 0, 0, 0, 1, moving ? frame / 8 * TAU : 0, moving, carry, type, frame * 0.7, { leafCol });
+  drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol });
   antCache.set(key, c);
   return c;
 }
 function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * a.s;                       // pixels de tela por unidade da formiga
   const ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
-  let f = 8;
-  if (a.moving) { f = Math.floor(a.gait / TAU * 8) % 8; if (f < 0) f += 8; }
+  const idleGait = S.t * 13.2 + (Number.isFinite(a.id) ? a.id * 1.618 : a.x * .12 + a.y * .17);
+  let f = ((Math.floor((a.moving ? a.gait : idleGait) / TAU * 8) % 8) + 8) % 8;
+  if (!a.moving) f += 8;
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu);
   const k = px / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k, fl = Math.cos(a.h) < 0 ? -1 : 1;
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
