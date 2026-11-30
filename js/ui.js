@@ -50,7 +50,8 @@ const STAT_ICON = {
 const MINI_ICON = {
   cloud: '<path d="M7 17h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 10.7a3.2 3.2 0 0 0 0 6.3z"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
-  import: '<path d="M12 3v12M8 11l4 4 4-4M4 15v5h16v-5"/>',
+  download: '<path d="M12 3v12M8 11l4 4 4-4M4 15v5h16v-5"/>',
+  import: '<path d="M12 15V3M8 7l4-4 4 4M4 15v5h16v-5"/>',
   ant: '<path d="M12 7.5c-4.5 0-7.4 3.1-7.4 6.9 0 4 3.2 6.7 7.4 6.7s7.4-2.7 7.4-6.7c0-3.8-2.9-6.9-7.4-6.9Z"/><path d="M8.4 8.2 6.1 3.9 2.8 2.5M15.6 8.2l2.3-4.3 3.3-1.4M9.3 20.8l-.8 1.6M14.7 20.8l.8 1.6"/><ellipse cx="8.8" cy="13.6" rx="1.1" ry="1.5" fill="currentColor" stroke="none"/><ellipse cx="15.2" cy="13.6" rx="1.1" ry="1.5" fill="currentColor" stroke="none"/><path d="M10 17.6q2 1.5 4 0"/>',
   pencil: '<path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
   trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9 7V4.5h6V7"/>',
@@ -1099,7 +1100,7 @@ function openSlotImport(slot) {
   const replacing=!info.empty;
   openModal(`<div class="restore-dialog">
     <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
-    ${replacing?`<div class="restore-warning"><strong>Substituição do progresso</strong><p>Se você importar o save, os dados atuais deste formigueiro serão substituídos pelo progresso do arquivo. Exporte uma cópia antes, caso queira preservar a versão atual.</p></div><button class="restore-export" id="restoreExport">${mi('cloud')} Exportar uma cópia do save atual</button>`:'<p>Escolha um backup do Meu Formigueiro para continuar sua colônia neste espaço.</p>'}
+    ${replacing?`<div class="restore-warning"><strong>Substituição do progresso</strong><p>Se você importar o save, os dados atuais deste formigueiro serão substituídos pelo progresso do arquivo. Exporte uma cópia antes, caso queira preservar a versão atual.</p></div><button class="restore-export" id="restoreExport">${mi('download')} Exportar uma cópia do save atual</button>`:'<p>Escolha um backup do Meu Formigueiro para continuar sua colônia neste espaço.</p>'}
     <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo de backup">
     <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Escolher arquivo</b><small>Arquivo de progresso do jogo</small></span></button>
     <div id="restorePreview" class="restore-preview" hidden></div>
@@ -1175,7 +1176,7 @@ function openSaveTransfer() {
   if(playing){
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>Saves</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
-      <button class="restore-picker" id="currentExport">${mi('cloud')}<span><b>Exportar save</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
+      <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
       <p class="small-note">O arquivo contém apenas o progresso do jogo, sem os dados da sua conta.</p>
       <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
       <div class="restore-warning"><strong>Atenção</strong><p>Ao importar um save, o progresso atual será substituído pelo progresso do arquivo.</p></div>
@@ -1195,9 +1196,9 @@ function openSaveTransfer() {
   const list = SLOTS.list(), occupied=list.filter(s=>!s.empty), empty=list.filter(s=>s.empty);
   openModal(`<h2>Importar e exportar saves</h2><p class="small-note">Guarde uma cópia do seu formigueiro e leve seu progresso para outro aparelho. O arquivo não inclui dados da sua conta.</p>
     <h3>Exportar save</h3>
-    ${occupied.length ? `<label class="field">Formigueiro<select id="saveExportSlot">${occupied.map(s=>`<option value="${s.slot}" ${s.slot===SLOTS.current?'selected':''}>${esc(s.name)} · Dia ${s.day||1}</option>`).join('')}</select></label><button id="saveExportBtn" class="primary">Exportar save</button>` : '<p>Nenhum save para exportar.</p>'}
+    ${occupied.length ? `<label class="field">Formigueiro<select id="saveExportSlot">${occupied.map(s=>`<option value="${s.slot}" ${s.slot===SLOTS.current?'selected':''}>${esc(s.name)} · Dia ${s.day||1}</option>`).join('')}</select></label><button id="saveExportBtn" class="primary">${mi('download')} Exportar save</button>` : '<p>Nenhum save para exportar.</p>'}
     <h3>Importar save</h3>
-    ${empty.length ? `<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><label class="field">Arquivo de backup<input type="file" id="saveFile" accept=".json,application/json"></label><p id="savePreview" class="small-note"></p><button id="saveImportBtn" disabled>Importar save</button>` : '<p>Todos os espaços estão ocupados. Exporte um backup antes de liberar um espaço. Nenhum save será sobrescrito.</p>'}
+    ${empty.length ? `<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><label class="field">Arquivo de backup<input type="file" id="saveFile" accept=".json,application/json"></label><p id="savePreview" class="small-note"></p><button id="saveImportBtn" disabled>${mi('import')} Importar save</button>` : '<p>Todos os espaços estão ocupados. Exporte um backup antes de liberar um espaço. Nenhum save será sobrescrito.</p>'}
     <p class="form-msg" id="saveTransferMsg" aria-live="polite"></p><div class="actions"><button id="mClose">Fechar</button></div>`,()=>{
     const msg=$('saveTransferMsg');
     const say=(s,ok=false)=>{msg.textContent=s;msg.className='form-msg '+(ok?'good':'alert');};

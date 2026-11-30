@@ -669,3 +669,12 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 /* Cabeça da formiga com leitura clara na escolha de colônia. */
 .slot-choices button[data-act="start-ready"] svg.mi { width: 25px; height: 25px; flex: none; }
 #loading .loading-card canvas { filter: none; }
+
+/* Saves: verde de folha para exportar; terracota para importar. */
+#sheet #currentExport, #sheet #restoreExport, #sheet #saveExportBtn { background:#586d40; color:#fff8ee; border:1.5px solid #465732; }
+#sheet #currentExport:hover, #sheet #restoreExport:hover, #sheet #saveExportBtn:hover { background:#465732; }
+#sheet #currentImport, #sheet #saveImportBtn, #sheet #restoreApply { background:var(--accent); color:#fff8ee; border:1.5px solid var(--accent-dark); }
+#sheet #currentImport:hover, #sheet #saveImportBtn:hover:not(:disabled), #sheet #restoreApply:hover:not(:disabled) { background:var(--accent-dark); }
+#sheet #currentExport small, #sheet #currentImport small { color:#fff8ee; opacity:.94; }
+#sheet #currentExport svg, #sheet #currentImport svg { width:24px; height:24px; }
+#sheet #saveExportBtn, #sheet #saveImportBtn { box-shadow:none; }
