@@ -32,6 +32,291 @@ const FACTS = {
   concha: { t: 'Uma conchinha no solo', d: 'Outras formigas cultivadoras de fungo vivem em praias e restingas, em ninhos rasos de areia com uma única entrada.' },
 };
 
+// Descobertas de observação prolongada; dias são marcos do jogo, não idades biológicas.
+const DIARY_MILESTONES = [
+  {
+    "id": "antenas",
+    "day": 2,
+    "cat": "Anatomia",
+    "t": "Antenas que leem o mundo",
+    "d": "As antenas detectam odores, umidade e contatos. Com elas, as formigas reconhecem companheiras e encontram caminhos."
+  },
+  {
+    "id": "seis_patas",
+    "day": 3,
+    "cat": "Anatomia",
+    "t": "Seis patas",
+    "d": "As formigas são insetos: têm três pares de patas ligadas à região central do corpo."
+  },
+  {
+    "id": "quitina",
+    "day": 4,
+    "cat": "Anatomia",
+    "t": "Uma armadura por fora",
+    "d": "O exoesqueleto contém quitina e protege o corpo. Ao contrário dos vertebrados, as formigas não têm ossos internos."
+  },
+  {
+    "id": "espiraculos",
+    "day": 5,
+    "cat": "Anatomia",
+    "t": "Respirar sem pulmões",
+    "d": "Pequenas aberturas chamadas espiráculos conduzem o ar a um sistema de tubos, as traqueias."
+  },
+  {
+    "id": "mandibulas",
+    "day": 6,
+    "cat": "Anatomia",
+    "t": "Uma ferramenta natural",
+    "d": "As mandíbulas servem para cortar, transportar, escavar e defender. Sua forma varia conforme a espécie e a função."
+  },
+  {
+    "id": "peciolo",
+    "day": 7,
+    "cat": "Anatomia",
+    "t": "A cintura da formiga",
+    "d": "O pecíolo liga a região central do corpo ao gáster e permite movimentos importantes durante o trabalho."
+  },
+  {
+    "id": "olhos",
+    "day": 8,
+    "cat": "Anatomia",
+    "t": "Olhos compostos",
+    "d": "Muitas formigas possuem olhos formados por numerosas unidades visuais. Algumas espécies subterrâneas têm olhos bastante reduzidos."
+  },
+  {
+    "id": "gaster",
+    "day": 9,
+    "cat": "Anatomia",
+    "t": "O gáster",
+    "d": "A parte posterior do corpo abriga órgãos digestivos e reprodutivos. Nas rainhas, pode ficar especialmente volumosa."
+  },
+  {
+    "id": "eusocial",
+    "day": 10,
+    "cat": "Vida em colônia",
+    "t": "Uma sociedade de gerações",
+    "d": "As formigas são eusociais: cooperam no cuidado da cria, dividem a reprodução e convivem em gerações sobrepostas."
+  },
+  {
+    "id": "superorganismo",
+    "day": 12,
+    "cat": "Vida em colônia",
+    "t": "Um superorganismo",
+    "d": "A colônia funciona como um sistema integrado, com tarefas distribuídas entre milhares de indivíduos."
+  },
+  {
+    "id": "cooperacao",
+    "day": 14,
+    "cat": "Vida em colônia",
+    "t": "Trabalho sem chefe",
+    "d": "Uma rainha não distribui ordens. O trabalho emerge das interações locais e das necessidades da colônia."
+  },
+  {
+    "id": "higiene",
+    "day": 16,
+    "cat": "Vida em colônia",
+    "t": "Limpeza coletiva",
+    "d": "Formigas limpam o próprio corpo e o de companheiras, removendo partículas e possíveis agentes de doença."
+  },
+  {
+    "id": "ninho_odor",
+    "day": 18,
+    "cat": "Vida em colônia",
+    "t": "Uma assinatura química",
+    "d": "Hidrocarbonetos presentes na superfície do corpo contribuem para o reconhecimento entre integrantes de um ninho."
+  },
+  {
+    "id": "micelio",
+    "day": 20,
+    "cat": "Agricultura",
+    "t": "O micélio",
+    "d": "O fungo cultivado pelas saúvas forma uma rede de filamentos microscópicos chamados hifas."
+  },
+  {
+    "id": "gongilidios",
+    "day": 22,
+    "cat": "Agricultura",
+    "t": "Pequenos frutos do fungo",
+    "d": "O cultivo das cortadeiras produz estruturas nutritivas chamadas gongilídios, consumidas pelas formigas."
+  },
+  {
+    "id": "muda_fungo",
+    "day": 24,
+    "cat": "Agricultura",
+    "t": "A primeira muda do jardim",
+    "d": "Uma futura rainha leva uma pequena porção do fungo da colônia de origem para iniciar seu próprio cultivo."
+  },
+  {
+    "id": "selecao_folhas",
+    "day": 26,
+    "cat": "Agricultura",
+    "t": "Nem toda folha serve",
+    "d": "As cortadeiras podem aprender a evitar plantas que prejudicam seu fungo, inclusive a partir de informações obtidas no descarte."
+  },
+  {
+    "id": "compostagem",
+    "day": 28,
+    "cat": "Agricultura",
+    "t": "Uma horta em miniatura",
+    "d": "As operárias preparam fragmentos vegetais antes de incorporá-los ao jardim, onde o fungo transforma parte dos nutrientes."
+  },
+  {
+    "id": "escovopsis",
+    "day": 30,
+    "cat": "Agricultura",
+    "t": "Um inimigo microscópico",
+    "d": "Fungos do gênero Escovopsis podem parasitar cultivos de formigas agricultoras, ameaçando a produção de alimento."
+  },
+  {
+    "id": "bacterias",
+    "day": 33,
+    "cat": "Agricultura",
+    "t": "Aliados invisíveis",
+    "d": "Em algumas formigas cultivadoras, bactérias associadas ajudam a limitar o crescimento de microrganismos prejudiciais."
+  },
+  {
+    "id": "simbiose",
+    "day": 36,
+    "cat": "Agricultura",
+    "t": "Uma parceria antiga",
+    "d": "A agricultura das formigas surgiu há milhões de anos. O fungo e suas cultivadoras dependem da cooperação para prosperar."
+  },
+  {
+    "id": "lixo_externo",
+    "day": 39,
+    "cat": "Arquitetura",
+    "t": "Lixeiras do lado de fora",
+    "d": "Nem todas as cortadeiras enterram seus resíduos. Algumas espécies depositam o descarte fora do ninho."
+  },
+  {
+    "id": "microclima",
+    "day": 42,
+    "cat": "Arquitetura",
+    "t": "Um clima dentro da terra",
+    "d": "A profundidade e a estrutura das câmaras ajudam a amortecer mudanças de temperatura e umidade."
+  },
+  {
+    "id": "ventilacao",
+    "day": 45,
+    "cat": "Arquitetura",
+    "t": "O ar circula pelo ninho",
+    "d": "A organização de túneis e aberturas pode favorecer a troca de gases com o ambiente externo."
+  },
+  {
+    "id": "materia_organica",
+    "day": 48,
+    "cat": "Ecologia",
+    "t": "Nutrientes em movimento",
+    "d": "Escavação e transporte de matéria orgânica redistribuem nutrientes no solo e modificam o ambiente ao redor do ninho."
+  },
+  {
+    "id": "hospedes",
+    "day": 51,
+    "cat": "Ecologia",
+    "t": "Vizinhos subterrâneos",
+    "d": "Ninhos de formigas cultivadoras podem abrigar outros pequenos animais, como ácaros e besouros."
+  },
+  {
+    "id": "predacao",
+    "day": 54,
+    "cat": "Ecologia",
+    "t": "Parte da cadeia alimentar",
+    "d": "Formigas são alimento de aves, aracnídeos, anfíbios e outros animais. A colônia também interage com plantas e microrganismos."
+  },
+  {
+    "id": "atta",
+    "day": 57,
+    "cat": "Diversidade",
+    "t": "O gênero Atta",
+    "d": "As saúvas pertencem ao gênero Atta. São conhecidas por grandes ninhos e trilhas de coleta de vegetação."
+  },
+  {
+    "id": "acromyrmex",
+    "day": 60,
+    "cat": "Diversidade",
+    "t": "As quenquéns",
+    "d": "As quenquéns são cortadeiras do gênero Acromyrmex. Embora parentes das saúvas, apresentam diferenças na forma do corpo e nos ninhos."
+  },
+  {
+    "id": "machos",
+    "day": 64,
+    "cat": "Ciclo de vida",
+    "t": "O papel dos machos",
+    "d": "Os machos alados participam da reprodução. As operárias não se tornam machos nem mudam de casta ao longo da vida adulta."
+  },
+  {
+    "id": "reservas",
+    "day": 68,
+    "cat": "Ciclo de vida",
+    "t": "Reservas da fundadora",
+    "d": "Em muitas saúvas, a rainha usa reservas corporais durante a fase inicial, até que as primeiras operárias possam buscar alimento."
+  },
+  {
+    "id": "pupa",
+    "day": 72,
+    "cat": "Ciclo de vida",
+    "t": "A transformação silenciosa",
+    "d": "Na fase de pupa, o corpo da larva se reorganiza para formar a futura formiga adulta."
+  },
+  {
+    "id": "adulto",
+    "day": 76,
+    "cat": "Ciclo de vida",
+    "t": "O tamanho não muda",
+    "d": "Depois da metamorfose, a formiga adulta não cresce como uma larva. Diferenças de tamanho surgem durante seu desenvolvimento."
+  },
+  {
+    "id": "geracoes",
+    "day": 80,
+    "cat": "Ciclo de vida",
+    "t": "A renovação da colônia",
+    "d": "Operárias têm vidas individuais limitadas. Uma rainha fértil e o cuidado com a cria permitem a sucessão de gerações."
+  },
+  {
+    "id": "castas_continuas",
+    "day": 85,
+    "cat": "Vida em colônia",
+    "t": "Tamanhos intermediários",
+    "d": "Nas saúvas, o tamanho das operárias varia bastante, com diferentes capacidades de corte, transporte e manutenção."
+  },
+  {
+    "id": "resiliencia",
+    "day": 90,
+    "cat": "Vida em colônia",
+    "t": "Uma rede de cooperação",
+    "d": "A distribuição das tarefas permite que uma colônia responda a mudanças no ambiente, mesmo quando perde parte de suas operárias."
+  },
+  {
+    "id": "ninho_vivo",
+    "day": 95,
+    "cat": "Arquitetura",
+    "t": "Uma construção viva",
+    "d": "O ninho não é uma estrutura estática. Com o crescimento da colônia, novas câmaras e conexões podem ser construídas."
+  },
+  {
+    "id": "conservacao",
+    "day": 100,
+    "cat": "Ecologia",
+    "t": "Pequenos seres, grandes efeitos",
+    "d": "Estudar formigas ajuda a compreender relações ecológicas, biodiversidade e os efeitos de mudanças no uso do solo."
+  },
+  {
+    "id": "observacao",
+    "day": 110,
+    "cat": "Ecologia",
+    "t": "Ciência de observação",
+    "d": "Acompanhar trajetos, atividades e interações de uma colônia ajuda pesquisadores a investigar seu comportamento coletivo."
+  },
+  {
+    "id": "legado",
+    "day": 120,
+    "cat": "Ciclo de vida",
+    "t": "O legado da revoada",
+    "d": "Cada rainha que funda um ninho bem-sucedido pode iniciar uma nova linhagem de trabalhadoras e futuras reprodutoras."
+  }
+];
+for (const {id, day, cat, t, d} of DIARY_MILESTONES) FACTS[id] = {t, d, cat, day};
+
 const GOALS = [
   { id: 'dig', text: 'Use <b>Cavar</b> para desenhar um túnel', check: () => world.stats.dug >= (colony.startDug || 0) + 12, prog: () => `${Math.max(0, world.stats.dug - (colony.startDug || 0))}/12 células`, fact: 'murundum' },
   { id: 'garden', text: 'Pinte um <b>Jardim de fungos</b>', check: () => world.stats.gardenCells.length >= 8, prog: () => `${world.stats.gardenCells.length}/8 células escavadas`, fact: 'agricultoras' },
@@ -46,3 +331,17 @@ const GOALS = [
   { id: 'deep3', text: 'Cave a <b>3 metros</b> de profundidade', check: () => depthCm(world.stats.maxDepth) >= 300, prog: () => `${depthCm(world.stats.maxDepth)} cm`, fact: 'profundidade' },
   { id: 'pop120', text: 'Colônia madura: <b>120 formigas</b>', check: () => ants.length >= 120, prog: () => `${ants.length}/120`, fact: 'rainha' },
 ];
+
+GOALS.push(
+  {id:"pop180",text:"Alcance <b>180 formigas</b>",check:()=>ants.length >= 180,prog:()=>`${ants.length}/180`},
+  {id:"day15",text:"Mantenha a colônia por <b>15 dias</b>",check:()=>colony.time >= DAY * 14,prog:()=>`${Math.floor(colony.time / DAY)+1}/15 dias`},
+  {id:"birth250",text:"Acompanhe <b>250 nascimentos</b>",check:()=>colony.born >= 250,prog:()=>`${colony.born}/250`},
+  {id:"raid5",text:"Resista a <b>5 invasões</b>",check:()=>colony.raidsWon >= 5,prog:()=>`${colony.raidsWon}/5`},
+  {id:"bird10",text:"Espante <b>10 bem-te-vis</b>",check:()=>colony.birdsScared >= 10,prog:()=>`${colony.birdsScared}/10`},
+  {id:"flight5",text:"Realize <b>5 revoadas</b>",check:()=>colony.revoadas >= 5,prog:()=>`${colony.revoadas}/5`},
+  {id:"pop250",text:"Alcance <b>250 formigas</b>",check:()=>ants.length >= 250,prog:()=>`${ants.length}/250`},
+  {id:"day40",text:"Cuide da colônia por <b>40 dias</b>",check:()=>colony.time >= DAY * 39,prog:()=>`${Math.floor(colony.time / DAY)+1}/40 dias`},
+  {id:"birth1000",text:"Acompanhe <b>1.000 nascimentos</b>",check:()=>colony.born >= 1000,prog:()=>`${colony.born}/1000`},
+  {id:"day80",text:"Mantenha o formigueiro por <b>80 dias</b>",check:()=>colony.time >= DAY * 79,prog:()=>`${Math.floor(colony.time / DAY)+1}/80 dias`},
+  {id:"day120",text:"Celebre <b>120 dias de colônia</b>",check:()=>colony.time >= DAY * 119,prog:()=>`${Math.floor(colony.time / DAY)+1}/120 dias`}
+);

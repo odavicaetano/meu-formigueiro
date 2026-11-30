@@ -255,6 +255,7 @@ function loadGame(str) {
   });
   piles = (data.piles || []).map(([x, n]) => ({ x: x + off, n }));
   carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: x + off, kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
+  if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
@@ -579,6 +580,7 @@ function drawRain(rain, dt) {
 function drawBrushPreview() {
   if (!S.hover || !['dig', 'room', 'fill'].includes(S.tool) || S.mode !== 'play') return;
   const p = S.hover, r = (S.brush + 0.5) * CS;
+  if (hostileAt(p, 'mouse', r)) return;
   ctx.strokeStyle = S.tool === 'fill' ? 'rgba(80,40,20,0.8)' : S.tool === 'room' ? rgb(ROOMS[S.roomType].color, 0.95) : 'rgba(255,240,200,0.9)';
   ctx.lineWidth = 1.2 / scale() * 1.5; ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
@@ -689,8 +691,20 @@ function birdAt(w, ptype = 'mouse', extra = 0) {
   }
   return best;
 }
+function invaderAt(w, ptype = 'mouse', extra = 0) {
+  const r = (ptype === 'touch' ? 26 : 16) / scale() + 14 + extra;
+  let best = null, bd = r * r;
+  for (const v of invaders) {
+    if (v.dead || v.gone) continue;
+    const d = (v.x - w.x) ** 2 + (v.y - w.y) ** 2;
+    if (d < bd) { best = v; bd = d; }
+  }
+  return best;
+}
+function hostileAt(w, ptype = 'mouse', extra = 0) {
+  return birdAt(w, ptype, extra) || invaderAt(w, ptype, extra);
+}
 function tryHit(w, ptype) {
-  const tol = (ptype === 'touch' ? 26 : 16) / scale() + 4;
   const bird = birdAt(w, ptype);
   if (bird) {
     if (bird.state !== 'leave') {
@@ -699,7 +713,9 @@ function tryHit(w, ptype) {
     }
     return true;
   }
-  if (invaders.length && rallyAt(w.x, w.y, tol + 10)) {
+  const invader = invaderAt(w, ptype);
+  if (invader) {
+    rallyAt(invader.x, invader.y, 1);
     sfx('rally');
     const sol = ants.filter(a => a.caste === 'sol').length;
     if (!S.rallyTip) { S.rallyTip = true; toast(sol ? 'Alarme! Os soldados estão a caminho dessa invasora.' : 'Alarme! Sem soldados ainda — as operárias vão defender.', 'alert', 4); }
@@ -750,8 +766,8 @@ function surfaceTool(w) {
   }
 }
 function paintAt(wx, wy, ptype = 'mouse') {
-  // Não desenhar sob a ave, inclusive durante um arrasto já iniciado.
-  if (birdAt({ x: wx, y: wy }, ptype, (S.brush + 0.5) * CS)) return;
+  // Não desenhar sob predadores ou invasoras durante um arrasto.
+  if (hostileAt({ x: wx, y: wy }, ptype, (S.brush + 0.5) * CS)) return;
   const gx = Math.round((wx - CS / 2) / CS), gy = Math.round((wy - CS / 2) / CS), r = S.brush;
   let changed = false;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -961,6 +977,7 @@ function updateHUD() {
   $('stFungus').classList.toggle('warn', (gc && f < 1.5) || colony.starveT > 0);
   $('stMoist').classList.toggle('warn', colony.moist < 22 || colony.moist > 95);
   updateGoals();
+  updateDiaryMilestones();
   if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
 }
 function updateGoals() {
@@ -977,7 +994,7 @@ function updateGoals() {
     html += `<li class="${firstOpen ? 'current' : ''}"><span class="box"></span><span>${g.text}<span class="prog">${g.prog()}</span></span></li>`;
     shown++; firstOpen = false;
   }
-  if (!shown) html += `<li class="current"><span class="box"></span><span>Colônia completa! Faça revoadas e explore.</span></li>`;
+  if (!shown) html += `<li class="current"><span class="box"></span><span>Todos os marcos concluídos! Continue explorando, criando novas gerações e fazendo revoadas.</span></li>`;
   if (list.innerHTML !== html) list.innerHTML = html;
   $('btnRevoada').hidden = !colony.goalsDone.includes('pop120') || colony.revoadaT > colony.time;
 }
@@ -1026,6 +1043,14 @@ function pumpToasts() {
     setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
   }
 }
+function updateDiaryMilestones() {
+  if (colony.time < (colony.nextDiaryT || 0)) return;
+  const day = Math.floor(colony.time / DAY) + 1;
+  const next = DIARY_MILESTONES.find(f => day >= f.day && !colony.found.includes(f.id));
+  if (!next) return;
+  colony.nextDiaryT = colony.time + 18;
+  unlockFact(next.id); saveSoon();
+}
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
   colony.found.push(id);
@@ -1061,10 +1086,12 @@ function openTasks() {
 }
 function openDiary() {
   const ids = Object.keys(FACTS);
-  const n = colony.found.length;
-  openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Jogue, cumpra objetivos e cave fundo para encontrar mais.</p>
-    ${ids.map(id => colony.found.includes(id) ? `<div class="fact"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? — ainda não descoberto</div>`).join('')}
-    <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado.</p>
+  const found = new Set(colony.found), n = ids.filter(id => found.has(id)).length;
+  const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
+  openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo.</p>
+    <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
+    ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${group.some(id => found.has(id)) && cat === cats[0] ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary>${group.map(id => found.has(id) ? `<div class="fact"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</details>`; }).join('')}
+    <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
     <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { $('mClose').onclick = closeModal; });
 }
 function openHow() {

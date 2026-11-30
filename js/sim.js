@@ -32,6 +32,7 @@ function resetColony() {
     weights: { forage: 2, dig: 2, garden: 2, nurse: 2 },
     founding: false, foundStep: 0, layT: 0, assignT: 0, fieldT: 0, waterT: 0, invT: 0,
     found: [], goalsDone: [], treasures: 0, leafPileT: 0, plantT: 0, waterToolT: 0, alarm: 0,
+    recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
   trail.fill(0);
@@ -617,7 +618,7 @@ function combatMove(a, dt) {
 // o jogador aponta uma invasora: soldados (e operárias próximas) correm até ela
 function rallyAt(wx, wy, r) {
   let hit = null, bd = r * r;
-  for (const v of invaders) { const d = (v.x - wx) ** 2 + (v.y - wy) ** 2; if (d < bd) { bd = d; hit = v; } }
+  for (const v of invaders) { if (v.dead || v.gone) continue; const d = (v.x - wx) ** 2 + (v.y - wy) ** 2; if (d < bd) { bd = d; hit = v; } }
   if (!hit) return false;
   hit.marked = 8;
   colony.rallyT = 8; colony.invT = 0;
@@ -692,6 +693,7 @@ function resolveCombat(dt) {
       if (dx * dx + dy * dy < 81) {
         const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1);
         v.hp -= dmgToV * dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * dt;
+        if (a.caste === 'queen') a.hp = Math.max(1, a.hp);
         a.chew = true; v.chew = true;
         if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }
         if (a.alarmT <= 0) a.alarmT = 6;
@@ -1019,7 +1021,7 @@ function simStep(dt) {
   autoPlan(dt);
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);
-  for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (a.hp <= 0) { a.dead = true; a.cause = 'luta'; } }
+  for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
   updateBirds(dt);
@@ -1037,7 +1039,35 @@ function simStep(dt) {
   }
   if (before) ants = ants.filter(a => !a.dead);
   invaders = invaders.filter(v => !v.dead);
+  recoverColony(dt);
   // crias órfãs de carregadoras mortas
   for (const b of brood) if (b.carried && !ants.some(a => a.id === b.claim)) { b.carried = false; b.claim = 0; }
 }
-function onQueenDeath() { toast('A rainha morreu… A colônia não terá novas operárias.', 'alert', 8); }
+function onQueenDeath() { queen = null; }
+// Regra de modo contínuo: perdas são reais, mas nunca há extinção irreversível.
+function recoverColony(dt) {
+  if (colony.founding && colony.foundStep < 2 && queen && ants.includes(queen)) return;
+  colony.recoveryT = Math.max(0, (colony.recoveryT || 0) - dt);
+  const home = world.stats.royalCells.find(i => world.walk[i]) ?? world.stats.gardenCells.find(i => world.walk[i]) ?? surfCell(world.entrances[0] ?? (GW >> 1));
+  if (!queen || !ants.includes(queen)) {
+    queen = spawnAntAtCell('queen', home); colony.founding = false;
+    colony.foundStep = 2; colony.recoveryT = 0;
+    toast('A colônia recebeu uma nova rainha. O formigueiro continua!', 'good', 5);
+  }
+  queen.hp = Math.min(40, Math.max(1, queen.hp) + (invaders.length ? 0 : dt * 0.1));
+  const workers = ants.length - 1;
+  if (workers >= 4 || colony.recoveryT > 0) return;
+  // A cria de emergência amadurece com auxílio do modo contínuo; não é biologia real.
+  colony.recoveryT = 22;
+  colony.reserve = Math.max(colony.reserve, 8);
+  colony.moist = Math.max(colony.moist, 28);
+  if (workers < 3) {
+    const a = spawnAntAtCell(workers === 0 ? 'min' : 'med', home);
+    colony.born++; colony.recoveryCount = (colony.recoveryCount || 0) + 1;
+    colony.assignT = 0; addFx('sparkle', a.x, a.y - 4);
+    if (colony.founding && ants.length >= 4) colony.founding = false;
+    if (workers === 0) toast('A colônia está se recuperando. Novas operárias vão ajudar a reconstruir o ninho.', 'good', 5);
+  }
+  const garden = world.stats.gardenCells.filter(i => world.walk[i] && world.water[i] < 0.35);
+  if (garden.length && fungusTotal() < 0.6) for (const i of garden.slice(0, 6)) world.fungus[i] = Math.max(world.fungus[i], 0.25);
+}
