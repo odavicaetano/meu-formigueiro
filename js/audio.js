@@ -65,13 +65,25 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
+    // Toque seco de madeira macia: ataque curto e duas ressonâncias amortecidas.
+    case 'menuWood':
+      noiseBurst(.055, 1150, .065); tone(245,.085,'sine',.12,-65);
+      tone(475,.10,'triangle',.045,-110,.012); tone(720,.065,'sine',.018,-120,.018);
+      break;
+    // Pequeno assovio original, com variação de altura a cada toque.
+    case 'antWhistle': {
+      const f=rr(810,1150);
+      tone(f,.12,'sine',.065,rr(230,420));
+      tone(f*1.27,.10,'sine',.045,-rr(180,280),.085);
+      break;
+    }
     // Quatro assinaturas originais, curtas, com o volume global do jogo.
     case 'menuName':
       tone(580,.11,'sine',.10,240); tone(1040,.16,'triangle',.055,80,.075); break;
