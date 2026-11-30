@@ -30,6 +30,21 @@ const FACTS = {
   semente: { t: 'Uma semente enterrada', d: 'As cortadeiras levam para o ninho folhas, flores, frutos e sementes de dezenas de plantas diferentes para cultivar o fungo.' },
   osso: { t: 'Um ossinho antigo', d: 'Os pesquisadores que estudam formigas são chamados de mirmecólogos. Eles escavam ninhos com cuidado para entender como eles são por dentro.' },
   concha: { t: 'Uma conchinha no solo', d: 'Outras formigas cultivadoras de fungo vivem em praias e restingas, em ninhos rasos de areia com uma única entrada.' },
+  // ---- ecossistema ----
+  estacoes: { t: 'Estações no Sudeste', d: 'No Sudeste do Brasil o verão é quente e chuvoso e o inverno é ameno e seco, sem neve. As cortadeiras acompanham esse ritmo: as revoadas costumam acontecer no começo da estação das chuvas.', cat: 'Ecossistema e estações' },
+  minhoca: { t: 'Minhocas e a qualidade do solo', d: 'Minhocas abrem canais finos, misturam restos de plantas à terra e deixam o solo mais arejado e fértil. Elas não caçam formigas: no jogo, as defensoras só reagem quando uma minhoca entra numa câmara.', cat: 'Ecossistema e estações' },
+  grilo: { t: 'Grilos e a comunicação por som', d: 'O canto do grilo vem do atrito entre as asas, quase sempre à noite. As saúvas também usam vibrações: elas estridulam esfregando partes do abdômen, e o som pode chamar ajuda quando uma operária fica presa.', cat: 'Ecossistema e estações' },
+  formigaleao: { t: 'A armadilha da formiga-leão', d: 'A larva da formiga-leão cava um funil em terra fina e espera no fundo. Quem escorrega pelas bordas é capturado. Depois de perceber o perigo, as formigas passam a desviar do lugar.', cat: 'Ecossistema e estações' },
+  aranha: { t: 'Aranhas perto das trilhas', d: 'Algumas aranhas capturam formigas que andam sozinhas perto da vegetação. Andar em grupo e ter defensoras por perto diminui bastante o risco.', cat: 'Ecossistema e estações' },
+  forideos: { t: 'Moscas parasitoides', d: 'Pequenas moscas da família dos forídeos põem ovos no corpo das cortadeiras. Quando elas rondam, muitas operárias param de cortar e voltam ao ninho; operárias mínimas costumam viajar sobre as folhas para proteger as carregadoras.', cat: 'Ecossistema e estações' },
+  fungo_parasita: { t: 'Limpeza do jardim contaminado', d: 'O fungo Escovopsis ataca o jardim das cortadeiras. As jardineiras arrancam o material contaminado e o levam para o lixo, e bactérias que vivem no corpo das operárias produzem substâncias que ajudam a controlá-lo.', cat: 'Ecossistema e estações' },
+  dispersao: { t: 'Sementes que viajam', d: 'Sementes leves são levadas pelo vento; outras viajam com aves e até com formigas. Assim as plantas chegam a lugares novos e brotam mudas espontâneas.', cat: 'Ecossistema e estações' },
+  decomposicao: { t: 'Nada se perde', d: 'Galhos, folhas e restos de animais são decompostos por fungos, bactérias e pequenos bichos do solo. Os nutrientes voltam para a terra e alimentam novas plantas.', cat: 'Ecossistema e estações' },
+  relacoes: { t: 'Uma rede de relações', d: 'Joaninhas comem pulgões que sugam as plantas, aves espalham sementes, minhocas arejam o solo e formigas reciclam folhas. Cada ser do terreno influencia os outros.', cat: 'Ecossistema e estações' },
+  tempestade: { t: 'Pressa antes da tempestade', d: 'Pesquisadores observaram que, quando uma tempestade se aproxima, as cortadeiras aceleram o corte e o transporte de folhas para dentro do ninho.', cat: 'Ecossistema e estações' },
+  trilhas: { t: 'Manutenção das trilhas', d: 'Cortadeiras retiram galhos, pedrinhas e outros obstáculos das trilhas. Algumas operárias se dedicam a essa limpeza, o que deixa o transporte mais rápido para todo o grupo.', cat: 'Ecossistema e estações' },
+  seca: { t: 'Tempos de seca', d: 'Na estação seca a umidade do solo cai, as plantas crescem pouco e o jardim de fungos sofre. Câmaras mais fundas guardam melhor a umidade.', cat: 'Ecossistema e estações' },
+  reconstrucao: { t: 'Reconstruindo o ninho', d: 'Depois de chuvas fortes, trechos de túnel podem desabar. As formigas cavam de novo, abrem desvios e reencontram as companheiras que ficaram isoladas.', cat: 'Ecossistema e estações' },
 };
 
 // Descobertas de observação prolongada; dias são marcos do jogo, não idades biológicas.

@@ -139,6 +139,37 @@ const SLOTS = (() => {
     if (!rec || (!fresh && rec.t < info.t)) throw Error('Não foi possível baixar o save mais recente. Tente novamente com internet.');
     return {format:'meu-formigueiro-save',version:1,name:info.name,exportedAt:new Date().toISOString(),data:JSON.parse(rec.str)};
   }
+  // dados do ecossistema: o que não tiver o formato esperado é descartado (nunca inventado)
+  function sanitizeEco(p, w, n) {
+    const num = x => typeof x === 'number' && Number.isFinite(x), c = p.colony;
+    const plain = o => o && typeof o === 'object' && !Array.isArray(o);
+    if (c.stats != null) {
+      if (!plain(c.stats)) delete c.stats;
+      else {
+        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since'];
+        for (const k of keys) if (num(c.stats[k]) && c.stats[k] >= 0) s[k] = c.stats[k];
+        s.deathsBy = {};
+        if (plain(c.stats.deathsBy)) for (const [k, v] of Object.entries(c.stats.deathsBy)) if (/^[a-zà-ú-]{1,20}$/i.test(k) && num(v) && v >= 0) s.deathsBy[k] = v;
+        c.stats = s;
+      }
+    }
+    if (c.cd != null) { if (!plain(c.cd)) delete c.cd; else { const cd = {}; for (const [k, v] of Object.entries(c.cd)) if (/^[a-z]{1,20}$/.test(k) && num(v)) cd[k] = v; c.cd = cd; } }
+    if (c.popHist != null && !(Array.isArray(c.popHist) && c.popHist.length <= 400 && c.popHist.every(r => Array.isArray(r) && r.length <= 3 && r.every(num)))) delete c.popHist;
+    if (c.log != null && !(Array.isArray(c.log) && c.log.length <= 100 && c.log.every(r => Array.isArray(r) && num(r[0]) && typeof r[1] === 'string' && r[1].length <= 200))) delete c.log;
+    if (c.isolated != null && !(Array.isArray(c.isolated) && c.isolated.length <= 400 && c.isolated.every(num))) delete c.isolated;
+    if (c.sprouts != null && !(Array.isArray(c.sprouts) && c.sprouts.length <= 40 && c.sprouts.every(s => plain(s) && num(s.x) && num(s.at)))) delete c.sprouts;
+    if (p.eco == null) return;
+    const e = p.eco, rows = (k, max, ok) => !(k in e) || (Array.isArray(e[k]) && e[k].length <= max && e[k].every(r => Array.isArray(r) && ok(r)));
+    const cellsOk = a => Array.isArray(a) && a.length <= 80 && a.every(i => Number.isInteger(i) && i >= 0 && i < n);
+    const valid = plain(e)
+      && rows('worms', 4, r => r.length === 6 && num(r[0]) && num(r[1]) && num(r[2]) && num(r[3]) && ['roam', 'leave'].includes(r[4]) && num(r[5]))
+      && rows('hoppers', 6, r => ['grilo', 'gafanhoto'].includes(r[0]) && num(r[1]) && num(r[2]))
+      && rows('spiders', 2, r => r.every(num))
+      && rows('branches', 4, r => num(r[0]) && num(r[1]) && num(r[2]) && num(r[3]) && cellsOk(r[4]) && r.slice(5).every(num))
+      && rows('pits', 2, r => r.every(num))
+      && rows('swarms', 2, r => r.every(num));
+    if (!valid) delete p.eco;
+  }
   function parseBackup(raw) {
     let obj; try { obj = JSON.parse(raw); } catch { throw Error('Não foi possível ler esse arquivo de save.'); }
     const wrapped = obj && obj.format === 'meu-formigueiro-save';
@@ -167,7 +198,14 @@ const SLOTS = (() => {
     if (!Array.isArray(p.plants)||p.plants.length>100||!p.plants.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&['arbusto','flor','capim','muda'].includes(a[1])&&finite(a[2])&&finite(a[3])&&Array.isArray(a[4])&&a[4].every(finite))) fail();
     if (p.treasure!=null && (!Array.isArray(p.treasure)||!p.treasure.every(validCell))) fail();
     if (p.piles!=null && (!Array.isArray(p.piles)||!p.piles.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&finite(a[1])))) fail();
-    if (p.carc!=null && (!Array.isArray(p.carc)||!p.carc.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&['gafanhoto','borboleta'].includes(a[1])&&finite(a[2])&&finite(a[3])&&a[3]>0))) fail();
+    if (p.carc!=null && (!Array.isArray(p.carc)||!p.carc.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&['gafanhoto','borboleta','grilo'].includes(a[1])&&finite(a[2])&&finite(a[3])&&a[3]>0))) fail();
+    if (p.infect!=null) {
+      if (typeof p.infect !== 'string' || p.infect.length > n*8) fail();
+      let total=0;
+      for (const run of p.infect.split(',')) { if (!/^\d+(x[1-9]\d*)?$/.test(run)) fail(); const [v,count='1']=run.split('x'); if (+v>255 || !Number.isSafeInteger(+count)) fail(); total+=+count; if(total>n) fail(); }
+      if (total!==n) fail();
+    }
+    sanitizeEco(p, w, n);
     for(const k of ['found','goalsDone']) if(p.colony[k]!=null&&(!Array.isArray(p.colony[k])||!p.colony[k].every(x=>typeof x==='string'))) fail();
     if(p.colony.weights && !['forage','dig','garden','nurse'].every(k=>finite(p.colony.weights[k])&&p.colony.weights[k]>=0&&p.colony.weights[k]<=4)) fail();
     // Nunca importar campos que possam alterar o protótipo ou inserir credenciais.

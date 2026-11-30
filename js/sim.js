@@ -20,11 +20,12 @@ const JOBS = {
 
 const colony = {};
 let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [], carcasses = [];
-let queen = null, nextId = 1;
+let queen = null, nextId = 1, ecoFoes = [];
 const occ = new Int32Array(NCELL);  // id da última formiga em cada célula (encontros)
 const trail = new Float32Array(GW);  // feromônio de trilha na superfície
 
 function resetColony() {
+  for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
     time: DAY * 0.3, moist: 62, leaves: 0, waste: 0, trash: 0, reserve: 0,
     rain: 0, rainTarget: 0, rainLeft: 0, nextRain: DAY * 1.6, nextRaid: DAY * 4.2, nextBird: DAY * 1.2,
@@ -35,7 +36,8 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0);
+  trail.fill(0); ecoFoes = [];
+  if (typeof ECO !== 'undefined') ECO.reset();
 }
 
 // ---------- criação ----------
@@ -74,7 +76,7 @@ function setWp(a, j) {
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
 function stepMove(a, dt, mul = 1) {
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
-  const v = a.spd * mul * waterSlow(a.ci) * dt;
+  const v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt;
   a.moving = true;
   if (d > 0.01) { const want = Math.atan2(dy, dx); a.h += angDiff(a.h, want) * Math.min(1, dt * 11); }
   if (d <= v) { a.x = a.wx; a.y = a.wy; a.ci = a.nci; a.gait += d * 0.55 / a.s; a.wp = false; return true; }
@@ -102,12 +104,13 @@ function follow(a, dt, field, mul = 1) {
   setWp(a, pickJ); stepMove(a, dt * 0.2, mul);
   return 0;
 }
-function surfCell(x) { x = clamp(x, 1, GW - 2); return (world.top[x] - 1) * GW + x; }
+function surfRow(x) { let r = world.top[x] - 1; while (r > 1 && world.block[r * GW + x]) r--; return r; }
+function surfCell(x) { x = clamp(x, 1, GW - 2); return surfRow(x) * GW + x; }
 function walkSurface(a, dt, tx, mul = 1) {
   if (a.wp) { if (!stepMove(a, dt, mul)) return false; onCellEnter(a); }
   const x = a.ci % GW, y = cy(a.ci);
-  const g = world.top[x] - 1;
-  const nx = x === tx ? x : x + (tx > x ? 1 : -1), t2 = world.top[nx] - 1;
+  const g = surfRow(x);
+  const nx = x === tx ? x : x + (tx > x ? 1 : -1), t2 = surfRow(nx);
   let next;
   if (x === tx) { if (y >= g) return true; next = idx(x, y + 1); }
   else if (t2 < y - 1) next = idx(x, y - 1);                 // sobe a parede
@@ -192,7 +195,9 @@ function assignJobs() {
 function updateAnt(a, dt) {
   a.age += dt; a.moving = false; a.tap = false;
   ensureWalkable(a);
-  if (a.alarmT > 0) { a.alarmT -= dt; if (invaders.length && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
+  if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
+  if (a.fearT > 0) a.fearT -= dt;
+  if (a.chore && choreAI(a, dt)) return;
   switch (a.job) {
     case 'queen': return queenAI(a, dt);
     case 'forage': return forageAI(a, dt);
@@ -256,7 +261,7 @@ function newBrood(type, ci) {
 
 function forageAI(a, dt) {
   const st = a.state;
-  if (colony.rain > 0.35 && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
+  if ((colony.rain > 0.35 || a.fearT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // trilha lavada pela chuva: esperam no ninho
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
     return;
@@ -276,7 +281,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = pick(LEAF_COLS); sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -296,7 +301,7 @@ function forageAI(a, dt) {
     if (Math.hypot(px - a.x, py - a.y) > 0.05) a.h += angDiff(a.h, ang) * Math.min(1, dt * 10);
     a.gait += Math.hypot(px - a.x, py - a.y) * 0.55 / a.s;
     a.x = px; a.y = py; a.moving = true;
-    if (st === 'climb' && a.pt >= 1) { a.state = 'cut'; a.t = rr(1.6, 3.2); }
+    if (st === 'climb' && a.pt >= 1) { a.state = 'cut'; a.t = rr(1.6, 3.2) * (colony.stormSoon ? 0.6 : 1); }
     if (st === 'down' && a.pt <= 0) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); }
   } else if (st === 'nibble') {
     a.t -= dt; a.chew = true;
@@ -370,7 +375,7 @@ function chooseForage(a) {
     const dist = Math.abs(p.x - x);
     let tr = 0; for (let k = Math.min(x, p.x); k <= Math.max(x, p.x); k++) tr += trail[k];
     tr /= (dist + 1);
-    const w = Math.sqrt(avail) * (1 + tr * 0.4) / (1 + dist / 25) * rr(0.6, 1.4);
+    const w = Math.sqrt(avail) * (1 + tr * 0.4) / (1 + dist / 25) * rr(0.6, 1.4) * ECO.trailPenalty(x, p.x);
     if (w > bw) { bw = w; best = { plant: p }; }
   }
   if (!best) return false;
@@ -593,7 +598,7 @@ function driestRoomField(b) {
 }
 
 function guardAI(a, dt) {
-  if (invaders.length) { if (combatMove(a, dt)) return; }
+  if (invaders.length || ecoFoes.length) { if (combatMove(a, dt)) return; }
   const fo = world.fields.out;
   if (a.state === 'start' || a.state === 'go') {
     a.state = 'go';
@@ -637,6 +642,7 @@ function startRaid() {
   const n = clamp(Math.round(6 + ants.length * 0.18 + colony.raidsWon * 3), 6, 40);
   const side = Math.random() < 0.5 ? 1 : GW - 2;
   colony.raid = { toSpawn: n, side, t: 0, total: n, stolen: 0, killed: 0 };
+  ECO.log('formigas-de-correição atacaram o ninho');
   toast('Formigas-de-correição atacam! Toque nelas para ajudar os soldados.', 'alert', 6);
   unlockFact('correicao');
   sfx('alarm');
@@ -653,6 +659,8 @@ function updateRaid(dt) {
   }
   if (R.toSpawn <= 0 && invaders.length === 0) {
     colony.raid = null;
+    ECO.ensureStats(); colony.stats.raids++;
+    ECO.log(R.killed >= R.total * 0.5 ? 'a colônia resistiu a uma invasão' : 'as correições levaram parte da cria');
     if (R.killed >= R.total * 0.5) { colony.raidsWon++; toast(`A colônia resistiu ao ataque! ${R.killed} invasoras derrotadas.`, 'good', 5); }
     else toast(`As correições foram embora levando ${R.stolen} crias.`, 'alert', 5);
     colony.nextRaid = colony.time + DAY * rr(3, 5);
@@ -681,18 +689,19 @@ function updateInvader(a, dt) {
   }
 }
 function resolveCombat(dt) {
-  if (!invaders.length) return;
-  const cells = [], marked = invaders.some(v => v.marked > 0);
+  const foes = ecoFoes.length ? invaders.concat(ecoFoes) : invaders;
+  if (!foes.length) return;
+  const cells = [], marked = foes.some(v => v.marked > 0);
   colony.rallyT = Math.max(0, (colony.rallyT || 0) - dt);
-  for (const v of invaders) {
+  for (const v of foes) {
     if (!marked || v.marked > 0) cells.push(v.ci);
-    if (v.marked > 0) v.marked -= dt;
+    if (v.marked > 0 && !v.kind) v.marked -= dt;
     for (const a of ants) {
       if (a.caste === 'queen' && Math.abs(a.x - v.x) > 14) continue;
       const dx = a.x - v.x, dy = a.y - v.y;
       if (dx * dx + dy * dy < 81) {
         const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1);
-        v.hp -= dmgToV * dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * dt;
+        v.hp -= dmgToV * dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;
         if (a.caste === 'queen') a.hp = Math.max(1, a.hp);
         a.chew = true; v.chew = true;
         if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }
@@ -785,7 +794,7 @@ function fungusTotal() {
 }
 function growFungus(amount, near) {
   const cells = world.stats.gardenCells; if (!cells.length) return;
-  const m = clamp((colony.moist - 12) / 45, 0.15, 1.2) * (colony.waste > 4 ? 0.6 : 1);
+  const m = clamp((colony.moist - 12) / 45, 0.15, 1.2) * (colony.waste > 4 ? 0.6 : 1) * ECO.fungusTemp();
   amount *= m;
   for (let k = 0; k < 6 && amount > 0; k++) {
     let i = near != null && world.room[near] === ROOM_GARDEN && Math.random() < 0.5 ? near : pick(cells);
@@ -844,7 +853,7 @@ function updateBrood(dt) {
     if (b.carried) continue;
     const inN = world.room[b.ci] === ROOM_NURSERY;
     const speed = (inN ? 1 : 0.6) * (colony.founding ? 1.6 : 1);
-    if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
+    if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; ECO.ensureStats(); colony.stats.deathsBy['alagamento'] = (colony.stats.deathsBy['alagamento'] || 0) + 1; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
     if (b.type === 'egg') { b.t += dt * speed; if (b.t > T.egg) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
       b.hunger = Math.min(2, b.hunger + dt / 30);
@@ -908,10 +917,14 @@ function dayFactor() { // 1 = meio-dia, 0 = meia-noite
 }
 function updateWeather(dt) {
   if (colony.rainLeft > 0) {
-    colony.rainLeft -= dt; colony.rainTarget = colony.rainLeft > 4 ? 1 : 0;
-    if (colony.rainLeft <= 0) { colony.nextRain = colony.time + DAY * rr(1.6, 2.6); toast('A chuva passou. As cortadeiras voltam a marcar a trilha.', ''); }
-  } else if (colony.time > colony.nextRain && !colony.founding) {
-    colony.rainLeft = rr(30, 55); toast('Começou a chover! A água pode entrar pelos olheiros.', 'alert', 5); unlockFact('chuva');
+    colony.rainLeft -= dt; colony.rainTarget = colony.rainLeft > 4 ? (colony.stormPow || 1) : 0;
+    if (colony.rainLeft <= 0) {
+      colony.nextRain = colony.time + DAY * rr(1.6, 2.6) * ECO.rainInterval();
+      toast('A chuva passou. As cortadeiras voltam a marcar a trilha.', '');
+      if (dayFactor() > 0.5 && Math.random() < 0.4) { colony.rainbowT = 60; ECO.log('um arco-íris apareceu depois da chuva'); setTimeout(() => toast('Um arco-íris apareceu depois da chuva.', 'good'), 2500); }
+    }
+  } else if (colony.time > colony.nextRain && !colony.founding && !ECO.droughtActive()) {
+    colony.rainLeft = rr(30, 55); colony.stormPow = ECO.rainPower(); toast('Começou a chover! A água pode entrar pelos olheiros.', 'alert', 5); unlockFact('chuva');
   }
   colony.rain += (colony.rainTarget - colony.rain) * Math.min(1, dt * 0.5);
   if (colony.rain > 0.3) { trail.fill(0); colony.moist = Math.min(100, colony.moist + dt * 0.5); }
@@ -919,7 +932,7 @@ function updateWeather(dt) {
   const g = world.stats.gardenCells;
   let depth = 0; for (const i of g) depth += cy(i) - SURF; depth = g.length ? depth / g.length : 0;
   const keep = clamp(depth / 50, 0, 0.7);
-  colony.moist = Math.max(0, colony.moist - dt * 0.028 * (1 - keep) * (dayFactor() > 0.6 ? 1.3 : 0.8));
+  colony.moist = Math.max(0, colony.moist - dt * 0.028 * ECO.dryMult() * (1 - keep) * (dayFactor() > 0.6 ? 1.3 : 0.8));
   for (let x = 0; x < GW; x++) trail[x] *= Math.pow(0.97, dt);
   // água
   colony.waterT -= dt;
@@ -947,8 +960,9 @@ function updateEvents(dt) {
         plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
-        toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good');
-        unlockFact('ornitocoria');
+        ECO.ensureStats(); colony.stats.sprouts++;
+        if (s.src === 'vento') { toast('Uma semente trazida pelo vento germinou: nasceu uma muda espontânea!', 'good'); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
+        else { toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good'); unlockFact('ornitocoria'); ECO.log('a sementinha do sabiá germinou'); }
       }
     }
     colony.sprouts = colony.sprouts.filter(s => !s.done);
@@ -959,7 +973,9 @@ function updateEvents(dt) {
   // plantas rebrotam e mudas crescem
   for (const p of plants) {
     if (colony.rain > 0.4) p.wetT = Math.max(p.wetT || 0, DAY * 0.3);
-    const boost = (p.wetT || 0) > 0 ? 3 : 1;
+    const boost = ((p.wetT || 0) > 0 ? 3 : 1) * ECO.growthMult(p);
+    if (p.bloomT > 0) p.bloomT -= dt;
+    if (p.ladyT > 0) p.ladyT -= dt;
     if (p.wetT > 0) p.wetT -= dt;
     if (p.grow < 1) p.grow = Math.min(1, p.grow + dt * boost / (DAY * 0.6));
     for (const L of p.leaves) if (L.hp < 1 && L.regrow !== undefined) {
@@ -1018,10 +1034,11 @@ function simStep(dt) {
   if (colony.assignT <= 0) { assignJobs(); colony.assignT = 1.5; }
   updateWeather(dt);
   updateEvents(dt);
+  ECO.step(dt); ecoFoes = ECO.foes();
   autoPlan(dt);
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);
-  for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
+  for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
   updateBirds(dt);
@@ -1030,7 +1047,7 @@ function simStep(dt) {
   updateFx(dt);
   const before = ants.length;
   for (const a of ants) if (a.dead) {
-    colony.deaths++;
+    colony.deaths++; ECO.onDeath(a);
     if (a.carry && a.carry !== 'soil' && a.carry !== 'leaf' && a.carry !== 'petal' && a.carry !== 'fungus' && a.carry !== 'waste') {
       const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
     }

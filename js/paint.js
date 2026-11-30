@@ -304,12 +304,13 @@ function paintGrass() {
     for (let k = 0; k < n; k++) {
       const h = hash1(x * 131 + k * 17), px = x * CS + h * CS, gy = groundSmooth(px) - oy + 2;
       const len = 5 + hash1(x * 7 + k) * 13, bend = (hash1(x * 3 + k * 5) - 0.5) * 9;
-      const cols = ['#6f8d3e', '#86a24a', '#5a7a35', '#9db45c', '#a7a35a'];
-      g.strokeStyle = cols[(h * cols.length) | 0];
+      const cols = ['#6f8d3e', '#86a24a', '#5a7a35', '#9db45c', '#a7a35a'], dryC = ['#a39a55', '#b3a463', '#8f8a4c', '#c2b070', '#a08c50'];
+      const dry = typeof ECO_VIS !== 'undefined' ? ECO_VIS.dry : 0;
+      g.strokeStyle = hash1(x * 17 + k * 29) < dry * 0.75 ? dryC[(h * dryC.length) | 0] : cols[(h * cols.length) | 0];
       g.lineWidth = 1 + h * 1.3;
       g.beginPath(); g.moveTo(px, gy + 2); g.quadraticCurveTo(px + bend * 0.3, gy - len * 0.6, px + bend, gy - len); g.stroke();
     }
-    if (hash1(x * 77) > 0.93) { // florzinha
+    if (hash1(x * 77) > 0.93 - (typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom * 0.07 : 0)) { // florzinha
       const px = x * CS + 4, py = gy - 10 - hash1(x) * 6;
       g.strokeStyle = '#5a7a35'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, gy); g.lineTo(px, py); g.stroke();
       g.fillStyle = hash1(x * 5) > 0.5 ? '#f3d36b' : '#f2efe6';

@@ -17,6 +17,16 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - **Objetivos e diário.** São 12 objetivos e um diário com 25 descobertas adaptadas das referências, algumas delas escondidas no solo (âmbar, fóssil, semente...). No fim vem a revoada nupcial.
 - Ferramentas: Mover, Cavar, Câmara, Aterrar, Folhas, Regar, Plantar e pincel fino/largo. Divisão de tarefas ajustável, velocidade 1×/2×/4× e salvamento automático (`localStorage`, chave v4).
 
+## Versão 4.3: ecossistema vivo
+
+- **Estações** inspiradas no Sudeste do Brasil (sem neve), 6 dias cada: primavera (crescimento rápido, flores, mais insetos), verão (calor, chuvas fortes, tempestades e ventanias), outono (folhas caindo e tons dourados, chuvas diminuindo) e inverno (dias amenos e secos, plantas lentas, menos insetos, mais secas). As cores do campo, das folhas e das colinas mudam aos poucos.
+- **Eventos permanentes** que continuam depois de todos os objetivos, escolhidos por um diretor que considera estação, clima, hora do dia e tamanho da colônia. Comuns: folhas caindo, grilos e gafanhotos vivos, sementes trazidas pelo vento, brisas, joaninhas. Ocasionais: minhocas, aranhas, chuva forte, galhos caídos, ventanias, moscas parasitoides, frutos maduros, floração abundante, reservas de folhas, períodos favoráveis. Raros: desmoronamentos depois de chuva forte, fungo parasita no jardim, secas prolongadas, tempestades e formiga-leão. Depois de um evento sério vem um período de calma, e colônias pequenas recebem desafios mais leves.
+- **Criaturas e obstáculos de verdade:** minhocas abrem trilhas finas na terra e só são enfrentadas quando invadem uma câmara; galhos são objetos físicos que tapam olheiros, e as operárias os desmontam em pedaços; o funil da formiga-leão é evitado depois de identificado; o fungo parasita é removido aos poucos pelas jardineiras e levado à lixeira.
+- **Toque tem prioridade:** tocar numa minhoca, aranha, galho, funil ou mosca aciona só a interação, mesmo com outra ferramenta selecionada (a ferramenta continua ativa). Arrastar o pincel também não pinta sobre essas criaturas.
+- **Relatório da colônia** no menu: estação, clima, população por casta, nascimentos, mortes por causa, gráfico de população por dia, histórico e acontecimentos recentes. Saves antigos começam a registrar a partir do dia em que foram abertos, sem inventar números.
+- **14 novas descobertas** de ecossistema no diário, além das 67 existentes.
+- **Importar e exportar saves** passam a levar estações, histórico, estatísticas, eventos em andamento e obstáculos.
+
 ## Contas e save na nuvem
 
 - Menu estilo videogame: depois que as formigas escrevem o título, aparecem o jogador e **3 espaços de formigueiro** (criar com rainha ou já formado, renomear, apagar). Dá para entrar em outra conta pelo próprio menu.
@@ -40,12 +50,14 @@ js/paint.js     texturas pintadas, composição do solo, céu e grama
 js/ant-art.js   desenho de formigas, cria, plantas e pássaro
 js/audio.js     sons procedurais (WebAudio)
 js/sim.js       IA das formigas, cria, fungo, eventos
+js/eco.js       estações, diretor de eventos, criaturas, obstáculos e estatísticas
 js/content.js   curiosidades e objetivos
 js/intro.js     tela de abertura: formigas que formam o título
 js/cloud.js     contas e acesso ao Supabase (sem bibliotecas)
 js/slots.js     os 3 espaços de formigueiro (aparelho + nuvem)
 js/menu.js      menu principal estilo videogame
 js/ui.js        render, câmera, entrada, intro, HUD e salvamento
+js/report.js    relatório da colônia
 ```
 
 A versão anterior (2.0.1) continua no histórico do git.
@@ -55,6 +67,9 @@ A versão anterior (2.0.1) continua no histórico do git.
 - Santos, Cristina. *A vida secreta das formigas*. Ilustrações de Leandro Lopes. Cortez, 2010.
 - Baccaro, F. B. et al. *Guia para os gêneros de formigas do Brasil*. INPA, 2015. DOI: https://doi.org/10.5281/zenodo.32912
 - Mirex-S. *Ciclo de vida de um formigueiro*. Ficha informativa sobre cortadeiras, com apoio do Prof. L. C. Forti (UNESP).
+- Agência FAPESP: cortadeiras aceleram o corte e o transporte de folhas quando uma tempestade se aproxima.
+- Estudo sobre redes de trilhas e remoção de obstáculos por cortadeiras, *PLOS ONE*. DOI: https://doi.org/10.1371/journal.pone.0146613
+- Estudos sobre moscas forídeas parasitoides de cortadeiras (PubMed 33319958) e sobre o fungo *Escovopsis* e as defesas da colônia (PMC1617182).
 
 A simulação adapta os comportamentos e comprime o tempo biológico para fins recreativos. Os textos do diário são paráfrases e os PDFs não são redistribuídos.
 
