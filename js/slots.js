@@ -127,9 +127,78 @@ const SLOTS = (() => {
       try { await CLOUD.saveSlot(s, L.name, L.data, { day: L.day, ants: L.ants }, L.t); L.dirty = false; writeLocal(o, s, L); cloudMeta[s] = { slot: s, name: L.name, day: L.day, ants: L.ants, t: L.t }; } catch (e) { }
     }
   }
+  // Backups portáteis: somente dados do jogo, sem credenciais da conta.
+  async function exportBackup(s, fresh) {
+    const o = owner();
+    if (CLOUD.enabled && CLOUD.loggedIn) await refresh();
+    if (o !== owner()) throw Error('A conta mudou. Abra o menu novamente.');
+    const info = list().find(x => x.slot === s);
+    if (!info || info.empty) throw Error('Não há formigueiro nesse espaço.');
+    const rec = fresh ? {str:fresh,t:Date.now()} : await peek(s);
+    if (o !== owner()) throw Error('A conta mudou. Abra o menu novamente.');
+    if (!rec || (!fresh && rec.t < info.t)) throw Error('Não foi possível baixar o save mais recente. Tente novamente com internet.');
+    return {format:'meu-formigueiro-save',version:1,name:info.name,exportedAt:new Date().toISOString(),data:JSON.parse(rec.str)};
+  }
+  function parseBackup(raw) {
+    let obj; try { obj = JSON.parse(raw); } catch { throw Error('Arquivo JSON inválido.'); }
+    const wrapped = obj && obj.format === 'meu-formigueiro-save';
+    if (wrapped && obj.version !== 1) throw Error('Versão de backup incompatível.');
+    const p = wrapped ? obj.data : obj;
+    const fail = () => { throw Error('Arquivo incompatível ou save danificado.'); };
+    if (!p || p.v !== 4 || !Number.isFinite(p.seed) || !p.colony || !Number.isFinite(p.colony.time) || p.colony.time < 0) fail();
+    const w = p.gw ?? 220, h = p.gh ?? 132, n = w*h;
+    if (!((w===360 && h===180)||(w===220 && h===132))) fail();
+    for (const [k,max] of [['cell',4],['room',4],['plan',1],['fungus',20],['junk',4]]) {
+      if (k==='junk' && p[k]==null) continue;
+      if (typeof p[k] !== 'string' || p[k].length > n*8) fail();
+      let total=0;
+      for (const run of p[k].split(',')) {
+        if (!/^\d+(x[1-9]\d*)?$/.test(run)) fail();
+        const [v,count='1']=run.split('x');
+        if (+v>max || !Number.isSafeInteger(+count)) fail();
+        total+=+count; if(total>n) fail();
+      }
+      if(total!==n) fail();
+    }
+    const validCell = i => Number.isInteger(i) && i>=0 && i<n;
+    const finite = x => typeof x==='number' && Number.isFinite(x);
+    if (!Array.isArray(p.ants)||p.ants.length>320||!p.ants.every(a=>Array.isArray(a)&&['min','med','sol','queen'].includes(a[0])&&['forage','dig','garden','nurse','guard','queen','idle'].includes(a[1])&&finite(a[2])&&finite(a[3])&&typeof a[4]==='string'&&validCell(a[5]))) fail();
+    if (!Array.isArray(p.brood)||p.brood.length>320||!p.brood.every(b=>Array.isArray(b)&&['egg','larva','pupa'].includes(b[0])&&validCell(b[1])&&finite(b[2])&&finite(b[3]))) fail();
+    if (!Array.isArray(p.plants)||p.plants.length>100||!p.plants.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&['arbusto','flor','capim','muda'].includes(a[1])&&finite(a[2])&&finite(a[3])&&Array.isArray(a[4])&&a[4].every(finite))) fail();
+    if (p.treasure!=null && (!Array.isArray(p.treasure)||!p.treasure.every(validCell))) fail();
+    if (p.piles!=null && (!Array.isArray(p.piles)||!p.piles.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&finite(a[1])))) fail();
+    if (p.carc!=null && (!Array.isArray(p.carc)||!p.carc.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&['gafanhoto','borboleta'].includes(a[1])&&finite(a[2])&&finite(a[3])&&a[3]>0))) fail();
+    for(const k of ['found','goalsDone']) if(p.colony[k]!=null&&(!Array.isArray(p.colony[k])||!p.colony[k].every(x=>typeof x==='string'))) fail();
+    if(p.colony.weights && !['forage','dig','garden','nurse'].every(k=>finite(p.colony.weights[k])&&p.colony.weights[k]>=0&&p.colony.weights[k]<=4)) fail();
+    // Nunca importar campos que possam alterar o protótipo ou inserir credenciais.
+    delete p.colony.__proto__; delete p.colony.constructor; delete p.colony.prototype;
+    p.colony.raid=null;
+    const name=String(wrapped ? obj.name || 'Formigueiro importado' : 'Formigueiro importado').trim().slice(0,24)||'Formigueiro importado';
+    return {name,str:JSON.stringify(p),...metaOf(JSON.stringify(p))};
+  }
+  async function importBackup(s, raw) {
+    const rec=parseBackup(raw), o=owner();
+    if (!Number.isInteger(s)||s<1||s>N) throw Error('Escolha um espaço válido.');
+    if (CLOUD.enabled && CLOUD.loggedIn) {
+      await refresh();
+      if(status==='offline') throw Error('Conecte-se à internet para confirmar que o espaço está livre na nuvem.');
+    }
+    if(o!==owner()) throw Error('A conta mudou. Abra o menu novamente.');
+    if(readLocal(o,s)||cloudMeta[s]||s===current&&typeof S!=='undefined'&&S.mode==='play') throw Error('Esse espaço já está ocupado. Escolha um espaço vazio.');
+    const record={name:rec.name,t:Date.now(),day:rec.day,ants:rec.ants,data:rec.str,dirty:o!==GUEST};
+    // Não usar writeLocal aqui: é necessário informar caso falhe por falta de espaço.
+    try { localStorage.setItem(key(o,s),JSON.stringify(record)); } catch { throw Error('Não foi possível salvar o backup neste aparelho.'); }
+    if (o!==GUEST) {
+      try {
+        await CLOUD.saveSlot(s,record.name,record.data,{day:record.day,ants:record.ants},record.t);
+        record.dirty=false; writeLocal(o,s,record); cloudMeta[s]={slot:s,name:record.name,day:record.day,ants:record.ants,t:record.t};
+      } catch { setStatus('offline'); }
+    }
+    return {name:rec.name,pending:record.dirty};
+  }
   migrateLegacy();
   return {
-    N, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf,
+    N, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, importBackup,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },
     get hasPending() { return pending || pushing; },

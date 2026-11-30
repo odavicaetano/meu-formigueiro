@@ -166,6 +166,7 @@ const MENU = (() => {
     if (act === 'account') return openAccount();
     if (act === 'how') return openHow(0);
     if (act === 'cfg') return openSettings();
+    if (act === 'saves') return openSaveTransfer();
     if (act === 'new') return newForm(slot);
     if (act === 'cancel') return render();
     if (act === 'rename') return renameForm(slot);

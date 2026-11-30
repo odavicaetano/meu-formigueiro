@@ -622,3 +622,9 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 @media (max-width: 420px) {
   .top-left { top: calc(8px + var(--st) + var(--bar-h) + 8px); right: calc(8px + var(--sr)); }
 }
+
+/* Backups portáteis */
+.menu-foot { flex-wrap: wrap; justify-content:center; }
+#sheet #saveExportSlot, #sheet #saveImportSlot, #sheet #saveFile { width:100%; max-width:100%; color:var(--ink); font:inherit; background:var(--paper-solid); border:1.5px solid var(--line); border-radius:10px; padding:9px; }
+#sheet #saveExportBtn, #sheet #saveImportBtn, #sheet #saveGoHome { width:100%; }
+#sheet #saveImportBtn:disabled { opacity:.5; cursor:default; }
