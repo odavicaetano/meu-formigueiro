@@ -129,7 +129,7 @@ function updateTitle(dt) {
   const A = title.ants, M = 24;
   let pending = 0;
   for (const a of A) {
-    if (a.state === 'hold') { a.moving = false; a.gait += dt * 13.2; continue; }
+    if (a.state === 'hold') { a.moving = false; a.gait += dt * 15.5; continue; }
     if (a.state === 'flee') {
       a.v = Math.min(a.v * (1 + dt * 1.5), 420);
       a.x += Math.cos(a.h) * a.v * dt; a.y += Math.sin(a.h) * a.v * dt; a.gait += a.v * dt / (a.s * 2.4); a.moving = true;
@@ -149,19 +149,19 @@ function updateTitle(dt) {
       const dir = Math.atan2(dy, dx) + wig;
       a.x += Math.cos(dir) * step; a.y += Math.sin(dir) * step;
       if (d > 3) a.h += angDiff(a.h, dir) * Math.min(1, dt * 8);
-      a.gait += step / (a.s * 2.4); a.moving = true;
+      a.gait += dt * 19; a.moving = true;
       continue;
     }
     // vagando pela tela
     if (a.state === 'go') { a.delay -= dt; pending++; }
-    if (a.pause > 0) { a.pause -= dt; a.moving = false; a.gait += dt * 13.2; continue; }
-    if (Math.random() < dt * 0.12) { a.pause = rr(0.3, 1.4); continue; }
+    if (a.pause > 0) { a.pause -= dt; a.moving = false; a.gait += dt * 15.5; continue; }
+    if (Math.random() < dt * 0.12) { a.pause = rr(0.3, 1.4); a.moving = false; a.gait += dt * 15.5; continue; }
     a.turn = clamp(a.turn + rr(-7, 7) * dt, -2.4, 2.4);
     a.h += a.turn * dt;
     if (a.x < M || a.x > SW - M || a.y < M || a.y > SH - M) a.h += angDiff(a.h, Math.atan2(SH / 2 - a.y, SW / 2 - a.x)) * Math.min(1, dt * 3);
     const v = a.v * clamp(Math.min(SW, SH) / 700, 0.7, 1.2);
     a.x += Math.cos(a.h) * v * dt; a.y += Math.sin(a.h) * v * dt;
-    a.gait += v * dt / (a.s * 2.4); a.moving = true;
+    a.gait += dt * 19; a.moving = true;
   }
   if (title.stage === 'form') {
     title.formT += dt;
@@ -178,7 +178,7 @@ function updateTitle(dt) {
 function tinyAntShape(g, gait, amp, w) {
   const hips = [1.0, 0.2, -0.6], feet = [[3.4, 3.0], [0.4, 3.9], [-3.2, 3.3]];
   g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = '#4a2615'; g.fillStyle = '#3a1b0d'; g.lineWidth = 0.62;
+  g.strokeStyle = '#4a2615'; g.fillStyle = '#3a1b0d'; g.lineWidth = 0.76;
   g.beginPath();
   for (let i = 0; i < 3; i++) for (let sd = -1; sd <= 1; sd += 2) {
     const sw = Math.sin(gait + ((i + (sd > 0 ? 1 : 0)) % 2) * Math.PI) * amp;
@@ -206,7 +206,7 @@ function buildAntSheet() {
   for (let f = 0; f < WALK_FRAMES + IDLE_FRAMES; f++) {
     g.setTransform(ppu, 0, 0, ppu, f * fw + ox, oy);
     if (f < WALK_FRAMES) tinyAntShape(g, f / WALK_FRAMES * TAU, 1.15, Math.sin(f) * 0.2);
-    else tinyAntShape(g, (f - WALK_FRAMES) / IDLE_FRAMES * TAU, 0.46, Math.sin((f - WALK_FRAMES) / IDLE_FRAMES * TAU) * 0.35);
+    else tinyAntShape(g, (f - WALK_FRAMES) / IDLE_FRAMES * TAU, 0.9, Math.sin((f - WALK_FRAMES) / IDLE_FRAMES * TAU) * 0.35);
   }
   Object.assign(antSheet, { c, ppu, fw, fh, ox, oy });
 }
