@@ -686,3 +686,19 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet #restoreChoose small { color:#fff8ee; opacity:.94; }
 .slot-tools button[data-act="import"] { background:var(--accent); color:#fff8ee; border-color:var(--accent-dark); }
 .slot-tools button[data-act="import"]:hover { background:var(--accent-dark); }
+
+/* Configurações por formigueiro: uma engrenagem e ações sob demanda. */
+.slot .slot-tools { position:absolute; top:10px; right:10px; margin:0; transform:none; z-index:4; }
+.slot .slot-settings { width:36px;height:36px;min-height:36px;background:var(--paper-solid);color:var(--ink);border:1px solid var(--line);border-radius:10px; }
+.slot .slot-settings svg { width:20px;height:20px; }
+.slot .slot-settings[aria-expanded="true"] { background:var(--accent);color:#fff8ee;border-color:var(--accent-dark); }
+.slot.settings-open { z-index:6;transform:none; }
+.slot-settings-panel[hidden] { display:none !important; }
+.slot-settings-panel { position:absolute;top:calc(100% + 6px);right:0;display:grid;gap:3px;width:170px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--paper-solid);box-shadow:0 6px 18px rgba(48,30,14,.25); }
+.slot-settings-panel button { display:flex;justify-content:flex-start;gap:9px;min-height:36px;padding:7px 10px;font-size:13px;border:0;border-radius:7px;box-shadow:none;background:transparent;color:var(--ink);text-align:left; }
+.slot-settings-panel button svg { width:16px;height:16px;flex:none; }
+.slot-settings-panel button:hover { background:#e9dfc6; }
+.slot-settings-panel button[data-act="import"] { background:var(--accent);color:#fff8ee; }
+.slot-settings-panel button[data-act="import"]:hover { background:var(--accent-dark); }
+.slot-settings-panel button.slot-delete-action { color:var(--danger); }
+@media(max-width:700px){.slot:not(.empty):not(.editing) .slot-tools{position:absolute;top:7px;right:7px;transform:none;margin:0;}.slot:not(.empty):not(.editing) .plate{padding-right:45px;}.slot .slot-settings{width:34px;height:34px;min-height:34px;}}
