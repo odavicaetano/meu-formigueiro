@@ -1333,11 +1333,11 @@ const ACHIEVEMENT_TITLES = {
   pop250:'250 formigas', day40:'Quarenta dias de história', birth1000:'Mil novas vidas',
   day80:'Oitenta dias de história', day120:'Um legado vivo', isolar_residuos:'Higiene subterrânea'
 };
-function achievementTitle(g){return ACHIEVEMENT_TITLES[g.id] || g.text.replace(/<[^>]+>/g,'');}
+function achievementTitle(g){return g.title || ACHIEVEMENT_TITLES[g.id] || g.text.replace(/<[^>]+>/g,'');}
 function achievementBadge(){return '<span class="achievement-badge" aria-hidden="true">'+svg('achievement')+'</span>';}
 function openAchievements(){
   const done=new Set(colony.goalsDone), completed=GOALS.filter(g=>done.has(g.id)), pending=GOALS.filter(g=>!done.has(g.id));
-  const entry=(g,unlocked)=>`<div class="achievement-entry ${unlocked?'unlocked':'locked'}">${unlocked?achievementBadge():'<span class="achievement-badge" aria-hidden="true">'+svg('objectives')+'</span>'}<div class="achievement-copy"><small>${unlocked?'Desbloqueada':'A conquistar'}</small><b>${esc(achievementTitle(g))}</b><span>${g.text}</span>${unlocked?'':`<small>${g.prog()}</small>`}</div></div>`;
+  const entry=(g,unlocked)=>`<div class="achievement-entry ${unlocked?'unlocked':'locked'}">${unlocked?achievementBadge():'<span class="achievement-badge" aria-hidden="true">'+svg('objectives')+'</span>'}<div class="achievement-copy"><small>${unlocked?'Desbloqueada':'A conquistar'}${g.category?' · '+esc(g.category):''}</small><b>${esc(achievementTitle(g))}</b><span>${g.text}</span>${unlocked?'':`<small>${g.prog()}</small>`}</div></div>`;
   openModal(`<div class="achievement-heading">${achievementBadge()}<div><h2>Conquistas</h2><p class="small-note">${completed.length} de ${GOALS.length} desbloqueadas</p></div></div><progress class="achievement-progress" aria-label="Conquistas desbloqueadas" value="${completed.length}" max="${GOALS.length}"></progress><div class="achievement-gallery">${completed.length?'<h3>Desbloqueadas</h3>'+completed.map(g=>entry(g,true)).join(''):'<p class="small-note">Complete os objetivos da colônia para conquistar seus primeiros escudos.</p>'}${pending.length?'<h3>A conquistar</h3>'+pending.map(g=>entry(g,false)).join(''):''}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`,()=>{$('mClose').onclick=closeModal;});
 }
 function onGoal(g) {
@@ -1345,7 +1345,7 @@ function onGoal(g) {
   const freshFact=g.fact && FACTS[g.fact] && !colony.found.includes(g.fact);
   if (g.fact) unlockFact(g.fact,false);
   toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5);
-  piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
+  if(g.bonus!==false)piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }
 function showInspect(a) {
   const el = $('inspect'); el.hidden = false;

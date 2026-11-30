@@ -44,7 +44,7 @@ const ECO = (() => {
   function ensureStats() {
     const s = colony.stats && typeof colony.stats === 'object' ? colony.stats : (colony.stats = {});
     if (!s.deathsBy || typeof s.deathsBy !== 'object') s.deathsBy = {};
-    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost'])
+    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest'])
       if (typeof s[k] !== 'number') s[k] = 0;
     if (typeof s.peakPop !== 'number') s.peakPop = ants.length;
     if (typeof s.genBase !== 'number') s.genBase = colony.born || 0;
@@ -613,7 +613,7 @@ const ECO = (() => {
       if (src.length) { const s = pick(src), n = s + pick([1, -1, GW, -GW]); if (world.room[n] === ROOM_GARDEN && world.cell[n] === DUG) world.infect[n] = Math.min(255, world.infect[n] + 120); }
     }
     if (colony.infectionOn && total === 0) {
-      colony.infectionOn = 0; colony.stats.recoveries++;
+      colony.infectionOn = 0; colony.stats.recoveries++; colony.stats.infectionRecovered++;
       log('o jardim de fungos se recuperou da contaminação');
       toast('O jardim de fungos se recuperou! As jardineiras removeram toda a contaminação.', 'good');
     }
@@ -876,7 +876,7 @@ const ECO = (() => {
     colony.stormSoon = colony.rainLeft <= 0 && until > 0 && until < 25 && !droughtActive() ? 1 : 0;
     if (colony.stormSoon && foragersOutside() >= 2) unlockFact('tempestade');
     if (colony.rain > 0.85) colony.lastHeavyRain = colony.time;
-    if (colony.droughtOn && !droughtActive()) { colony.droughtOn = 0; log('a seca terminou'); toast('A seca terminou. As chuvas devem voltar aos poucos.', 'good'); }
+    if (colony.droughtOn && !droughtActive()) { colony.droughtOn = 0; if(fungusTotal()>0&&queen&&!queen.dead)colony.stats.droughtSurvived++; log('a seca terminou'); toast('A seca terminou. As chuvas devem voltar aos poucos.', 'good'); }
     if (colony.rainbowT > 0) colony.rainbowT -= dt;
     // criaturas
     for (const w of worms) updateWorm(w, dt);

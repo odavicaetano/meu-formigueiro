@@ -364,3 +364,49 @@ GOALS.push(
 // Descoberta por ação, não por tempo. Aterramento é uma adaptação do manejo sanitário.
 FACTS.higiene_subterranea={cat:'Arquitetura',t:'Higiene subterrânea',d:'Saúvas isolam resíduos em câmaras separadas do jardim de fungos, reduzindo riscos de contaminação. Ninhos também podem ter câmaras preenchidas com terra. No jogo, aterrar uma lixeira é uma forma simplificada de isolar os resíduos.'};
 GOALS.push({id:'isolar_residuos',text:'<b>Higiene subterrânea</b>: isole resíduos aterrando uma lixeira usada',check:()=> (colony.buriedWaste||0)>0,prog:()=> (colony.buriedWaste||0)>0?'Concluído':'Construa outra lixeira antes de aterrar a usada',fact:'higiene_subterranea'});
+
+
+// Desafios ecológicos: metas do simulador, não limiares biológicos reais.
+const achievementMetric = key => Math.max(0, Number(colony.stats?.[key]) || 0);
+const gardenCoverage = () => world.stats.gardenCells.length >= 8 ? 100*fungusTotal()/world.stats.gardenCells.length : 0;
+const chamberCount = type => world.chambers.filter(c=>c.type===type&&c.cells.length>=4&&c.cells.some(i=>world.fields.out[i]!==UNREACH)).length;
+function ecoAchievement(id,title,category,text,target,measure,unit='',fact=null){
+  return {id,title,category,text,bonus:false,fact,check:()=>measure()>=target-1e-7,
+    prog:()=>`${Math.min(target,Math.floor(measure()+1e-7))}/${target}${unit?' '+unit:''}`};
+}
+const metric = key => () => achievementMetric(key);
+const ec=ecoAchievement;
+GOALS.push(
+  ec('eco_fungus25','Primeira colheita','Cultivo e alimentação','Preencha 25% de um jardim com pelo menos 8 células',25,gardenCoverage,'%','agricultoras'),
+  ec('eco_fungus75','Jardim exuberante','Cultivo e alimentação','Preencha 75% de um jardim com pelo menos 8 células',75,gardenCoverage,'%'),
+  ec('eco_garden_stable','Colheita constante','Cultivo e alimentação','Mantenha o jardim acima de 50% por 1 dia de jogo consecutivo',DAY,metric('gardenStableBest'),'s','umidade'),
+  ec('eco_garden_3','Fazenda subterrânea','Cultivo e alimentação','Tenha 3 jardins conectados à superfície, com ao menos 4 células cada',3,()=>chamberCount(ROOM_GARDEN),'jardins'),
+  ec('eco_leaf25','Pequenas agricultoras','Coleta e exploração','Entregue 25 cargas de folhas ou pétalas ao jardim',25,metric('leafDelivered'),'cargas','trilha'),
+  ec('eco_leaf150','Carreiro em movimento','Coleta e exploração','Entregue 150 cargas de folhas ou pétalas ao jardim',150,metric('leafDelivered'),'cargas'),
+  ec('eco_leaf500','Cortadeiras incansáveis','Coleta e exploração','Entregue 500 cargas de folhas ou pétalas ao jardim',500,metric('leafDelivered'),'cargas'),
+  ec('eco_far5','Além do horizonte','Coleta e exploração','Entregue 5 cargas coletadas a 60 células ou mais da entrada mais próxima',5,metric('farDelivered'),'cargas'),
+  ec('eco_edges','De ponta a ponta','Coleta e exploração','Traga alimento das duas extremidades do terreno',2,()=>Number(achievementMetric('edgeLeft')>0)+Number(achievementMetric('edgeRight')>0),'lados'),
+  ec('eco_petal','Colheita florida','Coleta e exploração','Entregue 5 cargas de pétalas ao jardim',5,metric('petalDelivered'),'cargas','semente'),
+  ec('eco_recycle','Reciclagem natural','Coleta e exploração','Entregue 10 porções de restos de insetos ao jardim',10,metric('morselDelivered'),'porções','restos'),
+  ec('eco_nurse20','Babás dedicadas','Cuidado com a colônia','Alimente larvas 20 vezes',20,metric('larvaFeeds'),'refeições','larvas'),
+  ec('eco_nurse100','Uma infância bem cuidada','Cuidado com a colônia','Alimente larvas 100 vezes',100,metric('larvaFeeds'),'refeições'),
+  ec('eco_rescue_brood','Pequenos sobreviventes','Cuidado com a colônia','Resgate 3 crias de células alagadas para locais secos',3,metric('broodRescued'),'crias'),
+  ec('eco_generations','Gerações que se sucedem','Cuidado com a colônia','Acompanhe 5 marcos de geração registrados no histórico',5,metric('generations'),'gerações','ciclo'),
+  ec('eco_waste10','Faxina do ninho','Higiene e arquitetura','Deposite 10 unidades de resíduos em lixeiras subterrâneas',10,metric('wasteDelivered'),'unidades','lixo'),
+  ec('eco_waste50','Guardiãs da higiene','Higiene e arquitetura','Deposite 50 unidades de resíduos em lixeiras subterrâneas',50,metric('wasteDelivered'),'unidades'),
+  ec('eco_exits4','Rede de saídas','Higiene e arquitetura','Abra 4 olheiros para a superfície',4,()=>world.stats.olheiros,'entradas'),
+  ec('eco_nursery2','Berçários em expansão','Higiene e arquitetura','Tenha 2 berçários conectados à superfície, com ao menos 4 células cada',2,()=>chamberCount(ROOM_NURSERY),'berçários'),
+  ec('eco_infection','Jardim recuperado','Resiliência e defesa','Supere 1 contaminação do jardim de fungos',1,metric('infectionRecovered'),'recuperação','fungo_parasita'),
+  ec('eco_obstacles','Caminho livre','Resiliência e defesa','Remova 3 obstáculos, entre galhos e armadilhas',3,metric('obstacles'),'obstáculos','trilhas'),
+  ec('eco_repels','Defensoras vigilantes','Resiliência e defesa','Afaste 3 ameaças do ecossistema',3,metric('repelled'),'ameaças'),
+  ec('eco_rescue_ants','Ninguém fica para trás','Resiliência e defesa','Resgate 5 formigas isoladas por desmoronamentos',5,metric('rescued'),'formigas','reconstrucao'),
+  ec('eco_drought','Depois da seca','Resiliência e defesa','Atravesse um período de seca com fungo vivo ao final',1,metric('droughtSurvived'),'seca','seca'),
+  ec('eco_plant5','Mãos verdes','Ecossistema','Plante 5 mudas usando a ferramenta Plantar',5,metric('plantsPlanted'),'mudas'),
+  ec('eco_sprouts3','O jardim se renova','Ecossistema','Observe 3 germinações espontâneas no terreno',3,metric('sprouts'),'mudas','dispersao'),
+  ec('eco_year','Quatro estações','Ecossistema','Complete um ciclo de 24 dias de jogo',YEAR_DAYS*DAY,()=>colony.time,'s','estacoes'),
+  ec('eco_diary20','Olhos de naturalista','Ecossistema','Desbloqueie 20 descobertas no diário',20,()=>new Set(colony.found||[]).size,'descobertas')
+);
+for(const [id,seconds] of [['eco_garden_stable',DAY],['eco_year',YEAR_DAYS*DAY]]){
+  const g=GOALS.find(g=>g.id===id);
+  g.prog=()=>{const elapsed=id==='eco_year'?colony.time:achievementMetric('gardenStableBest');return `${Math.floor(Math.min(1,elapsed/seconds)*100)}% · ${Math.min(seconds/DAY,elapsed/DAY).toFixed(1)}/${seconds/DAY} dia(s)`;};
+}

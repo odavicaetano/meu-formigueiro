@@ -416,11 +416,26 @@ function forageAI(a, dt) {
       if (r===1) {
         // Parte da carga inicia o cultivo assim que chega; o restante é processado pelas jardineiras.
         if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG)growFungus(a.carry==='morsel'?.9:.55,a.ci);
+        if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG){
+          if(a.carry==='leaf'||a.carry==='petal')recordEcoAchievement('leafDelivered');
+          if(a.carry==='petal')recordEcoAchievement('petalDelivered');
+          if(a.carry==='morsel')recordEcoAchievement('morselDelivered');
+          if(a.lastFood&&Number.isFinite(a.tx)){
+            const x=a.tx, exits=world.entrances;
+            if(exits.length&&exits.every(e=>Math.abs(e-x)>=60))recordEcoAchievement('farDelivered');
+            if(x<GW*.15)recordEcoAchievement('edgeLeft');
+            if(x>=GW*.85)recordEcoAchievement('edgeRight');
+          }
+        }
         colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null;
       }
       else wander(a, dt);
     }
   }
+}
+function recordEcoAchievement(key,amount=1){
+  if(!colony.stats)ECO.ensureStats();
+  colony.stats[key]=(Number(colony.stats[key])||0)+amount;
 }
 function dropCarc(a) { if (a.carc) a.carc.claims = Math.max(0, a.carc.claims - 1); a.carc = null; }
 // um inseto chega ao fim da vida perto do ninho (raro, de leve)
@@ -610,7 +625,7 @@ function gardenAI(a, dt) {
     if (r === 1) {
       if (useRoom) {
         const free = a.bin.cells.filter(i => world.junk[i] < 4);
-        if (free.length) { const i = pick(free); world.junk[i]++; colony.trash++; a.carry = null; a.state = 'go'; a.bin = null; }
+        if (free.length) { const i = pick(free); world.junk[i]++; colony.trash++; recordEcoAchievement('wasteDelivered'); a.carry = null; a.state = 'go'; a.bin = null; }
         else { a.bin = null; }
       }
       else { a.tx = clamp((a.ci % GW) + (Math.random() < 0.5 ? -16 : 16), 2, GW - 3); a.state = 'dumpWaste'; }
@@ -671,6 +686,7 @@ function nurseAI(a, dt) {
         const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
         const spots = home ? home.cells.filter(i => world.water[i] < 0.2) : [];
         const ci = spots.length ? pick(spots) : a.ci;
+        if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
       }
       a.carry = null; a.state = 'decide';
@@ -683,7 +699,7 @@ function nurseAI(a, dt) {
     const b = a.task && a.task.b;
     if (!b || !brood.includes(b)) { a.carry = null; a.state = 'decide'; return; }
     const r = follow(a, dt, fieldOfCell(b.ci));
-    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
+    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; recordEcoAchievement('larvaFeeds'); b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
     else if (r === 2) { a.carry = null; clearFeed(a); a.state = 'decide'; }
   } else if (st === 'rest') {
     a.t -= dt;
@@ -1192,6 +1208,10 @@ function simStep(dt) {
   updateBirds(dt);
   updateBrood(dt);
   consumeFood(dt);
+  // Progresso em tempo de simulação; pausa e recarga não contam tempo real.
+  const st=colony.stats,gc=world.stats.gardenCells;
+  if(gc.length>=8&&fungusTotal()>=gc.length*.5){st.gardenStable=(st.gardenStable||0)+dt;st.gardenStableBest=Math.max(st.gardenStableBest||0,st.gardenStable);}
+  else st.gardenStable=0;
   updateFx(dt);
   const before = ants.length;
   for (const a of ants) if (a.dead) {
