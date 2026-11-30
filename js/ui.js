@@ -29,6 +29,7 @@ const ICON = {
   play: '<path d="m8 5 11 7-11 7z"/>',
   tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   howto: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.6M12 17.2h.01"/>',
+  objectives: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<path d="M4 12v8h16v-8M12 3v12M8 11l4 4 4-4"/><path d="M4 8h3M17 8h3"/>',
@@ -830,7 +831,7 @@ function buildHUD() {
   $('btnPause').onclick = togglePause;
   $('btnTasks').onclick = () => { closeQuickMenu(); sfx('click'); openTasks(); };
   $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
-  $('btnMenu').onclick = e => { e.stopPropagation(); toggleQuickMenu(); };
+  $('btnMenu').onclick = e => { e.stopPropagation(); setGoalPanel('closed'); toggleQuickMenu(); };
   // pincel fino/largo como opção das ferramentas de desenho
   for (const b of $('brushSeg').querySelectorAll('button')) {
     b.innerHTML = svg(b.dataset.brush === '1' ? 'brush1' : 'brush2') + `<span>${b.dataset.brush === '1' ? 'Fino' : 'Largo'}</span>`;
@@ -838,8 +839,16 @@ function buildHUD() {
   }
   buildQuickMenu();
   refreshAccountBtn();
-  if (matchMedia('(max-width: 700px)').matches) { $('goals').classList.add('collapsed'); $('goalsToggle').textContent = '+'; }
-  $('goalsToggle').onclick = () => { $('goals').classList.toggle('collapsed'); $('goalsToggle').textContent = $('goals').classList.contains('collapsed') ? '+' : '–'; };
+  $('goalsToggle').querySelector('.goals-icon').innerHTML = svg('objectives');
+  $('goalsToggle').querySelector('.goals-chevron').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+  $('goalsToggle').onclick = () => {
+    audioInit(); sfx('click');
+    if (goalPanelMode === 'manual') setGoalPanel('closed');
+    else if (goalPanelMode === 'auto') setGoalPanel('manual');
+    else { closeQuickMenu(); setGoalPanel('manual'); }
+  };
+  $('goals').addEventListener('pointerenter', () => { if(goalPanelMode==='auto') setGoalPanel('manual'); });
+  $('goals').addEventListener('focusin', () => { if(goalPanelMode==='auto') setGoalPanel('manual'); });
   $('btnRevoada').onclick = revoada;
   refreshTools();
 }
@@ -966,8 +975,24 @@ function closeQuickMenu() {
   m.classList.remove('open'); $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
   setTimeout(() => { if (!m.classList.contains('open')) m.hidden = true; }, 180);
 }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#quickMenu, #btnMenu')) closeQuickMenu(); });
-addEventListener('keydown', e => { if (e.key === 'Escape') closeQuickMenu(); });
+let goalPanelMode = 'closed', goalPanelTimer = null;
+function setGoalPanel(mode) {
+  clearTimeout(goalPanelTimer);
+  goalPanelMode = mode;
+  const open = mode !== 'closed', p = $('goals'), b = $('goalsToggle');
+  p.classList.toggle('collapsed', !open);
+  p.inert = !open; p.setAttribute('aria-hidden', String(!open));
+  b.setAttribute('aria-expanded', String(open));
+  if (mode === 'auto') goalPanelTimer = setTimeout(() => { if(goalPanelMode==='auto') setGoalPanel('closed'); }, 7000);
+}
+function previewGoals() {
+  if(S.mode==='play' && goalPanelMode!=='manual' && $('quickMenu').hidden && $('modal').hidden) setGoalPanel('auto');
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#quickMenu, #btnMenu')) closeQuickMenu();
+  if (!e.target.closest('.goals-wrap')) setGoalPanel('closed');
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); } });
 function togglePause() { S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); if (S.paused) toast('Jogo pausado.'); }
 function updateHUD() {
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
@@ -986,10 +1011,10 @@ function updateHUD() {
   if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
 }
 function updateGoals() {
-  const list = $('goalList'); let html = '', shown = 0, firstOpen = true;
+  const list = $('goalList'); let html = '', shown = 0, firstOpen = true, completed = false;
   for (const g of GOALS) {
     const done = colony.goalsDone.includes(g.id);
-    if (!done && g.check()) { colony.goalsDone.push(g.id); onGoal(g); }
+    if (!done && g.check()) { colony.goalsDone.push(g.id); onGoal(g); completed = true; }
   }
   const done = GOALS.filter(g => colony.goalsDone.includes(g.id));
   const lastDone = done.slice(-1);
@@ -1001,6 +1026,9 @@ function updateGoals() {
   }
   if (!shown) html += `<li class="current"><span class="box"></span><span>Todos os marcos concluídos! Continue explorando, criando novas gerações e fazendo revoadas.</span></li>`;
   if (list.innerHTML !== html) list.innerHTML = html;
+  const progress = done.length + '/' + GOALS.length;
+  if ($('goalsProgress').textContent !== progress) $('goalsProgress').textContent = progress;
+  if(completed) previewGoals();
   $('btnRevoada').hidden = !colony.goalsDone.includes('pop120') || colony.revoadaT > colony.time;
 }
 function onGoal(g) {
@@ -1473,6 +1501,7 @@ async function goMenu() {
     toast(CLOUD.enabled && CLOUD.loggedIn && SLOTS.status === 'offline' ? 'Progresso salvo neste aparelho (vai para a nuvem quando a conexão voltar).' : 'Progresso salvo.', 'good');
   }
   clearTimeout(menuHideTimer);
+  setGoalPanel('closed');
   S.mode = 'menu'; S.paused = false; $('hud').hidden = true; $('menu').hidden = false;
   hideInspect();
   titleReturn();
@@ -1484,6 +1513,7 @@ function enterPlay() {
   titleExit();
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
   selectTool('hand'); refreshAccountBtn(); closeQuickMenu();
+  setGoalPanel('closed'); updateGoals(); previewGoals();
 }
 function startColony(kind) {
   newGame(kind);
