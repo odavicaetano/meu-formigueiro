@@ -430,7 +430,7 @@ const ECO = (() => {
     g.fillStyle = 'rgba(60,40,22,.6)'; for (let k = 0; k < 4; k++) { ellipse(g, -L + (k + 0.5) * (2 * L / 4), 0, 1, 0.6); g.fill(); }
     if(b.state==='rest'){
       const sc=scale(),pad=Math.max(3,4/sc);
-      g.strokeStyle='rgba(255,252,235,.83)';g.lineWidth=1.4/sc;
+      g.strokeStyle=b.called?'rgba(255,252,235,.65)':'rgba(255,252,235,.43)';g.lineWidth=1.1/sc;
       g.setLineDash([4/sc,4/sc]);g.beginPath();
       g.roundRect(-L-pad,-11-pad,2*L+2*pad,16+2*pad,Math.min(6,pad+2));g.stroke();g.setLineDash([]);
     }
@@ -723,6 +723,7 @@ const ECO = (() => {
         jobs.push([ch, 'weed', Math.min(4, 1 + ants.filter(a => a.job === 'garden').length)]);
       }
     }
+    jobs.sort((a,b)=>Number(!!b[0].called)-Number(!!a[0].called));
     for (const [T, kind, want] of jobs) {
       let have = busy.get(T) || 0;
       if (have >= want) continue;
@@ -740,7 +741,7 @@ const ECO = (() => {
   }
   function choreAI(a, dt) {
     const c = a.chore, T = c.target;
-    if (!T || !alive(T)) { a.chore = null; return false; }
+    if (!T || !alive(T)) { if(a.carry==='twig')a.carry=null;a.chore = null; return false; }
     if (c.kind === 'weed') {
       if (c.st === 'go') { const r = follow(a, dt, T.field); if (r === 1) { c.st = 'work'; c.t = 2.2; } else if (r === 2) a.chore = null; return !!a.chore; }
       a.chew = true; c.t -= dt; wander(a, dt * 0.4, ROOM_GARDEN);
@@ -804,14 +805,14 @@ const ECO = (() => {
   function hit(w, tol) {
     const e = entityAt(w.x, w.y, tol); if (!e) return false;
     if (e.kind === 'worm') {
-      if (e.inGallery) { rallyFoe(e); toast('As defensoras estão indo expulsar a minhoca.', 'alert'); }
-      else toast('Essa minhoca está só cavando a terra. Ela até ajuda a arejar o solo.');
-      unlockFact('minhoca');
-    } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); toast('Alarme! As defensoras estão indo afastar a aranha.', 'alert'); } }
-    else if (e.kind === 'branch') { if (!e.called) { e.called = true; sfx('rally'); toast('As operárias vão se reunir para desmontar o galho em pedacinhos.'); } }
-    else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; sfx('rally'); unlockFact('formigaleao'); toast('As operárias vão aterrar o funil da formiga-leão para proteger a trilha.'); } }
-    else if (e.kind === 'swarm') { e.life = Math.min(e.life, 1.2); sfx('scare'); toast('Você espantou as moscas da trilha.', 'good'); }
-    else { if (!e.air) { e.dir = Math.random() < 0.5 ? -1 : 1; jump(e); } }
+      if (e.inGallery) { rallyFoe(e); }
+      else { sfx('click'); }
+      unlockFact('minhoca',false);
+    } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); } }
+    else if (e.kind === 'branch') { if (!e.called) { e.called = true; choreT=0; sfx('click'); } }
+    else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; choreT=0; sfx('click'); unlockFact('formigaleao',false); } }
+    else if (e.kind === 'swarm') { e.life = Math.min(e.life, 1.2); sfx('scare'); }
+    else { investigateSurface(colOf(e.x));sfx('click'); if (!e.air) { e.dir = Math.random() < 0.5 ? -1 : 1; jump(e); } }
     return true;
   }
   function protects(x, y, r) {
@@ -991,7 +992,18 @@ const ECO = (() => {
     seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes,
     choreAI, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, reset, snapshot, droughtActive,
-    eventMarkers:()=>branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>({item:b,x:(b.x0+b.len/2)*CS,y:(b.ry??restTop(b)*CS)-5,label:'Galho',icon:'branch',priority:b.blocks?3:2})),
+    eventMarkers:()=>{
+      const marks=branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>{
+        const cols=b.cells.map(cx);
+        return {item:b,x:(Math.min(...cols)+Math.max(...cols)+1)*CS/2,y:(b.ry??restTop(b)*CS)-5,label:'Galho',icon:'branch',priority:b.blocks?4:2};
+      });
+      for(const s of spiders)if(s.state!=='leave'){const [x,y]=spiderPos(s);marks.push({item:s,x,y,label:'Aranha',icon:'spider',priority:3});}
+      for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
+      for(const w of worms)if(w.inGallery&&w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:'Minhoca na galeria',icon:'worm',priority:3});
+      for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'insect',priority:2});
+      for(const h of hoppers)if(!h.gone&&h.t<18)marks.push({item:h,x:h.x,y:h.y-4,label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:'insect',priority:1});
+      return marks;
+    },
     addCarcass: (col, kind) => addCarcass(col, kind),
     // usado em testes: dispara um evento específico
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },

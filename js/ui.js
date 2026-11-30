@@ -447,27 +447,45 @@ function environmentalMarkers(){
   }
   for(const p of piles)if(p.n>0){
     if(!eventSeen.has(p))eventSeen.set(p,now);
-    if(now-eventSeen.get(p)<18000)list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':'Folhas',icon:'leaf',priority:1,food:true,pile:true});
+    if(now-eventSeen.get(p)<18000)list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':'Folhas',icon:p.kind==='fruta'?'fruit':'leaf',priority:1,food:true,pile:true});
   }
   return list;
 }
+function resourceAt(w,ptype){
+  const tol=(ptype==='touch'?19:12)/scale()+4;
+  let hit=null,dist=Infinity;
+  const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
+  for(const c of carcasses)if(c.state==='rest'&&c.amount>0)check(c,c.x*CS+CS/2,world.top[c.x]*CS-4);
+  for(const p of piles)if(p.n>0)check(p,p.x*CS+CS/2,world.top[p.x]*CS-3);
+  return hit;
+}
+const EVENT_GLYPHS={
+  branch:'<path d="M4 19 20 5M10 14V7m4 3h7M6 17H3"/>',
+  insect:'<ellipse cx="12" cy="13" rx="4.2" ry="6.5"/><path d="M12 6V4M9 5 7 3m8 2 2-2M8 10 4 7m12 3 4-3M8 14H3m13 0h5M9 18l-4 3m10-3 4 3"/>',
+  spider:'<ellipse cx="12" cy="14" rx="3.8" ry="5"/><circle cx="12" cy="7.5" r="2"/><path d="m9 10-4-5-2 2m12 3 4-5 2 2M8 13l-5-2m13 2 5-2M8 16l-5 3m13-3 5 3M10 18l-3 4m7-4 3 4"/>',
+  pit:'<path d="M3 6h18L12 20 3 6zM7 10h10M9 14h6"/>',
+  worm:'<path d="M4 18c0-12 8-13 8-6s8 7 8-5"/>',
+  leaf:'<path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l12-12"/>',
+  fruit:'<path d="M12 7c-5-3-9 0-8 5 1 6 5 9 8 6 3 3 7 0 8-6 1-5-3-8-8-5ZM12 7c0-3 2-5 5-5"/>'
+};
+function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
 function drawEnvironmentalMarkers(t){
   const reduced=S.lowFx||matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),now=performance.now();
   if(now>=eventRefreshAt){eventRefreshAt=now+180;eventMarkersNow=environmentalMarkers();refreshEventEdges();}
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
   for(const m of eventMarkersNow){
-    if(!m.food)continue;
+    if(!m.food||m.pile&&m.item.kind!=='fruta')continue;
     if(m.pile?m.item.n<=0:m.item.amount<=0)continue;
     const p=toScreen(m.x,m.y);
     if(p.x<0||p.x>SW||p.y<0||p.y>SH)continue;
-    const phase=reduced?.5:(Math.sin(t*2.1)+1)/2;
-    const rx=Math.max(12,13*sc)+(m.pile?0:phase*4),ry=Math.max(8,7*sc)+(m.pile?0:phase*3);
+    const phase=reduced?.5:(Math.sin(t*1.25)+1)/2;
+    const rx=Math.max(11,12*sc)+(m.pile?0:phase*2),ry=Math.max(7,7*sc)+(m.pile?0:phase*1.5);
     const age=now-(eventSeen.get(m.item)||now);
     const fade=m.pile?Math.min(1,Math.max(0,(18000-age)/3000)):1;
-    ctx.globalAlpha=fade*(m.pile?.7:.55+phase*.3);
-    ctx.lineWidth=1.4;ctx.strokeStyle='#fff9e8';ctx.setLineDash(m.pile?[4,4]:[]);
+    ctx.globalAlpha=fade*(m.pile?.28:.23+phase*.16);
+    ctx.lineWidth=1;ctx.strokeStyle='#fff9e8';ctx.setLineDash(m.pile?[3,5]:[]);
     ctx.beginPath();ctx.ellipse(p.x,p.y,rx,ry,0,0,TAU);ctx.stroke();
-    if(!m.pile&&!reduced){ctx.globalAlpha=.22*(1-phase);ctx.beginPath();ctx.ellipse(p.x,p.y,rx+6,ry+4,0,0,TAU);ctx.stroke();}
+    // Anel único, sem flash adicional.
   }
   ctx.restore();
 }
@@ -489,7 +507,8 @@ function refreshEventEdges(){
     const key=c.m.label+':'+c.m.icon;
     if(b.dataset.eventKey!==key){
       b.dataset.eventKey=key;
-      b.innerHTML='<span class="event-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span><span>'+c.m.label+'</span>';
+      b.innerHTML='<span class="event-symbol">'+eventGlyph(c.m.icon)+'</span><span class="event-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>';
+      b.title=c.m.label;
       b.setAttribute('aria-label','Ver '+c.m.label.toLowerCase()+' no cenário');
     }
   }
@@ -748,6 +767,8 @@ function endPointer(e) {
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY);
     // O pássaro pode entrar na área entre pressionar e soltar.
+    const item=S.tool==='hand'?resourceAt(w,e.pointerType):null;
+    if(item&&prioritizeFood(item)){sfx('click');saveSoon();return;}
     if (!tryHit(w, e.pointerType)) onTap(w);
   }
 }
@@ -833,7 +854,7 @@ function tryHit(w, ptype) {
     if (!S.rallyTip) { S.rallyTip = true; toast(sol ? 'Alarme! Os soldados estão a caminho dessa invasora.' : 'Alarme! Sem soldados ainda — as operárias vão defender.', 'alert', 4); }
     return true;
   }
-  if (ECO.hit(w, (ptype === 'touch' ? 26 : 16) / scale() + 4)) { saveSoon(); return true; }
+  if (ECO.hit(w, (ptype === 'touch' ? 20 : 12) / scale() + 4)) { saveSoon(); return true; }
   return false;
 }
 function onTap(w) {

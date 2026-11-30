@@ -1009,3 +1009,12 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #hud .event-edge .event-arrow svg { width:17px;height:17px;transform:rotate(var(--event-angle,0deg)); }
 #hud .event-edge:hover .event-arrow svg { transform:rotate(var(--event-angle,0deg)); }
 @media(max-width:700px){#eventEdge-left{left:calc(8px + var(--sl));}#eventEdge-right{right:calc(8px + var(--sr));}#hud .event-edge{top:43%;height:32px;min-height:32px;font-size:10px;}}
+
+/* Localizadores só com pictograma, degradê em papel e direção discreta. */
+#hud .event-edge { width:40px;max-width:40px;height:40px;min-height:40px;padding:0;gap:0;justify-content:center;position:absolute;border-radius:50%;border:1px solid rgba(120,96,66,.22);background:linear-gradient(145deg,rgba(255,249,235,.92),rgba(218,201,166,.68));box-shadow:0 2px 8px rgba(48,30,14,.12);overflow:visible; }
+#hud .event-edge .event-symbol {display:grid;place-items:center;width:100%;height:100%;}
+#hud .event-edge .event-symbol svg {width:22px;height:22px;}
+#hud .event-edge .event-arrow {position:absolute;right:-5px;bottom:-4px;width:15px;height:15px;border-radius:50%;background:rgba(247,237,214,.91);color:#765c39;box-shadow:0 1px 3px rgba(48,30,14,.15);}
+#hud .event-edge .event-arrow svg {width:12px;height:12px;}
+#eventEdge-left .event-arrow{right:auto;left:-5px;}
+@media(max-width:700px){#hud .event-edge{width:36px;max-width:36px;height:36px;min-height:36px;}#hud .event-edge .event-symbol svg{width:20px;height:20px;}}

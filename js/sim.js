@@ -36,7 +36,7 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0); ecoFoes = []; travelFields.clear(); travelVersion=-1;
+  trail.fill(0); ecoFoes = []; travelFields.clear(); travelVersion=-1; priorityFood=null;priorityFoodUntil=0;
   if (typeof ECO !== 'undefined') ECO.reset();
 }
 
@@ -241,7 +241,7 @@ function assignJobs() {
   let changes = Math.max(2, (n * 0.12) | 0);
   for (const a of workers) {
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.carry || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.carry || a.chore || (priorityFood&&colony.time<priorityFoodUntil&&(a.pile===priorityFood||a.carc===priorityFood)) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
     if (!over) continue;
     for (const k of pref(a)) {
@@ -434,14 +434,43 @@ function startScoutWalk(a){
   if(Math.abs(tx-x)<12)tx=clamp(x-dir*40,4,GW-5);
   a.tx=tx;a.state='explore';
 }
-function chooseForage(a) {
-  const x=a.ci%GW,role=forageRole(a),candidates=[];
+let priorityFood=null,priorityFoodUntil=0;
+function activePriorityFood(){
+  if(!priorityFood||colony.time>=priorityFoodUntil||
+    !(piles.includes(priorityFood)&&priorityFood.n>0||carcasses.includes(priorityFood)&&priorityFood.amount>0&&priorityFood.state==='rest')){
+    priorityFood=null;
+  }
+  return priorityFood;
+}
+function prioritizeFood(item){
+  if(!(piles.includes(item)&&item.n>0||carcasses.includes(item)&&item.amount>0&&item.state==='rest'))return false;
+  priorityFood=item;priorityFoodUntil=colony.time+75;
+  const capacity=Math.min(3,item.n??item.amount);
+  let assigned=ants.filter(a=>!a.dead&&a.job==='forage'&&(a.pile===item||a.carc===item)&&['walk','nibble'].includes(a.state)).length;
+  if(assigned>=capacity)return true;
+  const f=travelField(surfCell(item.x));if(!f)return true;
+  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.carry&&!a.chore&&!a.task&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore','walk'].includes(a.state)&&a.pile!==item&&a.carc!==item&&f[a.ci]!==UNREACH);
+  candidates.sort((a,b)=>f[a.ci]-f[b.ci]);
+  for(const a of candidates){if(assigned>=capacity)break;if(colony.rain>.35)break;if(chooseForage(a,item)){a.wp=false;a.exitCol=null;assigned++;}}
+  return true;
+}
+// Observação de insetos vivos: uma exploradora visita a região, sem atacar.
+function investigateSurface(x){
+  const tx=clamp(Math.round(x),3,GW-4),f=travelField(surfCell(tx));if(!f)return false;
+  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore'].includes(a.state)&&f[a.ci]!==UNREACH);
+  if(!candidates.length||colony.rain>.35)return false;
+  candidates.sort((a,b)=>f[a.ci]-f[b.ci]);const a=candidates[0];
+  a.tx=tx;a.state='explore';a.wp=false;a.exitCol=null;return true;
+}
+function chooseForage(a,only=null) {
+  const x=a.ci%GW,role=forageRole(a),candidates=[],preferred=activePriorityFood();
   // Reservas calculadas apenas na escolha, sem contadores órfãos em montes de folhas.
   const busy=new Map();
   for(const b of ants)if(b!==a&&!b.dead&&b.job==='forage'&&['walk','climb','cut','nibble'].includes(b.state)){
     const item=b.pile||b.carc||b.plant;if(item)busy.set(item,(busy.get(item)||0)+1);
   }
   const add=(item,kind,amount,capacity,bonus)=>{
+    if(only&&item!==only)return;
     const n=busy.get(item)||0;if(n>=capacity)return;
     const dist=Math.abs(item.x-x);
     const tr=(trail[item.x]||0);
@@ -449,7 +478,7 @@ function chooseForage(a) {
     const distance=role==='scout'?1+dist/170:role==='alternate'?1+dist/95:1+dist/55;
     const exploration=role==='scout'?(0.55+Math.min(dist,110)/50):role==='alternate'?(1.6/(1+tr*.16)):1+tr*.12;
     const continuity=item===a.lastFood&&role==='collect'?1.1:1;
-    const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty/distance/(1+n*.9)*rr(.8,1.2);
+    const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1);
     candidates.push({item,kind,w});
   };
   for(const p of piles)if(p.n>0)add(p,'pile',p.n,Math.max(1,Math.min(3,p.n)),1.2);
@@ -461,7 +490,7 @@ function chooseForage(a) {
   }
   candidates.sort((p,q)=>q.w-p.w);
   for(const {item,kind} of candidates){
-    if(item===a.failedFood&&colony.time<(a.failedUntil||0))continue;
+    if(!only&&item===a.failedFood&&colony.time<(a.failedUntil||0))continue;
     // Verifica alcançabilidade antes de reservar.
     const f=travelField(surfCell(item.x));if(!f||f[a.ci]===UNREACH)continue;
     releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;
