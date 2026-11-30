@@ -419,6 +419,16 @@ function render(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
   drawToolCursor(t);
+  drawInvalidToolTap();
+}
+function drawInvalidToolTap() {
+  const mark = S.invalidToolTap; if (!mark) return;
+  const p = (performance.now() - mark.at) / 550;
+  if (p >= 1) { S.invalidToolTap = null; return; }
+  const screen = toScreen(mark.x, mark.y), r = 9 + p * 4;
+  ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.translate(screen.x,screen.y); ctx.globalAlpha=1-p;
+  ctx.fillStyle='#f8ecd8'; ctx.strokeStyle='#963d33';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.stroke();
+  ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-3.5,-3.5);ctx.lineTo(3.5,3.5);ctx.moveTo(3.5,-3.5);ctx.lineTo(-3.5,3.5);ctx.stroke();ctx.restore();
 }
 // papel granulado + vinheta numa única imagem pronta (blend normal, barato)
 function screenOverlay() {
@@ -739,36 +749,47 @@ function onTap(w) {
   const i = cellAt(w.x, w.y), r = world.room[i];
   if (r && world.cell[i] === DUG) toast(`<b>${ROOMS[r].name}</b> — ${ROOMS[r].tip}`);
 }
+// Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
+function pulseTool(id, cls) {
+  const b = $('tool-' + id); if (!b) return;
+  b.classList.remove(cls); void b.offsetWidth; b.classList.add(cls);
+}
+function rejectSurface(w, reason, hint) {
+  S.invalidToolTap = {x:w.x, y:w.y, at:performance.now()};
+  pulseTool(S.tool, 'tool-rejected');
+  // Só a primeira ocorrência explica a regra. Depois basta o sinal no local.
+  S.toolHints = S.toolHints || new Set();
+  if (!S.toolHints.has(reason)) { S.toolHints.add(reason); toast(hint); }
+}
 function surfaceTool(w) {
-  saveSoon();
   const x = clamp(Math.round((w.x - CS / 2) / CS), 2, GW - 3);
   const gy = world.top[x] * CS;
-  if (w.y > gy + 60) { toast('Use essa ferramenta na superfície, sobre a grama.'); return; }
   const now = colony.time;
+  if (toolCharge(S.tool) < 1) { pulseTool(S.tool, 'tool-wait'); return; }
+  if (w.y > gy + 60) return rejectSurface(w, 'surface', 'Use essa ferramenta na superfície, sobre a grama.');
+  
   if (S.tool === 'leaf') {
-    if (now < colony.leafPileT) return toast(`As folhas estão sendo colhidas… espere ${Math.ceil(colony.leafPileT - now)} s.`);
     piles.push({ x, n: 7 }); colony.leafPileT = now + TOOL_CD.leaf; sfx('leaf');
     for (let k = 0; k < 9; k++) { const f = addFx('leaffall', x * CS + rr(-26, 26), gy - rr(110, 190)); f.gy = gy - rr(1, 5); f.col = pick(LEAF_COLS); f.life = 3.2; }
     for (let k = 0; k < 5; k++) addFx('sparkle', x * CS + rr(-8, 8), gy - rr(2, 10));
   } else if (S.tool === 'water') {
-    if (now < colony.waterToolT) return toast(`O regador está enchendo… ${Math.ceil(colony.waterToolT - now)} s.`);
+    const wasWet = colony.moist > 92;
     colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + TOOL_CD.water; sfx('rainpour');
     const watered = plants.filter(p => Math.abs(p.x - x) <= 7);
     for (const p of watered) { p.wetT = DAY * 0.6; for (let k = 0; k < 4; k++) addFx('sparkle', p.x * CS + rr(-10, 10), gy - rr(6, 30)); }
     if (watered.length && !S.waterTip) { S.waterTip = true; toast('Plantas regadas crescem e rebrotam bem mais rápido por um tempo.', 'good'); }
     const cl = addFx('raincloud', x * CS, gy - 110); cl.gy = gy;
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
-    if (colony.moist > 92) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
+    if (colony.moist > 92 && !wasWet) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
   } else if (S.tool === 'plant') {
-    if (plants.length >= 28) return toast('O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
+    if (plants.length >= 28) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
     const near = plants.find(p => Math.abs(p.x - x) < 4);
-    if (near) return toast('Já tem uma planta bem aqui. Tente um pouco mais para o lado.');
-    if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return toast('Plante sobre a grama, longe dos olheiros e do monte de terra.');
-    if (now < colony.plantT) return toast(`Espere ${Math.ceil(colony.plantT - now)} s para plantar de novo.`);
+    if (near) return rejectSurface(w, 'plant-near', 'Já tem uma planta bem aqui. Tente um pouco mais para o lado.');
+    if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return rejectSurface(w, 'plant-hole', 'Plante sobre a grama, longe dos olheiros e do monte de terra.');
     plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + TOOL_CD.plant; sfx('sprout');
     addFx('poof', x * CS + CS / 2, gy - 2); for (let k = 0; k < 8; k++) addFx('sparkle', x * CS + rr(-10, 10), gy - rr(4, 22));
-    toast('Muda plantada! Em pouco tempo ela terá folhas.', 'good');
   }
+  updateToolCharges(); saveSoon();
 }
 function paintAt(wx, wy, ptype = 'mouse') {
   // Não desenhar sob predadores ou invasoras durante um arrasto.
@@ -807,8 +828,8 @@ function buildHUD() {
   for (const t of TOOLS) {
     if (t.id === 'sep') { nav.append(document.createElement('hr')); continue; }
     const b = document.createElement('button');
-    b.id = 'tool-' + t.id; b.title = t.tip;
-    b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
+    b.id = 'tool-' + t.id; b.title = t.tip; b.setAttribute('aria-label', t.label);
+    b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge" aria-hidden="true"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
     b.classList.add('tool-' + t.id);
     b.onclick = () => { audioInit(); sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
     nav.append(b);
@@ -819,7 +840,7 @@ function buildHUD() {
     b.dataset.room = r;
     b.innerHTML = `<span class="dot" style="background:${rgb(R.color)}"></span>${R.name}`;
     b.title = R.tip;
-    b.onclick = () => { S.roomType = r; refreshTools(); toast(`<b>${R.name}</b>: ${R.tip}`); rp.hidden = true; };
+    b.onclick = () => { S.roomType = r; refreshTools(); rp.hidden = true; };
     rp.append(b);
   }
   const note = document.createElement('p'); note.textContent = 'Pinte sobre túneis ou sobre a terra: as operárias cavam a câmara.'; rp.append(note);
@@ -863,8 +884,13 @@ function updateToolCharges() {
   for (const id of ['leaf', 'water', 'plant']) {
     const b = $('tool-' + id); if (!b) continue;
     const c = toolCharge(id), was = b.dataset.ready === '1', now = c >= 1;
-    b.style.setProperty('--charge', c.toFixed(3));
+    const value = c.toFixed(3);
+    if(b.style.getPropertyValue('--charge') !== value) b.style.setProperty('--charge', value);
     b.classList.toggle('charging', !now);
+    if (b.dataset.ready !== (now ? '1' : '0')) {
+      const tool = TOOLS.find(t => t.id === id);
+      b.setAttribute('aria-label', tool.label + (now ? ', disponível' : ', recarregando'));
+    }
     if (now && !was && b.dataset.ready !== undefined) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); if (S.tool === id) sfx('ready'); }
     b.dataset.ready = now ? '1' : '0';
   }
@@ -928,7 +954,7 @@ function selectTool(id) {
   $('toolOpts').hidden = !['dig', 'room', 'fill'].includes(id);
   S._lastTool = id;
   closeQuickMenu();
-  if (id !== 'hand' && !again) toast(t.tip);
+  // As dicas ficam disponíveis no tutorial e no tooltip do botão, sem avisos a cada troca.
 }
 function toggleBrush() { S.brush = S.brush === 1 ? 2 : 1; refreshTools(); }
 function refreshTools() {
@@ -993,7 +1019,7 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.goals-wrap')) setGoalPanel('closed');
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); } });
-function togglePause() { S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); if (S.paused) toast('Jogo pausado.'); }
+function togglePause() { S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
 function updateHUD() {
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
   $('vDay').textContent = Math.floor(colony.time / DAY) + 1;
@@ -1513,6 +1539,7 @@ function enterPlay() {
   titleExit();
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
   selectTool('hand'); refreshAccountBtn(); closeQuickMenu();
+  S.invalidToolTap = null; updateToolCharges();
   setGoalPanel('closed'); updateGoals(); previewGoals();
 }
 function startColony(kind) {

@@ -844,3 +844,25 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 }
 @media(max-width:340px){ #goalsToggle{width:96px;gap:3px;font-size:10.5px;} #goals.collapsed{width:96px;} .top-right{gap:3px;} }
 @media(prefers-reduced-motion:reduce){ #goals,#goals.collapsed,#goalsToggle .goals-chevron svg{transition:none;} }
+
+/* Recarga visual de RPG: preenchimento de baixo para cima em qualquer dispositivo. */
+#tools button:has(.charge) { isolation:isolate; }
+#tools button .charge {
+  position:absolute; inset:2px; width:auto; height:auto; border-radius:inherit; z-index:0;
+  pointer-events:none; opacity:0; transform-origin:bottom center;
+  transform:scaleY(var(--charge,1)); transition:transform .12s linear,opacity .18s ease;
+}
+#tools button.charging { background:#dfd6c3; color:#624c37; border-color:rgba(92,62,34,.25); box-shadow:none; }
+#tools button.charging.on { border-color:var(--accent); color:#4c3523; box-shadow:inset 0 0 0 1px var(--accent); }
+#tools button.charging .charge { opacity:1; }
+#tools button.charging.tool-water .charge { background:#a9cad9 !important; }
+#tools button.charging.tool-leaf .charge { background:#b5c595 !important; }
+#tools button.charging.tool-plant .charge { background:#bfd0a2 !important; }
+#tools button.charging svg, #tools button.charging span { opacity:1; }
+#tools button.tool-wait { animation:toolWait .24s ease-out; }
+#tools button.tool-rejected { animation:toolReject .35s ease-out; }
+@keyframes toolWait { 35%{transform:scale(.94);} 75%{transform:scale(1.02);} }
+@keyframes toolReject { 25%,65%{box-shadow:inset 0 0 0 2px #963d33;} }
+#tools button.pop { animation:toolReady .32s cubic-bezier(.2,.8,.3,1); }
+@keyframes toolReady { 45%{transform:scale(1.07);} }
+@media(prefers-reduced-motion:reduce){ #tools button .charge {transition:none;} #tools button.tool-wait,#tools button.tool-rejected,#tools button.pop{animation:none;} }
