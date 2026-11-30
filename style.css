@@ -765,3 +765,27 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 /* Frente e verso compartilham a mesma geometria; apenas a frente dimensiona o cartão. */
 .slot .slot-flip { align-items:start; }
 .slot .slot-settings-panel { box-sizing:border-box; inset:0; }
+
+/* O botão de voltar espelha a engrenagem: mesma posição, círculo e área de toque. */
+.slot .slot-settings-panel { padding-top:calc(var(--slot-badge-inset) - 1.5px); }
+.slot .slot-back-header { min-height:var(--slot-badge-size); padding-right:calc(var(--slot-gear-hit) + 4px); flex-shrink:0; }
+.slot .slot-back-header .slot-back {
+  position:absolute;
+  top:calc(var(--slot-badge-inset) + (var(--slot-badge-size) - var(--slot-gear-hit))/2 - 1.5px);
+  right:calc(var(--slot-badge-inset) + (var(--slot-badge-size) - var(--slot-gear-hit))/2 - 1.5px);
+  width:var(--slot-gear-hit); height:var(--slot-gear-hit); min-height:var(--slot-gear-hit);
+  padding:0; border:0; border-radius:50%; background:transparent; color:var(--accent-dark);
+  box-shadow:none; display:flex; align-items:center; justify-content:center; z-index:2;
+}
+.slot .slot-back-header .slot-back::before {
+  content:""; position:absolute; top:50%;left:50%;transform:translate(-50%,-50%);
+  width:var(--slot-badge-size);height:var(--slot-badge-size);border-radius:50%;
+  background:rgba(255,248,238,.70);pointer-events:none;transition:background .15s ease;
+}
+.slot .slot-back-header .slot-back:hover { background:transparent; }
+.slot .slot-back-header .slot-back:hover::before { background:rgba(255,248,238,.90); }
+.slot .slot-back-header .slot-back:focus-visible { outline:2px solid currentColor;outline-offset:-4px; }
+.slot .slot-back-header .slot-back svg { position:relative;width:18px;height:18px;stroke-width:1.8;flex:none; }
+@media(max-width:700px) {
+  .slot .slot-back-header .slot-back svg { width:16px;height:16px; }
+}
