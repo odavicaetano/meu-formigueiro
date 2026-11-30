@@ -687,18 +687,36 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 .slot-tools button[data-act="import"] { background:var(--accent); color:#fff8ee; border-color:var(--accent-dark); }
 .slot-tools button[data-act="import"]:hover { background:var(--accent-dark); }
 
-/* Configurações por formigueiro: uma engrenagem e ações sob demanda. */
-.slot .slot-tools { position:absolute; top:10px; right:10px; margin:0; transform:none; z-index:4; }
+/* O cartão vira: as ações ficam dentro da sua própria área. */
+.slot .slot-flip { position:relative; width:100%; display:grid; perspective:900px; }
+.slot .slot-front, .slot .slot-settings-panel { grid-area:1/1; min-width:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; transition:transform .38s cubic-bezier(.35,.1,.2,1), visibility 0s .19s; }
+.slot .slot-front { position:relative; transform:rotateY(0deg); }
+.slot .slot-settings-panel { position:absolute; inset:0; transform:rotateY(180deg); visibility:hidden; pointer-events:none; border-radius:14px; border:1.5px solid var(--line); background:linear-gradient(#fbf3dc,#ecd9ab); box-shadow:0 4px 0 rgba(120,80,40,.25); display:flex;flex-direction:column;gap:7px;padding:9px; overflow:hidden; }
+.slot.settings-open .slot-front { transform:rotateY(-180deg); visibility:hidden; pointer-events:none; }
+.slot.settings-open .slot-settings-panel { transform:rotateY(0deg); visibility:visible; pointer-events:auto; }
+.slot .slot-front:not([inert]) { visibility:visible; }
+.slot.settings-open, .slot.settings-open:hover { transform:none; box-shadow:none; }
+.slot .slot-tools { position:absolute;top:10px;right:10px;margin:0;transform:none;z-index:4; }
 .slot .slot-settings { width:36px;height:36px;min-height:36px;background:var(--paper-solid);color:var(--ink);border:1px solid var(--line);border-radius:10px; }
 .slot .slot-settings svg { width:20px;height:20px; }
-.slot .slot-settings[aria-expanded="true"] { background:var(--accent);color:#fff8ee;border-color:var(--accent-dark); }
-.slot.settings-open { z-index:6;transform:none; }
-.slot-settings-panel[hidden] { display:none !important; }
-.slot-settings-panel { position:absolute;top:calc(100% + 6px);right:0;display:grid;gap:3px;width:170px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--paper-solid);box-shadow:0 6px 18px rgba(48,30,14,.25); }
-.slot-settings-panel button { display:flex;justify-content:flex-start;gap:9px;min-height:36px;padding:7px 10px;font-size:13px;border:0;border-radius:7px;box-shadow:none;background:transparent;color:var(--ink);text-align:left; }
-.slot-settings-panel button svg { width:16px;height:16px;flex:none; }
-.slot-settings-panel button:hover { background:#e9dfc6; }
-.slot-settings-panel button[data-act="import"] { background:var(--accent);color:#fff8ee; }
-.slot-settings-panel button[data-act="import"]:hover { background:var(--accent-dark); }
-.slot-settings-panel button.slot-delete-action { color:var(--danger); }
-@media(max-width:700px){.slot:not(.empty):not(.editing) .slot-tools{position:absolute;top:7px;right:7px;transform:none;margin:0;}.slot:not(.empty):not(.editing) .plate{padding-right:45px;}.slot .slot-settings{width:34px;height:34px;min-height:34px;}}
+.slot-back-header { display:flex;align-items:center;justify-content:space-between;gap:4px;color:var(--ink-soft);font-weight:800;font-size:13px; }
+.slot-back-header .slot-back { width:26px;height:26px;min-height:26px;padding:0; }
+.slot-back-actions { flex:1;min-height:0;display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:4px; }
+.slot-back-actions button { justify-content:flex-start;gap:7px;min-height:0;padding:3px 8px;font-size:12.5px;border:1px solid var(--line);border-radius:8px;box-shadow:none;background:rgba(255,255,255,.4);color:var(--ink);text-align:left; }
+.slot-back-actions button svg { width:16px;height:16px;flex:none; }
+.slot-back-actions button:hover { background:#fdf8eb; }
+.slot-back-actions button[data-act="import"] { background:var(--accent);color:#fff8ee;border-color:var(--accent-dark); }
+.slot-back-actions button[data-act="import"]:hover { background:var(--accent-dark); }
+.slot-back-actions button.slot-delete-action { color:var(--danger); }
+@media(max-width:700px){
+  .slot:not(.empty):not(.editing) .slot-tools{position:absolute;top:7px;right:7px;transform:none;margin:0;}
+  .slot:not(.empty):not(.editing) .plate{padding-right:45px;}
+  .slot .slot-settings{width:34px;height:34px;min-height:34px;}
+  .slot .slot-flip { min-height:82px; }
+  .slot .slot-front { display:flex;align-items:center; }
+  .slot .slot-settings-panel { padding:6px 8px;gap:4px; }
+  .slot-back-actions { grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:1fr; }
+  .slot-back-actions button { justify-content:center;gap:4px;font-size:11px;padding:3px 2px;text-align:center; }
+  .slot-back-actions button svg { width:14px;height:14px; }
+}
+@media(prefers-reduced-motion:reduce){.slot .slot-front,.slot .slot-settings-panel{transition:none;}}

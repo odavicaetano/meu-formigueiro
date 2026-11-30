@@ -27,12 +27,16 @@ const MENU = (() => {
     if (s.empty) return `<div class="slot empty" data-slot="${s.slot}">
       <button class="slot-main" data-act="new"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="slot-plus">+</span></span>
         <span class="plate"><span class="slot-name">Novo formigueiro</span><span class="slot-meta">toque para começar</span></span></button></div>`;
-    return `<div class="slot" data-slot="${s.slot}">
+    return `<div class="slot" data-slot="${s.slot}"><div class="slot-flip"><div class="slot-front">
       <button class="slot-main" data-act="play" title="Jogar"><span class="frame"><canvas class="thumb" width="240" height="120"></canvas><span class="slot-num">${s.slot}</span><span class="play-badge">${mi('play')} Jogar</span></span>
         <span class="plate"><span class="slot-name">${escH(s.name)}</span>
         <span class="slot-meta">Dia ${s.day || 1} · ${s.ants || 0} formigas</span>
         <span class="slot-time">${s.cloud ? mi('cloud', 'mi mi-xs') + ' ' : ''}${timeAgo(s.t)}</span></span></button>
-      <div class="slot-tools"><button class="mini-ic slot-settings" data-act="slot-settings" title="Configurações do formigueiro" aria-label="Configurações do formigueiro" aria-expanded="false" aria-controls="slot-settings-${s.slot}">${svg('gear')}</button><div class="slot-settings-panel" id="slot-settings-${s.slot}" hidden><button data-act="rename">${mi('pencil')} Renomear</button><button data-act="import">${mi('import')} Importar save</button><button data-act="delete" class="slot-delete-action">${mi('trash')} Excluir</button></div></div></div>`;
+      <div class="slot-tools"><button class="mini-ic slot-settings" data-act="slot-settings" title="Configurações do formigueiro" aria-label="Configurações do formigueiro" aria-expanded="false" aria-controls="slot-settings-${s.slot}">${svg('gear')}</button></div></div>
+      <div class="slot-settings-panel" id="slot-settings-${s.slot}" aria-hidden="true" inert>
+        <div class="slot-back-header"><span>Configurações</span><button class="mini-ic slot-back" data-act="slot-back" aria-label="Voltar ao formigueiro" title="Voltar">${mi('close')}</button></div>
+        <div class="slot-back-actions"><button data-act="rename">${mi('pencil')} <span>Renomear</span></button><button data-act="import">${mi('import')} <span>Importar save</span></button><button data-act="delete" class="slot-delete-action">${mi('trash')} <span>Excluir</span></button></div>
+      </div></div></div>`;
   }
   function render() {
     const m = el(); if (!m) return;
@@ -158,12 +162,25 @@ const MENU = (() => {
       <div class="slot-choices"><button class="danger-btn" data-act="confirm-delete">Apagar para sempre</button><button data-act="cancel">Cancelar</button></div></div>`;
   }
 
+  function setSlotSettings(c, opening, focus = false) {
+    const panel = c.querySelector('.slot-settings-panel'), front = c.querySelector('.slot-front'), trigger = c.querySelector('.slot-settings');
+    if (!panel || !front || !trigger) return;
+    c.classList.toggle('settings-open', opening);
+    trigger.setAttribute('aria-expanded', String(opening));
+    if (!opening) {
+      front.inert = false;
+      if (focus || panel.contains(document.activeElement)) trigger.focus({preventScroll:true});
+    }
+    panel.inert = !opening;
+    panel.setAttribute('aria-hidden', String(!opening));
+    if (opening) {
+      panel.querySelector('.slot-back').focus({preventScroll:true});
+      front.inert = true;
+    }
+  }
   function closeSlotSettings(except = null) {
-    for (const panel of el().querySelectorAll('.slot-settings-panel:not([hidden])')) {
-      if (panel === except) continue;
-      panel.hidden = true;
-      panel.parentElement.querySelector('.slot-settings').setAttribute('aria-expanded', 'false');
-      panel.closest('.slot').classList.remove('settings-open');
+    for (const c of el().querySelectorAll('.slot.settings-open')) {
+      if (c !== except) setSlotSettings(c, false);
     }
   }
   async function onClick(e) {
@@ -171,15 +188,11 @@ const MENU = (() => {
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
     audioInit(); sfx('click');
     if (act === 'slot-settings') {
-      const panel = c.querySelector('.slot-settings-panel'), opening = panel.hidden;
-      closeSlotSettings();
-      if (opening) {
-        panel.hidden = false;
-        b.setAttribute('aria-expanded', 'true');
-        c.classList.add('settings-open');
-      }
+      closeSlotSettings(c);
+      setSlotSettings(c, true);
       return;
     }
+    if (act === 'slot-back') { setSlotSettings(c, false, true); return; }
     closeSlotSettings();
     if (act === 'login' || act === 'switch') return openAccount('login');
     if (act === 'account') return openAccount();
@@ -227,15 +240,12 @@ const MENU = (() => {
     requestAnimationFrame(animateAnt);
     el().addEventListener('click', onClick);
     document.addEventListener('pointerdown', e => {
-      if (!e.target.closest('.slot-tools')) closeSlotSettings();
+      if (!e.target.closest('.slot-tools, .slot-settings-panel')) closeSlotSettings();
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        const panel = el().querySelector('.slot-settings-panel:not([hidden])');
-        if (panel) {
-          const trigger = panel.parentElement.querySelector('.slot-settings');
-          closeSlotSettings(); trigger.focus();
-        }
+        const c = el().querySelector('.slot.settings-open');
+        if (c) setSlotSettings(c, false, true);
       }
     });
     el().addEventListener('keydown', e => {
