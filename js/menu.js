@@ -166,7 +166,7 @@ const MENU = (() => {
     const panel = c.querySelector('.slot-settings-panel'), front = c.querySelector('.slot-front'), trigger = c.querySelector('.slot-settings');
     if (!panel || !front || !trigger) return;
     if (c.classList.contains('settings-open') === opening) return;
-    sfx(opening ? 'cardOpen' : 'cardClose');
+    sfx(opening ? 'cardOpen' : 'menuWood');
     c.classList.toggle('settings-open', opening);
     trigger.setAttribute('aria-expanded', String(opening));
     if (!opening) {
