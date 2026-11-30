@@ -167,7 +167,6 @@ const MENU = (() => {
     if (!panel || !front || !trigger) return;
     if (c.classList.contains('settings-open') === opening) return;
     sfx(opening ? 'cardOpen' : 'cardClose');
-    if (opening) c.style.setProperty('--settings-height', Math.ceil(front.getBoundingClientRect().height + 24) + 'px');
     c.classList.toggle('settings-open', opening);
     trigger.setAttribute('aria-expanded', String(opening));
     if (!opening) {
