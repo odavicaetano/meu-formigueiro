@@ -333,7 +333,7 @@ button.chip { min-height: 34px; padding: 5px 12px; font-size: 13.5px; border-rad
 .slot .slot-num { top: 6px; left: 6px; z-index: 2; box-shadow: 0 2px 4px rgba(0,0,0,.25); }
 .slot .plate {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px;
-  margin: 10px auto 0; padding: 7px 14px 8px; width: 92%;
+  margin: 10px 0 0; padding: 7px 14px 8px; width: 100%; box-sizing: border-box;
   background: linear-gradient(#fbf3dc, #ecd9ab); border: 1.5px solid rgba(92,62,34,.3); border-radius: 10px;
   box-shadow: 0 3px 0 rgba(120,80,40,.25);
 }
