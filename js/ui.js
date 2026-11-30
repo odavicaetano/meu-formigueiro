@@ -824,6 +824,15 @@ function paintAt(wx, wy, ptype = 'mouse') {
   if (hostileAt({ x: wx, y: wy }, ptype, (S.brush + 0.5) * CS)) return;
   if (ECO.protects(wx, wy, (S.brush + 0.5) * CS + (ptype === 'touch' ? 8 : 2))) return;   // minhocas, aranhas, galhos e funis
   const gx = Math.round((wx - CS / 2) / CS), gy = Math.round((wy - CS / 2) / CS), r = S.brush;
+  if(S.tool==='fill'){
+    const cells=[];
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+      if(dx*dx+dy*dy>r*r+r*.6)continue;
+      const x=gx+dx,y=gy+dy;
+      if(x>=1&&x<GW-1&&y>=1&&y<GH-2)cells.push(idx(x,y));
+    }
+    fillSafely(cells,wx,wy);return;
+  }
   let changed = false;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (dx * dx + dy * dy > r * r + r * 0.6) continue;
@@ -836,21 +845,101 @@ function paintAt(wx, wy, ptype = 'mouse') {
         if (world.room[i] !== S.roomType) { world.room[i] = S.roomType; changed = true; }
         if (c !== DUG && !world.plan[i]) { world.plan[i] = 1; changed = true; }
       }
-    } else if (S.tool === 'fill') {
-      if (world.plan[i]) { world.plan[i] = 0; changed = true; }
-      if (c !== DUG && world.room[i]) { world.room[i] = 0; changed = true; }
-      if (c === DUG && canFill(i)) { fillCell(i); changed = true; }
     }
   }
   if (changed) { world.planDirty = world.roomsDirty = world.fieldsDirty = true; sfx('paint'); }
 }
-function canFill(i) {
-  if (queen && queen.ci === i) return false;
-  for (const b of brood) if (b.ci === i) return false;
-  // não fechar a última conexão da rainha com a superfície por acidente? (permitido; é estratégia)
-  return true;
+// Planeja destinos antes de modificar o terreno, sem sacrificar habitantes.
+function fillSafely(cells,wx,wy){
+  const fill=new Set(cells.filter(i=>world.cell[i]===DUG)),source=new Set();
+  for(const i of fill){
+    if(world.room[i]!==ROOM_NURSERY||source.has(i))continue;
+    const stack=[i];source.add(i);
+    while(stack.length){
+      const j=stack.pop(),x=cx(j);
+      for(const k of [x>0?j-1:-1,x<GW-1?j+1:-1,j-GW,j+GW]){
+        if(k>=0&&k<NCELL&&!source.has(k)&&world.cell[k]===DUG&&world.room[k]===ROOM_NURSERY){source.add(k);stack.push(k);}
+      }
+    }
+  }
+  const valid=i=>!fill.has(i)&&world.walk[i]&&world.cell[i]===DUG&&world.water[i]<.4;
+  const otherNursery=[];
+  if(source.size){
+    for(let i=0;i<NCELL;i++)if(valid(i)&&world.room[i]===ROOM_NURSERY&&!source.has(i))otherNursery.push(i);
+    if(!otherNursery.length){
+      const now=performance.now();
+      if(S.fillWarningAt==null||now-S.fillWarningAt>3500){
+        S.fillWarningAt=now;S.invalidToolTap={x:wx,y:wy,at:now};pulseTool('fill','tool-rejected');
+        toast('Faça outro berçário para poder aterrar este.');
+      }
+      return false;
+    }
+  }
+  const affectedAnts=fill.size?ants.filter(a=>!a.dead&&(fill.has(a.ci)||fill.has(cellAt(a.x,a.y)))):[];
+  const affectedIds=new Set(affectedAnts.map(a=>a.id));
+  const moveBrood=fill.size?brood.filter(b=>!b.dead&&(fill.has(b.ci)||source.has(b.ci)||(b.carried&&affectedIds.has(b.claim)))):[];
+  const safeDug=[],safeSurface=[];
+  if(affectedAnts.length||moveBrood.length){
+    for(let i=0;i<NCELL;i++){
+      if(valid(i))safeDug.push(i);
+      else if(!fill.has(i)&&world.walk[i]&&world.cell[i]===AIR)safeSurface.push(i);
+    }
+  }
+  const nearest=(origin,list)=>{
+    let best=-1,score=Infinity;
+    for(const i of list){const d=(cx(i)-cx(origin))**2+(cy(i)-cy(origin))**2;if(d<score){score=d;best=i;}}
+    return best;
+  };
+  const broodPlan=[],antPlan=[],nurseryLoad=new Map(),moving=new Set(moveBrood);
+  const safeNursery=safeDug.filter(i=>world.room[i]===ROOM_NURSERY),safeRoyal=safeDug.filter(i=>world.room[i]===ROOM_ROYAL);
+  for(const b of brood)if(!moving.has(b)&&!b.dead)nurseryLoad.set(b.ci,(nurseryLoad.get(b.ci)||0)+1);
+  for(const b of moveBrood){
+    const nursery=source.has(b.ci)?otherNursery:safeNursery;
+    let dest=-1;
+    if(nursery.length){
+      let score=Infinity;
+      for(const i of nursery){const d=(nurseryLoad.get(i)||0)*100000+(cx(i)-cx(b.ci))**2+(cy(i)-cy(b.ci))**2;if(d<score){score=d;dest=i;}}
+      nurseryLoad.set(dest,(nurseryLoad.get(dest)||0)+1);
+    }else dest=nearest(b.ci,safeDug);
+    if(dest<0)return false;
+    broodPlan.push([b,dest]);
+  }
+  for(const a of affectedAnts){
+    const preferred=a.caste==='queen'&&safeRoyal.length?safeRoyal:source.has(a.ci)&&a.job==='nurse'&&otherNursery.length?otherNursery:safeDug.length?safeDug:safeSurface;
+    const dest=nearest(a.ci,preferred);
+    if(dest<0)return false;
+    antPlan.push([a,dest]);
+  }
+  if(fill.size)for(const a of ants){
+    if(a.task&&moving.has(a.task.b)){
+      if(a.carry===a.task.b.type||a.carry==='fungus')a.carry=null;
+      a.task=null;a.state='decide';a.wp=false;
+    }
+    if(a.wp&&fill.has(a.nci))a.wp=false;
+  }
+  for(const [b,dest] of broodPlan){
+    b.ci=dest;b.x=cx(dest)*CS+CS/2+(b.ox||0);b.y=antFloorY(dest)+(b.oy||0);
+    b.carried=false;b.claim=0;b.feedClaim=0;
+  }
+  for(const [a,dest] of antPlan){
+    a.ci=dest;a.nci=dest;a.x=cx(dest)*CS+CS/2;a.y=antFloorY(dest);a.wx=a.x;a.wy=a.y;a.wp=false;a.moving=false;
+  }
+  let changed=false;
+  for(const i of cells){
+    if(world.plan[i]){world.plan[i]=0;world.prog[i]=0;changed=true;}
+    if(world.cell[i]===DUG){fillCell(i);changed=true;}
+    else if(world.room[i]){world.room[i]=0;changed=true;}
+  }
+  if(changed){world.planDirty=world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;sfx('paint');}
+  return changed;
 }
 
+const ROOM_MENU_ICONS={
+  1:'<path d="m3 6 4.5 4L12 3l4.5 7L21 6l-2 12H5z"/><path d="M5 21h14"/>',
+  2:'<path d="M3 13a9 9 0 0 1 18 0H3zM10 13v6h4v-6"/><path d="M7 9h.1M12 6h.1M17 10h.1"/>',
+  3:'<ellipse cx="8" cy="12.5" rx="4" ry="6" transform="rotate(-18 8 12.5)"/><ellipse cx="17" cy="14" rx="3.5" ry="5" transform="rotate(20 17 14)"/>',
+  4:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'
+};
 // ---------- HUD ----------
 function buildHUD() {
   const nav = $('tools');
@@ -867,7 +956,7 @@ function buildHUD() {
   for (let r = 1; r <= 4; r++) {
     const R = ROOMS[r], b = document.createElement('button');
     b.dataset.room = r;
-    b.innerHTML = `<span class="dot" style="background:${rgb(R.color)}"></span>${R.name}`;
+    b.innerHTML = `<span class="room-menu-icon" style="--room-color:${rgb(R.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ROOM_MENU_ICONS[r]}</svg></span><span>${R.name}</span>`;
     b.title = R.tip;
     b.onclick = () => { S.roomType = r; refreshTools(); rp.hidden = true; };
     rp.append(b);
