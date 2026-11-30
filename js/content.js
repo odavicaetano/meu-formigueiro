@@ -360,3 +360,7 @@ GOALS.push(
   {id:"day80",text:"Mantenha o formigueiro por <b>80 dias</b>",check:()=>colony.time >= DAY * 79,prog:()=>`${Math.floor(colony.time / DAY)+1}/80 dias`},
   {id:"day120",text:"Celebre <b>120 dias de colônia</b>",check:()=>colony.time >= DAY * 119,prog:()=>`${Math.floor(colony.time / DAY)+1}/120 dias`}
 );
+
+// Descoberta por ação, não por tempo. Aterramento é uma adaptação do manejo sanitário.
+FACTS.higiene_subterranea={cat:'Arquitetura',t:'Higiene subterrânea',d:'Saúvas isolam resíduos em câmaras separadas do jardim de fungos, reduzindo riscos de contaminação. Ninhos também podem ter câmaras preenchidas com terra. No jogo, aterrar uma lixeira é uma forma simplificada de isolar os resíduos.'};
+GOALS.push({id:'isolar_residuos',text:'<b>Higiene subterrânea</b>: isole resíduos aterrando uma lixeira usada',check:()=> (colony.buriedWaste||0)>0,prog:()=> (colony.buriedWaste||0)>0?'Concluído':'Construa outra lixeira antes de aterrar a usada',fact:'higiene_subterranea'});

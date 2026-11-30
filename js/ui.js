@@ -853,31 +853,64 @@ function paintAt(wx, wy, ptype = 'mouse') {
 function fillSafely(cells,wx,wy){
   const fill=new Set(cells.filter(i=>world.cell[i]===DUG)),source=new Set();
   for(const i of fill){
-    if(world.room[i]!==ROOM_NURSERY||source.has(i))continue;
+    const type=world.room[i];
+    if(!type||source.has(i))continue;
     const stack=[i];source.add(i);
     while(stack.length){
       const j=stack.pop(),x=cx(j);
       for(const k of [x>0?j-1:-1,x<GW-1?j+1:-1,j-GW,j+GW]){
-        if(k>=0&&k<NCELL&&!source.has(k)&&world.cell[k]===DUG&&world.room[k]===ROOM_NURSERY){source.add(k);stack.push(k);}
+        if(k>=0&&k<NCELL&&!source.has(k)&&world.cell[k]===DUG&&world.room[k]===type){source.add(k);stack.push(k);}
       }
     }
   }
   const valid=i=>!fill.has(i)&&world.walk[i]&&world.cell[i]===DUG&&world.water[i]<.4;
-  const otherNursery=[];
+  const other=[[],[],[],[],[]], types=new Set([...source].map(i=>world.room[i]));
+  const warn=(reason,message)=>{
+    const now=performance.now();
+    if(S.fillWarningReason!==reason||S.fillWarningAt==null||now-S.fillWarningAt>3500){
+      S.fillWarningReason=reason;S.fillWarningAt=now;S.invalidToolTap={x:wx,y:wy,at:now};
+      pulseTool('fill','tool-rejected');toast(message);
+    }
+    return false;
+  };
   if(source.size){
-    for(let i=0;i<NCELL;i++)if(valid(i)&&world.room[i]===ROOM_NURSERY&&!source.has(i))otherNursery.push(i);
-    if(!otherNursery.length){
-      const now=performance.now();
-      if(S.fillWarningAt==null||now-S.fillWarningAt>3500){
-        S.fillWarningAt=now;S.invalidToolTap={x:wx,y:wy,at:now};pulseTool('fill','tool-rejected');
-        toast('Faça outro berçário para poder aterrar este.');
+    for(let i=0;i<NCELL;i++)if(valid(i)&&!source.has(i)&&types.has(world.room[i]))other[world.room[i]].push(i);
+    const messages={
+      [ROOM_ROYAL]:'Faça outra câmara real para poder aterrar esta.',
+      [ROOM_GARDEN]:'Faça outro jardim de fungos para poder aterrar este.',
+      [ROOM_NURSERY]:'Faça outro berçário para poder aterrar este.',
+      [ROOM_TRASH]:'Faça outra lixeira para poder aterrar esta.'
+    };
+    for(const type of types)if(!other[type].length)return warn(type,messages[type]);
+  }
+  // Transfere o cultivo inteiro da câmara que será desativada, sem duplicar biomassa
+  // nem apagar contaminações. Lixeira é exceção: o resíduo permanece enterrado.
+  const fungusPlan=new Map();
+  if(types.has(ROOM_GARDEN)){
+    const dest=other[ROOM_GARDEN].slice().sort((p,q)=>world.fungus[p]-world.fungus[q]);
+    let cursor=0;
+    for(const i of source){
+      if(world.room[i]!==ROOM_GARDEN)continue;
+      let amount=world.fungus[i];const infection=world.infect[i];
+      while(amount>0.000001){
+        while(cursor<dest.length&&(fungusPlan.get(dest[cursor])?.amount??world.fungus[dest[cursor]])>=1-0.000001)cursor++;
+        if(cursor>=dest.length)return warn('garden-capacity','Amplie o novo jardim de fungos para receber todo o cultivo.');
+        const j=dest[cursor],rec=fungusPlan.get(j)||{amount:world.fungus[j],infection:world.infect[j]};
+        const part=Math.min(amount,1-rec.amount);rec.amount+=part;
+        if(infection)rec.infection=Math.max(rec.infection,infection);
+        fungusPlan.set(j,rec);amount-=part;
       }
-      return false;
+      if(infection&&world.fungus[i]<=0.000001){
+        // Mantém contaminação residual mesmo sem biomassa.
+        const j=dest[0],rec=fungusPlan.get(j)||{amount:world.fungus[j],infection:world.infect[j]};
+        rec.infection=Math.max(rec.infection,infection);fungusPlan.set(j,rec);
+      }
     }
   }
-  const affectedAnts=fill.size?ants.filter(a=>!a.dead&&(fill.has(a.ci)||fill.has(cellAt(a.x,a.y)))):[];
+  const otherNursery=other[ROOM_NURSERY];
+  const affectedAnts=fill.size?ants.filter(a=>!a.dead&&(fill.has(a.ci)||fill.has(cellAt(a.x,a.y))||(a.caste==='queen'&&types.has(ROOM_ROYAL)&&source.has(a.ci)&&world.room[a.ci]===ROOM_ROYAL))):[];
   const affectedIds=new Set(affectedAnts.map(a=>a.id));
-  const moveBrood=fill.size?brood.filter(b=>!b.dead&&(fill.has(b.ci)||source.has(b.ci)||(b.carried&&affectedIds.has(b.claim)))):[];
+  const moveBrood=fill.size?brood.filter(b=>!b.dead&&(fill.has(b.ci)||(source.has(b.ci)&&[ROOM_NURSERY,ROOM_ROYAL].includes(world.room[b.ci]))||(b.carried&&affectedIds.has(b.claim)))):[];
   const safeDug=[],safeSurface=[];
   if(affectedAnts.length||moveBrood.length){
     for(let i=0;i<NCELL;i++){
@@ -891,21 +924,22 @@ function fillSafely(cells,wx,wy){
     return best;
   };
   const broodPlan=[],antPlan=[],nurseryLoad=new Map(),moving=new Set(moveBrood);
-  const safeNursery=safeDug.filter(i=>world.room[i]===ROOM_NURSERY),safeRoyal=safeDug.filter(i=>world.room[i]===ROOM_ROYAL);
+  const safeNursery=safeDug.filter(i=>world.room[i]===ROOM_NURSERY&&!source.has(i)),safeRoyal=safeDug.filter(i=>world.room[i]===ROOM_ROYAL&&!source.has(i));
   for(const b of brood)if(!moving.has(b)&&!b.dead)nurseryLoad.set(b.ci,(nurseryLoad.get(b.ci)||0)+1);
   for(const b of moveBrood){
-    const nursery=source.has(b.ci)?otherNursery:safeNursery;
+    const nursery=source.has(b.ci)&&world.room[b.ci]===ROOM_NURSERY?otherNursery:safeNursery;
     let dest=-1;
     if(nursery.length){
       let score=Infinity;
       for(const i of nursery){const d=(nurseryLoad.get(i)||0)*100000+(cx(i)-cx(b.ci))**2+(cy(i)-cy(b.ci))**2;if(d<score){score=d;dest=i;}}
       nurseryLoad.set(dest,(nurseryLoad.get(dest)||0)+1);
-    }else dest=nearest(b.ci,safeDug);
+    }else dest=nearest(b.ci,source.has(b.ci)&&world.room[b.ci]===ROOM_ROYAL?other[ROOM_ROYAL]:safeDug.filter(i=>!source.has(i)));
     if(dest<0)return false;
     broodPlan.push([b,dest]);
   }
   for(const a of affectedAnts){
-    const preferred=a.caste==='queen'&&safeRoyal.length?safeRoyal:source.has(a.ci)&&a.job==='nurse'&&otherNursery.length?otherNursery:safeDug.length?safeDug:safeSurface;
+    const type=source.has(a.ci)?world.room[a.ci]:0;
+    const preferred=a.caste==='queen'&&safeRoyal.length?safeRoyal:type&&other[type].length?other[type]:safeDug.length?safeDug:safeSurface;
     const dest=nearest(a.ci,preferred);
     if(dest<0)return false;
     antPlan.push([a,dest]);
@@ -924,12 +958,18 @@ function fillSafely(cells,wx,wy){
   for(const [a,dest] of antPlan){
     a.ci=dest;a.nci=dest;a.x=cx(dest)*CS+CS/2;a.y=antFloorY(dest);a.wx=a.x;a.wy=a.y;a.wp=false;a.moving=false;
   }
-  let changed=false;
+  for(const [i,rec] of fungusPlan){world.fungus[i]=rec.amount;world.infect[i]=rec.infection;}
+  if(types.has(ROOM_GARDEN))for(const i of source)if(world.room[i]===ROOM_GARDEN){world.fungus[i]=0;world.infect[i]=0;}
+  let buriedWaste=0,changed=false;
   for(const i of cells){
     if(world.plan[i]){world.plan[i]=0;world.prog[i]=0;changed=true;}
-    if(world.cell[i]===DUG){fillCell(i);changed=true;}
+    if(world.cell[i]===DUG){
+      if(world.room[i]===ROOM_TRASH)buriedWaste+=world.junk[i];
+      fillCell(i);changed=true;
+    }
     else if(world.room[i]){world.room[i]=0;changed=true;}
   }
+  if(buriedWaste>0)colony.buriedWaste=(colony.buriedWaste||0)+buriedWaste;
   if(changed){world.planDirty=world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;sfx('paint');}
   return changed;
 }
@@ -1195,7 +1235,7 @@ function onGoal(g) {
   saveSoon();
   sfx('goal');
   toast(`Objetivo concluído: ${g.text.replace(/<[^>]+>/g, '')}`, 'good', 4);
-  if (g.fact) unlockFact(g.fact, true);
+  if (g.fact) unlockFact(g.fact, g.id !== 'isolar_residuos');
   piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }
 function showInspect(a) {
