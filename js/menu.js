@@ -32,7 +32,7 @@ const MENU = (() => {
         <span class="plate"><span class="slot-name">${escH(s.name)}</span>
         <span class="slot-meta">Dia ${s.day || 1} · ${s.ants || 0} formigas</span>
         <span class="slot-time">${s.cloud ? mi('cloud', 'mi mi-xs') + ' ' : ''}${timeAgo(s.t)}</span></span></button>
-      <div class="slot-tools"><button class="mini-ic" data-act="rename" title="Renomear" aria-label="Renomear">${mi('pencil')}</button><button class="mini-ic" data-act="delete" title="Apagar" aria-label="Apagar">${mi('trash')}</button></div></div>`;
+      <div class="slot-tools"><button class="mini-ic" data-act="import" title="Importar save" aria-label="Importar save">${mi('import')}</button><button class="mini-ic" data-act="rename" title="Renomear" aria-label="Renomear">${mi('pencil')}</button><button class="mini-ic" data-act="delete" title="Apagar" aria-label="Apagar">${mi('trash')}</button></div></div>`;
   }
   function render() {
     const m = el(); if (!m) return;
@@ -137,7 +137,7 @@ const MENU = (() => {
     c.innerHTML = `<div class="slot-form"><span class="slot-num">${slot}</span>
       <input class="slot-input" maxlength="24" value="Formigueiro ${slot}" aria-label="Nome do formigueiro">
       <div class="slot-choices"><button class="primary" data-act="start-found">${mi('crown')} Começar com uma rainha</button>
-      <button data-act="start-ready">${mi('nest')} Colônia já formada</button></div>
+      <button data-act="start-ready">${mi('nest')} Colônia já formada</button><button class="slot-import" data-act="import">${mi('import')} Importar save existente</button></div>
       <button class="link" data-act="cancel">Cancelar</button></div>`;
     const i = c.querySelector('input'); i.focus(); i.select();
   }
@@ -169,6 +169,7 @@ const MENU = (() => {
     if (act === 'saves') return openSaveTransfer();
     if (act === 'new') return newForm(slot);
     if (act === 'cancel') return render();
+    if (act === 'import') { render(); return openSlotImport(slot); }
     if (act === 'rename') return renameForm(slot);
     if (act === 'delete') return deleteForm(slot);
     busyNow = true;
@@ -210,7 +211,7 @@ const MENU = (() => {
       if (e.key !== 'Enter' || !e.target.classList.contains('slot-input')) return;
       const c = e.target.closest('.slot'); const go = c.querySelector('[data-act="start-found"],[data-act="save-name"]'); if (go) go.click();
     });
-    setInterval(() => { if ($('menu').classList.contains('menu-on') && !el().querySelector('.editing')) render(); }, 30000);
+    setInterval(() => { if ($('menu').classList.contains('menu-on') && !el().querySelector('.editing') && $('modal').hidden && !busyNow) render(); }, 30000);
   }
   return { init, show, hide, render };
 })();
