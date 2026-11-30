@@ -591,7 +591,7 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #loading .loading-card canvas { width: 64px; height: 64px; }
 #loading .loading-card p {
   margin: 0; font-size: 14px; max-width: 60vw; text-align: right; color: var(--ink);
-  text-shadow: 0 0 3px #fbf5e4, 0 0 8px rgba(251,245,228,.95), 0 0 14px rgba(251,245,228,.8);
+  text-shadow: none;
 }
 @media (max-width: 700px) {
   #loading { bottom: calc(86px + var(--sb)); right: calc(12px + var(--sr)); }
@@ -665,3 +665,7 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 
 .restore-dialog > .small-note { color:var(--ink-soft);font-size:12.5px; }
 .restore-dialog .restore-picker svg { flex:none; }
+
+/* Cabeça da formiga com leitura clara na escolha de colônia. */
+.slot-choices button[data-act="start-ready"] svg.mi { width: 25px; height: 25px; flex: none; }
+#loading .loading-card canvas { filter: none; }

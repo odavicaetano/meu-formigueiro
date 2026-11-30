@@ -51,7 +51,7 @@ const MINI_ICON = {
   cloud: '<path d="M7 17h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 10.7a3.2 3.2 0 0 0 0 6.3z"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   import: '<path d="M12 3v12M8 11l4 4 4-4M4 15v5h16v-5"/>',
-  ant: '<ellipse cx="6" cy="13" rx="3.2" ry="2.8"/><circle cx="11.5" cy="12" r="1.8"/><circle cx="16" cy="11" r="2.5"/><path d="M10 10.5 8 6M12 10.3l2-4M10 14l-2 4M12 14l2 4M13.3 12.8l3.5 3.7M17.5 9l1.5-3M18.5 10l3-1.5"/>',
+  ant: '<path d="M12 7.5c-4.5 0-7.4 3.1-7.4 6.9 0 4 3.2 6.7 7.4 6.7s7.4-2.7 7.4-6.7c0-3.8-2.9-6.9-7.4-6.9Z"/><path d="M8.4 8.2 6.1 3.9 2.8 2.5M15.6 8.2l2.3-4.3 3.3-1.4M9.3 20.8l-.8 1.6M14.7 20.8l.8 1.6"/><ellipse cx="8.8" cy="13.6" rx="1.1" ry="1.5" fill="currentColor" stroke="none"/><ellipse cx="15.2" cy="13.6" rx="1.1" ry="1.5" fill="currentColor" stroke="none"/><path d="M10 17.6q2 1.5 4 0"/>',
   pencil: '<path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
   trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9 7V4.5h6V7"/>',
   crown: '<path d="M3.5 18.5h17M4.5 8.5l4 4 3.5-6.5 3.5 6.5 4-4-1.8 10H6.3z"/>',
@@ -1444,12 +1444,11 @@ function showLoading(text = 'Carregando…') {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 160, 160);
     g.strokeStyle = 'rgba(251,245,228,.75)'; g.lineWidth = 3.5; g.setLineDash([3, 10]);
     g.beginPath(); g.arc(80, 80, 46, 0, TAU); g.stroke(); g.setLineDash([]);
-    g.shadowColor = 'rgba(251,245,228,.95)'; g.shadowBlur = 7;
+    g.shadowColor = 'transparent'; g.shadowBlur = 0;
     for (let k = 0; k < 3; k++) {
       const a = t * 1.4 + k * TAU / 3;
       drawAnt(g, 80 + Math.cos(a) * 46, 80 + Math.sin(a) * 46, a + Math.PI / 2, 3.2, t * 15 + k, true, k === 0 ? 'leaf' : null, 'worker', t + k, { leafCol: '#7f9a52' });
     }
-    g.shadowColor = 'transparent'; g.shadowBlur = 0;
     loadRAF = requestAnimationFrame(loop);
   };
   loop();
