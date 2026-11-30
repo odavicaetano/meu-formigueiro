@@ -165,6 +165,8 @@ const MENU = (() => {
   function setSlotSettings(c, opening, focus = false) {
     const panel = c.querySelector('.slot-settings-panel'), front = c.querySelector('.slot-front'), trigger = c.querySelector('.slot-settings');
     if (!panel || !front || !trigger) return;
+    if (c.classList.contains('settings-open') === opening) return;
+    sfx(opening ? 'cardOpen' : 'cardClose');
     c.classList.toggle('settings-open', opening);
     trigger.setAttribute('aria-expanded', String(opening));
     if (!opening) {
@@ -186,7 +188,7 @@ const MENU = (() => {
   async function onClick(e) {
     const b = e.target.closest('[data-act]'); if (!b || busyNow) return;
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
-    audioInit(); sfx('click');
+    audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx('click');
     if (act === 'slot-settings') {
       closeSlotSettings(c);
       setSlotSettings(c, true);

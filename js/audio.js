@@ -62,6 +62,16 @@ function sfx(kind) {
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
+    // Sons originais de interface: um pequeno arco tonal acompanha o giro.
+    case 'cardOpen':
+      tone(420, .095, 'sine', .095, 220);
+      tone(720, .12, 'triangle', .075, 120, .065);
+      tone(1080, .11, 'sine', .035, 0, .14);
+      break;
+    case 'cardClose':
+      tone(880, .10, 'triangle', .072, -130);
+      tone(630, .12, 'sine', .085, -230, .065);
+      break;
     case 'paint': noiseBurst(0.05, 900, 0.035); break;
     case 'squish': tone(160, 0.14, 'sine', 0.25, -90); noiseBurst(0.08, 500, 0.08); break;
     case 'drop': tone(300, 0.12, 'sine', 0.12, -120); break;

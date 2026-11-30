@@ -720,3 +720,9 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
   .slot-back-actions button svg { width:14px;height:14px; }
 }
 @media(prefers-reduced-motion:reduce){.slot .slot-front,.slot .slot-settings-panel{transition:none;}}
+
+/* Ações do verso: cores naturais, contraste alto e mesma geometria. */
+.slot-back-actions button[data-act="rename"] { background:#586d40; color:#fff8ee; border-color:#465732; }
+.slot-back-actions button[data-act="rename"]:hover { background:#465732; }
+.slot-back-actions button.slot-delete-action { background:#963d33; color:#fff8ee; border-color:#793229; }
+.slot-back-actions button.slot-delete-action:hover { background:#793229; }
