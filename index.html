@@ -35,8 +35,7 @@
       <div id="mainMenu" class="main-menu">
         <div class="who"></div>
         <div class="slots"></div>
-        <button id="fsn-menu-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19l4-1 11-11-3-3L5 15l-1 4zM14 6l3 3M3 22h18"/></svg>Faça seu nome</button>
-        <div class="menu-foot"><button class="link" data-act="how">Como jogar</button><button class="link" data-act="cfg">Configurações</button><button class="link" data-act="saves">Saves</button></div>
+        <div class="menu-foot"><button id="fsn-menu-open" type="button" class="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19l4-1 11-11-3-3L5 15l-1 4zM14 6l3 3M3 22h18"/></svg>Faça seu nome</button><button class="link" data-act="how">Como jogar</button><button class="link" data-act="cfg">Configurações</button><button class="link" data-act="saves">Saves</button></div>
       </div>
     </div>
   </div>
@@ -105,7 +104,7 @@
   <script src="./js/util.js?v=4.2"></script>
   <script src="./js/world.js?v=4.5.0"></script>
   <script src="./js/paint.js?v=4.5.0"></script>
-  <script src="./js/ant-art.js?v=4.5.1-fsn"></script>
+  <script src="./js/ant-art.js?v=4.5.2-fsn"></script>
   <script src="./js/audio.js?v=4.5.3"></script>
   <script src="./js/sim.js?v=4.5.8"></script>
   <script src="./js/eco.js?v=4.5.8"></script>
@@ -114,8 +113,8 @@
   <script src="./js/cloud.js?v=4.2"></script>
   <script src="./js/slots.js?v=4.5.6"></script>
   <script src="./js/menu.js?v=4.4.14"></script>
-  <script src="./js/intro.js?v=4.2.1-fsn"></script>
-  <script src="./js/ui.js?v=4.5.9-fsn"></script>
+  <script src="./js/intro.js?v=4.2.2-fsn"></script>
+  <script src="./js/ui.js?v=4.5.10-fsn"></script>
   <script src="./js/howto.js?v=4.2"></script>
   <script src="./js/report.js?v=4.5.0"></script>
 
@@ -231,12 +230,19 @@
     for(var tries=0;pts.length>maxPontos&&tries<12;tries++){passo*=1.1;pts=amostra(passo);}
     return {pontos:pts.slice(0,maxPontos),passo:passo};
   }
-  var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',escalaAtual=1,focoAnterior=null,observer=null,sprites=null,spriteKey='';
+  var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',escalaAtual=1,fundoCache=null,focoAnterior=null,observer=null,sprites=null,spriteKey='';
   function pintarFundo(g,w,h){
-    g.fillStyle=CFG.corFundo;g.fillRect(0,0,w,h);
+    var key=w+'x'+h+'|'+CFG.corFundo;
+    if(!fundoCache||fundoCache.key!==key){
+      var c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));
+      var bg=c.getContext('2d'),gr=bg.createRadialGradient(w*.5,h*.43,0,w*.5,h*.43,Math.hypot(w,h)*.65);
+      gr.addColorStop(0,'#faedbf');gr.addColorStop(.68,CFG.corFundo);gr.addColorStop(1,'#e9cb83');bg.fillStyle=gr;bg.fillRect(0,0,w,h);
+      fundoCache={key:key,c:c};
+    }
+    g.drawImage(fundoCache.c,0,0,w,h);
   }
   function criarFormiga(x,y){
-    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false};
+    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:Math.min(.75*CFG.tamanhoFormiga,escalaAtual),ts:escalaAtual,atraso:0};
   }
   function borda(){
     var b=Math.floor(Math.random()*4);
@@ -247,32 +253,36 @@
     if(d<.01){dx=1;dy=0;d=1;}
     return {x:W/2+dx/d*(W+H),y:H/2+dy/d*(W+H)};
   }
-  function passear(f){f.alvo={x:Math.random()*W,y:Math.random()*H};f.chegou=false;f.sobra=false;}
+  function passear(f){f.alvo={x:Math.random()*W,y:Math.random()*H};f.chegou=false;f.sobra=false;f.ts=.75*CFG.tamanhoFormiga;f.atraso=0;}
   function formar(texto){
     if(!rodando||W<1||H<1)return false;
     var limpo=limparTexto(texto);
     if(!limpo){status.textContent='Digite pelo menos um caractere válido.';return false;}
     var res=pontosDoTexto(limpo,W,H,CFG.maxFormigas,13),pts=res.pontos;
     if(!pts.length){status.textContent='Não foi possível formar esse texto. Tente um nome mais curto.';return false;}
-    textoAtual=limpo; campo.value=limpo;
+    textoAtual=limpo; campo.value=limpo;camada.querySelector('#fsn-count').textContent=limpo.length+'/'+CFG.maxCaracteres;
     escalaAtual=Math.max(.15,Math.min(2.5,res.passo/7.2))*CFG.tamanhoFormiga;
     while(formigas.length<pts.length){var b=borda();formigas.push(criarFormiga(b[0],b[1]));}
     // Atribui destinos pela posição atual, reduzindo travessias e cruzamentos.
     formigas.sort(function(a,b){return a.x-b.x||a.y-b.y;});pts.sort(function(a,b){return a.x-b.x||a.y-b.y;});
-    formigas.forEach(function(f,i){f.chegou=false;f.sobra=i>=pts.length;f.alvo=f.sobra?saida(f):pts[i];});
+    formigas.forEach(function(f,i){
+      f.chegou=false;f.sobra=i>=pts.length;f.alvo=f.sobra?saida(f):pts[i];
+      f.ts=f.sobra?Math.min(f.s,.75*CFG.tamanhoFormiga):escalaAtual;
+      f.atraso=Math.random()*.38;
+    });
     exportBtns.forEach(function(b){b.disabled=false;});
-    status.textContent='Formando seu nome…';
+    status.textContent='';
     return true;
   }
   function angDif(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b));}
   function prepararSprites(){
-    var key=[escalaAtual,dpr,CFG.corFormiga,CFG.corPerna].join('|');
+    var key=[CFG.corFormiga,CFG.corPerna].join('|');
     if(sprites&&spriteKey===key)return;
     spriteKey=key;sprites=[];
-    var ppu=Math.max(2,Math.ceil(escalaAtual*dpr*2)),w=16*ppu,h=12*ppu;
+    var ppu=8,w=16*ppu,h=12*ppu;
     for(var i=0;i<16;i++){
       var c=document.createElement('canvas');c.width=w;c.height=h;
-      desenharFormiga(c.getContext('2d'),w/2,h/2,0,ppu,(i%8)/8*TAU,i<8?1:.4,CFG.corFormiga,CFG.corPerna);
+      desenharFormiga(c.getContext('2d'),w/2,h/2,0,ppu,(i%8)/8*TAU,i<8?1:.65,CFG.corFormiga,CFG.corPerna);
       sprites.push(c);
     }
   }
@@ -283,10 +293,14 @@
     var pendentes=0;
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
-      if(andando){
+      f.atraso=Math.max(0,f.atraso-dt);
+      if(f.atraso>0){
+        f.fase+=dt*12;andando=false;
+        if(!f.sobra)pendentes++;
+      }else if(andando){
         var dir=Math.atan2(dy,dx),curva=Math.sin(f.ruido+now*.003)*.22*Math.min(1,d/40);
         f.ang+=angDif(dir+curva,f.ang)*Math.min(1,dt*9);
-        var v=Math.min(d,f.vel*Math.max(.25,Math.min(1,d/28))*dt);
+        var v=Math.min(d,f.vel*Math.max(.22,Math.min(1,d/65))*dt);
         // A posição avança em direção ao alvo mesmo quando o corpo ainda está virando.
         f.x+=Math.cos(dir+curva)*v;f.y+=Math.sin(dir+curva)*v;f.fase+=dt*20;
         if(!f.sobra)pendentes++;
@@ -295,12 +309,13 @@
         if(!textoAtual)passear(f);
       }
       if(f.sobra&&(f.x< -40||f.y< -40||f.x>W+40||f.y>H+40||f.chegou)){formigas.splice(i,1);continue;}
+      // A escala de cada formiga converge sem saltos, mesmo ao trocar de nome.
+      if(f.atraso===0)f.s+=(f.ts-f.s)*(1-Math.exp(-dt*1.8));
       var frame=Math.floor(f.fase/TAU*8)%8+(andando?0:8),spr=sprites[frame];
       var co=Math.cos(f.ang)*dpr,si=Math.sin(f.ang)*dpr;
       ctx.setTransform(co,si,-si,co,f.x*dpr,f.y*dpr);
-      ctx.drawImage(spr,-8*escalaAtual,-6*escalaAtual,16*escalaAtual,12*escalaAtual);
+      ctx.drawImage(spr,-8*f.s,-6*f.s,16*f.s,12*f.s);
     }
-    if(textoAtual&&!pendentes&&status.textContent==='Formando seu nome…')status.textContent='Pronto! Suas formigas continuam se mexendo.';
     raf=requestAnimationFrame(passo);
   }
   function redimensionar(){
@@ -329,10 +344,10 @@
     if(CFG.textoMarcaDagua){g.fillStyle=CFG.corFormiga;g.font='600 '+Math.round(eh*.018)+'px system-ui';g.textAlign='center';g.fillText(CFG.textoMarcaDagua,ew/2,eh*.97);}
     var slug=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase().slice(0,30)||'nome';
     var nome='formigas-'+slug+'-'+formato.replace(':','x')+'.jpg';
-    status.textContent='Preparando JPEG…';
+    status.textContent='';
     c.toBlob(function(blob){
       if(!blob){status.textContent='Não foi possível gerar o JPEG. Tente novamente.';return;}
-      status.textContent='JPEG pronto.';
+      status.textContent='';
       var file=typeof File==='function'?new File([blob],nome,{type:'image/jpeg'}):null;
       if(file&&navigator.share&&navigator.canShare&&/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)){
         try{
@@ -347,19 +362,15 @@
   }
   function montarUI(){
     if(camada)return;
-    var css=document.createElement('style');css.textContent=
-      '#fsn-abrir{display:none} #fsn-menu-open{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:6px 15px;color:var(--ink,#3a2616);background:var(--paper,#fbf5e4);border:1.5px solid var(--line,#c9ad77);border-radius:999px;font-size:14px} #fsn-menu-open svg{width:18px;height:18px}' +
-      '#fsn-camada{position:fixed;inset:0;z-index:9999;display:none;background:var(--fsn-bg,#f2dc9b);color:var(--ink,#3a2616);font:15px system-ui,sans-serif;grid-template-rows:auto minmax(0,1fr) auto;padding: max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));box-sizing:border-box;gap:8px}' +
-      '#fsn-camada.ativo{display:grid} #fsn-camada *{box-sizing:border-box} #fsn-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:760px;width:100%;margin:auto} #fsn-cab h2{margin:0;font-size:clamp(19px,4vw,26px);font-family:var(--title-font,system-ui)}' +
-      '#fsn-palco{display:block;width:100%;height:100%;min-width:0;min-height:0} #fsn-painel{width:min(100%,560px);margin:0 auto;background:var(--paper-solid,#fbf5e4);border:1px solid var(--line,#c9ad77);border-radius:18px;padding:12px;box-shadow:0 8px 28px rgba(58,38,22,.15)}' +
-      '#fsn-linha{display:flex;gap:8px;margin-top:5px} #fsn-texto{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line,#c9ad77);border-radius:12px;font:600 16px system-ui;color:var(--ink,#3a2616);background:#fffdf6;user-select:text;-webkit-user-select:text} #fsn-camada button{touch-action:manipulation} #fsn-camada button.fsn-btn{min-height:40px;padding:8px 12px;border-radius:12px;font:600 14px system-ui;white-space:nowrap} #fsn-camada button:disabled{opacity:.45;cursor:not-allowed} #fsn-export{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:8px} #fsn-export span{font-size:12px;margin-right:auto} #fsn-status{font-size:12px;min-height:1.2em;margin:6px 0 0} #fsn-fechar{flex:none;width:42px;height:42px;padding:0;border-radius:50%;font-size:22px} @media(max-height:430px){#fsn-camada{gap:3px;padding-top:5px;padding-bottom:5px} #fsn-painel{padding:7px} #fsn-cab h2{font-size:18px}}';
+    var css=document.createElement('style');css.textContent="\n#fsn-abrir{display:none}\n#fsn-menu-open svg{width:15px;height:15px}\n#fsn-camada{position:fixed;inset:0;z-index:9999;display:none;background:radial-gradient(ellipse at 50% 40%,#faedbf 0%,var(--fsn-bg,#f2dc9b) 65%,#e9cb83 100%);color:var(--ink,#3a2616);font:15px \"Trebuchet MS\",system-ui,sans-serif;grid-template-rows:auto minmax(0,1fr) auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-sizing:border-box;gap:10px}\n#fsn-camada.ativo{display:grid;animation:fsn-in .32s ease-out}\n@keyframes fsn-in{from{opacity:0}to{opacity:1}}\n#fsn-camada *{box-sizing:border-box}\n#fsn-cab{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:10px;width:min(100%,760px);margin:auto;text-align:center}\n#fsn-cab h2{margin:0;font-size:clamp(20px,4vw,30px);font-family:var(--title-font,Georgia,serif);font-weight:700;letter-spacing:-.03em}\n#fsn-cab small{display:block;font-size:12px;color:var(--ink-soft);margin-top:4px}\n#fsn-palco{display:block;width:100%;height:100%;min-width:0;min-height:0;border-radius:16px}\n#fsn-painel{width:min(100%,520px);margin:0 auto;background:rgba(251,245,228,.93);border:1px solid var(--line);border-radius:20px;padding:15px 16px 12px;box-shadow:0 8px 28px rgba(58,38,22,.12);position:relative}\n#fsn-label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700}\n#fsn-count{color:var(--ink-soft);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}\n#fsn-linha{display:flex;gap:8px;margin-top:7px}\n#fsn-texto{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font:600 16px inherit;font-size:16px;font-family:inherit;color:var(--ink);background:#fffdf6;user-select:text;-webkit-user-select:text;outline:none}\n#fsn-texto:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(166,90,56,.12)}\n#fsn-camada button{touch-action:manipulation}\n#fsn-camada button.fsn-btn{min-height:42px;padding:8px 14px;border-radius:12px;font:700 13px \"Trebuchet MS\",system-ui,sans-serif;white-space:nowrap}\n#fsn-camada button:disabled{opacity:.42;cursor:not-allowed}\n#fsn-export{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}\n#fsn-export span{grid-column:1/-1;font-size:11px;letter-spacing:.04em;color:var(--ink-soft);font-weight:700;text-transform:uppercase}\n#fsn-export button{box-shadow:none;background:rgba(255,253,246,.7);gap:7px}\n#fsn-export svg{width:15px;height:15px}\n#fsn-status{font-size:12px;color:var(--danger);margin:6px 0 0}\n#fsn-status:empty{display:none}\n#fsn-fechar{width:42px;height:42px;padding:0;border-radius:50%;font-size:22px;box-shadow:none}\n@media(max-height:430px){#fsn-camada{gap:4px;padding-top:5px;padding-bottom:5px}#fsn-painel{padding:7px 12px}#fsn-cab h2{font-size:18px}#fsn-cab small{display:none}#fsn-export{margin-top:5px;padding-top:5px;grid-template-columns:auto 1fr 1fr;align-items:center}#fsn-export span{grid-column:auto}#fsn-camada button.fsn-btn{min-height:32px;padding:5px 8px}}\n@media(prefers-reduced-motion:reduce){#fsn-camada.ativo{animation:none}}\n";
     document.head.appendChild(css);
     var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Faça seu nome';document.body.appendChild(abrir);
     camada=document.createElement('div');camada.id='fsn-camada';camada.setAttribute('role','dialog');camada.setAttribute('aria-modal','true');camada.setAttribute('aria-labelledby','fsn-titulo');camada.setAttribute('aria-hidden','true');
-    camada.innerHTML='<header id="fsn-cab"><h2 id="fsn-titulo">Faça seu nome</h2><button id="fsn-fechar" type="button" aria-label="Fechar">×</button></header><canvas id="fsn-palco" aria-label="Nome formado por formigas animadas"></canvas><div id="fsn-painel"><label for="fsn-texto">Escreva seu nome ou uma palavra</label><form id="fsn-linha"><input id="fsn-texto" maxlength="'+CFG.maxCaracteres+'" placeholder="Digite seu nome…" autocomplete="off" enterkeyhint="go"><button class="fsn-btn primary" type="submit">Formar</button></form><div id="fsn-export"><span>Exportar JPEG</span><button class="fsn-btn" type="button" data-fmt="9:16" disabled>9:16 Stories</button><button class="fsn-btn" type="button" data-fmt="16:9" disabled>16:9 Tela</button></div><p id="fsn-status" role="status" aria-live="polite">Até 40 caracteres.</p></div>';
+    camada.innerHTML="<header id=\"fsn-cab\"><span aria-hidden=\"true\"></span><div><h2 id=\"fsn-titulo\">Faça seu nome</h2><small>Uma pequena colônia, uma grande criação.</small></div><button id=\"fsn-fechar\" type=\"button\" aria-label=\"Fechar\">×</button></header><canvas id=\"fsn-palco\" aria-label=\"Nome formado por formigas animadas\"></canvas><div id=\"fsn-painel\"><div id=\"fsn-label\"><label for=\"fsn-texto\">Seu nome ou palavra</label><span id=\"fsn-count\">0/40</span></div><form id=\"fsn-linha\"><input id=\"fsn-texto\" maxlength=\"40\" placeholder=\"Digite aqui…\" autocomplete=\"off\" enterkeyhint=\"go\"><button class=\"fsn-btn primary\" type=\"submit\">Formar</button></form><div id=\"fsn-export\"><span>Salvar imagem · JPEG</span><button class=\"fsn-btn\" type=\"button\" data-fmt=\"9:16\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"7\" y=\"3\" width=\"10\" height=\"18\" rx=\"2\"/></svg>Stories 9:16</button><button class=\"fsn-btn\" type=\"button\" data-fmt=\"16:9\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"3\" y=\"7\" width=\"18\" height=\"10\" rx=\"2\"/></svg>Tela 16:9</button></div><p id=\"fsn-status\" role=\"status\" aria-live=\"polite\"></p></div>";
     document.body.appendChild(camada);
     palco=camada.querySelector('#fsn-palco');ctx=palco.getContext('2d');campo=camada.querySelector('#fsn-texto');painel=camada.querySelector('#fsn-painel');status=camada.querySelector('#fsn-status');
     exportBtns=Array.from(camada.querySelectorAll('[data-fmt]'));
+    campo.addEventListener('input',function(){camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;status.textContent='';});
     menuBtn=document.getElementById('fsn-menu-open');
     if(menuBtn)menuBtn.addEventListener('click',AntNome.abrir);else abrir.style.display='block';
     abrir.addEventListener('click',AntNome.abrir);
