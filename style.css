@@ -748,17 +748,18 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
   .slot-back-actions button svg { width:16px;height:16px; }
 }
 
-/* Engrenagem alinhada pelo centro ao número do save, com fundo circular translúcido. */
-.slot .slot-front .slot-tools { top:7px; right:7px; margin:0; transform:none; }
-.slot .slot-tools .slot-settings { position:relative; width:40px; height:40px; min-height:40px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--accent-dark); box-shadow:none; display:flex; align-items:center; justify-content:center; }
-.slot .slot-tools .slot-settings::before { content:""; position:absolute; inset:7px; border-radius:50%; background:rgba(255,248,238,.70); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); pointer-events:none; transition:background .15s ease; }
+/* Margens e diâmetros compartilhados: centros perfeitamente alinhados. */
+.slot { --slot-badge-size:26px; --slot-badge-inset:14px; --slot-gear-hit:40px; }
+.slot .frame .slot-num { top:var(--slot-badge-inset);left:var(--slot-badge-inset);width:var(--slot-badge-size);height:var(--slot-badge-size);transform:none; }
+.slot .slot-front .slot-tools { top:calc(var(--slot-badge-inset) + (var(--slot-badge-size) - var(--slot-gear-hit))/2);right:calc(var(--slot-badge-inset) + (var(--slot-badge-size) - var(--slot-gear-hit))/2);margin:0;transform:none; }
+.slot .slot-tools .slot-settings { position:relative;width:var(--slot-gear-hit);height:var(--slot-gear-hit);min-height:var(--slot-gear-hit);padding:0;border:0;border-radius:50%;background:transparent;color:var(--accent-dark);box-shadow:none;display:flex;align-items:center;justify-content:center; }
+.slot .slot-tools .slot-settings::before { content:"";position:absolute;width:var(--slot-badge-size);height:var(--slot-badge-size);top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;background:rgba(255,248,238,.70);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);pointer-events:none;transition:background .15s ease; }
 .slot .slot-tools .slot-settings:hover { background:transparent; }
 .slot .slot-tools .slot-settings:hover::before { background:rgba(255,248,238,.90); }
-.slot .slot-tools .slot-settings .slot-gear-icon { position:relative; width:19px; height:19px; }
+.slot .slot-tools .slot-settings svg { position:relative;width:18px;height:18px;stroke-width:1.8;flex:none; }
 @media(max-width:700px) {
+  .slot { --slot-badge-size:22px;--slot-badge-inset:10px;--slot-gear-hit:34px; }
   .slot:not(.empty):not(.editing) .slot-front .slot-main { align-items:flex-start; }
-  .slot:not(.empty):not(.editing) .slot-front .slot-tools { top:4px; right:4px; }
-  .slot .slot-tools .slot-settings { color:var(--accent-dark); width:34px; height:34px; min-height:34px; }
-  .slot .slot-tools .slot-settings::before { inset:6px; }
-  .slot .slot-tools .slot-settings .slot-gear-icon { width:17px;height:17px; }
+  .slot:not(.empty):not(.editing) .slot-front .slot-tools { top:calc(var(--slot-badge-inset) + (var(--slot-badge-size) - var(--slot-gear-hit))/2);right:calc(var(--slot-badge-inset) + (var(--slot-badge-size) - var(--slot-gear-hit))/2); }
+  .slot .slot-tools .slot-settings svg { width:16px;height:16px; }
 }

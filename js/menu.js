@@ -32,7 +32,7 @@ const MENU = (() => {
         <span class="plate"><span class="slot-name">${escH(s.name)}</span>
         <span class="slot-meta">Dia ${s.day || 1} · ${s.ants || 0} formigas</span>
         <span class="slot-time">${s.cloud ? mi('cloud', 'mi mi-xs') + ' ' : ''}${timeAgo(s.t)}</span></span></button>
-      <div class="slot-tools"><button class="mini-ic slot-settings" data-act="slot-settings" title="Configurações do formigueiro" aria-label="Configurações do formigueiro" aria-expanded="false" aria-controls="slot-settings-${s.slot}"><span class="slot-gear-icon" aria-hidden="true"></span></button></div></div>
+      <div class="slot-tools"><button class="mini-ic slot-settings" data-act="slot-settings" title="Configurações do formigueiro" aria-label="Configurações do formigueiro" aria-expanded="false" aria-controls="slot-settings-${s.slot}">${svg('gear')}</button></div></div>
       <div class="slot-settings-panel" id="slot-settings-${s.slot}" aria-hidden="true" inert>
         <div class="slot-back-header"><span>Configurações</span><button class="mini-ic slot-back" data-act="slot-back" aria-label="Voltar ao formigueiro" title="Voltar">${mi('close')}</button></div>
         <div class="slot-back-actions"><button data-act="rename">${mi('pencil')} <span>Renomear</span></button><button data-act="import">${mi('import')} <span>Importar save</span></button><button data-act="delete" class="slot-delete-action">${mi('trash')} <span>Excluir</span></button></div>
