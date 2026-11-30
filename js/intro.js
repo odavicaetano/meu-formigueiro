@@ -103,7 +103,7 @@ function titleSnap() {
   for (const a of title.ants) if (a.state === 'go') { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; }
 }
 function titleTap(x, y) {
-  if (title.stage === 'ready') { titleScatter(x,y); return; }
+  if (title.stage === 'ready') { if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
   if (title.stage === 'form') { titleSnap(); return; }
   if (title.stage === 'wander') { audioInit(); titleForm(); }
 }
@@ -118,29 +118,43 @@ function titleScatter(x,y) {
     if (d >= radius) continue;
     const weight=1-d/radius, ang=(d<.5?rr(0,TAU):Math.atan2(dy,dx))+rr(-.48,.48);
     const dist=radius*(.22+.88*weight)*rr(.72,1.15);
-    a.recoil={x:clamp(a.x+Math.cos(ang)*dist,2,SW-2),y:clamp(a.y+Math.sin(ang)*dist,2,SH-2),phase:'out',delay:d/radius*.12+rr(0,.065),wait:rr(.18,.45),speed:rr(100,155)};
+    a.recoil={x:clamp(a.x+Math.cos(ang)*dist,2,SW-2),y:clamp(a.y+Math.sin(ang)*dist,2,SH-2),phase:'out',delay:d/radius*.12+rr(0,.065),wait:rr(.15,1.15),speed:rr(85,165),returnSpeed:rr(45,105),bend:rr(-1,1),wob:rr(0,TAU),time:0,hesitate:rr(.04,.45)};
     count++;
   }
   return count;
 }
 function titleStepRecoil(a,dt){
   const r=a.recoil;
-  if(r.delay>0){r.delay-=dt;a.moving=false;a.gait+=dt*15.5;return;}
+  r.time+=dt;
+  const idle=()=>{a.moving=false;a.gait+=dt*15.5;};
+  if(r.delay>0){r.delay-=dt;idle();return;}
   if(r.phase==='wait'){
-    r.wait-=dt;a.moving=false;a.gait+=dt*15.5;
-    if(r.wait<=0)r.phase='back';
+    r.wait-=dt;idle();
+    if(r.wait<=0){
+      // Cada formiga encontra um caminho próprio antes de recuperar seu ponto.
+      const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)||1,k=rr(.25,.7);
+      const side=r.bend*Math.min(33,Math.max(8,d*.75));
+      r.mx=clamp(a.x+dx*k-dy/d*side,2,SW-2);
+      r.my=clamp(a.y+dy*k+dx/d*side,2,SH-2);
+      r.phase='detour';
+    }
     return;
   }
-  const tx=r.phase==='out'?r.x:a.tx,ty=r.phase==='out'?r.y:a.ty;
+  if(r.phase==='hesitate'){r.hesitate-=dt;idle();if(r.hesitate<=0)r.phase='back';return;}
+  const tx=r.phase==='out'?r.x:r.phase==='detour'?r.mx:a.tx;
+  const ty=r.phase==='out'?r.y:r.phase==='detour'?r.my:a.ty;
   const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
   if(d<.75){
-    a.x=tx;a.y=ty;a.moving=false;
-    if(r.phase==='out')r.phase='wait';else a.recoil=null;
-    a.gait+=dt*15.5;return;
+    a.x=tx;a.y=ty;idle();
+    if(r.phase==='out')r.phase='wait';else if(r.phase==='detour')r.phase='hesitate';else a.recoil=null;
+    return;
   }
-  const dir=Math.atan2(dy,dx),step=Math.min(d,r.speed*(r.phase==='back'?.78:1)*clamp(d/14,.32,1)*dt);
-  a.h+=angDiff(a.h,dir)*Math.min(1,dt*12);
-  a.x+=dx/d*step;a.y+=dy/d*step;a.gait+=dt*22;a.moving=true;
+  const wig=Math.sin(r.time*(5+Math.abs(r.bend)*4)+r.wob)*.52*Math.min(1,d/15);
+  const dir=Math.atan2(dy,dx)+wig;
+  const speed=r.phase==='out'?r.speed:r.returnSpeed*(.82+.18*Math.sin(r.time*5+r.wob));
+  const step=Math.min(d,speed*clamp(d/12,.30,1)*dt);
+  a.h+=angDiff(a.h,dir)*Math.min(1,dt*9);
+  a.x+=Math.cos(dir)*step;a.y+=Math.sin(dir)*step;a.gait+=dt*(r.phase==='out'?22:16+speed*.045);a.moving=true;
 }
 function titleExit() {
   setTitleStage('exit'); title.stage = 'exit'; title.exitT = 1;
