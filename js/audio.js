@@ -77,6 +77,13 @@ function sfx(kind) {
     case 'drop': tone(300, 0.12, 'sine', 0.12, -120); break;
     case 'water': noiseBurst(0.5, 1800, 0.08); break;
     case 'goal': [523, 659, 784, 1046].forEach((f, k) => tone(f, 0.4, 'sine', 0.12, 0, k * 0.09)); break;
+    // Pequena assinatura original, com timbre de sininho e resolução delicada.
+    case 'achievement':
+      tone(587.33,.18,'triangle',.075);
+      tone(739.99,.20,'sine',.085,0,.075);
+      tone(987.77,.28,'triangle',.065,0,.15);
+      tone(1174.66,.30,'sine',.035,0,.24);
+      break;
     case 'find': [784, 988, 1318].forEach((f, k) => tone(f, 0.5, 'triangle', 0.1, 0, k * 0.1)); break;
     case 'alarm': tone(880, 0.15, 'square', 0.04); tone(660, 0.15, 'square', 0.04, 0, 0.17); break;
     case 'birth': tone(990, 0.12, 'sine', 0.05, 200); break;

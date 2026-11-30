@@ -30,6 +30,7 @@ const ICON = {
   tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   howto: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.6M12 17.2h.01"/>',
   chart: '<path d="M4 4v16h16"/><path class="f" d="M7.5 16.5V12h3v4.5zM12.5 16.5V8h3v8.5z"/><path d="M7.5 16.5V12h3v4.5M12.5 16.5V8h3v8.5M17.5 16.5v-3"/>',
+  achievement: '<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   objectives: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
@@ -217,6 +218,7 @@ function saveGame() {
 function loadGame(str) {
   let data; try { data = JSON.parse(str); } catch (e) { return false; }
   if (!data || data.v !== 4) return false;
+  clearAchievementToasts();
   resetColony();
   generateWorld(data.seed);
   const ow = data.gw || 220, oh = data.gh || 132, same = ow === GW && oh === GH;
@@ -1134,6 +1136,7 @@ function refreshTools() {
 // ---------- menu compacto (funções secundárias) ----------
 function buildQuickMenu() {
   const items = [
+    ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', ''],
     ['report', 'chart', 'Relatório da colônia', ''],
     ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
@@ -1147,7 +1150,7 @@ function buildQuickMenu() {
     `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span></button>`).join('');
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    if (q === 'diary') openDiary(); else if (q === 'report') openReport(); else if (q === 'account') openAccount();
+    if (q === 'achievements') openAchievements(); else if (q === 'diary') openDiary(); else if (q === 'report') openReport(); else if (q === 'account') openAccount();
     else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'saves') openSaveTransfer(); else if (q === 'home') goMenu();
   };
 }
@@ -1218,7 +1221,7 @@ function updateGoals() {
   }
   const done = GOALS.filter(g => colony.goalsDone.includes(g.id));
   const lastDone = done.slice(-1);
-  for (const g of lastDone) html += `<li class="done"><span class="box"></span><span>${g.text}</span></li>`;
+  for (const g of lastDone) html += `<li class="done"><span class="goal-achievement-icon">${svg('achievement')}</span><span>${g.text}</span></li>`;
   for (const g of GOALS) {
     if (colony.goalsDone.includes(g.id) || shown >= 3) continue;
     html += `<li class="${firstOpen ? 'current' : ''}"><span class="box"></span><span>${g.text}<span class="prog">${g.prog()}</span></span></li>`;
@@ -1231,11 +1234,29 @@ function updateGoals() {
   if(completed) previewGoals();
   $('btnRevoada').hidden = !colony.goalsDone.includes('pop120') || colony.revoadaT > colony.time;
 }
+// As conquistas usam os marcos já persistidos no save, sem duplicar a progressão.
+const ACHIEVEMENT_TITLES = {
+  dig:'Primeiros túneis', garden:'Jardineira da colônia', nursery:'Uma nova geração',
+  pop20:'Primeiras vinte', olheiro:'Novos caminhos', trash:'Ninho organizado',
+  deep:'Um metro abaixo', find:'Tesouros do solo', defend:'Defesa da colônia',
+  pop60:'Colônia em crescimento', deep3:'Explorando as profundezas', pop120:'Colônia madura',
+  pop180:'Uma grande família', day15:'Quinze dias de história', birth250:'250 novas vidas',
+  raid5:'Fortaleza subterrânea', bird10:'Protetor do jardim', flight5:'Novos horizontes',
+  pop250:'250 formigas', day40:'Quarenta dias de história', birth1000:'Mil novas vidas',
+  day80:'Oitenta dias de história', day120:'Um legado vivo', isolar_residuos:'Higiene subterrânea'
+};
+function achievementTitle(g){return ACHIEVEMENT_TITLES[g.id] || g.text.replace(/<[^>]+>/g,'');}
+function achievementBadge(){return '<span class="achievement-badge" aria-hidden="true">'+svg('achievement')+'</span>';}
+function openAchievements(){
+  const done=new Set(colony.goalsDone), completed=GOALS.filter(g=>done.has(g.id)), pending=GOALS.filter(g=>!done.has(g.id));
+  const entry=(g,unlocked)=>`<div class="achievement-entry ${unlocked?'unlocked':'locked'}">${unlocked?achievementBadge():'<span class="achievement-badge" aria-hidden="true">'+svg('objectives')+'</span>'}<div class="achievement-copy"><small>${unlocked?'Desbloqueada':'A conquistar'}</small><b>${esc(achievementTitle(g))}</b><span>${g.text}</span>${unlocked?'':`<small>${g.prog()}</small>`}</div></div>`;
+  openModal(`<div class="achievement-heading">${achievementBadge()}<div><h2>Conquistas</h2><p class="small-note">${completed.length} de ${GOALS.length} desbloqueadas</p></div></div><progress class="achievement-progress" aria-label="Conquistas desbloqueadas" value="${completed.length}" max="${GOALS.length}"></progress><div class="achievement-gallery">${completed.length?'<h3>Desbloqueadas</h3>'+completed.map(g=>entry(g,true)).join(''):'<p class="small-note">Complete os objetivos da colônia para conquistar seus primeiros escudos.</p>'}${pending.length?'<h3>A conquistar</h3>'+pending.map(g=>entry(g,false)).join(''):''}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`,()=>{$('mClose').onclick=closeModal;});
+}
 function onGoal(g) {
   saveSoon();
-  sfx('goal');
-  toast(`Objetivo concluído: ${g.text.replace(/<[^>]+>/g, '')}`, 'good', 4);
-  if (g.fact) unlockFact(g.fact, g.id !== 'isolar_residuos');
+  const freshFact=g.fact && FACTS[g.fact] && !colony.found.includes(g.fact);
+  if (g.fact) unlockFact(g.fact,false);
+  toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5);
   piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }
 function showInspect(a) {
@@ -1256,23 +1277,32 @@ function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = '
 
 // fila de avisos: no máximo 2 na tela; o tempo acompanha o tamanho do texto
 let toastQ = [];
+function clearAchievementToasts(){
+  toastQ=toastQ.filter(q=>q.kind!=='achievement'&&q.kind!=='discovery');
+  for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
+}
 function toast(html, kind = '', secs = 0) {
   const box = $('toast');
   if ([...box.children].some(c => c.dataset.html === html) || toastQ.some(q => q.html === html)) return;
   const plain = html.replace(/<[^>]+>/g, '');
-  const dur = Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
+  const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
   const item = { html, kind, dur };
   if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
-  while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert'); toastQ.splice(k < 0 ? 0 : k, 1); }
+  while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement'); if(k<0)break; toastQ.splice(k, 1); }
   pumpToasts();
 }
 function pumpToasts() {
   const box = $('toast');
   while (box.querySelectorAll('.msg:not(.out)').length < 2 && toastQ.length) {
-    const q = toastQ.shift();
+    // Mostra no máximo uma conquista por vez, sem competir com alertas.
+    const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
+    if(k<0)return;
+    const q=toastQ.splice(k,1)[0];
     const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.html; m.dataset.html = q.html;
+    if(q.kind==='achievement'||q.kind==='discovery')m.setAttribute('role','status');
     box.append(m);
+    if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
     setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
   }
 }
@@ -1287,7 +1317,7 @@ function updateDiaryMilestones() {
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
   colony.found.push(id);
-  if (announce) toast(`${mi('book')} Nova descoberta no diário: <b>${FACTS[id].t}</b>`, 'good', 4.5);
+  if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 4.5);
 }
 function revoada() {
   const ent = world.entrances.length ? world.entrances : [GW >> 1];
@@ -1702,6 +1732,7 @@ async function goMenu() {
   }
   clearTimeout(menuHideTimer);
   setGoalPanel('closed');
+  clearAchievementToasts();
   S.mode = 'menu'; S.paused = false; $('hud').hidden = true; $('menu').hidden = false;
   hideInspect();
   titleReturn();
