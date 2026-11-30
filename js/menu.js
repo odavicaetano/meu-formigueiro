@@ -188,7 +188,7 @@ const MENU = (() => {
   async function onClick(e) {
     const b = e.target.closest('[data-act]'); if (!b || busyNow) return;
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
-    audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx('click');
+    audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves' })[act] || 'click');
     if (act === 'slot-settings') {
       closeSlotSettings(c);
       setSlotSettings(c, true);
