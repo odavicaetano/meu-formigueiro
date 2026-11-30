@@ -95,7 +95,7 @@ function titleForm(fromEdges = false) {
   fitAntCount(pts.length, fromEdges);
   // emparelha formigas e alvos pela posição, para os caminhos não se cruzarem demais
   const A = [...title.ants].sort((p, q) => p.x - q.x), P = [...pts].sort((p, q) => p[0] - q[0]);
-  A.forEach((a, k) => { a.tx = P[k][0]; a.ty = P[k][1]; a.state = 'go'; a.goV = 0; a.delay = rr(0, 0.45); a.pause = 0; });
+  A.forEach((a, k) => { a.tx = P[k][0]; a.ty = P[k][1]; a.recoil = null; a.state = 'go'; a.goV = 0; a.delay = rr(0, 0.45); a.pause = 0; });
   title.formT = 0; title.menuShown = false;
   setTitleStage('form');
 }
@@ -103,13 +103,49 @@ function titleSnap() {
   for (const a of title.ants) if (a.state === 'go') { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; }
 }
 function titleTap(x, y) {
+  if (title.stage === 'ready') { titleScatter(x,y); return; }
   if (title.stage === 'form') { titleSnap(); return; }
   if (title.stage === 'wander') { audioInit(); titleForm(); }
+}
+// Pequeno susto local; os destinos originais do título (tx, ty) nunca mudam.
+function titleScatter(x,y) {
+  if (title.stage !== 'ready') return 0;
+  const radius = clamp(Math.min(SW, SH) * .115, 33, 74);
+  let count = 0;
+  for (const a of title.ants) {
+    if (a.state !== 'hold' || a.recoil) continue;
+    const dx=a.x-x, dy=a.y-y, d=Math.hypot(dx,dy);
+    if (d >= radius) continue;
+    const weight=1-d/radius, ang=(d<.5?rr(0,TAU):Math.atan2(dy,dx))+rr(-.48,.48);
+    const dist=radius*(.22+.88*weight)*rr(.72,1.15);
+    a.recoil={x:clamp(a.x+Math.cos(ang)*dist,2,SW-2),y:clamp(a.y+Math.sin(ang)*dist,2,SH-2),phase:'out',delay:d/radius*.12+rr(0,.065),wait:rr(.18,.45),speed:rr(100,155)};
+    count++;
+  }
+  return count;
+}
+function titleStepRecoil(a,dt){
+  const r=a.recoil;
+  if(r.delay>0){r.delay-=dt;a.moving=false;a.gait+=dt*15.5;return;}
+  if(r.phase==='wait'){
+    r.wait-=dt;a.moving=false;a.gait+=dt*15.5;
+    if(r.wait<=0)r.phase='back';
+    return;
+  }
+  const tx=r.phase==='out'?r.x:a.tx,ty=r.phase==='out'?r.y:a.ty;
+  const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
+  if(d<.75){
+    a.x=tx;a.y=ty;a.moving=false;
+    if(r.phase==='out')r.phase='wait';else a.recoil=null;
+    a.gait+=dt*15.5;return;
+  }
+  const dir=Math.atan2(dy,dx),step=Math.min(d,r.speed*(r.phase==='back'?.78:1)*clamp(d/14,.32,1)*dt);
+  a.h+=angDiff(a.h,dir)*Math.min(1,dt*12);
+  a.x+=dx/d*step;a.y+=dy/d*step;a.gait+=dt*22;a.moving=true;
 }
 function titleExit() {
   setTitleStage('exit'); title.stage = 'exit'; title.exitT = 1;
   const cxs = SW / 2, cys = SH / 2;
-  for (const a of title.ants) { a.state = 'flee'; a.h = Math.atan2(a.y - cys, a.x - cxs) + rr(-0.5, 0.5); a.v = rr(160, 260); }
+  for (const a of title.ants) { a.recoil = null; a.state = 'flee'; a.h = Math.atan2(a.y - cys, a.x - cxs) + rr(-0.5, 0.5); a.v = rr(160, 260); }
 }
 function titleReturn() {
   title.exitT = 0;
@@ -129,6 +165,7 @@ function updateTitle(dt) {
   const A = title.ants, M = 24;
   let pending = 0;
   for (const a of A) {
+    if (a.state === 'hold' && a.recoil && title.stage === 'ready') { titleStepRecoil(a,dt); continue; }
     if (a.state === 'hold') { a.moving = false; a.gait += dt * 15.5; continue; }
     if (a.state === 'flee') {
       a.v = Math.min(a.v * (1 + dt * 1.5), 420);
