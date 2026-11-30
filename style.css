@@ -634,7 +634,8 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 .slot:not(.editing):has(.slot-main:active) { transform: scale(.96); }
 .slot:not(.editing):has(.slot-tools button:active) { transform: scale(.98); }
 .slot-tools .mini-ic { flex:none; }
-.slot .slot-choices .slot-import { border-style:dashed; background:rgba(251,245,228,.65); color:var(--ink); }
+.slot .slot-choices .slot-import { border:1.5px solid var(--accent-dark); background:var(--accent); color:#fff8ee; }
+.slot .slot-choices .slot-import:hover { background:var(--accent-dark); }
 @media (max-width:700px) {
   .slot:not(.empty):not(.editing) .plate { padding-right:10px; min-width:0; }
   .slot:not(.empty):not(.editing) .slot-main { padding-right:0; }
@@ -678,3 +679,10 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet #currentExport small, #sheet #currentImport small { color:#fff8ee; opacity:.94; }
 #sheet #currentExport svg, #sheet #currentImport svg { width:24px; height:24px; }
 #sheet #saveExportBtn, #sheet #saveImportBtn { box-shadow:none; }
+
+/* Mesma terracota em todos os botões de importação de saves. */
+#sheet #restoreChoose { background:var(--accent); color:#fff8ee; border:1.5px solid var(--accent-dark); }
+#sheet #restoreChoose:hover:not(:disabled) { background:var(--accent-dark); }
+#sheet #restoreChoose small { color:#fff8ee; opacity:.94; }
+.slot-tools button[data-act="import"] { background:var(--accent); color:#fff8ee; border-color:var(--accent-dark); }
+.slot-tools button[data-act="import"]:hover { background:var(--accent-dark); }
