@@ -105,16 +105,16 @@
   <script src="./js/world.js?v=4.5.0"></script>
   <script src="./js/paint.js?v=4.5.0"></script>
   <script src="./js/ant-art.js?v=4.5.2-fsn"></script>
-  <script src="./js/audio.js?v=4.5.5-fsn"></script>
+  <script src="./js/audio.js?v=4.5.6-fsn"></script>
   <script src="./js/sim.js?v=4.5.8"></script>
   <script src="./js/eco.js?v=4.5.8"></script>
   <script src="./js/content.js?v=4.5.7"></script>
   <script src="./js/cloud-config.js?v=4.2"></script>
   <script src="./js/cloud.js?v=4.2"></script>
   <script src="./js/slots.js?v=4.5.6"></script>
-  <script src="./js/menu.js?v=4.4.15-fsn"></script>
-  <script src="./js/intro.js?v=4.2.3-fsn"></script>
-  <script src="./js/ui.js?v=4.5.11-fsn"></script>
+  <script src="./js/menu.js?v=4.4.16-fsn"></script>
+  <script src="./js/intro.js?v=4.2.4-fsn"></script>
+  <script src="./js/ui.js?v=4.5.12-fsn"></script>
   <script src="./js/howto.js?v=4.2"></script>
   <script src="./js/report.js?v=4.5.0"></script>
 
@@ -304,29 +304,41 @@
       var dist=radius*(.22+.88*weight)*(.72+Math.random()*.43);
       var nx=Math.max(2,Math.min(W-2,sx+Math.cos(ang)*dist));
       var ny=Math.max(2,Math.min(H-2,sy+Math.sin(ang)*dist));
-      f.recoil={x:W/2+(nx-W/2)/zoom,y:H/2+(ny-H/2)/zoom,phase:'out',delay:d/radius*.12+Math.random()*.065,wait:.18+Math.random()*.27,speed:100+Math.random()*55};
+      f.recoil={x:W/2+(nx-W/2)/zoom,y:H/2+(ny-H/2)/zoom,phase:'out',delay:d/radius*.12+Math.random()*.065,wait:.15+Math.random(),speed:85+Math.random()*80,returnSpeed:45+Math.random()*60,bend:Math.random()*2-1,wob:Math.random()*TAU,time:0,hesitate:.04+Math.random()*.41};
       count++;
     });
     return count;
   }
   function passoDispersao(f,dt){
-    var r=f.recoil;
+    var r=f.recoil;r.time+=dt;
     if(r.delay>0){r.delay-=dt;f.fase+=dt*13.2;return false;}
     if(r.phase==='wait'){
       r.wait-=dt;f.fase+=dt*13.2;
-      if(r.wait<=0)r.phase='back';
+      if(r.wait<=0){
+        var dx=f.home.x-f.x,dy=f.home.y-f.y,d=Math.hypot(dx,dy)||1,k=.25+Math.random()*.45;
+        var side=r.bend*Math.min(33/zoom,Math.max(8/zoom,d*.75));
+        var mx=f.x+dx*k-dy/d*side,my=f.y+dy*k+dx/d*side;
+        r.mx=W/2+(Math.max(2,Math.min(W-2,W/2+(mx-W/2)*zoom))-W/2)/zoom;
+        r.my=H/2+(Math.max(2,Math.min(H-2,H/2+(my-H/2)*zoom))-H/2)/zoom;
+        r.phase='detour';
+      }
       return false;
     }
-    var tx=r.phase==='out'?r.x:f.home.x,ty=r.phase==='out'?r.y:f.home.y;
+    if(r.phase==='hesitate'){r.hesitate-=dt;f.fase+=dt*13.2;if(r.hesitate<=0)r.phase='back';return false;}
+    var tx=r.phase==='out'?r.x:r.phase==='detour'?r.mx:f.home.x;
+    var ty=r.phase==='out'?r.y:r.phase==='detour'?r.my:f.home.y;
     var dx=tx-f.x,dy=ty-f.y,d=Math.hypot(dx,dy);
     if(d*zoom<.75){
       f.x=tx;f.y=ty;f.fase+=dt*13.2;
-      if(r.phase==='out')r.phase='wait';else f.recoil=null;
+      if(r.phase==='out')r.phase='wait';else if(r.phase==='detour')r.phase='hesitate';else f.recoil=null;
       return false;
     }
-    var dir=Math.atan2(dy,dx),step=Math.min(d,r.speed*(r.phase==='back'?.78:1)*Math.max(.32,Math.min(1,d*zoom/14))*dt/zoom);
-    f.ang+=angDif(dir,f.ang)*Math.min(1,dt*12);
-    f.x+=dx/d*step;f.y+=dy/d*step;f.fase+=dt*22;return true;
+    var wig=Math.sin(r.time*(5+Math.abs(r.bend)*4)+r.wob)*.52*Math.min(1,d*zoom/15);
+    var dir=Math.atan2(dy,dx)+wig;
+    var speed=r.phase==='out'?r.speed:r.returnSpeed*(.82+.18*Math.sin(r.time*5+r.wob));
+    var step=Math.min(d,speed*Math.max(.30,Math.min(1,d*zoom/12))*dt/zoom);
+    f.ang+=angDif(dir,f.ang)*Math.min(1,dt*9);
+    f.x+=Math.cos(dir)*step;f.y+=Math.sin(dir)*step;f.fase+=dt*(r.phase==='out'?22:16+speed*.045);return true;
   }
   function prepararSprites(){
     var key=[CFG.corFormiga,CFG.corPerna].join('|');
@@ -475,7 +487,7 @@
     exportBtns=Array.from(camada.querySelectorAll('[data-fmt]'));
     palco.addEventListener('pointerdown',function(e){
       if(e.button!==0||!e.isPrimary)return;
-      var r=palco.getBoundingClientRect();dispersarLocal(e.clientX-r.left,e.clientY-r.top);
+      var r=palco.getBoundingClientRect();if(dispersarLocal(e.clientX-r.left,e.clientY-r.top)>0&&typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('antWhistle');}
     });
     function atualizarEntrada(e){
       if(e&&e.isComposing)return;
@@ -525,7 +537,7 @@
     if(!raf)raf=requestAnimationFrame(passo);
   }
   function fechar(){
-    if(!rodando)return;rodando=false;cancelAnimationFrame(raf);raf=0;
+    if(!rodando)return;if(typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('menuWood');}rodando=false;cancelAnimationFrame(raf);raf=0;
     bloqueados.forEach(function(e){e.inert=false;});bloqueados=[];
     camada.classList.remove('ativo');camada.setAttribute('aria-hidden','true');
     if(focoAnterior&&focoAnterior.isConnected)focoAnterior.focus({preventScroll:true});
