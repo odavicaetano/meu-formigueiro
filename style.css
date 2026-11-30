@@ -1025,3 +1025,16 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #hud .event-edge .event-arrow,#eventEdge-left .event-arrow {position:absolute;left:50%;top:50%;right:auto;bottom:auto;width:12px;height:12px;display:grid;place-items:center;border-radius:0;background:transparent;color:#fff8e7;box-shadow:none;filter:drop-shadow(0 1px 1px rgba(55,38,19,.35));transform:translate(-50%,-50%) rotate(var(--event-angle,0deg)) translateX(var(--event-orbit));pointer-events:none;}
 #hud .event-edge .event-arrow svg,#hud .event-edge:hover .event-arrow svg {width:12px;height:12px;transform:none;}
 @media(max-width:700px){#hud .event-edge{width:32px;max-width:32px;height:32px;min-height:32px;--event-orbit:19px;}#hud .event-edge .event-symbol svg{width:18px;height:18px;}}
+
+/* Cozy UI: transições curtas de entrada e saída, sem deslocar o layout. */
+#modal.cozy-opening{animation:cozy-shade-in .21s ease-out both}
+#modal.cozy-opening .sheet{animation:cozy-sheet-in .26s cubic-bezier(.18,.8,.28,1) both}
+#modal.cozy-closing{animation:cozy-shade-out .22s ease-in both}
+#modal.cozy-closing .sheet{animation:cozy-sheet-out .22s cubic-bezier(.35,0,.7,1) both}
+@keyframes cozy-shade-in{from{opacity:0}to{opacity:1}}
+@keyframes cozy-shade-out{from{opacity:1}to{opacity:0}}
+@keyframes cozy-sheet-in{from{opacity:0;transform:translateY(9px) scale(.965)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cozy-sheet-out{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(9px) scale(.96)}}
+#quickMenu{transition:opacity .2s ease,transform .2s cubic-bezier(.25,.75,.35,1);transform:translateY(-7px) scale(.97);transform-origin:top right}
+#quickMenu.open{transform:none}
+@media(prefers-reduced-motion:reduce){#modal.cozy-opening,#modal.cozy-opening .sheet,#modal.cozy-closing,#modal.cozy-closing .sheet{animation:none}#quickMenu{transition:none}}
