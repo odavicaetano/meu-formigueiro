@@ -1258,15 +1258,15 @@ function buildQuickMenu() {
 function toggleQuickMenu() { $('quickMenu').hidden ? openQuickMenu() : closeQuickMenu(); }
 function openQuickMenu() {
   refreshAccountBtn();
-  const m = $('quickMenu'); m.hidden = false; requestAnimationFrame(() => m.classList.add('open'));
+  const m = $('quickMenu'); m.hidden = false; m.inert=false; requestAnimationFrame(() => {if($('btnMenu').getAttribute('aria-expanded')==='true')m.classList.add('open');});
   $('btnMenu').setAttribute('aria-expanded', 'true'); $('btnMenu').classList.add('on');
   const first = m.querySelector('button'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
 }
 function closeQuickMenu() {
   const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
   audioInit(); sfx('menuWood');
-  m.classList.remove('open'); $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
-  setTimeout(() => { if (!m.classList.contains('open')) m.hidden = true; }, 180);
+  m.classList.remove('open'); m.inert=true; $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
+  setTimeout(() => { if ($('btnMenu').getAttribute('aria-expanded')!=='true') m.hidden = true; }, matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
 }
 let goalPanelMode = 'closed', goalPanelTimer = null;
 function setGoalPanel(mode) {
@@ -1433,12 +1433,28 @@ function revoada() {
 }
 
 // ---------- modais ----------
+let modalCloseTimer=null;
 function openModal(html, onReady) {
-  $('sheet').classList.remove('wide', 'rp-sheet');
-  $('sheet').innerHTML = html; $('modal').hidden = false;
-  onReady && onReady();
+  const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
+  clearTimeout(modalCloseTimer);modalCloseTimer=null;
+  modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
+  sheet.classList.remove('wide','rp-sheet');
+  sheet.innerHTML=html;modal.hidden=false;
+  if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
+  onReady&&onReady();
 }
-function closeModal() { if(S.restoreBusy || $('modal').hidden) return; audioInit(); sfx('menuWood'); $('modal').hidden = true; if (S.mode === 'play' && S.modalPaused) { S.paused = false; S.modalPaused = false; } }
+function closeModal(){
+  const modal=$('modal'),sheet=$('sheet');
+  if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing'))return;
+  audioInit();sfx('menuWood');
+  modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
+  const finish=()=>{
+    modal.hidden=true;modal.classList.remove('cozy-closing');sheet.inert=false;modalCloseTimer=null;
+    if(S.mode==='play'&&S.modalPaused){S.paused=false;S.modalPaused=false;}
+  };
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();
+  else modalCloseTimer=setTimeout(finish,220);
+}
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 function openTasks() {
   const cnt = {}; for (const a of ants) cnt[a.job] = (cnt[a.job] || 0) + 1;
