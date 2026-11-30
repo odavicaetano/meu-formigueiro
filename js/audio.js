@@ -62,6 +62,16 @@ function sfx(kind) {
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
+    // Quatro assinaturas originais, curtas, com o volume global do jogo.
+    case 'menuName':
+      tone(580,.11,'sine',.10,240); tone(1040,.16,'triangle',.055,80,.075); break;
+    case 'menuHow':
+      tone(440,.10,'triangle',.08,65); tone(660,.15,'sine',.09,45,.075); break;
+    case 'menuCfg':
+      tone(380,.075,'triangle',.095,80); tone(520,.075,'triangle',.065,80,.06); tone(760,.10,'sine',.045,0,.12); break;
+    case 'menuSaves':
+      tone(740,.09,'sine',.085,-80); tone(523,.17,'triangle',.08,0,.075); break;
+
     // Sons originais de interface: um pequeno arco tonal acompanha o giro.
     case 'cardOpen':
       tone(420, .095, 'sine', .095, 220);
