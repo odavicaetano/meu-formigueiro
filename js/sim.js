@@ -36,7 +36,7 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0); ecoFoes = [];
+  trail.fill(0); ecoFoes = []; travelFields.clear(); travelVersion=-1;
   if (typeof ECO !== 'undefined') ECO.reset();
 }
 
@@ -121,6 +121,66 @@ function walkSurface(a, dt, tx, mul = 1) {
   if (world.cell[a.ci] === AIR && trail) trail[x] = Math.min(10, trail[x] + (a.carry === 'leaf' || a.carry === 'petal' ? 0.6 : 0.12));
   return false;
 }
+// Rotas compartilhadas por destino; nunca recalculadas por formiga a cada quadro.
+const travelFields=new Map();
+let travelVersion=-1;
+function travelField(i){
+  if(i<0||i>=NCELL||!world.walk[i])return null;
+  if(travelVersion!==world.fieldsVer){travelFields.clear();travelVersion=world.fieldsVer;}
+  let f=travelFields.get(i);
+  if(!f){
+    f=new Uint16Array(NCELL);bfs(f,j=>j===i);
+    if(travelFields.size>=48)travelFields.delete(travelFields.keys().next().value);
+    travelFields.set(i,f);
+  }
+  return f;
+}
+function exitOptions(){
+  return world.entrances.map(x=>({x,i:idx(x,world.top[x]-1)}))
+    .filter(e=>world.walk[e.i]&&world.cell[e.i]===AIR&&world.cell[e.i+GW]===DUG&&world.walk[e.i+GW]);
+}
+function forageRole(a){const n=((a.id*37)%100+100)%100;return n<65?'collect':n<90?'scout':'alternate';}
+function pickExit(a){
+  const role=forageRole(a), exits=exitOptions();
+  let best=null,score=Infinity;
+  // Amostra até seis saídas: próximas e distribuídas pelas extremidades.
+  const sample=exits.length<=6?exits:Array.from({length:6},(_,k)=>exits[Math.round(k*(exits.length-1)/5)]);
+  for(const e of sample){
+    const f=travelField(e.i);if(!f||f[a.ci]===UNREACH)continue;
+    const crowd=ants.reduce((n,b)=>n+(b!==a&&!b.dead&&b.exitCol===e.x&&['out','start','go','watch'].includes(b.state)?1:0),0);
+    const preferred=role==='scout'||role==='alternate'?Math.abs(e.x-(a.id%2?GW*.22:GW*.78))*.35:0;
+    const cost=f[a.ci]+crowd*9+preferred+Math.random()*4;
+    if(cost<score){score=cost;best=e;}
+  }
+  return best;
+}
+function reachExit(a,dt){
+  if(onSurface(a)){a.exitCol=null;return 1;}
+  let e=exitOptions().find(e=>e.x===a.exitCol);
+  let f=e&&travelField(e.i);
+  if(!f||f[a.ci]===UNREACH){e=pickExit(a);a.exitCol=e?e.x:null;f=e&&travelField(e.i);}
+  return follow(a,dt,f||world.fields.out);
+}
+function travelToSurface(a,dt,tx){
+  const i=surfCell(tx),f=travelField(i);
+  if(!f||f[a.ci]===UNREACH)return 2;
+  return follow(a,dt,f);
+}
+function patrolNest(a,dt){
+  const rooms=world.chambers.filter(c=>c.field[a.ci]!==UNREACH);
+  if(rooms.length<2){wander(a,dt);return;}
+  if(!validChamber(a.patrolRoom)||a.patrolRoom.field[a.ci]===UNREACH||a.patrolRoom.field[a.ci]===0){
+    const options=rooms.filter(c=>c.field[a.ci]>2);
+    if(!options.length){wander(a,dt);return;}
+    a.patrolRoom=options.reduce((best,c)=>{
+      const score=c.field[a.ci]+(c.id===a.lastPatrol?1000:0);
+      return !best||score<best.score?{room:c,score}:best;
+    },null).room;
+    a.lastPatrol=a.patrolRoom.id;
+  }
+  if(follow(a,dt,a.patrolRoom.field)===2)a.patrolRoom=null;
+}
+
 function wander(a, dt, roomId) {
   if (a.wp) { if (stepMove(a, dt, 0.45)) onCellEnter(a); return; }
   if (a.pause > 0) { a.pause -= dt; a.moving = false; return; }
@@ -139,6 +199,7 @@ function wander(a, dt, roomId) {
 function onCellEnter(a) {
   const prev = occ[a.ci];
   occ[a.ci] = a.id;
+  if(a.job==='forage'&&a.carry&&world.cell[a.ci]===AIR)trail[cx(a.ci)]=Math.min(10,trail[cx(a.ci)]+.6);
   if (prev && prev !== a.id && a.pause <= 0 && Math.random() < 0.06) { a.pause = rr(0.3, 0.7); a.tap = true; }
 }
 function ensureWalkable(a) {
@@ -185,7 +246,7 @@ function assignJobs() {
     if (!over) continue;
     for (const k of pref(a)) {
       if ((cnt[k] || 0) < (target[k] || 0)) {
-        if (a.job !== 'idle') changes--; cnt[a.job]--; cnt[k]++; releaseClaim(a); clearTask(a); a.job = k; a.state = 'start'; break;
+        if (a.job !== 'idle') changes--; cnt[a.job]--; cnt[k]++; releaseClaim(a); clearTask(a); a.exitCol=null; a.wp=false; a.job = k; a.state = 'start'; break;
       }
     }
   }
@@ -216,7 +277,7 @@ function goHomeIdle(a, dt) {
 function idleAI(a, dt) {
   if (a.carry) return dropCarry(a, dt);
   if (onSurface(a) && world.stats.dug > 0) { if (follow(a, dt, world.fields.r1) === 2) follow(a, dt, world.fields.r2); return; }
-  wander(a, dt);
+  if(a.id%3===0)patrolNest(a,dt);else wander(a, dt);
 }
 function dropCarry(a, dt) {
   // carga sem destino: leva para o jardim/real ou larga
@@ -262,26 +323,33 @@ function newBrood(type, ci) {
 function forageAI(a, dt) {
   const st = a.state;
   if ((colony.rain > 0.35 || a.fearT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
-    // trilha lavada pela chuva: esperam no ninho
+    // Solta reservas quando o clima interrompe a expedição.
+    if(st!=='start'&&st!=='out'){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.exitCol=null;a.state='out';a.wp=false;}
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
     return;
   }
   if (st === 'start' || st === 'out') {
     if (a.carry) { a.state = 'home'; return; }
-    const r = follow(a, dt, world.fields.out);
-    if (r === 1) { if (!chooseForage(a)) { a.state = 'loiter'; a.t = rr(2, 5); } }
+    const r = reachExit(a,dt);
+    if (r === 1) { a.exitCol=null;if (!chooseForage(a)) { startScoutWalk(a); } }
     else if (r === 2) wander(a, dt);
     else a.state = 'out';
   } else if (st === 'loiter') {
     a.t -= dt; wander(a, dt);
-    if (a.t <= 0) { if (!chooseForage(a)) { a.t = 3; } }
+    if (a.t <= 0) { if (!chooseForage(a)) startScoutWalk(a); }
+  } else if(st==='explore'){
+    const r=travelToSurface(a,dt,a.tx);
+    if(r!==0){a.state='out';a.wp=false;}
   } else if (st === 'walk') {
-    if (walkSurface(a, dt, a.tx)) {
+    const valid=a.carc?carcasses.includes(a.carc)&&a.carc.amount>0:a.pile?piles.includes(a.pile)&&a.pile.n>0:a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>0.05;
+    const r=valid?travelToSurface(a,dt,a.tx):2;
+    if(r===2){a.failedFood=a.pile||a.carc||a.plant;a.failedUntil=colony.time+12;releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.state='out';a.wp=false;return;}
+    if (r===1) {
       if (a.carc) {
         if (a.carc.amount > 0 && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); a.pile=null;sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -289,7 +357,7 @@ function forageAI(a, dt) {
     }
   } else if (st === 'climb' || st === 'down') {
     const L = a.leaf, p = a.plant;
-    if (!p || !plants.includes(p)) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); return; }
+    if (!p || !L || !plants.includes(p)) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); return; }
     const lw = leafWorld(p, L), base = plantBase(p);
     const len = Math.hypot(lw.x - base.x, lw.y - base.y) + 1;
     a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * a.spd * 0.8 / len, 0, 1);
@@ -342,10 +410,7 @@ function spawnCarcass() {
     const kind = Math.random() < 0.5 ? 'borboleta' : 'gafanhoto';
     const max = kind === 'gafanhoto' ? 10 : 7;
     carcasses.push({ x, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'falling', drop: kind === 'borboleta' ? rr(160, 220) : 26, t: 0, seed: Math.random() * 10 });
-    toast(kind === 'borboleta'
-      ? 'Uma borboleta chegou ao fim da vida perto do formigueiro. As operárias vão levar pedacinhos para adubar o jardim de fungos.'
-      : 'Um gafanhoto chegou ao fim da vida perto do formigueiro. As operárias vão levar pedacinhos para adubar o jardim de fungos.');
-    unlockFact('restos');
+    unlockFact('restos',false);
     return true;
   }
   return false;
@@ -363,31 +428,49 @@ function placeOnSurface(a) {
   a.ci = surfCell(x); a.y = antFloorY(a.ci); a.wp = false;
 }
 function releaseClaim(a) { if (a.leaf) a.leaf.claim = Math.max(0, a.leaf.claim - 1); a.leaf = null; }
+function startScoutWalk(a){
+  const x=a.ci%GW, dir=a.id%2?1:-1;
+  let tx=clamp(x+dir*Math.round(rr(24,72)),4,GW-5);
+  if(Math.abs(tx-x)<12)tx=clamp(x-dir*40,4,GW-5);
+  a.tx=tx;a.state='explore';
+}
 function chooseForage(a) {
-  const x = a.ci % GW;
-  let best = null, bw = 0;
-  for (const p of piles) if (p.n > 0) { const w = (2 + p.n) / (1 + Math.abs(p.x - x) / 30); if (w > bw) { bw = w; best = { pile: p }; } }
-  for (const c of carcasses) if (c.state === 'rest' && c.amount > c.claims) { const w = (4 + c.amount) / (1 + Math.abs(c.x - x) / 40); if (w > bw) { bw = w; best = { carc: c }; } }
-  for (const p of plants) {
-    if (p.grow < 0.5) continue;
-    let avail = 0; for (const L of p.leaves) if (L.hp > 0.05 && L.claim < 2) avail++;
-    if (!avail) continue;
-    const dist = Math.abs(p.x - x);
-    let tr = 0; for (let k = Math.min(x, p.x); k <= Math.max(x, p.x); k++) tr += trail[k];
-    tr /= (dist + 1);
-    const w = Math.sqrt(avail) * (1 + tr * 0.4) / (1 + dist / 25) * rr(0.6, 1.4) * ECO.trailPenalty(x, p.x);
-    if (w > bw) { bw = w; best = { plant: p }; }
+  const x=a.ci%GW,role=forageRole(a),candidates=[];
+  // Reservas calculadas apenas na escolha, sem contadores órfãos em montes de folhas.
+  const busy=new Map();
+  for(const b of ants)if(b!==a&&!b.dead&&b.job==='forage'&&['walk','climb','cut','nibble'].includes(b.state)){
+    const item=b.pile||b.carc||b.plant;if(item)busy.set(item,(busy.get(item)||0)+1);
   }
-  if (!best) return false;
-  if (best.carc) { a.carc = best.carc; best.carc.claims++; a.pile = null; a.plant = null; a.tx = best.carc.x; }
-  else if (best.pile) { a.pile = best.pile; a.plant = null; a.tx = best.pile.x; }
-  else {
-    const p = best.plant, opts = p.leaves.filter(L => L.hp > 0.05 && L.claim < 2);
-    const L = pick(opts); L.claim++;
-    a.pile = null; a.plant = p; a.leaf = L; a.tx = p.x;
+  const add=(item,kind,amount,capacity,bonus)=>{
+    const n=busy.get(item)||0;if(n>=capacity)return;
+    const dist=Math.abs(item.x-x);
+    const tr=(trail[item.x]||0);
+    const penalty=ECO.trailPenalty(x,item.x);
+    const distance=role==='scout'?1+dist/170:role==='alternate'?1+dist/95:1+dist/55;
+    const exploration=role==='scout'?(0.55+Math.min(dist,110)/50):role==='alternate'?(1.6/(1+tr*.16)):1+tr*.12;
+    const continuity=item===a.lastFood&&role==='collect'?1.1:1;
+    const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty/distance/(1+n*.9)*rr(.8,1.2);
+    candidates.push({item,kind,w});
+  };
+  for(const p of piles)if(p.n>0)add(p,'pile',p.n,Math.max(1,Math.min(3,p.n)),1.2);
+  for(const c of carcasses)if(c.state==='rest'&&c.amount>c.claims)add(c,'carc',c.amount,Math.min(3,c.amount),2);
+  for(const p of plants){
+    if(p.grow<.5)continue;
+    const avail=p.leaves.filter(L=>L.hp>.05&&L.claim<2).length;
+    if(avail)add(p,'plant',avail,Math.max(1,Math.min(4,Math.ceil(avail/2))),.8);
   }
-  a.state = 'walk';
-  return true;
+  candidates.sort((p,q)=>q.w-p.w);
+  for(const {item,kind} of candidates){
+    if(item===a.failedFood&&colony.time<(a.failedUntil||0))continue;
+    // Verifica alcançabilidade antes de reservar.
+    const f=travelField(surfCell(item.x));if(!f||f[a.ci]===UNREACH)continue;
+    releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;
+    if(kind==='carc'){a.carc=item;item.claims++;}
+    else if(kind==='pile')a.pile=item;
+    else{const opts=item.leaves.filter(L=>L.hp>.05&&L.claim<2);if(!opts.length)continue;a.plant=item;a.leaf=pick(opts);a.leaf.claim++;}
+    a.tx=item.x;a.lastFood=item;a.state='walk';return true;
+  }
+  return false;
 }
 
 function digPower(a) { return a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.4 : a.caste === 'min' ? 0.7 : 1.1; }
@@ -602,16 +685,16 @@ function guardAI(a, dt) {
   const fo = world.fields.out;
   if (a.state === 'start' || a.state === 'go') {
     a.state = 'go';
-    const v = fo[a.ci];
-    if (v === UNREACH) { wander(a, dt); return; }
-    if (v > 2) follow(a, dt, fo); else { a.state = 'watch'; a.t = rr(6, 14); }
+    const r=reachExit(a,dt);
+    if(r===2){patrolNest(a,dt);return;}
+    if(r===1){a.state='watch';a.t=rr(6,14);a.exitCol=null;}
   } else if (a.state === 'watch') {
     a.t -= dt; wander(a, dt * 0.7);
     if (a.t <= 0) { a.state = Math.random() < 0.4 ? 'patrol' : 'go'; a.t = rr(8, 14); }
   } else if (a.state === 'patrol') {
     a.t -= dt;
-    const r = follow(a, dt, world.fields.r1);
-    if (r !== 0 || a.t <= 0) a.state = 'go';
+    patrolNest(a,dt);
+    if(a.t<=0){a.state='go';a.exitCol=null;}
   }
 }
 function combatMove(a, dt) {
@@ -1052,6 +1135,7 @@ function simStep(dt) {
       const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
     }
     if (a.leaf) releaseClaim(a);
+    dropCarc(a);
     if (a === queen) onQueenDeath();
   }
   if (before) ants = ants.filter(a => !a.dead);

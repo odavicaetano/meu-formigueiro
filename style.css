@@ -1000,3 +1000,12 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 .achievement-entry .achievement-copy b { font-size:14px; }
 @media(max-width:700px){ #toast .msg.achievement{padding:8px 11px;} #toast .achievement-badge{width:42px;height:42px;} #toast .achievement-badge svg{width:25px;height:25px;} #toast .achievement-copy b{font-size:14px;} }
 @media(prefers-reduced-motion:reduce){ #toast .msg.achievement,#toast .msg.achievement .achievement-badge,#toast .msg.achievement.out,#toast .msg.discovery,#toast .msg.discovery.out{animation:none;} }
+
+/* Indicadores de acontecimentos fora da câmera, compactos e sem obstruir o HUD. */
+#hud .event-edge { position:absolute;z-index:5;top:45%;height:36px;min-height:36px;max-width:116px;padding:5px 9px;gap:5px;border-radius:12px;background:rgba(250,243,224,.88);color:var(--ink);font-size:11px;box-shadow:0 2px 8px rgba(48,30,14,.16); }
+#eventEdge-left { left:calc(86px + var(--sl)); }
+#eventEdge-right { right:calc(10px + var(--sr)); }
+#hud .event-edge .event-arrow { display:grid;place-items:center;flex:none; }
+#hud .event-edge .event-arrow svg { width:17px;height:17px;transform:rotate(var(--event-angle,0deg)); }
+#hud .event-edge:hover .event-arrow svg { transform:rotate(var(--event-angle,0deg)); }
+@media(max-width:700px){#eventEdge-left{left:calc(8px + var(--sl));}#eventEdge-right{right:calc(8px + var(--sr));}#hud .event-edge{top:43%;height:32px;min-height:32px;font-size:10px;}}

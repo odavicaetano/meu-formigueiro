@@ -383,7 +383,7 @@ const ECO = (() => {
     if (b.blocks) {
       toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.', 'alert');
       log('um galho caiu e bloqueou uma entrada');
-      if (b.len >= 11) setTimeout(() => toast('Esse galho é grande. Abrir outro olheiro com Cavar ajuda a colônia enquanto ele é removido.'), 1500);
+      // O contorno permanece até a remoção; sem aviso repetido.
     } else log('um galho caiu no terreno');
   }
   function updateBranch(b, dt) {
@@ -401,7 +401,7 @@ const ECO = (() => {
       const i = fromStart ? b.cells.shift() : b.cells.pop(); fromStart = !fromStart;
       world.block[i] = 0; refreshWalkAround(i); world.fieldsDirty = true;
     }
-    if (b.blocks && !b.auto && b.t > 15) { b.auto = true; toast('As formigas perceberam a obstrução e começaram a desmontar o galho.'); }
+    if (b.blocks && !b.auto && b.t > 15) { b.auto = true; }
     if (b.hp <= 0 || !b.cells.length) {
       for (const i of b.cells) { world.block[i] = 0; refreshWalkAround(i); }
       b.gone = true; world.fieldsDirty = true;
@@ -428,7 +428,12 @@ const ECO = (() => {
     g.strokeStyle = '#5d4128'; g.lineWidth = 1.8;
     for (let k = 0; k < 3; k++) { const px = -L + (k + 0.6) * (2 * L / 3.2); g.beginPath(); g.moveTo(px, -1); g.lineTo(px + 5, -7 - (k % 2) * 3); g.stroke(); }
     g.fillStyle = 'rgba(60,40,22,.6)'; for (let k = 0; k < 4; k++) { ellipse(g, -L + (k + 0.5) * (2 * L / 4), 0, 1, 0.6); g.fill(); }
-    if (b.called || b.auto) { g.strokeStyle = 'rgba(255,240,200,.55)'; g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeRect(-L - 3, -10, 2 * L + 6, 15); g.setLineDash([]); }
+    if(b.state==='rest'){
+      const sc=scale(),pad=Math.max(3,4/sc);
+      g.strokeStyle='rgba(255,252,235,.83)';g.lineWidth=1.4/sc;
+      g.setLineDash([4/sc,4/sc]);g.beginPath();
+      g.roundRect(-L-pad,-11-pad,2*L+2*pad,16+2*pad,Math.min(6,pad+2));g.stroke();g.setLineDash([]);
+    }
     g.restore();
   }
 
@@ -515,7 +520,7 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand);
     piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: 6, kind: 'fruta' });
-    toast('Frutos maduros caíram perto do formigueiro. As cortadeiras vão aproveitar.', 'good');
+    // O destaque visual da fruta substitui a notificação.
     log('frutos maduros caíram no terreno');
     unlockFact('decomposicao');
     return true;
@@ -533,7 +538,7 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand);
     piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -3 : 3), 3, GW - 4), n: 10 });
-    toast('O vento juntou uma boa reserva de folhas secas perto do ninho.', 'good');
+    // O destaque visual das folhas substitui a notificação.
     log('formou-se uma reserva natural de folhas');
     return true;
   }
@@ -986,6 +991,7 @@ const ECO = (() => {
     seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes,
     choreAI, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, reset, snapshot, droughtActive,
+    eventMarkers:()=>branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>({item:b,x:(b.x0+b.len/2)*CS,y:(b.ry??restTop(b)*CS)-5,label:'Galho',icon:'branch',priority:b.blocks?3:2})),
     addCarcass: (col, kind) => addCarcass(col, kind),
     // usado em testes: dispara um evento específico
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
@@ -996,6 +1002,7 @@ const ECO = (() => {
 function addCarcass(col, kind) {
   const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
   carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
+  unlockFact('restos',false);
 }
 // velocidade das formigas afetada pelo ambiente
 function ecoSpeed(a) {

@@ -433,9 +433,76 @@ function render(dt) {
   if (rain > 0.02) drawRain(rain, dt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
+  drawEnvironmentalMarkers(t);
   drawToolCursor(t);
   drawInvalidToolTap();
 }
+// Sinalização ambiental, independente de velocidade da simulação e sem novos toasts.
+const eventSeen=new WeakMap();
+let eventMarkersNow=[],eventRefreshAt=0;
+function environmentalMarkers(){
+  const now=performance.now(),list=ECO.eventMarkers();
+  for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
+    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto',icon:'insect',priority:2,food:true});
+  }
+  for(const p of piles)if(p.n>0){
+    if(!eventSeen.has(p))eventSeen.set(p,now);
+    if(now-eventSeen.get(p)<18000)list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':'Folhas',icon:'leaf',priority:1,food:true,pile:true});
+  }
+  return list;
+}
+function drawEnvironmentalMarkers(t){
+  const reduced=S.lowFx||matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),now=performance.now();
+  if(now>=eventRefreshAt){eventRefreshAt=now+180;eventMarkersNow=environmentalMarkers();refreshEventEdges();}
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+  for(const m of eventMarkersNow){
+    if(!m.food)continue;
+    if(m.pile?m.item.n<=0:m.item.amount<=0)continue;
+    const p=toScreen(m.x,m.y);
+    if(p.x<0||p.x>SW||p.y<0||p.y>SH)continue;
+    const phase=reduced?.5:(Math.sin(t*2.1)+1)/2;
+    const rx=Math.max(12,13*sc)+(m.pile?0:phase*4),ry=Math.max(8,7*sc)+(m.pile?0:phase*3);
+    const age=now-(eventSeen.get(m.item)||now);
+    const fade=m.pile?Math.min(1,Math.max(0,(18000-age)/3000)):1;
+    ctx.globalAlpha=fade*(m.pile?.7:.55+phase*.3);
+    ctx.lineWidth=1.4;ctx.strokeStyle='#fff9e8';ctx.setLineDash(m.pile?[4,4]:[]);
+    ctx.beginPath();ctx.ellipse(p.x,p.y,rx,ry,0,0,TAU);ctx.stroke();
+    if(!m.pile&&!reduced){ctx.globalAlpha=.22*(1-phase);ctx.beginPath();ctx.ellipse(p.x,p.y,rx+6,ry+4,0,0,TAU);ctx.stroke();}
+  }
+  ctx.restore();
+}
+function refreshEventEdges(){
+  const chosen={left:null,right:null};
+  for(const m of eventMarkersNow){
+    const p=toScreen(m.x,m.y);
+    if(p.x>=22&&p.x<=SW-22&&p.y>=18&&p.y<=SH-18)continue;
+    const side=p.x<SW/2?'left':'right',distance=Math.hypot(p.x-SW/2,p.y-SH/2);
+    const score=m.priority*10000-distance;
+    if(!chosen[side]||score>chosen[side].score)chosen[side]={m,p,score};
+  }
+  for(const side of ['left','right']){
+    const b=$('eventEdge-'+side),c=chosen[side];b.hidden=!c;
+    if(!c){b._marker=null;continue;}
+    b._marker=c.m;
+    const angle=Math.atan2(c.p.y-SH/2,c.p.x-SW/2)*180/Math.PI;
+    b.style.setProperty('--event-angle',angle+'deg');
+    const key=c.m.label+':'+c.m.icon;
+    if(b.dataset.eventKey!==key){
+      b.dataset.eventKey=key;
+      b.innerHTML='<span class="event-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span><span>'+c.m.label+'</span>';
+      b.setAttribute('aria-label','Ver '+c.m.label.toLowerCase()+' no cenário');
+    }
+  }
+}
+function focusEnvironmentalEvent(b){
+  const m=b._marker;if(!m)return;
+  hideInspect();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};sfx('click');
+}
+function resetEventMarkers(){
+  S.eventCamera=null;eventMarkersNow=[];eventRefreshAt=0;
+  for(const side of ['left','right']){const b=$('eventEdge-'+side);b.hidden=true;b._marker=null;}
+}
+
 function drawInvalidToolTap() {
   const mark = S.invalidToolTap; if (!mark) return;
   const p = (performance.now() - mark.at) / 550;
@@ -635,6 +702,7 @@ let gesture = null;
 canvas.addEventListener('pointerdown', e => {
   audioInit();
   if (S.mode === 'menu') { titleTap(e.clientX, e.clientY); return; }
+  S.eventCamera=null;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
   if (pointers.size === 2) { gesture = pinchState(); S.lastPaint = null; return; }
@@ -688,6 +756,7 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (S.mode !== 'play') return;
+  S.eventCamera=null;
   const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
   zoomTo((S.zoomTarget || cam.z) * Math.exp(-clamp(dy, -240, 240) * 0.0011), e.clientX, e.clientY);
 }, { passive: false });
@@ -985,6 +1054,7 @@ const ROOM_MENU_ICONS={
 // ---------- HUD ----------
 function buildHUD() {
   const nav = $('tools');
+  for(const side of ['left','right']){const b=$('eventEdge-'+side);b.onclick=()=>focusEnvironmentalEvent(b);}
   for (const t of TOOLS) {
     if (t.id === 'sep') { nav.append(document.createElement('hr')); continue; }
     const b = document.createElement('button');
@@ -1744,7 +1814,7 @@ function enterPlay() {
   titleExit();
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
   selectTool('hand'); refreshAccountBtn(); closeQuickMenu();
-  S.invalidToolTap = null; updateToolCharges();
+  resetEventMarkers();S.invalidToolTap = null; updateToolCharges();
   setGoalPanel('closed'); updateGoals(); previewGoals();
 }
 function startColony(kind) {
@@ -1808,6 +1878,13 @@ function frame(now) {
     updateZoom(dtR);
     if (S.follow && ants.includes(S.follow)) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
+    else if(S.eventCamera){
+      const p=S.eventCamera,hw=SW/2/scale(),hh=SH/2/scale();
+      const tx=clamp(p.x,hw,WW-hw),ty=clamp(p.y,SKY_TOP+hh,WH-hh);
+      const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*7);
+      cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
+      if(Math.hypot(cam.x-tx,cam.y-ty)<1)S.eventCamera=null;
+    }
     render(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     updateToolCharges();
