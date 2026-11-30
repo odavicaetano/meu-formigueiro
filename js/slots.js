@@ -127,8 +127,18 @@ const SLOTS = (() => {
       try { await CLOUD.saveSlot(s, L.name, L.data, { day: L.day, ants: L.ants }, L.t); L.dirty = false; writeLocal(o, s, L); cloudMeta[s] = { slot: s, name: L.name, day: L.day, ants: L.ants, t: L.t }; } catch (e) { }
     }
   }
+  // grava um save completo num espaço (importação de arquivo)
+  async function put(s, name, str) {
+    const o = owner(), t = Date.now();
+    name = String(name || '').trim().slice(0, 24) || `Formigueiro ${s}`;
+    writeLocal(o, s, { name, t, ...metaOf(str), data: str, dirty: o !== GUEST });
+    if (CLOUD.enabled && CLOUD.loggedIn) {
+      try { const m = metaOf(str); await CLOUD.saveSlot(s, name, str, m, t); const r = readLocal(o, s); if (r) { r.dirty = false; writeLocal(o, s, r); } cloudMeta[s] = { slot: s, name, ...m, t }; } catch (e) { setStatus('offline'); }
+    }
+  }
   migrateLegacy();
   return {
+    put,
     N, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },

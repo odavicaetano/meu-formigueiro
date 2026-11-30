@@ -1,0 +1,1007 @@
+'use strict';
+// ============================================================
+//  ECOSSISTEMA: estações, diretor de eventos naturais, criaturas,
+//  obstáculos, infecção do jardim, desmoronamentos, seca, vento e
+//  estatísticas de longo prazo. Roda dentro do simStep (respeita
+//  pausa e velocidade).
+// ============================================================
+const SEASON_DAYS = 6, YEAR_DAYS = SEASON_DAYS * 4;
+// clima inspirado no Sudeste brasileiro (sem neve)
+const SEASONS = [
+  { id: 'primavera', name: 'Primavera', art: 'da', growth: 1.4, rain: 1.0, storm: 0.12, temp: 23, dry: 1.0, insects: 1.5, autumn: 0, winter: 0, bloom: 1, drought: 0.05,
+    desc: 'As plantas crescem mais rápido, surgem flores e muitos insetos.' },
+  { id: 'verao', name: 'Verão', art: 'do', growth: 1.2, rain: 1.7, storm: 0.45, temp: 29, dry: 1.3, insects: 1.3, autumn: 0, winter: 0, bloom: 0.25, drought: 0.05,
+    desc: 'Calor, chuvas fortes e tempestades. Cuidado com alagamentos.' },
+  { id: 'outono', name: 'Outono', art: 'do', growth: 0.9, rain: 0.6, storm: 0.08, temp: 22, dry: 1.05, insects: 0.9, autumn: 1, winter: 0, bloom: 0, drought: 0.25,
+    desc: 'Folhas caem pelo terreno e as chuvas diminuem.' },
+  { id: 'inverno', name: 'Inverno', art: 'do', growth: 0.55, rain: 0.32, storm: 0.0, temp: 16, dry: 1.25, insects: 0.4, autumn: 0.25, winter: 1, bloom: 0, drought: 0.7,
+    desc: 'Dias amenos e secos. O jardim de fungos precisa de umidade.' },
+];
+const ECO_VIS = { autumn: 0, winter: 0, dry: 0, bloom: 0, tintKey: -1 };
+let worms = [], hoppers = [], spiders = [], branches = [], pits = [], swarms = [], ladybugs = [];
+
+const ECO = (() => {
+  let C = null, checkT = 0, choreT = 0, slowT = 0, lastFieldsVer = -1;
+
+  // ---------- calendário ----------
+  function seasonInfo(t = colony.time) {
+    const day = t / DAY, pos = day / SEASON_DAYS, k = Math.floor(pos), idx = ((k % 4) + 4) % 4, frac = pos - k;
+    const blend = smooth(clamp((frac - 0.8) / 0.2, 0, 1));
+    const a = SEASONS[idx], b = SEASONS[(idx + 1) % 4];
+    const mix = key => a[key] + (b[key] - a[key]) * blend;
+    return { idx, season: a, next: b, frac, blend, daysLeft: (1 - frac) * SEASON_DAYS, year: Math.floor(day / YEAR_DAYS) + 1, mix };
+  }
+  const droughtActive = () => (colony.droughtUntil || 0) > colony.time;
+  function climate() {
+    const s = seasonInfo(), m = s.mix;
+    const c = { info: s, growth: m('growth'), rain: m('rain'), storm: m('storm'), dry: m('dry'), insects: m('insects'),
+      autumn: m('autumn'), winter: m('winter'), bloom: m('bloom'), drought: m('drought') };
+    c.temp = m('temp') + (dayFactor() - 0.5) * 7 - (colony.rain > 0.3 ? 3 : 0) + (droughtActive() ? 2 : 0);
+    return c;
+  }
+
+  // ---------- estatísticas e histórico (inicialização segura) ----------
+  function ensureStats() {
+    const s = colony.stats && typeof colony.stats === 'object' ? colony.stats : (colony.stats = {});
+    if (!s.deathsBy || typeof s.deathsBy !== 'object') s.deathsBy = {};
+    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost'])
+      if (typeof s[k] !== 'number') s[k] = 0;
+    if (typeof s.peakPop !== 'number') s.peakPop = ants.length;
+    if (typeof s.genBase !== 'number') s.genBase = colony.born || 0;
+    if (typeof s.since !== 'number') s.since = Math.floor(colony.time / DAY) + 1;   // a partir de quando há registro
+    if (!Array.isArray(colony.popHist)) colony.popHist = [];
+    if (!Array.isArray(colony.log)) colony.log = [];
+    if (!colony.cd || typeof colony.cd !== 'object') colony.cd = {};
+    if (typeof colony.seasonIdx !== 'number') colony.seasonIdx = seasonInfo().idx;
+    if (typeof colony.ecoNext !== 'number') colony.ecoNext = colony.time + 45;
+    for (const k of ['windPow', 'windTarget', 'windLeft', 'rainbowT', 'stormPow']) if (typeof colony[k] !== 'number') colony[k] = k === 'stormPow' ? 0.75 : 0;
+    if (!Array.isArray(colony.sprouts)) colony.sprouts = [];
+  }
+  const dayNum = () => Math.floor(colony.time / DAY) + 1;
+  function log(text) {
+    ensureStats();
+    colony.log.push([dayNum(), text]);
+    if (colony.log.length > 80) colony.log.splice(0, colony.log.length - 80);
+  }
+  function onDeath(a) {
+    ensureStats();
+    const k = a.cause || 'outras';
+    colony.stats.deathsBy[k] = (colony.stats.deathsBy[k] || 0) + 1;
+  }
+
+  // ---------- auxiliares ----------
+  const nestCol = () => world.entrances[0] ?? (GW >> 1);
+  const groundAt = col => world.top[clamp(col | 0, 0, GW - 1)] * CS;
+  const colOf = x => clamp(Math.round((x - CS / 2) / CS), 1, GW - 2);
+  const isHoleCol = c => world.cell[idx(c, world.top[c])] === DUG;
+  const isMoundCol = c => world.cell[idx(c, world.top[c])] === MOUND;
+  function freeSurfaceCol(minD, maxD, avoidPlants = 3) {
+    const e = nestCol();
+    for (let k = 0; k < 40; k++) {
+      const c = clamp(Math.round(e + (Math.random() < 0.5 ? -1 : 1) * rr(minD, maxD)), 4, GW - 5);
+      if (isHoleCol(c) || isMoundCol(c) || plants.some(p => Math.abs(p.x - c) < avoidPlants)) continue;
+      if (branches.some(b => c >= b.x0 - 1 && c <= b.x0 + b.len) || pits.some(p => Math.abs(p.col - c) < 4)) continue;
+      return c;
+    }
+    return -1;
+  }
+  const foragersOutside = () => ants.filter(a => a.job === 'forage' && onSurface(a)).length;
+  const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+  function visibleX(x) { const V = typeof visibleRect === 'function' ? visibleRect() : null; return !V || (x > V.x0 && x < V.x1); }
+
+  // =====================================================================
+  //  CRIATURAS E OBSTÁCULOS
+  // =====================================================================
+  // ---------- minhocas ----------
+  function spawnWorm() {
+    if (worms.length >= 2) return false;
+    const e = nestCol();
+    for (let k = 0; k < 40; k++) {
+      const x0 = clamp(Math.round(e + rr(-60, 60)), 5, GW - 6), y0 = clamp(Math.round(SURF + 8 + rr(0, 40)), SURF + 5, GH - 8);
+      if (world.cell[idx(x0, y0)] !== SOIL) continue;
+      let tgt = null;
+      if (Math.random() < 0.45 && world.stats.dug > 0) { // algumas cruzam uma galeria
+        for (let j = 0; j < 30; j++) { const i = (Math.random() * NCELL) | 0; if (world.cell[i] === DUG && cy(i) > SURF + 3 && Math.abs(cx(i) - x0) < 45) { tgt = { x: cx(i) * CS + 4, y: cy(i) * CS + 4 }; break; } }
+      }
+      worms.push({ kind: 'worm', x: x0 * CS + 4, y: y0 * CS + 4, h: rr(0, TAU), spd: rr(4, 6.5), pts: [], life: DAY * rr(0.5, 1.1), hp: 14, max: 14, state: 'roam', tgt, paintD: 0, alpha: 0, marked: 0, ci: idx(x0, y0), dmg: 0, fate: Math.random() < 0.45 });
+      log('uma minhoca começou a cavar perto do ninho');
+      return true;
+    }
+    return false;
+  }
+  function updateWorm(w, dt) {
+    w.alpha = w.state === 'gone' ? Math.max(0, w.alpha - dt * 0.6) : Math.min(1, w.alpha + dt * 0.5);
+    if (w.state === 'gone') return;
+    let want = w.h + Math.sin(colony.time * 0.7 + w.spd) * 0.6;
+    if (w.state === 'leave') want = Math.PI / 2 + Math.sin(colony.time) * 0.5;
+    else if (w.tgt) { want = Math.atan2(w.tgt.y - w.y, w.tgt.x - w.x); if (Math.hypot(w.tgt.x - w.x, w.tgt.y - w.y) < 6) w.tgt = null; }
+    w.h += angDiff(w.h, want) * Math.min(1, dt * 0.9) + rr(-1, 1) * dt * 0.7;
+    if (w.roomT > 0) w.roomT -= dt;
+    const sp = w.spd * (w.inGallery ? (w.roomT > 0 ? 0.9 : 1.5) : 1) * dt;
+    const nx = w.x + Math.cos(w.h) * sp, ny = w.y + Math.sin(w.h) * sp;
+    const ci = cellAt(nx, ny), c = world.cell[ci];
+    if (w.roomT > 0 && w.inGallery && c !== DUG && w.state === 'roam') { w.h += (Math.random() < 0.5 ? 1 : -1) * 2.2; return; } // fica um tempo na câmara
+    if (c === ROCK || c === AIR || ny < (SURF + 3) * CS || ny > (GH - 3) * CS || nx < 3 * CS || nx > WW - 3 * CS) { w.h += (Math.random() < 0.5 ? 1 : -1) * 1.9; return; }
+    const moved = Math.hypot(nx - w.x, ny - w.y);
+    w.x = nx; w.y = ny; w.ci = ci;
+    const last = w.pts[0];
+    if (!last || Math.hypot(last[0] - w.x, last[1] - w.y) > 1.6) { w.pts.unshift([w.x, w.y]); if (w.pts.length > 15) w.pts.pop(); }
+    const wasIn = w.inGallery;
+    w.inGallery = c === DUG;
+    if (!w.inGallery) { // abre caminhos finos na terra (visual) e melhora o solo
+      w.paintD += moved;
+      if (w.paintD > 5 && ART.sg) {
+        w.paintD = 0;
+        ART.sg.globalCompositeOperation = 'source-atop';
+        ART.sg.fillStyle = 'rgba(60,28,12,0.16)'; ellipse(ART.sg, w.x, w.y, 2.4, 1.9, w.h); ART.sg.fill();
+        ART.sg.globalCompositeOperation = 'source-over';
+        markDirty(ci, 4);
+        colony.soil = Math.min(1, (colony.soil || 0) + 0.0006);
+      }
+    } else if (!wasIn) {
+      unlockFact('minhoca');
+      const room = world.room[ci];
+      if (!w.seen) { w.seen = true; log(room ? 'uma minhoca invadiu uma câmara' : 'uma minhoca atravessou uma galeria'); }
+      if (room && !w.warned) {
+        w.warned = true; w.roomT = rr(18, 32);
+        toast('Uma minhoca entrou numa câmara e as defensoras reagiram. Toque nela para chamar reforços.', 'alert');
+        for (const a of ants) if (a.caste !== 'queen' && !a.carry && Math.abs(a.x - w.x) + Math.abs(a.y - w.y) < 220 && (a.caste === 'sol' || Math.random() < 0.3)) a.alarmT = 7;
+      }
+    }
+    w.life -= dt;
+    if (w.life <= 0 && w.state === 'roam') w.state = 'leave';
+    if (w.state === 'leave' && !w.inGallery && (w.y > (SURF + 46) * CS || w.life < -DAY * 0.25)) w.state = 'gone';
+    if (w.hp < w.max * 0.5 && w.state === 'roam' && w.hp > 0 && !(w.fate && w.marked > 0)) { w.state = 'leave'; w.tgt = null; w.roomT = 0; colony.stats.repelled++; log('as defensoras expulsaram uma minhoca'); toast('A minhoca foi expulsa e voltou para a terra.', 'good'); }
+    if (w.hp <= 0 && w.state !== 'gone') {
+      w.state = 'gone'; w.alpha = 0;
+      colony.leaves += 2; addFx('poof', w.x, w.y);
+      colony.stats.repelled++; log('as defensoras abateram uma minhoca; os restos viraram adubo');
+      toast('A minhoca foi abatida. As operárias levaram os restos para adubar o jardim.', 'good');
+      unlockFact('decomposicao');
+    }
+  }
+  function drawWorm(g, w) {
+    if (w.pts.length < 2 || w.alpha <= 0.02) return;
+    const a = w.alpha * (w.inGallery ? 1 : 0.62);
+    g.save(); g.globalAlpha = a; g.lineCap = 'round'; g.lineJoin = 'round';
+    const path = () => { g.beginPath(); w.pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); };
+    path(); g.strokeStyle = '#6e4034'; g.lineWidth = 4.4; g.stroke();
+    path(); g.strokeStyle = '#c4897a'; g.lineWidth = 3.1; g.stroke();
+    if (w.pts.length > 6) { g.beginPath(); for (let k = 2; k < 5; k++) { const [x, y] = w.pts[k]; k === 2 ? g.moveTo(x, y) : g.lineTo(x, y); } g.strokeStyle = '#d9a493'; g.lineWidth = 4; g.stroke(); }
+    g.strokeStyle = 'rgba(110,60,50,0.45)'; g.lineWidth = 0.6;
+    for (let k = 1; k < w.pts.length - 1; k += 2) { const [x, y] = w.pts[k], [x2, y2] = w.pts[k + 1]; const an = Math.atan2(y2 - y, x2 - x) + Math.PI / 2; g.beginPath(); g.moveTo(x + Math.cos(an) * 1.5, y + Math.sin(an) * 1.5); g.lineTo(x - Math.cos(an) * 1.5, y - Math.sin(an) * 1.5); g.stroke(); }
+    g.fillStyle = 'rgba(255,230,220,.5)'; ellipse(g, w.pts[0][0], w.pts[0][1] - 0.6, 1, 0.6); g.fill();
+    if (w.marked > 0) markRing(g, w.x, w.y);
+    g.restore();
+  }
+
+  // ---------- grilos e gafanhotos vivos ----------
+  function spawnHopper(kind) {
+    if (hoppers.length >= 3) return false;
+    const night = dayFactor() < 0.45;
+    kind = kind || (night || Math.random() < 0.5 ? 'grilo' : 'gafanhoto');
+    const col = freeSurfaceCol(8, 80, 0); if (col < 0) return false;
+    hoppers.push({ kind, x: col * CS + 4, y: groundAt(col) - 1, vx: 0, vy: 0, air: false, dir: Math.random() < 0.5 ? -1 : 1, jumpT: rr(1, 4), life: DAY * rr(0.6, 1.6), t: 0, chirpT: rr(2, 6), leaving: false });
+    return true;
+  }
+  function updateHopper(h, dt) {
+    h.t += dt; h.life -= dt;
+    if (h.air) {
+      h.vy += 320 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
+      const g = groundAt(colOf(h.x)) - 1;
+      if (h.y >= g && h.vy > 0) { h.y = g; h.air = false; h.vx = 0; }
+    } else {
+      h.y = groundAt(colOf(h.x)) - 1;
+      h.jumpT -= dt;
+      if (h.jumpT <= 0) { jump(h); h.jumpT = h.leaving ? rr(0.6, 1.2) : rr(1.5, 5); }
+    }
+    if (h.x < 4 * CS || h.x > WW - 4 * CS) { if (h.leaving) h.gone = true; else h.dir = -h.dir; }
+    if (h.kind === 'grilo') {
+      h.chirpT -= dt;
+      if (h.chirpT <= 0) { h.chirpT = rr(1.4, 4); if (dayFactor() < 0.45 && visibleX(h.x)) { sfx('cricket'); if (!h.heard) { h.heard = true; unlockFact('grilo'); } } }
+    }
+    if (h.life <= 0 && !h.leaving) {
+      if (Math.random() < 0.5 && carcasses.length < 3) { addCarcass(colOf(h.x), h.kind); h.gone = true; }
+      else { h.leaving = true; h.dir = h.x < WW / 2 ? -1 : 1; h.life = DAY * 0.2; }
+    }
+    if (h.leaving && h.life <= 0) h.gone = true;
+  }
+  function jump(h) { h.air = true; h.vy = -rr(70, 130); h.vx = h.dir * rr(40, 95); if (!h.leaving && Math.random() < 0.3) h.dir = -h.dir; }
+  function drawHopper(g, h, t) {
+    const cric = h.kind === 'grilo';
+    const body = cric ? '#4b3a2c' : '#7f8a48', light = cric ? '#6b5642' : '#9aa35c', leg = cric ? '#3d2f24' : '#6a7438';
+    g.save(); g.translate(h.x, h.y - 2.5); if (h.dir < 0) g.scale(-1, 1);
+    const tilt = h.air ? clamp(h.vy / 300, -0.5, 0.5) : 0; g.rotate(tilt);
+    g.fillStyle = 'rgba(30,15,5,.14)'; if (!h.air) { ellipse(g, 0, 2.4, 7, 1.1); g.fill(); }
+    g.fillStyle = body; ellipse(g, -1, -1.4, 6, 2.3, -0.06); g.fill();
+    g.fillStyle = light; ellipse(g, -1.4, -2.3, 4.8, 1.1, -0.06); g.fill();
+    g.fillStyle = body; ellipse(g, 5.2, -1.8, 2.1, 2); g.fill();
+    g.fillStyle = '#1f1a14'; ellipse(g, 5.9, -2.4, 0.5, 0.5); g.fill();
+    g.strokeStyle = leg; g.lineCap = 'round';
+    const kick = h.air ? 1 : 0;
+    g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, -0.5); g.lineTo(-4.5 - kick * 2, -4.5 + kick * 3); g.lineTo(-8 - kick * 3, 1.2 + kick * 1); g.stroke();
+    g.lineWidth = 0.6; g.beginPath(); g.moveTo(2.5, 0.2); g.lineTo(3.6, 2.2); g.moveTo(4, 0); g.lineTo(5.4, 2); g.stroke();
+    const w = Math.sin(t * 6 + h.x) * 0.3;
+    g.beginPath(); g.moveTo(6.5, -3); g.quadraticCurveTo(9, -7 - w, cric ? 13 : 11, -6.5 + w); g.stroke();
+    g.restore();
+  }
+
+  // ---------- aranhas ----------
+  function spawnSpider() {
+    if (spiders.length >= 1) return false;
+    const e = nestCol(), cand = plants.filter(p => p.grow > 0.5 && Math.abs(p.x - e) < 90 && Math.abs(p.x - e) > 6);
+    if (!cand.length) return false;
+    const p = pick(cand), col = clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4);
+    if (isHoleCol(col)) return false;
+    spiders.push({ kind: 'spider', col, plantX: p.x, x: col * CS + 4, y: groundAt(col) - 12, hp: 5, max: 5, state: 'build', web: 0, captures: 0, life: DAY * rr(0.8, 1.4), t: 0, marked: 0, dir: Math.random() < 0.5 ? -1 : 1, ci: surfCell(col), dmg: 0.5 });
+    unlockFact('aranha');
+    toast('Uma pequena aranha montou teia perto de uma planta. Formigas sozinhas por ali correm perigo: toque nela para chamar as defensoras.', 'alert');
+    log('uma aranha montou teia perto da trilha');
+    return true;
+  }
+  function updateSpider(s, dt) {
+    s.t += dt; s.life -= dt;
+    if (s.state === 'leave') {
+      s.x += s.dir * 34 * dt; s.y = groundAt(colOf(s.x)) - 2; s.web = Math.max(0, s.web - dt * 0.3);
+      if (Math.abs(s.x - s.col * CS) > 420) s.gone = true;
+      return;
+    }
+    s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
+    s.y = groundAt(s.col) - 6 - s.web * 8;
+    if (s.state === 'build') { s.web = Math.min(1, s.web + dt / 12); if (s.web >= 1) s.state = 'lurk'; }
+    if (s.state === 'lurk' && Math.random() < dt * 0.6) {
+      const prey = ants.find(a => a.caste !== 'queen' && a.caste !== 'sol' && onSurface(a) && Math.abs(colOf(a.x) - s.col) <= 2 && a.state !== 'climb');
+      if (prey && !ants.some(o => o !== prey && onSurface(o) && Math.abs(o.x - prey.x) < 30) && Math.random() < 0.2) {
+        prey.dead = true; prey.cause = 'aranha'; s.captures++;
+        addFx('alarm', prey.x, prey.y);
+        if (s.captures === 1) toast('A aranha capturou uma formiga isolada. Toque nela para mobilizar as defensoras.', 'alert');
+      }
+    }
+    if (s.hp < s.max * 0.45) { s.state = 'leave'; s.dir = s.x < nestCol() * CS ? -1 : 1; colony.stats.repelled++; log('as defensoras afastaram uma aranha'); toast('A aranha foi afastada pelas defensoras!', 'good'); }
+    else if (s.captures >= 3 || s.life <= 0) { s.state = 'leave'; s.dir = Math.random() < 0.5 ? -1 : 1; }
+  }
+  function drawSpider(g, s, t) {
+    const gy = groundAt(s.col), px = s.plantX * CS + 4, top = gy - 26;
+    if (s.web > 0.02) {
+      g.save(); g.globalAlpha = 0.5 * s.web; g.strokeStyle = '#f3f1ea'; g.lineWidth = 0.5;
+      const cxw = (px + s.col * CS + 4) / 2, cyw = gy - 12;
+      const anchors = [[px, top], [px, gy - 6], [s.col * CS + 4 + (s.col > s.plantX ? 8 : -8), gy], [s.col * CS + 4, gy]];
+      g.beginPath(); for (const [ax, ay] of anchors) { g.moveTo(cxw, cyw); g.lineTo(ax, ay); } g.stroke();
+      g.beginPath(); for (let r = 2.5; r < 11 * s.web; r += 2.3) g.ellipse(cxw, cyw, r, r * 0.8, 0, 0, TAU); g.stroke();
+      g.restore();
+    }
+    const sx = s.state === 'leave' ? s.x : (px + s.col * CS + 4) / 2, sy = s.state === 'leave' ? s.y : gy - 12 + (s.fight || 0) * 9 + Math.sin(t * 2) * 0.6;
+    g.save(); g.translate(sx, sy);
+    g.strokeStyle = '#3a2a22'; g.lineWidth = 0.6; g.lineCap = 'round';
+    const wig = s.state === 'leave' ? Math.sin(t * 20) * 0.8 : 0;
+    g.beginPath();
+    for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) { const a = (k - 1.5) * 0.45; g.moveTo(0, 0); g.lineTo(sd * (3 + k * 0.3), -2 + a * 3 + wig * sd); g.lineTo(sd * (5.5 + k * 0.4), 1.5 + k * 0.6); }
+    g.stroke();
+    g.fillStyle = '#4a372c'; ellipse(g, 0, 1.8, 2.6, 2.3); g.fill();
+    g.fillStyle = '#3a2a22'; ellipse(g, 0, -0.8, 1.6, 1.4); g.fill();
+    g.fillStyle = 'rgba(220,200,170,.4)'; ellipse(g, -0.6, 1.2, 0.8, 0.6); g.fill();
+    if (s.marked > 0) markRing(g, 0, 0);
+    g.restore();
+  }
+
+  // ---------- formiga-leão ----------
+  function spawnPit() {
+    if (pits.length >= 1) return false;
+    const col = freeSurfaceCol(8, 45, 3); if (col < 0) return false;
+    pits.push({ kind: 'pit', col, known: false, fill: 0, captures: 0, life: DAY * rr(3, 5), t: 0, called: false, field: null, fv: -1 });
+    log('um pequeno funil de areia apareceu perto da trilha');
+    return true;
+  }
+  function updatePit(p, dt) {
+    p.t += dt; p.life -= dt;
+    if (p.life <= 0) { p.gone = true; log('a formiga-leão foi embora e o funil se desfez'); return; }
+    if (p.fill >= 1) { p.gone = true; colony.stats.obstacles++; log('trilha protegida: a armadilha da formiga-leão foi aterrada'); toast('As operárias aterraram a armadilha. A trilha está protegida.', 'good'); unlockFact('trilhas'); return; }
+    if (Math.random() < dt * 1.2) {
+      const victim = ants.find(a => a.caste !== 'queen' && a.caste !== 'sol' && onSurface(a) && Math.abs(colOf(a.x) - p.col) <= 0 && a.moving);
+      if (victim && Math.random() < (p.known ? 0.04 : 0.3)) {
+        victim.dead = true; victim.cause = 'formiga-leão'; p.captures++;
+        addFx('dust', victim.x, victim.y); addFx('dust', victim.x + 2, victim.y);
+        if (!p.known) { p.known = true; unlockFact('formigaleao'); toast('Uma formiga-leão capturou uma operária. As formigas identificaram a armadilha e passam a evitá-la. Toque no funil para aterrá-lo.', 'alert'); log('as formigas identificaram a armadilha de uma formiga-leão'); }
+      }
+    }
+  }
+  function drawPit(g, p, t) {
+    const x = p.col * CS + 4, y = groundAt(p.col);
+    const r = 8 * (1 - p.fill * 0.8);
+    g.save();
+    const gr = g.createRadialGradient(x, y - 1, 0, x, y - 1, r);
+    gr.addColorStop(0, 'rgba(90,60,30,.8)'); gr.addColorStop(0.55, 'rgba(196,160,104,.9)'); gr.addColorStop(1, 'rgba(216,192,138,0)');
+    g.fillStyle = gr; ellipse(g, x, y - 0.5, r + 3, 3.4); g.fill();
+    g.fillStyle = 'rgba(232,212,160,.7)'; for (let k = 0; k < 6; k++) { ellipse(g, x + Math.cos(k + p.col) * (r + 1), y - 1.2 + Math.sin(k * 2) * 0.6, 0.7, 0.5); g.fill(); }
+    if (p.known && p.fill < 1) { g.strokeStyle = 'rgba(155,68,52,.5)'; g.lineWidth = 0.8; g.setLineDash([2, 2]); g.beginPath(); g.ellipse(x, y - 1, r + 5, 5, 0, 0, TAU); g.stroke(); g.setLineDash([]); }
+    g.restore();
+  }
+
+  // ---------- moscas parasitoides ----------
+  function spawnSwarm() {
+    if (swarms.length) return false;
+    const out = ants.filter(a => a.job === 'forage' && onSurface(a));
+    if (out.length < 3) return false;
+    const a0 = pick(out);
+    swarms.push({ kind: 'swarm', x: a0.x, col: colOf(a0.x), t: 0, life: rr(40, 70), n: 6 });
+    unlockFact('forideos');
+    toast('Moscas parasitoides rondam a trilha. Algumas cortadeiras interrompem a coleta e voltam ao ninho.', 'alert');
+    log('moscas parasitoides rondaram a trilha das cortadeiras');
+    return true;
+  }
+  function updateSwarm(s, dt) {
+    s.t += dt; s.life -= dt;
+    const out = ants.filter(a => a.job === 'forage' && onSurface(a) && Math.abs(a.x - s.x) < 160);
+    if (out.length) { const tg = out[0]; s.x += clamp(tg.x - s.x, -40, 40) * dt; }
+    for (const a of out) if (!a.carry && Math.abs(a.x - s.x) < 110 && Math.random() < dt * 0.35) a.fearT = rr(8, 16);
+    s.col = colOf(s.x);
+    if (s.life <= 0) s.gone = true;
+  }
+  function drawSwarm(g, s, t) {
+    const y = groundAt(s.col) - 14, a = Math.min(1, s.t * 2, s.life * 0.8);
+    g.save(); g.globalAlpha = Math.max(0, a);
+    for (let k = 0; k < s.n; k++) {
+      const fx = s.x + Math.sin(t * (2.6 + k * 0.4) + k * 2) * 18, fy = y + Math.cos(t * (3.4 + k * 0.3) + k) * 7;
+      g.fillStyle = 'rgba(220,225,230,.55)'; ellipse(g, fx - 0.6, fy - 1.1, 1.3, 0.7, -0.4); g.fill(); ellipse(g, fx + 0.6, fy - 1.1, 1.3, 0.7, 0.4); g.fill();
+      g.fillStyle = '#2b2620'; ellipse(g, fx, fy, 1.1, 0.8); g.fill();
+    }
+    g.restore();
+  }
+
+  // ---------- galhos ----------
+  function dropBranch() {
+    if (branches.length >= 2) return false;
+    const e = nestCol(), len = Math.round(rr(5, 13));
+    let x0;
+    const holes = world.entrances.filter(c => !branches.some(b => c >= b.x0 && c < b.x0 + b.len));
+    if (holes.length && Math.random() < 0.45) { const h = pick(holes); x0 = h - Math.round(rr(1, len - 2)); }
+    else { const c = freeSurfaceCol(8, 70, 0); if (c < 0) return false; x0 = c - (len >> 1); }
+    x0 = clamp(x0, 3, GW - len - 4);
+    if (branches.some(b => x0 < b.x0 + b.len + 2 && x0 + len > b.x0 - 2)) return false;
+    branches.push({ kind: 'branch', x0, len, hp: len * 3, max: len * 3, state: 'fall', fy: -170, ang: rr(-0.7, 0.7), cells: [], blocks: false, field: null, fv: -1, auto: false, called: false, t: 0, seed: Math.random() * 10, life: DAY * 6 });
+    sfx('drop');
+    return true;
+  }
+  // o galho descansa na parte mais alta do terreno que ele cobre (borda do monte)
+  function restTop(b) { let m = GH; for (let c = b.x0; c < b.x0 + b.len; c++) m = Math.min(m, world.top[clamp(c, 0, GW - 1)]); return m; }
+  function landBranch(b) {
+    b.state = 'rest'; b.fy = 0; b.ang = 0;
+    b.cells = [];
+    const rt = restTop(b); b.ry = rt * CS;
+    for (let c = b.x0; c < b.x0 + b.len; c++) {
+      let y = world.top[c] - 1;
+      if (world.cell[idx(c, y)] !== AIR) continue;
+      if (isHoleCol(c)) {
+        // tampa o poço do olheiro inteiro, até a altura onde o galho se apoia
+        for (; y >= rt - 1 && y > 1; y--) { const i = idx(c, y); if (world.cell[i] !== AIR || world.block[i]) break; world.block[i] = 1; b.cells.push(i); refreshWalkAround(i); }
+      } else { const i = idx(c, y); if (!world.block[i]) { world.block[i] = 1; b.cells.push(i); refreshWalkAround(i); } }
+    }
+    b.n0 = b.cells.length;
+    b.blocks = b.cells.some(i => isHoleCol(cx(i)));
+    world.fieldsDirty = true;
+    addFx('dust', (b.x0 + b.len / 2) * CS, groundAt(b.x0 + (b.len >> 1)));
+    if (b.blocks) {
+      toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.', 'alert');
+      log('um galho caiu e bloqueou uma entrada');
+      if (b.len >= 11) setTimeout(() => toast('Esse galho é grande. Abrir outro olheiro com Cavar ajuda a colônia enquanto ele é removido.'), 1500);
+    } else log('um galho caiu no terreno');
+  }
+  function updateBranch(b, dt) {
+    b.t += dt;
+    if (b.state === 'fall') {
+      b.fy += 240 * dt; b.ang *= Math.pow(0.3, dt);
+      if (b.fy >= 0) landBranch(b);
+      return;
+    }
+    b.life -= dt;
+    // encolhe conforme os pedaços são retirados, liberando o caminho pelas pontas
+    const keep = Math.ceil(b.cells.length ? (b.hp / b.max) * (b.n0 || b.len) : 0);
+    let fromStart = true;
+    while (b.cells.length > keep) {
+      const i = fromStart ? b.cells.shift() : b.cells.pop(); fromStart = !fromStart;
+      world.block[i] = 0; refreshWalkAround(i); world.fieldsDirty = true;
+    }
+    if (b.blocks && !b.auto && b.t > 15) { b.auto = true; toast('As formigas perceberam a obstrução e começaram a desmontar o galho.'); }
+    if (b.hp <= 0 || !b.cells.length) {
+      for (const i of b.cells) { world.block[i] = 0; refreshWalkAround(i); }
+      b.gone = true; world.fieldsDirty = true;
+      colony.stats.obstacles++; log('as operárias removeram um galho'); unlockFact('trilhas');
+      toast('O galho foi removido e a passagem está livre.', 'good');
+    } else if (b.life <= 0 && !b.blocks) {
+      for (const i of b.cells) { world.block[i] = 0; refreshWalkAround(i); }
+      b.gone = true; world.fieldsDirty = true;
+      log('um galho apodreceu e virou adubo'); unlockFact('decomposicao');
+    }
+  }
+  function drawBranch(g, b, t) {
+    if (b.state === 'rest' && !b.cells.length) return;
+    let c0 = b.x0, c1 = b.x0 + b.len - 1;
+    if (b.state === 'rest') { c0 = GW; c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; } }
+    if (b.ry === undefined) b.ry = restTop(b) * CS;
+    const x0 = c0 * CS, x1 = (c1 + 1) * CS, y = b.ry - 4 + b.fy;
+    g.save(); g.translate((x0 + x1) / 2, y); g.rotate(b.ang + Math.sin(b.seed) * 0.04);
+    const L = (x1 - x0) / 2;
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(30,15,5,.2)'; g.lineWidth = 7; g.beginPath(); g.moveTo(-L, 3); g.lineTo(L, 3); g.stroke();
+    g.strokeStyle = '#5d4128'; g.lineWidth = 6; g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(0, -2, L, 0.5); g.stroke();
+    g.strokeStyle = '#7a5838'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(-L + 2, -1.5); g.quadraticCurveTo(0, -3, L - 2, -1); g.stroke();
+    g.strokeStyle = '#5d4128'; g.lineWidth = 1.8;
+    for (let k = 0; k < 3; k++) { const px = -L + (k + 0.6) * (2 * L / 3.2); g.beginPath(); g.moveTo(px, -1); g.lineTo(px + 5, -7 - (k % 2) * 3); g.stroke(); }
+    g.fillStyle = 'rgba(60,40,22,.6)'; for (let k = 0; k < 4; k++) { ellipse(g, -L + (k + 0.5) * (2 * L / 4), 0, 1, 0.6); g.fill(); }
+    if (b.called || b.auto) { g.strokeStyle = 'rgba(255,240,200,.55)'; g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeRect(-L - 3, -10, 2 * L + 6, 15); g.setLineDash([]); }
+    g.restore();
+  }
+
+  // ---------- joaninhas ----------
+  function spawnLadybug() {
+    if (ladybugs.length >= 3) return false;
+    const cand = plants.filter(p => p.grow > 0.6 && p.kind !== 'capim');
+    if (!cand.length) return false;
+    const p = pick(cand), li = (Math.random() * p.leaves.length) | 0;
+    ladybugs.push({ p, li, t: 0, life: DAY * rr(0.4, 0.9) });
+    p.ladyT = DAY * 0.8;
+    unlockFact('relacoes');
+    return true;
+  }
+  function drawLadybug(g, l, t) {
+    const L = l.p.leaves[l.li]; if (!L || L.hp < 0.2 || !plants.includes(l.p)) return;
+    const pos = leafWorld(l.p, L);
+    const wob = Math.sin(t * 1.4 + l.li) * 1.6;
+    g.save(); g.translate(pos.x + wob, pos.y - 1.4);
+    g.fillStyle = '#b8432f'; ellipse(g, 0, 0, 1.9, 1.5); g.fill();
+    g.fillStyle = '#2a2018'; ellipse(g, 1.6, -0.1, 0.8, 0.8); g.fill();
+    g.fillRect(-0.1, -1.4, 0.2, 2.8);
+    ellipse(g, -0.8, -0.3, 0.35, 0.35); g.fill(); ellipse(g, 0.7, 0.5, 0.3, 0.3); g.fill();
+    g.restore();
+  }
+
+  // =====================================================================
+  //  EVENTOS DE AMBIENTE
+  // =====================================================================
+  function gust(pow, dur, quiet) {
+    colony.windTarget = Math.max(colony.windTarget || 0, pow);
+    colony.windLeft = Math.max(colony.windLeft || 0, dur);
+    if (pow > 0.65 && !quiet) {
+      toast('Ventania! A vegetação balança e as cortadeiras carregam folhas com dificuldade.', 'alert');
+      log('uma ventania atravessou o terreno');
+      breakPlants(pow);
+    }
+    return true;
+  }
+  function breakPlants(pow) {
+    const young = shuffle(plants.filter(p => p.grow < 0.75));
+    const maxBreak = Math.min(2, Math.max(1, Math.floor(plants.length * 0.15)));
+    let broken = 0;
+    for (const p of young) {
+      if (broken >= maxBreak) break;
+      if (Math.random() < 0.55 * pow) {
+        plants.splice(plants.indexOf(p), 1); broken++;
+        const gx = p.x * CS + 4, gy = groundAt(p.x);
+        addFx('poof', gx, gy - 2);
+        for (let k = 0; k < 4; k++) { const f = addFx('leaffall', gx + rr(-8, 8), gy - rr(20, 50)); f.gy = gy - 2; f.col = pick(LEAF_COLS); }
+      }
+    }
+    // plantas grandes perdem algumas folhas, que ficam no chão para as formigas
+    for (const p of shuffle(plants.filter(p => p.grow >= 0.75)).slice(0, 3)) {
+      let lost = 0;
+      for (const L of p.leaves) if (L.hp > 0.4 && Math.random() < 0.2 * pow) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); lost++; }
+      if (lost) piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -3 : 3), 3, GW - 4), n: Math.min(5, lost + 1) });
+    }
+    if (broken) { toast(`A ventania derrubou ${broken === 1 ? 'uma muda' : broken + ' mudas'}. Replante com Plantar quando o vento passar.`); log(`a ventania derrubou ${broken === 1 ? 'uma planta' : broken + ' plantas'}`); }
+  }
+  function leafFall() {
+    const cand = shuffle(plants.filter(p => p.grow > 0.6 && p.kind !== 'capim')).slice(0, 2);
+    if (!cand.length) return false;
+    for (const p of cand) {
+      let n = 0;
+      for (const L of p.leaves) if (L.hp > 0.5 && Math.random() < 0.25 && n < 4) { L.hp = 0; L.regrow = rr(DAY * 0.4, DAY * 0.8); n++; }
+      if (!n) continue;
+      const gx = p.x * CS + 4, gy = groundAt(p.x);
+      for (let k = 0; k < n + 2; k++) { const f = addFx('leaffall', gx + rr(-14, 14), gy - rr(40, 80)); f.gy = gy - 2; f.col = C.autumn > 0.4 ? pick(['#c9963e', '#b8743a', '#d4b04a', '#a8823a']) : pick(LEAF_COLS); }
+      piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: n + 1 });
+    }
+    return true;
+  }
+  function windSeed() {
+    if (plants.length >= 26) return false;
+    const col = freeSurfaceCol(10, 90, 4); if (col < 0) return false;
+    colony.sprouts.push({ x: col, at: colony.time + rr(15, 30), src: 'vento' });
+    const f = addFx('seedfly', (col - 30) * CS, groundAt(col) - 120, 6); f.tx = col * CS + 4; f.gy = groundAt(col) - 1;
+    log('o vento trouxe uma semente');
+    return true;
+  }
+  function fruitFall() {
+    const cand = plants.filter(p => p.grow > 0.8 && p.kind === 'arbusto');
+    if (!cand.length) return false;
+    const p = pick(cand);
+    piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: 6, kind: 'fruta' });
+    toast('Frutos maduros caíram perto do formigueiro. As cortadeiras vão aproveitar.', 'good');
+    log('frutos maduros caíram no terreno');
+    unlockFact('decomposicao');
+    return true;
+  }
+  function bloom() {
+    const cand = plants.filter(p => p.grow > 0.5 && p.kind !== 'capim');
+    if (!cand.length) return false;
+    for (const p of cand) { p.bloomT = DAY * 1.2; for (const L of p.leaves) if (L.hp < 1) L.hp = Math.min(1, L.hp + 0.5); }
+    toast('Floração abundante! As plantas estão cheias de flores e folhas novas.', 'good');
+    log('floração abundante');
+    return true;
+  }
+  function leafReserve() {
+    const cand = plants.filter(p => p.grow > 0.6);
+    if (!cand.length) return false;
+    const p = pick(cand);
+    piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -3 : 3), 3, GW - 4), n: 10 });
+    toast('O vento juntou uma boa reserva de folhas secas perto do ninho.', 'good');
+    log('formou-se uma reserva natural de folhas');
+    return true;
+  }
+  function favorable() {
+    colony.growBoostUntil = colony.time + DAY;
+    toast('Um período muito favorável: as plantas vão crescer e rebrotar mais rápido.', 'good');
+    log('começou um período favorável ao crescimento das plantas');
+    return true;
+  }
+  function drought() {
+    if (droughtActive()) return false;
+    colony.droughtUntil = colony.time + DAY * rr(2, 4);
+    colony.nextRain = Math.max(colony.nextRain, colony.droughtUntil + DAY * 0.2);
+    colony.droughtOn = 1;
+    toast('Começou um período de seca. O solo vai secar mais rápido: use Regar nas plantas e cuide da umidade do jardim.', 'alert');
+    log('começou um período de seca');
+    unlockFact('seca');
+    return true;
+  }
+  function startRain(pow, dur, label) {
+    if (colony.rainLeft > 0 || droughtActive()) return false;
+    colony.rainLeft = dur; colony.stormPow = pow;
+    if (label) { toast(label, 'alert', 5); log(label.toLowerCase().replace(/[.!].*$/, '')); }
+    unlockFact('chuva');
+    return true;
+  }
+  function storm() {
+    if (!startRain(1, rr(60, 90), 'Tempestade! Chuva forte e vento: a água pode entrar pelos olheiros.')) return false;
+    gust(0.9, 70, true);
+    breakPlants(0.8);
+    return true;
+  }
+  // ---------- infecção do jardim (inspirada no Escovopsis) ----------
+  const infectionTotal = () => { let s = 0; for (const i of world.stats.gardenCells) s += world.infect[i]; return s; };
+  function infect() {
+    const chs = world.chambers.filter(c => c.type === ROOM_GARDEN && c.cells.length >= 6);
+    if (!chs.length || infectionTotal() > 0) return false;
+    const ch = pick(chs);
+    for (const i of shuffle(ch.cells.slice()).slice(0, 2 + ((Math.random() * 3) | 0))) world.infect[i] = 210;
+    colony.infectionOn = 1;
+    toast('Um fungo parasita apareceu numa parte do jardim. As jardineiras vão remover o material contaminado e levar para a lixeira.', 'alert');
+    log('um fungo parasita contaminou parte do jardim');
+    unlockFact('escovopsis');
+    return true;
+  }
+  function infectionStep(dt) {
+    const g = world.stats.gardenCells; if (!g.length) return;
+    let total = 0, infected = 0;
+    const moistOK = colony.moist > 35 && colony.moist < 85;
+    for (const i of g) {
+      const v = world.infect[i]; if (!v) continue;
+      total += v; infected++;
+      world.fungus[i] = Math.max(0, world.fungus[i] - 0.006 * (v / 255) * dt);
+      world.infect[i] = Math.max(0, v - (moistOK ? 0.9 : 0.3) * dt);
+    }
+    const gardeners = ants.filter(a => a.job === 'garden').length;
+    if (infected && infected < g.length * 0.4 && Math.random() < dt * 0.08 * (colony.moist > 85 ? 1.8 : 1) * (gardeners < 2 ? 1.5 : 1)) {
+      const src = g.filter(i => world.infect[i] > 100);
+      if (src.length) { const s = pick(src), n = s + pick([1, -1, GW, -GW]); if (world.room[n] === ROOM_GARDEN && world.cell[n] === DUG) world.infect[n] = Math.min(255, world.infect[n] + 120); }
+    }
+    if (colony.infectionOn && total === 0) {
+      colony.infectionOn = 0; colony.stats.recoveries++;
+      log('o jardim de fungos se recuperou da contaminação');
+      toast('O jardim de fungos se recuperou! As jardineiras removeram toda a contaminação.', 'good');
+    }
+  }
+  // ---------- desmoronamentos ----------
+  function collapse() {
+    const royal = world.stats.royalCells;
+    const near = (i, list, d) => list.some(r => Math.abs(cx(r) - cx(i)) + Math.abs(cy(r) - cy(i)) < d);
+    for (let tries = 0; tries < 60; tries++) {
+      const i0 = (Math.random() * NCELL) | 0;
+      if (world.cell[i0] !== DUG || world.room[i0] || cy(i0) < SURF + 3 || cy(i0) > SURF + 35) continue;
+      if (near(i0, royal, 9) || world.entrances.some(c => Math.abs(c - cx(i0)) < 2 && cy(i0) < world.top[c] + 3)) continue;
+      const region = [i0], seen = new Set([i0]), size = 3 + ((Math.random() * 4) | 0);
+      for (let k = 0; k < region.length && region.length < size; k++) for (const d of [1, -1, GW, -GW]) {
+        const j = region[k] + d; if (seen.has(j)) continue; seen.add(j);
+        if (world.cell[j] === DUG && !world.room[j] && cy(j) > SURF + 2 && region.length < size) region.push(j);
+      }
+      if (region.some(i => brood.some(b => b.ci === i) || (queen && queen.ci === i) || near(i, royal, 9))) continue;
+      for (const i of region) { fillCell(i); world.plan[i] = 1; }
+      world.planDirty = true;
+      rebuildFields();
+      const iso = ants.filter(a => a.caste !== 'queen' && world.fields.r1[a.ci] === UNREACH && world.fields.out[a.ci] === UNREACH);
+      colony.isolated = iso.map(a => a.id);
+      toast(`Um trecho de túnel desmoronou depois da chuva forte. As escavadeiras vão reabrir a passagem.${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert');
+      log(`um túnel desmoronou${iso.length ? ` e isolou ${iso.length} formiga(s)` : ''}`);
+      unlockFact('reconstrucao');
+      return true;
+    }
+    return false;
+  }
+  function checkIsolated() {
+    if (!colony.isolated || !colony.isolated.length) return;
+    const alive = colony.isolated.map(id => ants.find(a => a.id === id)).filter(Boolean);
+    const stuck = alive.filter(a => world.fields.r1[a.ci] === UNREACH && world.fields.out[a.ci] === UNREACH);
+    if (!stuck.length) {
+      const n = alive.length;
+      colony.isolated = null;
+      colony.stats.recoveries++;
+      if (n) { colony.stats.rescued += n; log(`${n} formiga(s) isolada(s) foram resgatadas`); toast(`A passagem foi reaberta: ${n} formiga(s) isolada(s) foram resgatadas!`, 'good'); }
+    }
+  }
+
+  // =====================================================================
+  //  DIRETOR DE EVENTOS (comuns, ocasionais, raros)
+  // =====================================================================
+  const EVENTS = [
+    { id: 'folhas', tier: 'common', w: c => 0.3 + c.autumn * 3, run: leafFall },
+    { id: 'grilo', tier: 'common', w: c => hoppers.length < 3 ? 1.1 * c.insects : 0, run: () => spawnHopper() },
+    { id: 'semente', tier: 'common', w: c => plants.length < 26 ? 0.4 + c.bloom * 0.5 + (1 - c.winter) * 0.3 : 0, run: windSeed },
+    { id: 'brisa', tier: 'common', w: c => 0.7, run: () => gust(rr(0.3, 0.5), rr(20, 40)) },
+    { id: 'joaninha', tier: 'common', w: c => ladybugs.length < 3 ? 0.6 * c.insects * (1 - c.winter) : 0, run: spawnLadybug },
+    { id: 'minhoca', tier: 'occasional', w: c => worms.length < 2 ? 1 + (colony.moist > 60 ? 0.5 : 0) : 0, run: spawnWorm },
+    { id: 'aranha', tier: 'occasional', threat: true, w: c => spiders.length < 1 && plants.length ? 0.8 * c.insects : 0, run: spawnSpider },
+    { id: 'chuvaforte', tier: 'occasional', w: c => colony.rainLeft <= 0 && !droughtActive() ? 0.6 * c.rain : 0, run: () => startRain(0.95, rr(40, 65), 'Chuva forte! A água pode entrar pelos olheiros.') },
+    { id: 'galho', tier: 'occasional', threat: true, w: c => branches.length < 2 ? 0.6 + (colony.windPow > 0.5 ? 1 : 0) : 0, run: dropBranch },
+    { id: 'ventania', tier: 'occasional', w: c => 0.5 + c.storm, run: () => gust(rr(0.7, 1), rr(30, 60)) },
+    { id: 'moscas', tier: 'occasional', threat: true, w: c => !swarms.length && dayFactor() > 0.5 && foragersOutside() >= 3 ? 0.9 * c.insects : 0, run: spawnSwarm },
+    { id: 'fruto', tier: 'occasional', w: c => 0.3 + c.bloom * 0.4 + c.autumn * 0.3, run: fruitFall },
+    { id: 'floracao', tier: 'occasional', w: c => c.bloom * 1.2, run: bloom },
+    { id: 'reserva', tier: 'occasional', w: c => c.autumn * 1.0, run: leafReserve },
+    { id: 'favoravel', tier: 'occasional', w: c => colony.moist > 45 && c.winter < 0.5 ? 0.45 : 0, run: favorable },
+    { id: 'desmoronamento', tier: 'rare', threat: true, w: c => colony.time - (colony.lastHeavyRain || -1e9) < DAY * 0.5 && ants.length >= 25 ? 2 : 0, run: collapse },
+    { id: 'infeccao', tier: 'rare', threat: true, w: c => world.stats.gardenCells.length >= 8 && !colony.infectionOn ? 1 + (colony.moist > 85 ? 1 : 0) : 0, run: infect },
+    { id: 'seca', tier: 'rare', w: c => !droughtActive() ? c.drought * 2 : 0, run: drought },
+    { id: 'tempestade', tier: 'rare', threat: true, w: c => colony.rainLeft <= 0 ? c.storm * 2 : 0, run: storm },
+    { id: 'formigaleao', tier: 'rare', threat: true, w: c => pits.length < 1 && c.winter < 0.7 ? 1 : 0, run: spawnPit },
+  ];
+  const TIER_CD = { common: 0.25, occasional: 1, rare: 3 };
+  function director() {
+    if (colony.founding) return;
+    const maturity = clamp((ants.length - 10) / 70, 0, 1);
+    const roll = Math.random();
+    const tier = roll < 0.04 + 0.03 * maturity ? 'rare' : roll < 0.27 ? 'occasional' : roll < 0.85 ? 'common' : null;
+    if (!tier) return;
+    const calm = colony.time < (colony.calmUntil || 0) || ants.length < 14 || colony.raid;
+    const cand = [];
+    for (const ev of EVENTS) {
+      if (ev.tier !== tier || (colony.cd[ev.id] || 0) > colony.time) continue;
+      if (ev.threat && calm) continue;
+      let w = ev.w(C);
+      if (ev.threat) w *= 0.3 + 0.7 * maturity; // colônias jovens: desafios mais leves
+      if (w > 0) cand.push([ev, w]);
+    }
+    if (!cand.length) return;
+    let tot = cand.reduce((s, [, w]) => s + w, 0), r = Math.random() * tot, pickEv = cand[0][0];
+    for (const [ev, w] of cand) { r -= w; if (r <= 0) { pickEv = ev; break; } }
+    if (pickEv.run()) {
+      colony.cd[pickEv.id] = colony.time + DAY * TIER_CD[pickEv.tier] * rr(0.8, 1.4);
+      if (pickEv.tier !== 'common') colony.stats.events++;
+      if (pickEv.threat) colony.calmUntil = colony.time + DAY * (pickEv.tier === 'rare' ? 2 : 0.8);
+    }
+  }
+
+  // =====================================================================
+  //  TAREFAS ESPECIAIS DAS FORMIGAS (remover galho, aterrar funil, limpar jardim)
+  // =====================================================================
+  function targetField(T) {
+    if (!T.field) T.field = new Uint16Array(NCELL);
+    if (T.fv !== world.fieldsVer) {
+      T.fv = world.fieldsVer;
+      if (T.kind === 'branch') {
+        const set = new Set(T.cells);
+        bfs(T.field, i => { if (set.has(i)) return false; const x = i % GW; for (const d of [1, -1, GW, -GW, GW + 1, GW - 1, -GW + 1, -GW - 1]) { const j = i + d; if (set.has(j) && Math.abs((j % GW) - x) <= 1) return true; } return false; });
+      } else if (T.kind === 'pit') {
+        const c0 = T.col; bfs(T.field, i => world.cell[i] === AIR && Math.abs(cx(i) - c0) <= 1 && cy(i) >= world.top[cx(i)] - 2);
+      }
+    }
+    return T.field;
+  }
+  function assignChores() {
+    const busy = new Map();
+    for (const a of ants) if (a.chore && a.chore.target) busy.set(a.chore.target, (busy.get(a.chore.target) || 0) + 1);
+    const jobs = [];
+    for (const b of branches) if (b.state === 'rest' && !b.gone) { const want = b.called ? 8 : b.auto ? 2 : 0; if (want) jobs.push([b, 'clear', want]); }
+    for (const p of pits) if (p.called && !p.gone) jobs.push([p, 'fill', 3]);
+    if (colony.infectionOn) {
+      const chs = world.chambers.filter(c => c.type === ROOM_GARDEN && c.cells.some(i => world.infect[i] > 0));
+      if (chs.length) {
+        const ch = chs.sort((p, q) => q.cells.reduce((s, i) => s + world.infect[i], 0) - p.cells.reduce((s, i) => s + world.infect[i], 0))[0];
+        jobs.push([ch, 'weed', Math.min(4, 1 + ants.filter(a => a.job === 'garden').length)]);
+      }
+    }
+    for (const [T, kind, want] of jobs) {
+      let have = busy.get(T) || 0;
+      if (have >= want) continue;
+      const f = kind === 'weed' ? T.field : targetField(T);
+      const cands = ants.filter(a => !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
+        && (kind === 'weed' ? (a.job === 'garden' || a.job === 'nurse' || a.job === 'idle') : a.caste !== 'sol' || kind === 'clear'));
+      cands.sort((p, q) => f[p.ci] - f[q.ci]);
+      for (const a of cands) { if (have >= want) break; a.chore = { kind, target: T, st: 'go', t: 0 }; have++; }
+    }
+  }
+  function alive(T) {
+    if (T.kind === 'branch') return branches.includes(T) && !T.gone && T.state === 'rest';
+    if (T.kind === 'pit') return pits.includes(T) && !T.gone;
+    return world.chambers[T.id] === T;
+  }
+  function choreAI(a, dt) {
+    const c = a.chore, T = c.target;
+    if (!T || !alive(T)) { a.chore = null; return false; }
+    if (c.kind === 'weed') {
+      if (c.st === 'go') { const r = follow(a, dt, T.field); if (r === 1) { c.st = 'work'; c.t = 2.2; } else if (r === 2) a.chore = null; return !!a.chore; }
+      a.chew = true; c.t -= dt; wander(a, dt * 0.4, ROOM_GARDEN);
+      if (c.t > 0) return true;
+      let best = -1, bv = 0; for (const i of T.cells) if (world.infect[i] > bv) { bv = world.infect[i]; best = i; }
+      a.chore = null;
+      if (best < 0) return false;
+      world.infect[best] = Math.max(0, world.infect[best] - 150); world.fungus[best] *= 0.85;
+      a.carry = 'waste'; a.job = 'garden'; a.state = 'trash'; a.bin = null;
+      return false;
+    }
+    const f = targetField(T);
+    if (c.st === 'go') { const r = follow(a, dt, f, 1.1); if (r === 1) { c.st = 'work'; c.t = rr(1.4, 2.4); } else if (r === 2) a.chore = null; return !!a.chore; }
+    if (c.st === 'work') {
+      a.chew = true; c.t -= dt; if (Math.random() < dt * 4) sfx('cut');
+      if (c.t > 0) return true;
+      if (c.kind === 'fill') { T.fill += 0.25; a.chore = null; return false; }
+      T.hp -= 1; a.carry = 'twig'; c.st = 'haul';
+      return true;
+    }
+    if (c.st === 'haul') {
+      if (onSurface(a)) { c.st = 'dump'; c.tx = clamp(cx(a.ci) + (Math.random() < 0.5 ? -1 : 1) * Math.round(rr(8, 14)), 2, GW - 3); return true; }
+      const r = follow(a, dt, world.fields.out);
+      if (r === 2) { a.carry = null; a.chore = null; return false; }
+      return true;
+    }
+    if (c.st === 'dump') { if (walkSurface(a, dt, c.tx)) { a.carry = null; addFx('dust', a.x, a.y); a.chore = null; } return true; }
+    a.chore = null; return false;
+  }
+
+  // =====================================================================
+  //  INTERAÇÃO (prioridade sobre a ferramenta selecionada)
+  // =====================================================================
+  function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && w.pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r); }
+  function spiderPos(s) { const gy = groundAt(s.col); return s.state === 'leave' ? [s.x, s.y] : [(s.plantX * CS + 4 + s.col * CS + 4) / 2, gy - 12 + (s.fight || 0) * 9]; }
+  function branchHit(b, x, y, r) {
+    if (b.state !== 'rest' || !b.cells.length) return false;
+    let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
+    const x0 = c0 * CS, x1 = (c1 + 1) * CS, gy = b.ry ?? restTop(b) * CS;
+    return x > x0 - r && x < x1 + r && y > gy - 14 - r && y < gy + 4 + r;
+  }
+  function entityAt(x, y, r) {
+    for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
+    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 10) return s; }
+    for (const b of branches) if (branchHit(b, x, y, r)) return b;
+    for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
+    for (const s of swarms) if (Math.abs(s.x - x) < r + 24 && Math.abs(groundAt(s.col) - 14 - y) < r + 16) return s;
+    for (const h of hoppers) if (Math.hypot(h.x - x, h.y - 3 - y) < r + 7) return h;
+    return null;
+  }
+  function rallyFoe(f) {
+    f.marked = 8; colony.rallyT = 8; colony.invT = 0;
+    let helpers = 0;
+    for (const a of ants) {
+      if (a.caste === 'queen' || a.carry) continue;
+      if (a.caste === 'sol') a.alarmT = 10;
+      else if (helpers < 8 && Math.abs(a.x - f.x) + Math.abs(a.y - f.y) < 420) { a.alarmT = 8; helpers++; }
+    }
+    addFx('target', f.x, f.y, 1.2); sfx('rally');
+  }
+  function hit(w, tol) {
+    const e = entityAt(w.x, w.y, tol); if (!e) return false;
+    if (e.kind === 'worm') {
+      if (e.inGallery) { rallyFoe(e); toast('As defensoras estão indo expulsar a minhoca.', 'alert'); }
+      else toast('Essa minhoca está só cavando a terra. Ela até ajuda a arejar o solo.');
+      unlockFact('minhoca');
+    } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); toast('Alarme! As defensoras estão indo afastar a aranha.', 'alert'); } }
+    else if (e.kind === 'branch') { if (!e.called) { e.called = true; sfx('rally'); toast('As operárias vão se reunir para desmontar o galho em pedacinhos.'); } }
+    else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; sfx('rally'); unlockFact('formigaleao'); toast('As operárias vão aterrar o funil da formiga-leão para proteger a trilha.'); } }
+    else if (e.kind === 'swarm') { e.life = Math.min(e.life, 1.2); sfx('scare'); toast('Você espantou as moscas da trilha.', 'good'); }
+    else { if (!e.air) { e.dir = Math.random() < 0.5 ? -1 : 1; jump(e); } }
+    return true;
+  }
+  function protects(x, y, r) {
+    for (const w of worms) if (nearWorm(w, x, y, r)) return true;
+    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 6) return true; }
+    for (const b of branches) if (branchHit(b, x, y, r * 0.5)) return true;
+    for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 6 && Math.abs(groundAt(p.col) - y) < r + 6) return true;
+    return false;
+  }
+
+  // =====================================================================
+  //  PASSO PRINCIPAL
+  // =====================================================================
+  function step(dt) {
+    ensureStats();
+    C = climate();
+    // estação nova
+    if (C.info.idx !== colony.seasonIdx) {
+      colony.seasonIdx = C.info.idx;
+      const s = C.info.season;
+      log(`início ${s.art} ${s.name.toLowerCase()}`);
+      toast(`Começou ${s.art === 'da' ? 'a' : 'o'} ${s.name.toLowerCase()}. ${s.desc}`, 'good', 6);
+      unlockFact('estacoes');
+    }
+    // visual sazonal
+    ECO_VIS.autumn = C.autumn; ECO_VIS.winter = C.winter; ECO_VIS.bloom = C.bloom;
+    ECO_VIS.dry = clamp(C.autumn * 0.6 + C.winter * 0.5 + (droughtActive() ? 0.3 : 0), 0, 1);
+    const key = Math.round(ECO_VIS.dry * 10) + Math.round(ECO_VIS.bloom * 4) * 100;
+    if (key !== ECO_VIS.tintKey) { ECO_VIS.tintKey = key; ART.grassDirty = true; }
+    // histórico populacional (um ponto por dia)
+    const d = dayNum();
+    if (colony.histDay !== d) {
+      colony.histDay = d;
+      colony.popHist.push([d, ants.length, brood.length]);
+      if (colony.popHist.length > 360) colony.popHist = colony.popHist.filter((_, k) => k % 2 === 0 || k === colony.popHist.length - 1);
+    }
+    if (ants.length > colony.stats.peakPop) colony.stats.peakPop = ants.length;
+    while ((colony.born || 0) - colony.stats.genBase >= 60) { colony.stats.genBase += 60; colony.stats.generations++; log('uma nova geração de operárias nasceu'); }
+    // vento
+    if (colony.windLeft > 0) colony.windLeft -= dt; else colony.windTarget = 0;
+    colony.windPow += (colony.windTarget - colony.windPow) * Math.min(1, dt * 0.8);
+    if (colony.windPow > 0.25 && !S.lowFx && Math.random() < dt * colony.windPow * 5) {
+      const V = visibleRect(), f = addFx('windleaf', V.x0, rr(Math.max(V.y0, (SURF - 30) * CS), SURF * CS), 4);
+      f.col = C.autumn > 0.4 ? pick(['#c9963e', '#b8743a', '#d4b04a']) : pick(LEAF_COLS); f.vx = 110 + colony.windPow * 170;
+    }
+    // pré-tempestade (as cortadeiras aceleram antes da chuva)
+    const until = colony.nextRain - colony.time;
+    colony.stormSoon = colony.rainLeft <= 0 && until > 0 && until < 25 && !droughtActive() ? 1 : 0;
+    if (colony.stormSoon && foragersOutside() >= 2) unlockFact('tempestade');
+    if (colony.rain > 0.85) colony.lastHeavyRain = colony.time;
+    if (colony.droughtOn && !droughtActive()) { colony.droughtOn = 0; log('a seca terminou'); toast('A seca terminou. As chuvas devem voltar aos poucos.', 'good'); }
+    if (colony.rainbowT > 0) colony.rainbowT -= dt;
+    // criaturas
+    for (const w of worms) updateWorm(w, dt);
+    worms = worms.filter(w => !(w.state === 'gone' && w.alpha <= 0));
+    for (const h of hoppers) updateHopper(h, dt);
+    hoppers = hoppers.filter(h => !h.gone);
+    for (const s of spiders) { updateSpider(s, dt); if (s.marked > 0) s.marked -= dt; }
+    spiders = spiders.filter(s => !s.gone);
+    for (const b of branches) updateBranch(b, dt);
+    branches = branches.filter(b => !b.gone);
+    for (const p of pits) updatePit(p, dt);
+    pits = pits.filter(p => !p.gone);
+    for (const s of swarms) updateSwarm(s, dt);
+    swarms = swarms.filter(s => !s.gone);
+    for (const l of ladybugs) l.life -= dt;
+    ladybugs = ladybugs.filter(l => l.life > 0 && plants.includes(l.p));
+    for (const w of worms) if (w.marked > 0) w.marked -= dt;
+    // tarefas e verificações periódicas
+    choreT -= dt; if (choreT <= 0) { choreT = 1; assignChores(); }
+    slowT -= dt;
+    if (slowT <= 0) { slowT = 2; infectionStep(2); checkIsolated(); }
+    // diretor de eventos
+    if (colony.time >= colony.ecoNext) { colony.ecoNext = colony.time + rr(30, 50); director(); }
+  }
+
+  // ---------- multiplicadores usados pela simulação ----------
+  const growthMult = p => {
+    const c = C || climate();
+    let m = c.growth;
+    if (droughtActive()) m *= 0.55;
+    if ((colony.growBoostUntil || 0) > colony.time) m *= 1.6;
+    if (p && p.ladyT > 0) m *= 1.25;
+    if (c.info.season.id === 'verao' && colony.moist < 35) m *= 0.75;
+    return m;
+  };
+  const dryMult = () => (C || climate()).dry * (droughtActive() ? 1.6 : 1) * (1 - Math.min(0.15, (colony.soil || 0) * 0.3));
+  const rainInterval = () => { const c = C || climate(); return 1 / Math.max(0.25, c.rain); };
+  const rainPower = () => { const c = C || climate(); return Math.random() < c.storm ? 1 : rr(0.55, 0.85); };
+  const fungusTemp = () => { const t = (C || climate()).temp; return clamp(1 - Math.abs(t - 25) / 16, 0.4, 1); };
+  const fireflyBoost = () => { const c = C || climate(); return clamp((1 - c.winter) * (colony.moist > 50 ? 1.5 : 1) * (colony.rain > 0.2 ? 0.3 : 1), 0.2, 1.6); };
+  const trailPenalty = (x0, x1) => { for (const p of pits) if (p.known && p.col > Math.min(x0, x1) && p.col < Math.max(x0, x1)) return 0.35; return 1; };
+  const foes = () => {
+    const out = [];
+    for (const w of worms) if (w.inGallery && w.state === 'roam' && w.alpha > 0.3) out.push(w);
+    for (const s of spiders) if (s.state !== 'leave') { const [x, y] = spiderPos(s); s.x = x; s.y = y; out.push(s); }
+    return out;
+  };
+
+  // ---------- desenho ----------
+  function markRing(g, x, y) {
+    g.strokeStyle = 'rgba(220,40,30,.85)'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y, 9 + Math.sin(colony.time * 10) * 1.5, 0, TAU); g.stroke();
+  }
+  function drawUnder(g, V, t) {
+    // contaminação do jardim: pontinhos cinza-esverdeados sobre o fungo
+    const gc = world.stats.gardenCells;
+    if (colony.infectionOn) for (const i of gc) {
+      const v = world.infect[i]; if (v < 20) continue;
+      const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2; if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
+      g.fillStyle = `rgba(110,125,85,${0.25 + 0.5 * v / 255})`;
+      for (let k = 0; k < 4; k++) { ellipse(g, x + (hash1(i * 7 + k) - 0.5) * 8, y - 2 + (hash1(i * 3 + k) - 0.5) * 6, 1.2, 1); g.fill(); }
+    }
+    for (const w of worms) if (w.x > V.x0 - 40 && w.x < V.x1 + 40 && w.y > V.y0 - 40 && w.y < V.y1 + 40) drawWorm(g, w);
+  }
+  function drawSurface(g, V, t) {
+    for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawPit(g, p, t);
+    for (const b of branches) drawBranch(g, b, t);
+    for (const s of spiders) drawSpider(g, s, t);
+    for (const h of hoppers) if (h.x > V.x0 - 20 && h.x < V.x1 + 20) drawHopper(g, h, t);
+    for (const l of ladybugs) drawLadybug(g, l, t);
+    for (const s of swarms) drawSwarm(g, s, t);
+  }
+  function drawSky(g, groundS, day) {
+    if (colony.rainbowT <= 0 || day < 0.45) return;
+    const a = Math.min(1, colony.rainbowT / 6, (60 - colony.rainbowT) / 6) * 0.32;
+    const cxr = SW * 0.62, cyr = groundS + 40, R = Math.min(SW, 900) * 0.55;
+    const cols = ['#d86b5a', '#e3a352', '#e8d27a', '#8dbb7a', '#7aa6c9', '#8b7fc0'];
+    g.save(); g.globalAlpha = a; g.lineWidth = 7;
+    cols.forEach((c, k) => { g.strokeStyle = c; g.beginPath(); g.arc(cxr, cyr, R - k * 7, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); });
+    g.restore();
+  }
+
+  // ---------- salvar / carregar ----------
+  function serialize() {
+    return {
+      v: 1,
+      worms: worms.filter(w => w.state !== 'gone').map(w => [Math.round(w.x), Math.round(w.y), +w.h.toFixed(2), w.hp, w.state, Math.round(w.life)]),
+      hoppers: hoppers.map(h => [h.kind, Math.round(h.x), Math.round(h.life)]),
+      spiders: spiders.filter(s => s.state !== 'leave').map(s => [s.col, s.plantX, +s.hp.toFixed(1), +s.web.toFixed(2), s.captures, Math.round(s.life)]),
+      branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
+      pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
+      swarms: swarms.map(s => [Math.round(s.x), Math.round(s.life)]),
+    };
+  }
+  function reset() {
+    worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = [];
+    C = null; checkT = 0; choreT = 0; slowT = 0;
+  }
+  // d pode faltar (saves antigos); off/mapI convertem coordenadas de mundos menores
+  function load(d, off = 0, mapI = i => i) {
+    reset();
+    if (!d) return;
+    try {
+      worms = (d.worms || []).map(([x, y, h, hp, state, life]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(4, 6.5), pts: [], life, hp, max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true }));
+      hoppers = (d.hoppers || []).map(([kind, x, life]) => ({ kind, x: x + off * CS, y: 0, vx: 0, vy: 0, air: false, dir: 1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: false }));
+      spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: 0, y: 0, hp, max: 5, state: web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: 0.5 }));
+      branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
+        const b = { kind: 'branch', x0: x0 + off, len, hp, max, state: 'rest', fy: 0, ang: 0, cells: cells.map(mapI), blocks: !!blocks, field: null, fv: -1, auto: !!auto, called: !!called, t: 20, seed: Math.random() * 10, life, n0: n0 || cells.length };
+        b.ry = restTop(b) * CS;
+        for (const i of b.cells) world.block[i] = 1;
+        return b;
+      });
+      pits = (d.pits || []).map(([col, known, fill, captures, life, called]) => ({ kind: 'pit', col: col + off, known: !!known, fill, captures, life, t: 0, called: !!called, field: null, fv: -1 }));
+      swarms = (d.swarms || []).map(([x, life]) => ({ kind: 'swarm', x: x + off * CS, col: 0, t: 1, life, n: 6 }));
+      for (const s of swarms) s.col = clamp(Math.round(s.x / CS), 1, GW - 2);
+    } catch (e) { reset(); }
+  }
+
+  function snapshot() {
+    ensureStats();
+    const c = C || climate(), s = c.info;
+    const hasWeather = colony.rainLeft > 0 ? (colony.stormPow > 0.9 ? 'Tempestade' : 'Chuva') : droughtActive() ? 'Seca' : colony.windPow > 0.6 ? 'Ventania' : dayFactor() > 0.45 ? 'Tempo firme' : 'Noite calma';
+    return { season: s.season, next: s.next, daysLeft: s.daysLeft, frac: s.frac, year: s.year, temp: c.temp, weather: hasWeather, drought: droughtActive() };
+  }
+
+  return {
+    seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes,
+    choreAI, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
+    drawUnder, drawSurface, drawSky, serialize, load, reset, snapshot, droughtActive,
+    addCarcass: (col, kind) => addCarcass(col, kind),
+    // usado em testes: dispara um evento específico
+    force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
+  };
+})();
+
+// carcaça de inseto (reaproveita o sistema de restos existente)
+function addCarcass(col, kind) {
+  const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
+  carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
+}
+// velocidade das formigas afetada pelo ambiente
+function ecoSpeed(a) {
+  let m = 1;
+  if (colony.windPow > 0.5 && (a.carry === 'leaf' || a.carry === 'petal') && world.cell[a.ci] === AIR) m *= 1 - (colony.windPow - 0.5) * 0.8;
+  if (colony.stormSoon && a.job === 'forage') m *= 1.3;
+  return m;
+}
+function choreAI(a, dt) { return ECO.choreAI(a, dt); }

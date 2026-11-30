@@ -29,6 +29,7 @@ const ICON = {
   play: '<path d="m8 5 11 7-11 7z"/>',
   tasks: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   howto: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.6M12 17.2h.01"/>',
+  chart: '<path d="M4 4v16h16"/><path class="f" d="M7.5 16.5V12h3v4.5zM12.5 16.5V8h3v8.5z"/><path d="M7.5 16.5V12h3v4.5M12.5 16.5V8h3v8.5M17.5 16.5v-3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   diary: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
@@ -192,14 +193,15 @@ function saveGame() {
     const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
     const data = {
       v: 4, t: Date.now(), gw: GW, gh: GH, seed: world.seed,
-      cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk),
+      cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
-      colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights')),
+      colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci]),
       brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
-      piles: piles.map(p => [p.x, p.n]),
+      piles: piles.map(p => [p.x, p.n, p.kind === 'fruta' ? 1 : 0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max]),
+      eco: ECO.serialize(),
     };
     data.colony.raid = null;
     const str = JSON.stringify(data);
@@ -237,7 +239,12 @@ function loadGame(str) {
     const oj = new Uint8Array(ow * oh); rleDecode(data.junk, oj);
     for (let i = 0; i < ow * oh; i++) if (oj[i]) { const j = mapI(i); if (j >= 0 && j < NCELL) world.junk[j] = oj[i]; }
   }
+  if (data.infect) {
+    const oi = new Uint8Array(ow * oh); rleDecode(data.infect, oi);
+    for (let i = 0; i < ow * oh; i++) if (oi[i]) { const j = mapI(i); if (j >= 0 && j < NCELL && world.cell[j] === DUG) world.infect[j] = oi[i]; }
+  }
   for (let x = 0; x < GW; x++) recalcTop(x);
+  ECO.load(data.eco, off, mapI);   // saves antigos não têm "eco": começa vazio, sem inventar nada
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
   rebuildFields();
   if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras
@@ -253,8 +260,9 @@ function loadGame(str) {
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
-  piles = (data.piles || []).map(([x, n]) => ({ x: x + off, n }));
-  carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: x + off, kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
+  piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: 'fruta' } : { x: x + off, n }));
+  carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: x + off, kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
+  ECO.ensureStats();
   fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
@@ -308,6 +316,7 @@ function drawSky(day, rain) {
     g.drawImage(ART.clouds[c.k], px * (SW / 1400), py, 360 * c.s, 150 * c.s);
   }
   g.globalAlpha = 1;
+  ECO.drawSky(g, groundS, day);
   // colinas com paralaxe
   const hsc = clamp(sc * 0.7 + 0.3, 0.6, 1.6);
   ART.hills.forEach((h, k) => {
@@ -318,6 +327,7 @@ function drawSky(day, rain) {
     g.globalAlpha = 1;
     for (let x = ox; x < SW; x += w) g.drawImage(h, x, y, w, hh);
     g.fillStyle = k === 0 ? '#96ac9e' : '#688854'; g.fillRect(0, y + hh - 2, SW, SH);
+    if (ECO_VIS.dry > 0.05) { g.fillStyle = `rgba(176,150,82,${ECO_VIS.dry * (k === 0 ? 0.16 : 0.24)})`; g.fillRect(0, y, SW, SH); }
     if (dim < 1) { g.fillStyle = `rgba(20,26,50,${(1 - dim) * 0.55})`; g.fillRect(0, y, SW, SH); }
   });
 }
@@ -351,6 +361,7 @@ function render(dt) {
   // fungo
   drawFungus(V, t);
   drawRoomStuff(t);
+  ECO.drawUnder(ctx, V, t);
   // água
   if (world.wet || colony.rain > 0.02) { ctx.globalAlpha = 0.9; low(ART.waterC); } ctx.globalAlpha = 1;
   // cria
@@ -358,10 +369,11 @@ function render(dt) {
   // superfície
   ctx.drawImage(ART.grass, 0, ART.grassTop);
   drawTrail(V);
-  const wind = 0.3 + rain * 0.8;
+  const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawPlant(ctx, p, t, wind); }
   for (const p of piles) drawPile(p);
   for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 40 && px < V.x1 + 40) drawCarcass(ctx, c, t); }
+  ECO.drawSurface(ctx, V, t);
   // formigas
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
@@ -392,9 +404,10 @@ function render(dt) {
   // céu noturno e vaga-lumes (coordenadas de mundo)
   if (day < 0.4) {
     ctx.globalCompositeOperation = 'lighter';
+    const ffB = ECO.fireflyBoost();
     for (const f of fireflies) {
       const fx2 = f.x + Math.sin(t * 0.7 + f.p) * 30, fy = SURF * CS - 30 + f.y * 0.5 + Math.cos(t * 0.9 + f.p) * 14;
-      const a = (0.4 - day) * 2 * (0.5 + 0.5 * Math.sin(t * 3 + f.p * 5));
+      const a = Math.min(1, (0.4 - day) * 2 * ffB) * (0.5 + 0.5 * Math.sin(t * 3 + f.p * 5));
       const gg = ctx.createRadialGradient(fx2, fy, 0, fx2, fy, 6); gg.addColorStop(0, `rgba(230,255,140,${a})`); gg.addColorStop(1, 'rgba(230,255,140,0)');
       ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(fx2, fy, 6, 0, TAU); ctx.fill();
     }
@@ -521,6 +534,7 @@ function drawPile(p) {
   const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
   for (let k = 0; k < p.n; k++) {
     ctx.save(); ctx.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); ctx.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
+    if (p.kind === 'fruta') { ctx.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(ctx, 3, 0, 3.4, 3); ctx.fill(); ctx.fillStyle = 'rgba(255,240,200,.45)'; ellipse(ctx, 2, -1.2, 1.2, 0.8); ctx.fill(); ctx.restore(); continue; }
     ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 11, 4.5, 0); ctx.fill();
     ctx.strokeStyle = 'rgba(240,250,200,0.5)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(9, 0); ctx.stroke();
     ctx.restore();
@@ -544,6 +558,18 @@ function drawFx(t) {
       const a = Math.min(1, f.t * 4, (f.life - f.t) * 2.5), bx = f.x + Math.sin(f.t * 2) * 3, by = f.y - Math.min(1, f.t * 3) * 10 + 10;
       if (f.t < f.life - 0.5) { ctx.strokeStyle = `rgba(110,170,220,${0.75 * a})`; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k < 14; k++) { const ph = (f.t * 2.2 + hash1(k * 7)) % 1, dx = (hash1(k * 13) - 0.5) * 46; const yy = by + 8 + ph * ((f.gy || by + 90) - by - 8); ctx.moveTo(bx + dx, yy); ctx.lineTo(bx + dx - 1, yy + 6); } ctx.stroke(); }
       if (f.t < f.life - 0.5 && f.gy) { ctx.fillStyle = `rgba(150,195,230,${0.5 * a})`; for (let k = 0; k < 5; k++) { const ph = (f.t * 3 + hash1(k * 5)) % 1; ellipse(ctx, bx + (hash1(k * 11) - 0.5) * 44, f.gy - 1, 1 + ph * 4, 0.6 + ph * 1.2); ctx.fill(); } }
+    }
+    else if (f.type === 'windleaf') {
+      const x2 = f.x + f.vx * f.t, y2 = f.y + Math.sin(f.t * 3 + f.r) * 14 + f.t * 6;
+      ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 1.5, f.t * 3); ctx.translate(x2, y2); ctx.rotate(f.r + f.t * 5);
+      ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, 8, 3.4, 0); ctx.fill(); ctx.restore();
+    }
+    else if (f.type === 'seedfly') {
+      const u = smooth(Math.min(1, f.t / f.life)), x2 = lerp(f.x, f.tx, u), y2 = lerp(f.y, f.gy, u) + Math.sin(f.t * 4) * 8 * (1 - u);
+      ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 2); ctx.translate(x2, y2);
+      ctx.strokeStyle = 'rgba(250,248,235,.85)'; ctx.lineWidth = 0.6; ctx.beginPath();
+      for (let k = 0; k < 7; k++) { const an = -Math.PI / 2 + (k - 3) * 0.35 + Math.sin(f.t * 3) * 0.1; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(an) * 6, Math.sin(an) * 6); }
+      ctx.stroke(); ctx.fillStyle = '#7a5a34'; ellipse(ctx, 0, 1, 1.2, 1.8); ctx.fill(); ctx.restore();
     }
     else if (f.type === 'leaffall') {
       const fall = Math.min(1, f.t / 1.6), y2 = lerp(f.y, f.gy || f.y + 120, smooth(fall)), x2 = f.x + Math.sin(f.t * 5 + f.r) * 10 * (1 - fall);
@@ -672,6 +698,7 @@ addEventListener('keydown', e => {
 function tryHit(w, ptype) {
   const tol = (ptype === 'touch' ? 26 : 16) / scale() + 4;
   for (const b of birds) if (b.kind !== 'sabia' && b.state !== 'leave' && Math.hypot(b.x - w.x, b.y - 12 - w.y) < tol + 22) { leaveBird(b); colony.birdsScared++; sfx('scare'); toast('Você espantou o bem-te-vi!', 'good'); return true; }
+  if (ECO.hit(w, tol)) return true;
   if (invaders.length && rallyAt(w.x, w.y, tol + 10)) {
     sfx('rally');
     const sol = ants.filter(a => a.caste === 'sol').length;
@@ -718,11 +745,13 @@ function surfaceTool(w) {
     if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return toast('Plante sobre a grama, longe dos olheiros e do monte de terra.');
     if (now < colony.plantT) return toast(`Espere ${Math.ceil(colony.plantT - now)} s para plantar de novo.`);
     plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + TOOL_CD.plant; sfx('sprout');
+    ECO.ensureStats(); colony.stats.plantsPlanted++;
     addFx('poof', x * CS + CS / 2, gy - 2); for (let k = 0; k < 8; k++) addFx('sparkle', x * CS + rr(-10, 10), gy - rr(4, 22));
     toast('Muda plantada! Em pouco tempo ela terá folhas.', 'good');
   }
 }
 function paintAt(wx, wy) {
+  if (ECO.protects(wx, wy, S.brush * CS + 6)) return;   // arrastar não pinta sobre criaturas e obstáculos
   const gx = Math.round((wx - CS / 2) / CS), gy = Math.round((wy - CS / 2) / CS), r = S.brush;
   let changed = false;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -773,8 +802,12 @@ function buildHUD() {
     rp.append(b);
   }
   const note = document.createElement('p'); note.textContent = 'Pinte sobre túneis ou sobre a terra: as operárias cavam a câmara.'; rp.append(note);
-  const statIcons = ['sun', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
-  document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statSvg(statIcons[k]); });
+  const statIcons = ['sun', 'season', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
+  document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statIcons[k] === 'season' ? '' : statSvg(statIcons[k]); });
+  // barra de indicadores: o esmaecido some quando a rolagem chega ao fim
+  const statsBar = document.querySelector('.stats');
+  statsBar.addEventListener('scroll', statsFade, { passive: true });
+  addEventListener('resize', statsFade);
   $('btnPause').innerHTML = svg('pause');
   $('btnMenu').insertAdjacentHTML('afterbegin', svg('menu'));
   $('btnPause').onclick = togglePause;
@@ -889,6 +922,7 @@ function buildQuickMenu() {
   const items = [
     ['tasks', 'tasks', 'Divisão de tarefas', ''],
     ['diary', 'diary', 'Diário de descobertas', ''],
+    ['report', 'chart', 'Relatório da colônia', ''],
     ...(CLOUD.enabled ? [['account', 'user', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
     ['how', 'howto', 'Como jogar', ''],
     ['cfg', 'gear', 'Configurações', ''],
@@ -899,7 +933,7 @@ function buildQuickMenu() {
     `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span></button>`).join('');
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    if (q === 'tasks') openTasks(); else if (q === 'diary') openDiary(); else if (q === 'account') openAccount();
+    if (q === 'tasks') openTasks(); else if (q === 'diary') openDiary(); else if (q === 'report') openReport(); else if (q === 'account') openAccount();
     else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'home') goMenu();
   };
 }
@@ -923,6 +957,10 @@ function updateHUD() {
   $('vDay').textContent = Math.floor(colony.time / DAY) + 1;
   const dayIc = dayFactor() > 0.45 ? 'sun' : 'moon', di = $('stDay').querySelector('i');
   if (di.dataset.ic !== dayIc) { di.dataset.ic = dayIc; di.innerHTML = statSvg(dayIc); }
+  const si = ECO.seasonInfo(), se = $('stSeason'), sic = se.querySelector('i');
+  if (sic.dataset.ic !== si.season.id) { sic.dataset.ic = si.season.id; sic.innerHTML = seasonSvg(si.season.id); $('vSeason').textContent = si.season.name; se.className = 'stat season s-' + si.season.id; }
+  se.title = `${si.season.name} · ${Math.max(1, Math.ceil(si.daysLeft))} dia(s) para ${si.next.art === 'da' ? 'a' : 'o'} ${si.next.name.toLowerCase()}`;
+  statsFade();
   $('vPop').textContent = ants.length;
   $('vFungus').textContent = gc ? Math.round(f / gc * 100) + '%' : '—';
   $('vLeaves').textContent = colony.leaves;
@@ -932,6 +970,13 @@ function updateHUD() {
   $('stMoist').classList.toggle('warn', colony.moist < 22 || colony.moist > 95);
   updateGoals();
   if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
+}
+function statsFade() {
+  const el = document.querySelector('.stats'); if (!el) return;
+  const over = el.scrollWidth > el.clientWidth + 2;
+  const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 3, atStart = el.scrollLeft <= 2;
+  el.classList.toggle('fade-end', over && !atEnd);
+  el.classList.toggle('fade-start', over && !atStart);
 }
 function updateGoals() {
   const list = $('goalList'); let html = '', shown = 0, firstOpen = true;
@@ -1012,7 +1057,7 @@ function revoada() {
 
 // ---------- modais ----------
 function openModal(html, onReady) {
-  $('sheet').classList.remove('wide');
+  $('sheet').classList.remove('wide', 'rp-sheet');
   $('sheet').innerHTML = html; $('modal').hidden = false;
   onReady && onReady();
 }
@@ -1063,13 +1108,67 @@ function openSettings() {
   <label>Destacar trilhas de feromônio <input type="checkbox" id="sTrail" ${S.showTrail ? 'checked' : ''}></label>
   <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
   <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
+  <h3>Cópia de segurança</h3>
+  <p class="small-note">Um arquivo leva a colônia inteira: estações, histórico, estatísticas, descobertas, eventos em andamento e obstáculos.</p>
+  <div class="actions bk-actions"><button id="sExport">Exportar colônia</button><button id="sImport">Importar arquivo</button></div>
+  <div id="bkArea" class="bk-area"></div>
+  <input type="file" id="sFile" accept=".json,application/json" hidden>
   <div class="actions"><button id="sErase">Apagar progresso</button><button class="primary" id="mClose">Concluir</button></div>`, () => {
+    $('sExport').onclick = () => exportFlow();
+    $('sImport').onclick = () => $('sFile').click();
+    $('sFile').onchange = e => { const f = e.target.files[0]; if (f) importFlow(f); e.target.value = ''; };
     $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
     $('sErase').onclick = () => { if (confirm('Apagar os formigueiros guardados só neste aparelho (sem conta)? Isso não pode ser desfeito.')) { for (let s = 1; s <= 3; s++) localStorage.removeItem('mf-espaco-convidado-' + s); location.reload(); } };
     $('mClose').onclick = closeModal;
   });
+}
+// ---------- exportar / importar ----------
+function downloadText(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function slugName(s) { return (String(s || 'formigueiro').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'formigueiro'); }
+async function exportSlot(s) {
+  let str = null;
+  if (S.mode === 'play' && s === SLOTS.current) str = saveGame();
+  if (!str) { const r = await SLOTS.peek(s); str = r && r.str; }
+  if (!str) return toast('Esse espaço está vazio.');
+  const name = SLOTS.nameOf(s);
+  downloadText(`${slugName(name)}.formigueiro.json`, JSON.stringify({ app: 'meu-formigueiro', format: 1, name, exported: Date.now(), save: JSON.parse(str) }));
+  toast(`<b>${esc(name)}</b> exportado.`, 'good');
+}
+function exportFlow() {
+  if (S.mode === 'play' && SLOTS.current) return exportSlot(SLOTS.current);
+  const full = SLOTS.list().filter(x => !x.empty);
+  if (!full.length) return toast('Ainda não há colônias para exportar.');
+  $('bkArea').innerHTML = '<p>Qual colônia exportar?</p>' + full.map(x => `<button data-ex="${x.slot}">${esc(x.name)} <small>dia ${x.day}</small></button>`).join('');
+  for (const b of $('bkArea').querySelectorAll('[data-ex]')) b.onclick = () => exportSlot(+b.dataset.ex);
+}
+function parseBackup(text) {
+  let o; try { o = JSON.parse(text); } catch (e) { return null; }
+  const save = o && o.app === 'meu-formigueiro' && o.save ? o.save : o;
+  if (!save || save.v !== 4 || !Array.isArray(save.ants) || !save.colony || typeof save.cell !== 'string' || !Array.isArray(save.plants)) return null;
+  return { name: (o.name || 'Colônia importada'), str: JSON.stringify(save), day: Math.floor((save.colony.time || 0) / DAY) + 1 };
+}
+async function importFlow(file) {
+  if (file.size > 4e6) return toast('Arquivo grande demais para ser um formigueiro.', 'alert');
+  const bk = parseBackup(await file.text());
+  if (!bk) return toast('Esse arquivo não parece um backup do Meu, Formigueiro.', 'alert');
+  const list = SLOTS.list();
+  $('bkArea').innerHTML = `<p>Importar <b>${esc(bk.name)}</b> (dia ${bk.day}) em qual espaço?</p>` + list.map(x => `<button data-im="${x.slot}">${x.slot}. ${x.empty ? 'vazio' : esc(x.name) + ' <small>será substituído</small>'}</button>`).join('');
+  for (const b of $('bkArea').querySelectorAll('[data-im]')) b.onclick = async () => {
+    const s = +b.dataset.im, x = list[s - 1];
+    if (!x.empty && !confirm(`Substituir "${x.name}" pela colônia importada? A colônia atual desse espaço será perdida.`)) return;
+    const wasPlaying = S.mode === 'play';
+    closeModal();
+    if (wasPlaying) await goMenu();          // salva a partida atual antes
+    await SLOTS.put(s, bk.name, bk.str);
+    if (typeof MENU !== 'undefined') MENU.render();
+    toast(`<b>${esc(bk.name)}</b> foi importada no espaço ${s}.`, 'good', 5);
+  };
 }
 function openPauseMenu() {
   if (!S.paused) { S.paused = true; S.modalPaused = true; }
@@ -1337,7 +1436,7 @@ function frame(now) {
     S.hudT -= dtR; if (S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
     S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
   }
-  if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1));
+  if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0);
   requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.pushNow(true); } });

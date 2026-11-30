@@ -26,10 +26,10 @@ function audioInit() {
   SND.under = loop(buf, 'lowpass', 180, 0.7);
 }
 function audioVolume(v) { SND.vol = v; if (SND.master) SND.master.gain.value = v * 0.6; }
-function audioAmbient(day, rain, underground) {
+function audioAmbient(day, rain, underground, wind = 0) {
   if (!SND.ctx) return;
   const now = SND.ctx.currentTime;
-  SND.wind.gain.setTargetAtTime(0.08 + rain * 0.05, now, 0.5);
+  SND.wind.gain.setTargetAtTime(0.08 + rain * 0.05 + wind * 0.16 * (1 - underground * 0.7), now, 0.5);
   SND.rain.gain.setTargetAtTime(rain * 0.22, now, 0.8);
   SND.under.gain.setTargetAtTime(underground * 0.12, now, 0.8);
   if (Math.random() < 0.004 && day > 0.5 && rain < 0.2) chirp();
@@ -76,6 +76,7 @@ function sfx(kind) {
     case 'rally': [440, 554, 659, 880].forEach((f, k) => tone(f, 0.16, 'square', 0.035, 0, k * 0.07)); break;
     case 'leaf': for (let k = 0; k < 5; k++) noiseBurst(0.07, rr(2500, 4500), 0.03); tone(520, 0.12, 'sine', 0.05, 180); break;
     case 'rainpour': noiseBurst(1.6, 2200, 0.09); break;
+    case 'cricket': cricket(); break;
     case 'sprout': tone(330, 0.1, 'sine', 0.1, 400); tone(660, 0.18, 'triangle', 0.06, 300, 0.08); break;
   }
 }

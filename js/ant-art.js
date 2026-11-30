@@ -117,6 +117,10 @@ function drawCargo(g, carry, x, y, t, opts) {
     g.fillStyle = col; leafShape(g, 10.5, 4.4, 0.7); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(0.5, 0); g.lineTo(9, 0); g.stroke();
     g.fillStyle = 'rgba(255,255,230,0.18)'; ellipse(g, 4.5, -1.3, 3, 0.9); g.fill();
+  } else if (carry === 'twig') {
+    g.rotate(-0.3); g.strokeStyle = '#5d4128'; g.lineWidth = 1.6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-1.5, 0.3); g.lineTo(5.5, -0.4); g.stroke();
+    g.strokeStyle = '#7a5838'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(-1, -0.2); g.lineTo(5, -0.8); g.stroke();
   } else if (carry === 'morsel') {
     g.fillStyle = (opts && opts.leafCol) || '#9a8a55';
     g.beginPath(); g.moveTo(0, -1.4); g.lineTo(2.6, -1); g.lineTo(3, 1.2); g.lineTo(0.4, 1.6); g.closePath(); g.fill();
@@ -207,6 +211,7 @@ function drawPlant(g, p, t, wind) {
   const b = plantBase(p), s = p.grow;
   g.save(); g.translate(b.x, b.y); g.scale(s, s);
   const sw = Math.sin(t * 1.3 + p.sway) * (1.5 + wind * 4);
+  const tint = typeof ECO_VIS !== 'undefined' ? Math.min(1, ECO_VIS.autumn * 0.8 + ECO_VIS.winter * 0.35 + (ECO_VIS.dry > 0.6 ? 0.1 : 0)) : 0;
   g.lineCap = 'round';
   for (const br of p.branches) {
     const k0 = br.y0 / -80, k1 = br.y1 / -80;
@@ -220,19 +225,31 @@ function drawPlant(g, p, t, wind) {
     g.save(); g.translate(L.x + sw * k, L.y); g.rotate(L.a + Math.sin(t * 2 + L.x) * 0.05 * (1 + wind * 3));
     const sc = 0.45 + 0.55 * L.hp;
     if (p.kind === 'capim') {
-      g.strokeStyle = L.col; g.lineWidth = L.wid;
+      g.strokeStyle = tint > 0.15 ? mixHex(L.col, '#b8a45a', tint * 0.55) : L.col; g.lineWidth = L.wid;
       const len = L.len * sc;
       g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.5, -3, len, sw * 0.3 + 4); g.stroke();
       g.strokeStyle = 'rgba(230,240,180,0.25)'; g.lineWidth = L.wid * 0.3; g.stroke();
     } else {
       g.fillStyle = 'rgba(30,40,10,0.2)'; leafShape(g, L.len * sc, L.wid * 0.5 * sc, 0); g.translate(0.8, 1); g.fill(); g.translate(-0.8, -1);
       g.fillStyle = L.col; leafShape(g, L.len * sc, L.wid * 0.5 * sc, 1 - L.hp); g.fill();
+      if (tint > 0.04) { const hv = hash1(L.x * 13 + L.y * 7); g.fillStyle = hv > 0.5 ? `rgba(204,146,52,${tint * (0.25 + hv * 0.45)})` : `rgba(168,150,74,${tint * 0.35})`; g.fill(); }
       if (!L.petal) { g.strokeStyle = 'rgba(235,245,190,0.45)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(1, 0); g.lineTo(L.len * sc * 0.85, 0); g.stroke(); }
       g.fillStyle = 'rgba(255,255,220,0.15)'; ellipse(g, L.len * 0.45 * sc, -L.wid * 0.18 * sc, L.len * 0.25 * sc, L.wid * 0.12 * sc); g.fill();
     }
     g.restore();
   }
   if ((p.wetT || 0) > 0) { g.fillStyle = 'rgba(160,205,235,0.55)'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
+  const blos = (p.bloomT || 0) > 0 ? 1 : (typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0);
+  if (blos > 0.3 && p.kind !== 'capim' && p.grow > 0.5) {
+    const n = Math.round(blos * (p.bloomT > 0 ? 7 : 4));
+    for (let k = 0; k < n && k < p.leaves.length; k++) {
+      const L = p.leaves[(k * 7 + 3) % p.leaves.length]; if (!L || L.hp < 0.3) continue;
+      const kk = L.y / -80, fx = L.x + sw * kk + Math.cos(L.a) * L.len * 0.8, fy = L.y + Math.sin(L.a) * L.len * 0.8;
+      g.fillStyle = k % 3 === 0 ? '#f3efe2' : k % 3 === 1 ? '#e9a3b4' : '#f2cf62';
+      for (let q = 0; q < 5; q++) { ellipse(g, fx + Math.cos(q * 1.26) * 1.7, fy + Math.sin(q * 1.26) * 1.7, 1.3, 1.3); g.fill(); }
+      g.fillStyle = '#c98a2e'; ellipse(g, fx, fy, 0.8, 0.8); g.fill();
+    }
+  }
   if (p.flowers) for (const f of p.flowers) { const k = f.y / -80; g.fillStyle = '#f6d56a'; ellipse(g, f.x + sw * k, f.y, 2.2, 2.2); g.fill(); }
   g.restore();
 }
@@ -309,9 +326,10 @@ function drawCarcass(g, c, t) {
     g.translate(bx, gy - 2.2 - c.drop * (c.state === 'falling' ? 1 : 0));
     g.rotate(0.12); g.scale(p, p);
     g.fillStyle = 'rgba(40,20,5,.14)'; ellipse(g, 0, 2, 10, 1.4); g.fill();
-    g.fillStyle = '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
-    g.fillStyle = '#96a058'; ellipse(g, -1.5, -2, 6, 1.1, -0.05); g.fill();
-    g.fillStyle = '#6f7a40'; ellipse(g, 6.8, -1.6, 2.4, 2.1); g.fill();
+    const cr = c.kind === 'grilo';
+    g.fillStyle = cr ? '#4b3a2c' : '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
+    g.fillStyle = cr ? '#6b5642' : '#96a058'; ellipse(g, -1.5, -2, 6, 1.1, -0.05); g.fill();
+    g.fillStyle = cr ? '#3d2f24' : '#6f7a40'; ellipse(g, 6.8, -1.6, 2.4, 2.1); g.fill();
     g.fillStyle = '#2d2a20'; ellipse(g, 7.6, -2.2, 0.55, 0.55); g.fill();
     g.strokeStyle = '#6a7438'; g.lineWidth = 1.1; g.lineCap = 'round';
     g.beginPath(); g.moveTo(-1, 0); g.lineTo(-5.5, -4.5); g.lineTo(-9, 1.2); g.stroke();
@@ -327,4 +345,13 @@ function antThumb(canvas, a) {
   const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
   const sc = (canvas.width / 20) / (a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.25 : 1);
   drawAnt(g, canvas.width / 2 + 2 * sc, canvas.height / 2 + 1 * sc, 0, sc, performance.now() / 120, true, a.carry, type, performance.now() / 1000, { leafCol: a.leafCol });
+}
+
+// mistura duas cores hex (usado nos tons sazonais)
+const _mixCache = new Map();
+function mixHex(a, b, t) {
+  const key = a + b + Math.round(t * 20); let v = _mixCache.get(key); if (v) return v;
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), q = Math.round(t * 20) / 20;
+  const ch = s => Math.round(((pa >> s) & 255) * (1 - q) + ((pb >> s) & 255) * q);
+  v = `rgb(${ch(16)},${ch(8)},${ch(0)})`; if (_mixCache.size < 400) _mixCache.set(key, v); return v;
 }
