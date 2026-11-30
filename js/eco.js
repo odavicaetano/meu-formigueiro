@@ -105,6 +105,7 @@ const ECO = (() => {
       }
       worms.push({ kind: 'worm', x: x0 * CS + 4, y: y0 * CS + 4, h: rr(0, TAU), spd: rr(4, 6.5), pts: [], life: DAY * rr(0.5, 1.1), hp: 14, max: 14, state: 'roam', tgt, paintD: 0, alpha: 0, marked: 0, ci: idx(x0, y0), dmg: 0, fate: Math.random() < 0.45 });
       log('uma minhoca começou a cavar perto do ninho');
+      toast('Uma minhoca apareceu no solo e está cavando perto do formigueiro.','',5);
       return true;
     }
     return false;
@@ -182,6 +183,8 @@ const ECO = (() => {
     kind = kind || (night || Math.random() < 0.5 ? 'grilo' : 'gafanhoto');
     const col = freeSurfaceCol(8, 80, 0); if (col < 0) return false;
     hoppers.push({ kind, x: col * CS + 4, y: groundAt(col) - 1, vx: 0, vy: 0, air: false, dir: Math.random() < 0.5 ? -1 : 1, jumpT: rr(1, 4), life: DAY * rr(0.6, 1.6), t: 0, chirpT: rr(2, 6), leaving: false });
+    toast(`Um ${kind} apareceu na superfície. Toque nele para enviar uma exploradora.`,'',5);
+    log(`um ${kind} apareceu no terreno`);
     return true;
   }
   function updateHopper(h, dt) {
@@ -195,7 +198,13 @@ const ECO = (() => {
       h.jumpT -= dt;
       if (h.jumpT <= 0) { jump(h); h.jumpT = h.leaving ? rr(0.6, 1.2) : rr(1.5, 5); }
     }
-    if (h.x < 4 * CS || h.x > WW - 4 * CS) { if (h.leaving) h.gone = true; else h.dir = -h.dir; }
+    // Reflete o movimento real antes de sair do terreno, sem inverter a cada quadro.
+    const left=CS*1.5,right=WW-CS*1.5;
+    if(h.x<left||h.x>right){
+      if(h.leaving){h.gone=true;return;}
+      const side=h.x<left?1:-1;h.x=clamp(h.x,left,right);h.dir=side;
+      if(h.air)h.vx=side*Math.abs(h.vx);
+    }
     if (h.kind === 'grilo') {
       h.chirpT -= dt;
       if (h.chirpT <= 0) { h.chirpT = rr(1.4, 4); if (dayFactor() < 0.45 && visibleX(h.x)) { sfx('cricket'); if (!h.heard) { h.heard = true; unlockFact('grilo'); } } }
@@ -384,7 +393,7 @@ const ECO = (() => {
       toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.', 'alert');
       log('um galho caiu e bloqueou uma entrada');
       // O contorno permanece até a remoção; sem aviso repetido.
-    } else log('um galho caiu no terreno');
+    } else {log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5);}
   }
   function updateBranch(b, dt) {
     b.t += dt;
@@ -445,6 +454,7 @@ const ECO = (() => {
     const p = pick(cand), li = (Math.random() * p.leaves.length) | 0;
     ladybugs.push({ p, li, t: 0, life: DAY * rr(0.4, 0.9) });
     p.ladyT = DAY * 0.8;
+    toast('Uma joaninha pousou em uma das plantas do terreno.','',4);
     unlockFact('relacoes');
     return true;
   }
@@ -497,15 +507,17 @@ const ECO = (() => {
   function leafFall() {
     const cand = shuffle(plants.filter(p => p.grow > 0.6 && p.kind !== 'capim')).slice(0, 2);
     if (!cand.length) return false;
+    let fallen=0;
     for (const p of cand) {
       let n = 0;
       for (const L of p.leaves) if (L.hp > 0.5 && Math.random() < 0.25 && n < 4) { L.hp = 0; L.regrow = rr(DAY * 0.4, DAY * 0.8); n++; }
       if (!n) continue;
       const gx = p.x * CS + 4, gy = groundAt(p.x);
       for (let k = 0; k < n + 2; k++) { const f = addFx('leaffall', gx + rr(-14, 14), gy - rr(40, 80)); f.gy = gy - 2; f.col = C.autumn > 0.4 ? pick(['#c9963e', '#b8743a', '#d4b04a', '#a8823a']) : pick(LEAF_COLS); }
-      piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: n + 1 });
+      piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: n + 1 });fallen+=n;
     }
-    return true;
+    if(fallen)toast('Folhas caíram no terreno e estão disponíveis para coleta.','',4);
+    return fallen>0;
   }
   function windSeed() {
     if (plants.length >= 26) return false;
@@ -513,6 +525,7 @@ const ECO = (() => {
     colony.sprouts.push({ x: col, at: colony.time + rr(15, 30), src: 'vento' });
     const f = addFx('seedfly', (col - 30) * CS, groundAt(col) - 120, 6); f.tx = col * CS + 4; f.gy = groundAt(col) - 1;
     log('o vento trouxe uma semente');
+    toast('O vento trouxe uma nova semente para o terreno.','',4);
     return true;
   }
   function fruitFall() {
@@ -520,7 +533,7 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand);
     piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: 6, kind: 'fruta' });
-    // O destaque visual da fruta substitui a notificação.
+    toast('Frutos maduros caíram no terreno e podem ser coletados.','',4);
     log('frutos maduros caíram no terreno');
     unlockFact('decomposicao');
     return true;
@@ -538,7 +551,7 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand);
     piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -3 : 3), 3, GW - 4), n: 10 });
-    // O destaque visual das folhas substitui a notificação.
+    toast('Uma reserva natural de folhas se formou na superfície.','',4);
     log('formou-se uma reserva natural de folhas');
     return true;
   }
@@ -812,7 +825,7 @@ const ECO = (() => {
     else if (e.kind === 'branch') { if (!e.called) { e.called = true; choreT=0; sfx('click'); } }
     else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; choreT=0; sfx('click'); unlockFact('formigaleao',false); } }
     else if (e.kind === 'swarm') { e.life = Math.min(e.life, 1.2); sfx('scare'); }
-    else { investigateSurface(colOf(e.x));sfx('click'); if (!e.air) { e.dir = Math.random() < 0.5 ? -1 : 1; jump(e); } }
+    else { investigateSurface(colOf(e.x),e);sfx('click'); }
     return true;
   }
   function protects(x, y, r) {
@@ -999,9 +1012,10 @@ const ECO = (() => {
       });
       for(const s of spiders)if(s.state!=='leave'){const [x,y]=spiderPos(s);marks.push({item:s,x,y,label:'Aranha',icon:'spider',priority:3});}
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
-      for(const w of worms)if(w.inGallery&&w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:'Minhoca na galeria',icon:'worm',priority:3});
-      for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'insect',priority:2});
-      for(const h of hoppers)if(!h.gone&&h.t<18)marks.push({item:h,x:h.x,y:h.y-4,label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:'insect',priority:1});
+      for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
+      for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
+      for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4,label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:h.kind,priority:1});
+      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x,y:pos.y,label:'Joaninha',icon:'ladybug',priority:1});}}
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
@@ -1012,9 +1026,11 @@ const ECO = (() => {
 
 // carcaça de inseto (reaproveita o sistema de restos existente)
 function addCarcass(col, kind) {
+  col=clamp(Math.round(col),1,GW-2);
   const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
   carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
   unlockFact('restos',false);
+  toast(`Um ${kind} deixou restos na superfície. As operárias podem coletá-los.`,'',5);
 }
 // velocidade das formigas afetada pelo ambiente
 function ecoSpeed(a) {

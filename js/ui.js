@@ -437,17 +437,17 @@ function render(dt) {
   drawToolCursor(t);
   drawInvalidToolTap();
 }
-// Sinalização ambiental, independente de velocidade da simulação e sem novos toasts.
+// Sinalização ambiental: notificações textuais no nascimento do evento; setas fora da tela.
 const eventSeen=new WeakMap();
 let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
-    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto',icon:c.kind,priority:2,food:true});
+    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:(c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto')+(c.state==='rest'?' (alimento)':''),icon:c.kind,priority:2,food:true});
   }
   for(const p of piles)if(p.n>0){
     if(!eventSeen.has(p))eventSeen.set(p,now);
-    if(now-eventSeen.get(p)<18000)list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':'Folhas',icon:p.kind==='fruta'?'fruit':'leaf',priority:1,food:true,pile:true});
+    if(now-eventSeen.get(p)<18000||p.kind==='fruta')list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':'Folhas',icon:p.kind==='fruta'?'fruit':'leaf',priority:1,food:true,pile:true});
   }
   return list;
 }
@@ -460,38 +460,26 @@ function resourceAt(w,ptype){
   return hit;
 }
 const EVENT_GLYPHS={
-  grilo:'<path d="M5 14c3-5 8-6 12-2l3 1-3 3H8zM8 14 4 8 2 17M12 16l-4 5M16 11l3-6m-1 7 4-4"/>',
-  gafanhoto:'<path d="M4 15 15 9l5 2-2 4H8l-4 3M10 14l-3-8-5 12M14 15l-3 5M18 9l2-5"/>',
-  borboleta:'<path d="M12 12C7 2 2 3 3 9c0 3 3 4 6 4-6 0-6 7-2 7 3 0 4-4 5-7 1 3 2 7 5 7 4 0 4-7-2-7 3 0 6-1 6-4 1-6-4-7-9 3ZM12 9v10M10 8 8 5m6 3 2-3"/>',
+  grilo:'<ellipse cx="11" cy="12" rx="6" ry="3.4" transform="rotate(-18 11 12)"/><circle cx="17.5" cy="9.6" r="2.3"/><path d="m15.5 8-1-5m4 4 3-4M7 13l-3-6-2 10m7-2-4 5m8-5 3 4M7 12l6-2"/>',
+  gafanhoto:'<path d="M3 14c5-3 9-6 14-5l3 2-2 3-12 2Z M8 14 5 7l-3 11m12-4-3 6m7-11 3-5m-2 5 3-2"/><circle cx="17.5" cy="10.5" r=".55"/>',
+  borboleta:'<path d="M12 12C9 5 4 3 3 7c-1 3 1 6 6 7-5-1-6 4-3 6 3 1 5-3 6-6 1 3 3 7 6 6 3-2 2-7-3-6 5-1 7-4 6-7-1-4-6-2-9 5ZM12 10v8m-1-9L9 5m4 4 2-4"/>',
   branch:'<path d="M4 19 20 5M10 14V7m4 3h7M6 17H3"/>',
   insect:'<ellipse cx="12" cy="13" rx="4.2" ry="6.5"/><path d="M12 6V4M9 5 7 3m8 2 2-2M8 10 4 7m12 3 4-3M8 14H3m13 0h5M9 18l-4 3m10-3 4 3"/>',
   spider:'<ellipse cx="12" cy="14" rx="3.8" ry="5"/><circle cx="12" cy="7.5" r="2"/><path d="m9 10-4-5-2 2m12 3 4-5 2 2M8 13l-5-2m13 2 5-2M8 16l-5 3m13-3 5 3M10 18l-3 4m7-4 3 4"/>',
   pit:'<path d="M3 6h18L12 20 3 6zM7 10h10M9 14h6"/>',
-  worm:'<path d="M4 18c0-12 8-13 8-6s8 7 8-5"/>',
+  worm:'<path d="M3 17c0-5 3-9 6-9 5 0 3 8 7 8 3 0 5-4 5-8" stroke-width="3"/><path d="m7 9 2 2m5 3 2-1"/>',
+  ladybug:'<circle cx="12" cy="13" r="7"/><path d="M12 6V20M9 6V4h6v2M6 10l-3-2m3 7-3 2m15-7 3-2m-3 7 3 2"/><circle cx="9" cy="11" r=".8"/><circle cx="15" cy="11" r=".8"/><circle cx="9" cy="16" r=".8"/><circle cx="15" cy="16" r=".8"/>',
+  fly:'<ellipse cx="12" cy="14" rx="2.4" ry="5"/><circle cx="12" cy="7" r="2"/><path d="M10 11C3 4 1 10 5 14l5 2m4-5c7-7 9-1 5 3l-5 2M10 18l-4 3m8-3 4 3"/>',
   leaf:'<path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l12-12"/>',
   fruit:'<path d="M12 7c-5-3-9 0-8 5 1 6 5 9 8 6 3 3 7 0 8-6 1-5-3-8-8-5ZM12 7c0-3 2-5 5-5"/>'
 };
 function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
 function drawEnvironmentalMarkers(t){
-  const reduced=S.lowFx||matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),now=performance.now();
+  const now=performance.now();
   if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();}
   refreshEventEdges();
-  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
-  for(const m of eventMarkersNow){
-    if(!m.food||m.pile&&m.item.kind!=='fruta')continue;
-    if(m.pile?m.item.n<=0:m.item.amount<=0)continue;
-    const p=toScreen(m.x,m.y);
-    if(p.x<0||p.x>SW||p.y<0||p.y>SH)continue;
-    const phase=reduced?.5:(Math.sin(t*1.25)+1)/2;
-    const rx=Math.max(11,12*sc)+(m.pile?0:phase*2),ry=Math.max(7,7*sc)+(m.pile?0:phase*1.5);
-    const age=now-(eventSeen.get(m.item)||now);
-    const fade=m.pile?Math.min(1,Math.max(0,(18000-age)/3000)):1;
-    ctx.globalAlpha=fade*(m.pile?.28:.23+phase*.16);
-    ctx.lineWidth=1;ctx.strokeStyle='#fff9e8';ctx.setLineDash(m.pile?[3,5]:[]);
-    ctx.beginPath();ctx.ellipse(p.x,p.y,rx,ry,0,0,TAU);ctx.stroke();
-    // Anel único, sem flash adicional.
-  }
-  ctx.restore();
+  // Sem anéis permanentes sobre os elementos: somente a sinalização nas bordas.
+
 }
 function refreshEventEdges(){
   const chosen={left:null,right:null};
