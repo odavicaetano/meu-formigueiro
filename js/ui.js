@@ -196,9 +196,9 @@ function newGame(kind) {
 function saveGame() {
   if (S.restoreBusy || !S.loaded || !ants.length || !SLOTS.current) return;
   try {
-    const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
+    const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(clamp(world.fungus[i],0,1) * 255);
     const data = {
-      v: 4, t: Date.now(), gw: GW, gh: GH, seed: world.seed,
+      v: 4, t: Date.now(), gw: GW, gh: GH, seed: world.seed, fungusScale:255,
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
@@ -224,10 +224,10 @@ function loadGame(str) {
   const ow = data.gw || 220, oh = data.gh || 132, same = ow === GW && oh === GH;
   const off = same ? 0 : Math.floor((GW - ow) / 2);
   const mapI = i => same ? i : (((i / ow) | 0) * GW + (i % ow) + off);
-  const fq = new Uint8Array(ow * oh);
+  const fq = new Uint8Array(ow * oh), fungusScale=data.fungusScale===255?255:20;
   if (same) {
     rleDecode(data.cell, world.cell); rleDecode(data.room, world.room); rleDecode(data.plan, world.plan); rleDecode(data.fungus, fq);
-    for (let i = 0; i < NCELL; i++) world.fungus[i] = fq[i] / 20;
+    for (let i = 0; i < NCELL; i++) world.fungus[i] = fq[i] / fungusScale;
     const keep = new Set(data.treasure); for (const k of [...world.treasure.keys()]) if (!keep.has(k)) world.treasure.delete(k);
   } else { // mundo antigo, menor: encaixa no centro do mundo novo
     const oc = new Uint8Array(ow * oh), orm = new Uint8Array(ow * oh), op = new Uint8Array(ow * oh);
@@ -236,7 +236,7 @@ function loadGame(str) {
       const i = y * ow + x, j = mapI(i);
       let c = oc[i];
       if (c === ROCK && (x === 0 || x === ow - 1 || y >= oh - 2)) c = y < SURF ? AIR : SOIL; // bordas antigas
-      world.cell[j] = c; world.room[j] = orm[i]; world.plan[j] = op[i]; world.fungus[j] = fq[i] / 20;
+      world.cell[j] = c; world.room[j] = orm[i]; world.plan[j] = op[i]; world.fungus[j] = fq[i] / fungusScale;
     }
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
@@ -443,7 +443,7 @@ let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
-    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto',icon:'insect',priority:2,food:true});
+    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto',icon:c.kind,priority:2,food:true});
   }
   for(const p of piles)if(p.n>0){
     if(!eventSeen.has(p))eventSeen.set(p,now);
@@ -460,6 +460,9 @@ function resourceAt(w,ptype){
   return hit;
 }
 const EVENT_GLYPHS={
+  grilo:'<path d="M5 14c3-5 8-6 12-2l3 1-3 3H8zM8 14 4 8 2 17M12 16l-4 5M16 11l3-6m-1 7 4-4"/>',
+  gafanhoto:'<path d="M4 15 15 9l5 2-2 4H8l-4 3M10 14l-3-8-5 12M14 15l-3 5M18 9l2-5"/>',
+  borboleta:'<path d="M12 12C7 2 2 3 3 9c0 3 3 4 6 4-6 0-6 7-2 7 3 0 4-4 5-7 1 3 2 7 5 7 4 0 4-7-2-7 3 0 6-1 6-4 1-6-4-7-9 3ZM12 9v10M10 8 8 5m6 3 2-3"/>',
   branch:'<path d="M4 19 20 5M10 14V7m4 3h7M6 17H3"/>',
   insect:'<ellipse cx="12" cy="13" rx="4.2" ry="6.5"/><path d="M12 6V4M9 5 7 3m8 2 2-2M8 10 4 7m12 3 4-3M8 14H3m13 0h5M9 18l-4 3m10-3 4 3"/>',
   spider:'<ellipse cx="12" cy="14" rx="3.8" ry="5"/><circle cx="12" cy="7.5" r="2"/><path d="m9 10-4-5-2 2m12 3 4-5 2 2M8 13l-5-2m13 2 5-2M8 16l-5 3m13-3 5 3M10 18l-3 4m7-4 3 4"/>',
@@ -471,7 +474,8 @@ const EVENT_GLYPHS={
 function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
 function drawEnvironmentalMarkers(t){
   const reduced=S.lowFx||matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),now=performance.now();
-  if(now>=eventRefreshAt){eventRefreshAt=now+180;eventMarkersNow=environmentalMarkers();refreshEventEdges();}
+  if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();}
+  refreshEventEdges();
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
   for(const m of eventMarkersNow){
     if(!m.food||m.pile&&m.item.kind!=='fruta')continue;
@@ -502,12 +506,15 @@ function refreshEventEdges(){
     const b=$('eventEdge-'+side),c=chosen[side];b.hidden=!c;
     if(!c){b._marker=null;continue;}
     b._marker=c.m;
-    const angle=Math.atan2(c.p.y-SH/2,c.p.x-SW/2)*180/Math.PI;
+    // O centro real da bolinha, e não o centro da tela, determina a direção.
+    const rect=b.getBoundingClientRect(), bx=rect.left+rect.width/2,by=rect.top+rect.height/2;
+    const angle=Math.atan2(c.p.y-by,c.p.x-bx)*180/Math.PI;
     b.style.setProperty('--event-angle',angle+'deg');
-    const key=c.m.label+':'+c.m.icon;
+    const glyph=EVENT_GLYPHS[c.m.item?.kind]?c.m.item.kind:c.m.icon;
+    const key=c.m.label+':'+glyph;
     if(b.dataset.eventKey!==key){
       b.dataset.eventKey=key;
-      b.innerHTML='<span class="event-symbol">'+eventGlyph(c.m.icon)+'</span><span class="event-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>';
+      b.innerHTML='<span class="event-symbol">'+eventGlyph(glyph)+'</span><span class="event-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>';
       b.title=c.m.label;
       b.setAttribute('aria-label','Ver '+c.m.label.toLowerCase()+' no cenário');
     }
@@ -1286,7 +1293,9 @@ function updateHUD() {
   se.title = `${si.season.name} · ${Math.max(1, Math.ceil(si.daysLeft))} dia(s) para ${si.next.art === 'da' ? 'a' : 'o'} ${si.next.name.toLowerCase()}`;
   statsFade();
   $('vPop').textContent = ants.length;
-  $('vFungus').textContent = gc ? Math.round(f / gc * 100) + '%' : '—';
+  const pct=gc?f/gc*100:0;
+  $('vFungus').textContent = gc ? (pct>0&&pct<1?'<1%':Math.round(pct)+'%') : '—';
+  $('stFungus').title=gc?(`Jardim de fungos: ${f.toFixed(2)} de ${gc} unidades · ${ants.filter(a=>a.job==='garden'&&!a.dead).length} jardineiras`):'Construa um jardim de fungos';
   $('vLeaves').textContent = colony.leaves;
   $('vMoist').textContent = Math.round(colony.moist) + '%';
   $('vBrood').textContent = brood.length;

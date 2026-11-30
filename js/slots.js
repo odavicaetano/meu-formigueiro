@@ -179,7 +179,8 @@ const SLOTS = (() => {
     if (!p || p.v !== 4 || !Number.isFinite(p.seed) || !p.colony || !Number.isFinite(p.colony.time) || p.colony.time < 0) fail();
     const w = p.gw ?? 220, h = p.gh ?? 132, n = w*h;
     if (!((w===360 && h===180)||(w===220 && h===132))) fail();
-    for (const [k,max] of [['cell',4],['room',4],['plan',1],['fungus',20],['junk',4]]) {
+    if(p.fungusScale!=null&&p.fungusScale!==20&&p.fungusScale!==255)fail();
+    for (const [k,max] of [['cell',4],['room',4],['plan',1],['fungus',p.fungusScale===255?255:20],['junk',4]]) {
       if (k==='junk' && p[k]==null) continue;
       if (typeof p[k] !== 'string' || p[k].length > n*8) fail();
       let total=0;

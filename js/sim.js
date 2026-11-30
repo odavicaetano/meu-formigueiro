@@ -221,7 +221,7 @@ function jobDemand() {
   return {
     forage: colony.rain > 0.3 ? 0.05 : 1,
     dig: st.plan > 0 && world.fields.dig ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
-    garden: st.gardenCells.length ? (0.35 + Math.min(1, colony.leaves / 12) + (colony.waste > 1 ? 0.3 : 0)) : 0,
+    garden: st.gardenCells.length ? (0.45 + Math.min(1.4, colony.leaves / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
     nurse: nest ? Math.min(1.3, 0.1 + brood.length / 8) : 0,
   };
 }
@@ -235,7 +235,19 @@ function assignJobs() {
   for (const a of workers) cnt[a.job] = (cnt[a.job] || 0) + 1;
   const n = workers.length;
   const target = {};
-  for (const k in want) target[k] = tot > 0 ? Math.round(n * want[k] / tot) : 0;
+  // Maior resto: evita vagas perdidas por arredondamento e garante as funções essenciais.
+  const ranks=Object.keys(want).map(k=>({k,exact:tot>0?n*want[k]/tot:0}));
+  for(const {k,exact} of ranks)target[k]=Math.floor(exact);
+  if(tot>0){
+    let left=n-Object.values(target).reduce((a,b)=>a+b,0);
+    ranks.sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact)));
+    for(const {k} of ranks)if(left>0&&want[k]>0){target[k]++;left--;}
+    if(n>=2)for(const k of ['forage','garden']){
+      if(!dem[k]||!(w[k]>0)||target[k]>0)continue;
+      const donor=Object.keys(target).filter(j=>j!==k&&target[j]>1).sort((a,b)=>target[b]-target[a])[0];
+      if(donor){target[donor]--;target[k]++;}
+    }
+  }
   // castas preferem tarefas
   const pref = a => a.caste === 'min' ? ['garden', 'nurse', 'dig', 'forage'] : ['forage', 'dig', 'garden', 'nurse'];
   let changes = Math.max(2, (n * 0.12) | 0);
@@ -395,7 +407,11 @@ function forageAI(a, dt) {
     if (f[a.ci] === UNREACH) f = world.fields.out;
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
-      if (f !== world.fields.out || r === 1) { if (a.carry === 'morsel') growFungus(0.35, a.ci); colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null; }
+      if (r===1) {
+        // Parte da carga inicia o cultivo assim que chega; o restante é processado pelas jardineiras.
+        if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG)growFungus(a.carry==='morsel'?.9:.55,a.ci);
+        colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null;
+      }
       else wander(a, dt);
     }
   }
@@ -558,7 +574,7 @@ function findDigTarget(i) {
 
 function gardenAI(a, dt) {
   const f2 = world.fields.r2;
-  if (f2[a.ci] === UNREACH && !a.carry) { a.job = 'idle'; return; }
+  if (f2[a.ci] === UNREACH && !a.carry) { a.job = 'idle'; a.state='start'; return; }
   const st = a.state;
   if (st === 'start' || st === 'go') {
     if (a.carry === 'waste') { a.state = 'trash'; return; }
@@ -567,11 +583,14 @@ function gardenAI(a, dt) {
     if (r === 1) { a.state = 'tend'; a.t = rr(2.5, 4.5); }
     else if (r === 2) a.dest = null;
   } else if (st === 'tend') {
+    if(world.room[a.ci]!==ROOM_GARDEN||world.cell[a.ci]!==DUG){a.state='go';a.dest=null;return;}
     a.t -= dt; a.chew = Math.random() < 0.6;
     wander(a, dt * 0.6, ROOM_GARDEN);
     if (a.t <= 0) {
-      if (colony.leaves > 0) { colony.leaves--; growFungus(0.55, a.ci); colony.waste += 0.18; }
-      else growFungus(0.04, a.ci);
+      if(colony.leaves>0){
+        const made=growFungus(2.4,a.ci);
+        if(made>0.01){colony.leaves--;colony.waste+=.18;}
+      }else if(fungusTotal()>0)growFungus(.025,a.ci);
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
@@ -904,17 +923,24 @@ function leaveBird(b) { b.state = 'leave'; b.t = 0; for (let k = 0; k < 6; k++) 
 function fungusTotal() {
   let s = 0; for (const i of world.stats.gardenCells) s += world.fungus[i]; return s;
 }
-function growFungus(amount, near) {
-  const cells = world.stats.gardenCells; if (!cells.length) return;
-  const m = clamp((colony.moist - 12) / 45, 0.15, 1.2) * (colony.waste > 4 ? 0.6 : 1) * ECO.fungusTemp();
-  amount *= m;
-  for (let k = 0; k < 6 && amount > 0; k++) {
-    let i = near != null && world.room[near] === ROOM_GARDEN && Math.random() < 0.5 ? near : pick(cells);
-    // espalha para vizinhos do jardim
-    if (world.fungus[i] > 0.9) { const j = i + pick([1, -1, GW, -GW]); if (world.room[j] === ROOM_GARDEN && world.cell[j] === DUG) i = j; }
-    const add = Math.min(amount, 1 - world.fungus[i]);
-    world.fungus[i] += add; amount -= add;
+function growFungus(amount,near){
+  const cells=world.stats.gardenCells;if(!cells.length||!(amount>0))return 0;
+  const m=clamp((colony.moist-12)/45,.15,1.2)*(colony.waste>4?.6:1)*ECO.fungusTemp();
+  let left=amount*m,initial=left;
+  // Começa perto da jardineira, mas encontra espaço real em vez de repetir sorteios em células cheias.
+  const field=near==null?null:fieldOfCell(near);
+  const suitable=i=>world.cell[i]===DUG&&world.room[i]===ROOM_GARDEN&&world.walk[i]&&world.water[i]<.35&&world.fungus[i]<.9999&&(!field||field[i]!==UNREACH);
+  const order=[];
+  if(near!=null&&suitable(near))order.push(near);
+  const offset=(Math.random()*cells.length)|0;
+  for(let k=0;k<cells.length;k++){const i=cells[(offset+k)%cells.length];if(i!==near&&suitable(i))order.push(i);}
+  for(const i of order){
+    if(left<.00001)break;
+    const health=1-.65*(world.infect[i]||0)/255;
+    const add=Math.min(1-world.fungus[i],left*health);
+    if(add>0){world.fungus[i]+=add;left-=add/health;}
   }
+  return initial-left;
 }
 function takeFungus(amount, near) {
   const cells = world.stats.gardenCells; if (!cells.length) return false;
@@ -928,23 +954,26 @@ function takeFungus(amount, near) {
   return got >= amount * 0.5;
 }
 function consumeFood(dt) {
-  let need = 0;
-  for (const a of ants) need += a.caste === 'sol' ? 0.0042 : a.caste === 'queen' ? 0.006 : 0.0026;
-  need *= dt;
-  const cells = world.stats.gardenCells;
-  let total = fungusTotal();
-  if (total >= need && cells.length) {
-    let left = need;
-    for (let k = 0; k < 20 && left > 1e-6; k++) { const i = pick(cells); const tk = Math.min(world.fungus[i], left); world.fungus[i] -= tk; left -= tk; }
-    colony.starveT = Math.max(0, colony.starveT - dt);
-  } else if (colony.reserve > 0) {
-    colony.reserve = Math.max(0, colony.reserve - need * 2);
-  } else {
-    colony.starveT += dt;
-    if (colony.starveT > 10) {
-      colony.starveT = 4;
-      const victims = ants.filter(a => a.caste !== 'queen').sort((p, q) => (q.age / q.life) - (p.age / p.life));
-      if (victims.length) { victims[0].dead = true; victims[0].cause = 'fome'; toast('Uma operária morreu de fome. O jardim de fungos precisa de folhas!', 'alert'); }
+  let need=0;
+  for(const a of ants)if(!a.dead)need+=a.caste==='sol'?.0018:a.caste==='queen'?.003:.0011;
+  need*=dt;
+  const cells=world.stats.gardenCells;
+  let left=need;
+  if(cells.length&&left>0){
+    const offset=(Math.random()*cells.length)|0;
+    for(let k=0;k<cells.length&&left>1e-7;k++){
+      const i=cells[(offset+k)%cells.length],take=Math.min(world.fungus[i],left);
+      world.fungus[i]-=take;left-=take;
+    }
+  }
+  if(left>1e-7&&colony.reserve>0){const take=Math.min(left,colony.reserve/2);colony.reserve-=take*2;left-=take;}
+  if(left<=1e-7)colony.starveT=Math.max(0,colony.starveT-dt);
+  else{
+    colony.starveT+=dt;
+    if(colony.starveT>20){
+      colony.starveT=8;
+      const victims=ants.filter(a=>!a.dead&&a.caste!=='queen').sort((p,q)=>(q.age/q.life)-(p.age/p.life));
+      if(victims.length){victims[0].dead=true;victims[0].cause='fome';toast('Uma operária morreu de fome. O jardim de fungos precisa de folhas!','alert');}
     }
   }
   // fungo resseca ou apodrece
@@ -954,7 +983,7 @@ function consumeFood(dt) {
     if (world.water[i] > 0.35) world.fungus[i] = Math.max(0, world.fungus[i] - 0.02 * dt);
   }
   // folhas sem jardineiras se decompõem devagar
-  if (colony.leaves > 0 && Math.random() < dt * 0.04) { colony.leaves--; growFungus(0.2); }
+  if(colony.leaves>0&&cells.length&&Math.random()<dt*.04){if(growFungus(.5)>.01)colony.leaves--;}
 }
 
 // ---------- cria ----------

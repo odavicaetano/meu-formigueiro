@@ -1018,3 +1018,10 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #hud .event-edge .event-arrow svg {width:12px;height:12px;}
 #eventEdge-left .event-arrow{right:auto;left:-5px;}
 @media(max-width:700px){#hud .event-edge{width:36px;max-width:36px;height:36px;min-height:36px;}#hud .event-edge .event-symbol svg{width:20px;height:20px;}}
+
+/* Pictograma fixo no centro; seta orbita fora da bolinha e aponta ao evento. */
+#hud .event-edge {width:34px;max-width:34px;height:34px;min-height:34px;--event-orbit:21px;background:linear-gradient(145deg,rgba(255,249,235,.69),rgba(229,214,184,.38));border:1px solid rgba(255,248,231,.36);color:#6a563d;box-shadow:0 1px 5px rgba(48,30,14,.09);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}
+#hud .event-edge .event-symbol svg {width:19px;height:19px;}
+#hud .event-edge .event-arrow,#eventEdge-left .event-arrow {position:absolute;left:50%;top:50%;right:auto;bottom:auto;width:12px;height:12px;display:grid;place-items:center;border-radius:0;background:transparent;color:#fff8e7;box-shadow:none;filter:drop-shadow(0 1px 1px rgba(55,38,19,.35));transform:translate(-50%,-50%) rotate(var(--event-angle,0deg)) translateX(var(--event-orbit));pointer-events:none;}
+#hud .event-edge .event-arrow svg,#hud .event-edge:hover .event-arrow svg {width:12px;height:12px;transform:none;}
+@media(max-width:700px){#hud .event-edge{width:32px;max-width:32px;height:32px;min-height:32px;--event-orbit:19px;}#hud .event-edge .event-symbol svg{width:18px;height:18px;}}
