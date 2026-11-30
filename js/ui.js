@@ -388,7 +388,7 @@ function render(dt) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     const opts = { chew: a.chew, tap: a.tap, leafCol: a.leafCol, wings: a.wings, flying: a.state === 'landing' };
-    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, a.moving ? a.gait : t * 13.2 + (a.id || 0) * 1.618, a.moving, a.carry, type, t + a.id, opts);
+    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, antVisualGait(a), a.moving, a.carry, type, t + a.id, opts);
     else drawAntFast(a, type, sc, a.leafCol);
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
@@ -557,6 +557,17 @@ function screenOverlay() {
 }
 // formigas do jogo: cada pose é desenhada uma vez e depois só carimbada
 const antCache = new Map();
+// Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
+const antVisualGaits = new WeakMap();
+function antVisualGait(a) {
+  const now = S.t;
+  let pose = antVisualGaits.get(a);
+  if (!pose) { pose = { phase: Number.isFinite(a.gait) ? a.gait : Math.random() * TAU, last: now }; antVisualGaits.set(a, pose); }
+  const dt = Math.max(0, Math.min(.05, now - pose.last));
+  const speed = a.moving ? 22 : 15.5;
+  pose.phase = (pose.phase + dt * speed) % TAU; pose.last = now;
+  return pose.phase;
+}
 const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
 function antSprite(type, frame, carry, leafCol, ppu) {
   const key = type + '|' + frame + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu;
@@ -574,8 +585,8 @@ function antSprite(type, frame, carry, leafCol, ppu) {
 function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * a.s;                       // pixels de tela por unidade da formiga
   const ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
-  const idleGait = S.t * 13.2 + (Number.isFinite(a.id) ? a.id * 1.618 : a.x * .12 + a.y * .17);
-  let f = ((Math.floor((a.moving ? a.gait : idleGait) / TAU * 8) % 8) + 8) % 8;
+  const gait = antVisualGait(a);
+  let f = ((Math.floor(gait / TAU * 8) % 8) + 8) % 8;
   if (!a.moving) f += 8;
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu);
   const k = px / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k, fl = Math.cos(a.h) < 0 ? -1 : 1;
