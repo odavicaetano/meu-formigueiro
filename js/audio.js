@@ -7,6 +7,8 @@ function audioInit() {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ctx = new AC(); SND.ctx = ctx;
   SND.master = ctx.createGain(); SND.master.gain.value = SND.vol * 0.6; SND.master.connect(ctx.destination);
+  // Barramento exclusivo para a paisagem sonora; os cliques do menu não passam aqui.
+  SND.ambientBus = ctx.createGain(); SND.ambientBus.gain.value = 0; SND.ambientBus.connect(SND.master); SND.ambientActive = false;
   // ruído base
   const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
   let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
@@ -18,7 +20,7 @@ function audioInit() {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const gn = ctx.createGain(); gn.gain.value = 0;
-    src.connect(f); f.connect(gn); gn.connect(SND.master); src.start();
+    src.connect(f); f.connect(gn); gn.connect(SND.ambientBus); src.start();
     return gn;
   };
   SND.wind = loop(buf, 'lowpass', 500, 0.5);
@@ -26,23 +28,31 @@ function audioInit() {
   SND.under = loop(buf, 'lowpass', 180, 0.7);
 }
 function audioVolume(v) { SND.vol = v; if (SND.master) SND.master.gain.value = v * 0.6; }
-function audioAmbient(day, rain, underground, wind = 0) {
+function audioAmbient(day, rain, underground, wind = 0, playing = true) {
   if (!SND.ctx) return;
   const now = SND.ctx.currentTime;
+  if (SND.ambientActive !== playing) {
+    SND.ambientActive = playing;
+    const gain = SND.ambientBus.gain;
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+    else { const value = gain.value; gain.cancelScheduledValues(now); gain.setValueAtTime(value, now); }
+    gain.linearRampToValueAtTime(playing ? 1 : 0, now + (playing ? 2.4 : .35));
+  }
+  if (!playing) return;
   SND.wind.gain.setTargetAtTime(0.08 + rain * 0.05 + wind * 0.16 * (1 - underground * 0.7), now, 0.5);
   SND.rain.gain.setTargetAtTime(rain * 0.22, now, 0.8);
   SND.under.gain.setTargetAtTime(underground * 0.12, now, 0.8);
   if (Math.random() < 0.004 && day > 0.5 && rain < 0.2) chirp();
   if (Math.random() < 0.03 && day < 0.3) cricket();
 }
-function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0) {
+function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, ambient = false) {
   if (!SND.ctx) return;
   const ctx = SND.ctx, t0 = ctx.currentTime + delay;
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
   g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-  o.connect(g); g.connect(SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
+  o.connect(g); g.connect(ambient ? SND.ambientBus : SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 function noiseBurst(dur, freq, vol, type = 'bandpass') {
   if (!SND.ctx) return;
@@ -123,7 +133,7 @@ function bemtevi() {
       lfo.frequency.value = 32; lg.gain.value = 70 * mult; lfo.connect(lg); lg.connect(o.frequency);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012);
       g.gain.setValueAtTime(v, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-      o.connect(g); g.connect(SND.master);
+      o.connect(g); g.connect(SND.ambientBus);
       o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
     }
   };
@@ -131,5 +141,5 @@ function bemtevi() {
   syl(0.18, 0.09, 2700, 3250, 3000, 0.13);  // te
   syl(0.33, 0.46, 3000, 3950, 2450, 0.19);  // viiii
 }
-function chirp() { const f = rr(2400, 3600); tone(f, 0.09, 'sine', 0.05, 900); tone(f * 0.85, 0.12, 'sine', 0.05, -500, 0.12); }
-function cricket() { const f = rr(4200, 4800); for (let k = 0; k < 3; k++) tone(f, 0.03, 'sine', 0.018, 0, k * 0.05); }
+function chirp() { const f = rr(2400, 3600); tone(f, 0.09, 'sine', 0.05, 900, 0, true); tone(f * 0.85, 0.12, 'sine', 0.05, -500, 0.12, true); }
+function cricket() { const f = rr(4200, 4800); for (let k = 0; k < 3; k++) tone(f, 0.03, 'sine', 0.018, 0, k * 0.05, true); }
