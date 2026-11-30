@@ -95,8 +95,17 @@ function titleForm(fromEdges = false) {
   fitAntCount(pts.length, fromEdges);
   // emparelha formigas e alvos pela posição, para os caminhos não se cruzarem demais
   const A = [...title.ants].sort((p, q) => p.x - q.x), P = [...pts].sort((p, q) => p[0] - q[0]);
-  A.forEach((a, k) => { a.tx = P[k][0]; a.ty = P[k][1]; a.recoil = null; a.state = 'go'; a.goV = 0; a.delay = rr(0, 0.45); a.pause = 0; });
-  title.formT = 0; title.menuShown = false;
+  A.forEach((a,k)=>{
+    a.tx=P[k][0];a.ty=P[k][1];a.recoil=null;a.state='go';a.gone=false;
+    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)||1;
+    const k1=rr(.26,.68),side=rr(-1,1)*Math.min(75,d*.35);
+    a.mx=clamp(a.x+dx*k1-dy/d*side,-8,SW+8);
+    a.my=clamp(a.y+dy*k1+dx/d*side,-8,SH+8);
+    a.formPhase=d>28?'detour':'final';a.formWait=rr(.03,.42);
+    a.goV=clamp(d/rr(2.4,4.2)+rr(12,34),48,230);
+    a.currentV=0;a.delay=rr(0,.65);a.pause=0;a.formWob=rr(0,TAU);a.formRate=rr(3.2,6.4);
+  });
+  title.formT = 0; title.formT2=0; title.menuShown = false;
   setTitleStage('form');
 }
 function titleSnap() {
@@ -104,7 +113,7 @@ function titleSnap() {
 }
 function titleTap(x, y) {
   if (title.stage === 'ready') { if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
-  if (title.stage === 'form') { titleSnap(); return; }
+  if (title.stage === 'form') { return; }
   if (title.stage === 'wander') { audioInit(); titleForm(); }
 }
 // Pequeno susto local; os destinos originais do título (tx, ty) nunca mudam.
@@ -180,31 +189,43 @@ function updateTitle(dt) {
   let pending = 0;
   for (const a of A) {
     if (a.state === 'hold' && a.recoil && title.stage === 'ready') { titleStepRecoil(a,dt); continue; }
-    if (a.state === 'hold') { a.moving = false; a.gait += dt * 15.5; continue; }
+    if (a.state === 'hold') { a.moving = false; a.gait += dt * 15.5; a.s+=(a.ts-a.s)*Math.min(1,dt*4); continue; }
     if (a.state === 'flee') {
       a.v = Math.min(a.v * (1 + dt * 1.5), 420);
       a.x += Math.cos(a.h) * a.v * dt; a.y += Math.sin(a.h) * a.v * dt; a.gait += a.v * dt / (a.s * 2.4); a.moving = true;
       if (a.x < -40 || a.x > SW + 40 || a.y < -40 || a.y > SH + 40) a.gone = true;
       continue;
     }
-    if (a.state === 'go' && a.delay <= 0) {
+    if(a.state==='go'){
       pending++;
-      const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
-      if (d < 0.8 || title.formT > 6) { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; continue; }
-      if (!a.goV) a.goV = clamp(d / 2.6, 60, 240);
-      a.s += (a.ts - a.s) * Math.min(1, dt * (d < 60 ? 5 : 1.2));
-      // anda sempre em direção ao alvo (sem órbitas), desacelerando no fim
-      const sp = a.goV * clamp(d / 30, 0.25, 1);
-      const step = Math.min(sp * dt, d);
-      const wig = Math.sin(title.t * 6 + a.wob) * 0.35 * Math.min(1, d / 40);
-      const dir = Math.atan2(dy, dx) + wig;
-      a.x += Math.cos(dir) * step; a.y += Math.sin(dir) * step;
-      if (d > 3) a.h += angDiff(a.h, dir) * Math.min(1, dt * 8);
-      a.gait += dt * 19; a.moving = true;
+      // Partidas, velocidades e pequenas hesitações individuais.
+      a.s+=(a.ts-a.s)*Math.min(1,dt*1.8);
+      if(a.delay>0){a.delay-=dt;a.moving=false;a.gait+=dt*15.5;continue;}
+      if(a.formPhase==='pause'){
+        a.formWait-=dt;a.moving=false;a.gait+=dt*15.5;
+        if(a.formWait<=0)a.formPhase='final';
+        continue;
+      }
+      const detour=a.formPhase==='detour',tx=detour?a.mx:a.tx,ty=detour?a.my:a.ty;
+      const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
+      if(d<.65){
+        a.x=tx;a.y=ty;a.moving=false;a.gait+=dt*15.5;
+        if(detour){a.formPhase='pause';a.currentV=0;}
+        else{a.state='hold';a.s=a.ts;}
+        continue;
+      }
+      const rate=a.goV*(.88+.12*Math.sin(title.t*a.formRate+a.formWob));
+      const goalV=rate*clamp(d/22,.24,1);
+      a.currentV+=(goalV-a.currentV)*(1-Math.exp(-dt*7));
+      const step=Math.min(d,a.currentV*dt);
+      const wig=(Math.sin(title.t*a.formRate+a.formWob)*.46+Math.sin(title.t*2.1+a.formWob)*.17)*Math.min(1,d/23);
+      const dir=Math.atan2(dy,dx)+wig;
+      a.x+=Math.cos(dir)*step;a.y+=Math.sin(dir)*step;
+      a.h+=angDiff(a.h,dir)*Math.min(1,dt*8);
+      a.gait+=dt*(15+Math.min(8,a.currentV*.045));a.moving=true;
       continue;
     }
     // vagando pela tela
-    if (a.state === 'go') { a.delay -= dt; pending++; }
     if (a.pause > 0) { a.pause -= dt; a.moving = false; a.gait += dt * 15.5; continue; }
     if (Math.random() < dt * 0.12) { a.pause = rr(0.3, 1.4); a.moving = false; a.gait += dt * 15.5; continue; }
     a.turn = clamp(a.turn + rr(-7, 7) * dt, -2.4, 2.4);
