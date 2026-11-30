@@ -662,3 +662,6 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 .restore-dialog .actions { margin-top:4px; }
 .restore-dialog button:disabled { opacity:.5;cursor:default; }
 .restore-dialog .form-msg:empty { display:none; }
+
+.restore-dialog > .small-note { color:var(--ink-soft);font-size:12.5px; }
+.restore-dialog .restore-picker svg { flex:none; }

@@ -51,6 +51,7 @@ const MINI_ICON = {
   cloud: '<path d="M7 17h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 10.7a3.2 3.2 0 0 0 0 6.3z"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   import: '<path d="M12 3v12M8 11l4 4 4-4M4 15v5h16v-5"/>',
+  ant: '<ellipse cx="6" cy="13" rx="3.2" ry="2.8"/><circle cx="11.5" cy="12" r="1.8"/><circle cx="16" cy="11" r="2.5"/><path d="M10 10.5 8 6M12 10.3l2-4M10 14l-2 4M12 14l2 4M13.3 12.8l3.5 3.7M17.5 9l1.5-3M18.5 10l3-1.5"/>',
   pencil: '<path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
   trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9 7V4.5h6V7"/>',
   crown: '<path d="M3.5 18.5h17M4.5 8.5l4 4 3.5-6.5 3.5 6.5 4-4-1.8 10H6.3z"/>',
@@ -189,7 +190,7 @@ function newGame(kind) {
 
 // ---------- salvar/carregar ----------
 function saveGame() {
-  if (!S.loaded || !ants.length || !SLOTS.current) return;
+  if (S.restoreBusy || !S.loaded || !ants.length || !SLOTS.current) return;
   try {
     const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(world.fungus[i] * 20);
     const data = {
@@ -1074,7 +1075,7 @@ function openModal(html, onReady) {
   $('sheet').innerHTML = html; $('modal').hidden = false;
   onReady && onReady();
 }
-function closeModal() { $('modal').hidden = true; if (S.mode === 'play' && S.modalPaused) { S.paused = false; S.modalPaused = false; } }
+function closeModal() { if(S.restoreBusy) return; $('modal').hidden = true; if (S.mode === 'play' && S.modalPaused) { S.paused = false; S.modalPaused = false; } }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 function openTasks() {
   const cnt = {}; for (const a of ants) cnt[a.job] = (cnt[a.job] || 0) + 1;
@@ -1090,7 +1091,9 @@ function openTasks() {
 
 
 function openSlotImport(slot) {
-  if(S.mode!=='menu') return;
+  const playing=S.mode==='play';
+  if(playing && slot!==SLOTS.current) return;
+  if(playing && !S.paused) { S.paused=true; S.modalPaused=true; }
   const info=SLOTS.list().find(s=>s.slot===slot);
   if(!info) return;
   const replacing=!info.empty;
@@ -1098,7 +1101,7 @@ function openSlotImport(slot) {
     <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
     ${replacing?`<div class="restore-warning"><strong>Substituição do progresso</strong><p>Se você importar o save, os dados atuais deste formigueiro serão substituídos pelo progresso do arquivo. Exporte uma cópia antes, caso queira preservar a versão atual.</p></div><button class="restore-export" id="restoreExport">${mi('cloud')} Exportar uma cópia do save atual</button>`:'<p>Escolha um backup do Meu Formigueiro para continuar sua colônia neste espaço.</p>'}
     <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo de backup">
-    <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Escolher arquivo</b><small>Backup do jogo · .json</small></span></button>
+    <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Escolher arquivo</b><small>Arquivo de progresso do jogo</small></span></button>
     <div id="restorePreview" class="restore-preview" hidden></div>
     ${replacing?'<label class="restore-confirm" id="restoreConfirmRow" hidden><input type="checkbox" id="restoreConfirm"> <span>Confirmo que desejo substituir o progresso atual.</span></label>':''}
     <p id="restoreMsg" class="form-msg" role="status"></p>
@@ -1114,7 +1117,9 @@ function openSlotImport(slot) {
     if(exp)exp.onclick=async()=>{
       exp.disabled=true;
       try{
-        const backup=await SLOTS.exportBackup(slot);
+        const fresh=playing?saveGame():null;
+        if(playing&&!fresh)throw Error('Não foi possível salvar o progresso atual.');
+        const backup=await SLOTS.exportBackup(slot,fresh);
         const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
         const a=document.createElement('a'); a.href=url;a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
@@ -1138,30 +1143,65 @@ function openSlotImport(slot) {
     apply.onclick=async()=>{
       if(!raw||busy||(replacing&&!confirm.checked))return;
       busy=true;sync();choose.disabled=true;cancel.disabled=true;file.disabled=true;if(confirm)confirm.disabled=true;if(exp)exp.disabled=true;
+      let previous=null, committed=false;
       try{
-        const result=await SLOTS.importBackup(slot,raw,replacing?info.t:null);
-        MENU.render();
+        let expected=replacing?info.t:null;
+        if(playing){
+          previous=saveGame(); if(!previous)throw Error('Não foi possível salvar o progresso atual.');
+          expected=SLOTS.list().find(s=>s.slot===slot)?.t;
+          if(expected==null)throw Error('Não foi possível identificar o save atual.');
+          S.restoreBusy=true; clearTimeout(saveSoonT);
+          // Carrega primeiro para verificar o arquivo sem gravar o estado anterior por engano.
+          if(!loadGame(SLOTS.parseBackup(raw).str))throw Error('Não foi possível abrir esse arquivo.');
+        }
+        const result=await SLOTS.importBackup(slot,raw,expected,playing);
+        committed=true;
+        if(playing){ S.follow=null; S.hover=null; S.lastPaint=null; hideInspect(); S.saveT=10; S.hudT=0; refreshTools(); }
+        else MENU.render();
+        S.restoreBusy=false;
         if($('restoreMsg')===msg){
           openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('nest')}</span><div><h2>${replacing?'Save restaurado':'Save importado'}</h2><p class="small-note">${esc(result.name)}</p></div></div><p>${result.pending?'Progresso salvo neste aparelho. A sincronização com a nuvem está pendente.':'O formigueiro está pronto para continuar de onde o backup foi feito.'}</p><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>`,()=>{$('mClose').onclick=closeModal;});
         }
-      }catch(e){say(e.message||'Não foi possível importar.');busy=false;choose.disabled=false;cancel.disabled=false;file.disabled=false;if(confirm)confirm.disabled=false;if(exp)exp.disabled=false;sync();}
+      }catch(e){
+        if(playing && previous && !committed){try{loadGame(previous);S.follow=null;hideInspect();}catch{}}
+        S.restoreBusy=false; say(e.message||'Não foi possível importar.');busy=false;choose.disabled=false;cancel.disabled=false;file.disabled=false;if(confirm)confirm.disabled=false;if(exp)exp.disabled=false;sync();
+      }
     };
   });
 }
 
 function openSaveTransfer() {
   const playing = S.mode === 'play';
+  if(playing){
+    if(!S.paused){S.paused=true;S.modalPaused=true;}
+    openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>Saves</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
+      <button class="restore-picker" id="currentExport">${mi('cloud')}<span><b>Exportar save</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
+      <p class="small-note">O arquivo contém apenas o progresso do jogo, sem os dados da sua conta.</p>
+      <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
+      <div class="restore-warning"><strong>Atenção</strong><p>Ao importar um save, o progresso atual será substituído pelo progresso do arquivo.</p></div>
+      <p class="form-msg" id="saveTransferMsg" role="status"></p><div class="actions"><button id="mClose">Fechar</button></div></div>`,()=>{
+      $('mClose').onclick=closeModal;
+      $('currentImport').onclick=()=>openSlotImport(SLOTS.current);
+      const b=$('currentExport'), msg=$('saveTransferMsg');
+      b.onclick=async()=>{b.disabled=true;try{
+        const fresh=saveGame(); if(!fresh)throw Error('Não foi possível salvar o progresso atual.');
+        const backup=await SLOTS.exportBackup(SLOTS.current,fresh);
+        const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
+        const a=document.createElement('a');a.href=url;a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        msg.textContent='Arquivo preparado para download.';msg.className='form-msg good';
+      }catch(e){msg.textContent=e.message||'Não foi possível exportar.';msg.className='form-msg alert';}finally{b.disabled=false;}};
+    });return;
+  }
   const list = SLOTS.list(), occupied=list.filter(s=>!s.empty), empty=list.filter(s=>s.empty);
-  openModal(`<h2>Importar e exportar saves</h2><p class="small-note">Guarde uma cópia do seu formigueiro em arquivo JSON e leve seu progresso para outro aparelho. O backup não inclui dados da conta.</p>
+  openModal(`<h2>Importar e exportar saves</h2><p class="small-note">Guarde uma cópia do seu formigueiro e leve seu progresso para outro aparelho. O arquivo não inclui dados da sua conta.</p>
     <h3>Exportar save</h3>
     ${occupied.length ? `<label class="field">Formigueiro<select id="saveExportSlot">${occupied.map(s=>`<option value="${s.slot}" ${s.slot===SLOTS.current?'selected':''}>${esc(s.name)} · Dia ${s.day||1}</option>`).join('')}</select></label><button id="saveExportBtn" class="primary">Exportar save</button>` : '<p>Nenhum save para exportar.</p>'}
     <h3>Importar save</h3>
-    ${playing ? '<p>Volte ao menu principal para importar sem interromper a partida atual.</p><button id="saveGoHome">Voltar ao menu principal</button>' : empty.length ? `<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><label class="field">Arquivo de backup<input type="file" id="saveFile" accept=".json,application/json"></label><p id="savePreview" class="small-note"></p><button id="saveImportBtn" disabled>Importar save</button>` : '<p>Todos os espaços estão ocupados. Exporte um backup antes de liberar um espaço. Nenhum save será sobrescrito.</p>'}
+    ${empty.length ? `<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><label class="field">Arquivo de backup<input type="file" id="saveFile" accept=".json,application/json"></label><p id="savePreview" class="small-note"></p><button id="saveImportBtn" disabled>Importar save</button>` : '<p>Todos os espaços estão ocupados. Exporte um backup antes de liberar um espaço. Nenhum save será sobrescrito.</p>'}
     <p class="form-msg" id="saveTransferMsg" aria-live="polite"></p><div class="actions"><button id="mClose">Fechar</button></div>`,()=>{
     const msg=$('saveTransferMsg');
     const say=(s,ok=false)=>{msg.textContent=s;msg.className='form-msg '+(ok?'good':'alert');};
     $('mClose').onclick=closeModal;
-    if($('saveGoHome')) $('saveGoHome').onclick=async()=>{closeModal();await goMenu();};
     if($('saveExportBtn')) {
       const b=$('saveExportBtn'), select=$('saveExportSlot');
       b.onclick=async()=>{
@@ -1509,7 +1549,7 @@ function frame(now) {
     render(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     updateToolCharges();
-    S.hudT -= dtR; if (S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
+    S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
     S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1));

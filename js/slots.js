@@ -140,7 +140,7 @@ const SLOTS = (() => {
     return {format:'meu-formigueiro-save',version:1,name:info.name,exportedAt:new Date().toISOString(),data:JSON.parse(rec.str)};
   }
   function parseBackup(raw) {
-    let obj; try { obj = JSON.parse(raw); } catch { throw Error('Arquivo JSON inválido.'); }
+    let obj; try { obj = JSON.parse(raw); } catch { throw Error('Não foi possível ler esse arquivo de save.'); }
     const wrapped = obj && obj.format === 'meu-formigueiro-save';
     if (wrapped && obj.version !== 1) throw Error('Versão de backup incompatível.');
     const p = wrapped ? obj.data : obj;
@@ -176,7 +176,7 @@ const SLOTS = (() => {
     const name=String(wrapped ? obj.name || 'Formigueiro importado' : 'Formigueiro importado').trim().slice(0,24)||'Formigueiro importado';
     return {name,str:JSON.stringify(p),...metaOf(JSON.stringify(p))};
   }
-  async function importBackup(s, raw, replaceExpected = null) {
+  async function importBackup(s, raw, replaceExpected = null, active = false) {
     const rec=parseBackup(raw), o=owner();
     if (!Number.isInteger(s)||s<1||s>N) throw Error('Escolha um espaço válido.');
     if (CLOUD.enabled && CLOUD.loggedIn) {
@@ -184,7 +184,7 @@ const SLOTS = (() => {
       if(status==='offline') throw Error('Conecte-se à internet para verificar o save na nuvem antes de importar.');
     }
     if(o!==owner()) throw Error('A conta mudou. Abra o menu novamente.');
-    if(typeof S!=='undefined'&&S.mode==='play') throw Error('Volte ao menu principal antes de importar.');
+    if(typeof S!=='undefined'&&S.mode==='play' && !(active && s===current && S.restoreBusy && replaceExpected!==null)) throw Error('Não foi possível restaurar a partida atual.');
     if(pushing) throw Error('A sincronização está em andamento. Tente novamente em instantes.');
     const info=list().find(x=>x.slot===s), occupied=!!info&&!info.empty;
     if(replaceExpected!==null) {
@@ -194,13 +194,14 @@ const SLOTS = (() => {
     const record={name:occupied?info.name:rec.name,t:Math.max(Date.now(),(info?.t||0)+1),day:rec.day,ants:rec.ants,data:rec.str,dirty:o!==GUEST};
     // Não usar writeLocal aqui: é necessário informar caso falhe por falta de espaço.
     try { localStorage.setItem(key(o,s),JSON.stringify(record)); } catch { throw Error('Não foi possível salvar o backup neste aparelho.'); }
+    if(active) { clearTimeout(pushTimer); pending=false; }
     if (o!==GUEST) {
       try {
         await CLOUD.saveSlot(s,record.name,record.data,{day:record.day,ants:record.ants},record.t);
         record.dirty=false; writeLocal(o,s,record); cloudMeta[s]={slot:s,name:record.name,day:record.day,ants:record.ants,t:record.t};
       } catch { setStatus('offline'); }
     }
-    return {name:record.name,pending:record.dirty};
+    return {name:record.name,pending:record.dirty,str:record.data};
   }
   migrateLegacy();
   return {

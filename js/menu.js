@@ -137,7 +137,7 @@ const MENU = (() => {
     c.innerHTML = `<div class="slot-form"><span class="slot-num">${slot}</span>
       <input class="slot-input" maxlength="24" value="Formigueiro ${slot}" aria-label="Nome do formigueiro">
       <div class="slot-choices"><button class="primary" data-act="start-found">${mi('crown')} Começar com uma rainha</button>
-      <button data-act="start-ready">${mi('nest')} Colônia já formada</button><button class="slot-import" data-act="import">${mi('import')} Importar save existente</button></div>
+      <button data-act="start-ready">${mi('ant')} Colônia já formada</button><button class="slot-import" data-act="import">${mi('import')} Importar save existente</button></div>
       <button class="link" data-act="cancel">Cancelar</button></div>`;
     const i = c.querySelector('input'); i.focus(); i.select();
   }
