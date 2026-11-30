@@ -19,17 +19,17 @@ function bodyPart(g, x, y, rx, ry, rot, pal, shade = 1) {
 function drawLegs(g, gait, moving, pal, far, spread, lw, longLeg) {
   const hips = [1.7, 0.9, 0.1];
   const rest = [4.4 * spread, 0.9, -3.8 * spread];
-  const stride = 2.8 * spread * (moving ? 1 : 0.4);
+  const stride = 3.5 * spread * (moving ? 1 : 0.72);
   g.strokeStyle = rgb(pal.leg, far ? 0.75 : 1, far ? -18 : 0);
-  g.lineWidth = lw * (far ? 0.8 : 1);
+  g.lineWidth = lw * (far ? 0.9 : 1.14);
   g.lineCap = 'round'; g.lineJoin = 'round';
   const footY = (far ? 2.3 : 2.9) * longLeg;
   for (let k = 0; k < 3; k++) {
     const group = (k + (far ? 1 : 0)) % 2;
     let u = (gait / TAU + group * 0.5) % 1; if (u < 0) u += 1;
-    let off, lift = 0;
-    if (u < 0.5) off = stride * (0.5 - 2 * u);
-    else { off = stride * (-0.5 + 2 * (u - 0.5)); lift = Math.sin((u - 0.5) * 2 * Math.PI) * 1.4 * (moving ? 1 : 0.4); }
+    const cycle = u * TAU;
+    const off = Math.cos(cycle) * stride * 0.5;
+    const lift = Math.max(0, Math.sin(cycle)) * 1.65 * (moving ? 1 : 0.68);
     const hx = hips[k] + (far ? 0.35 : 0), hy = 0.1;
     const fx = rest[k] + off + (far ? 0.5 : 0), fy = footY - lift;
     const kx = (hx + fx) / 2 + (k === 0 ? 0.9 : k === 2 ? -1.0 : 0.1);
