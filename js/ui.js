@@ -223,7 +223,7 @@ function saveGame() {
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci]),
       brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
-      piles: piles.map(p => [p.x, p.n, p.kind === 'fruta' ? 1 : 0]),
+      piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max]),
       eco: ECO.serialize(),
     };
@@ -285,7 +285,7 @@ function loadGame(str) {
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
-  piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: 'fruta' } : { x: x + off, n }));
+  piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: k===2?'semente':'fruta' } : { x: x + off, n }));
   carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
@@ -399,6 +399,7 @@ function render(dt) {
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlant(g,p,t,wind)); }
   for (const p of piles) drawFocusedObject(ctx,p,g=>drawPile(p,g));
+  for(const seed of colony.sprouts||[])if(seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
   for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 40 && px < V.x1 + 40) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
   ECO.drawSurface(ctx, V, t);
   // formigas
@@ -466,12 +467,30 @@ function environmentalMarkers(){
   }
   return list;
 }
+function seedReady(seed){return !seed.done&&colony.time>=(seed.readyAt||0);}
+function seedHasVisual(seed){return fx.some(f=>(f.type==='dropping'&&f.landed&&f.sx===seed.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===seed.x));}
+function collectTappedResource(item){
+  if((colony.sprouts||[]).includes(item)&&!item.done){
+    item.done=true;
+    for(const f of fx)if((f.type==='dropping'&&f.sx===item.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===item.x))f.life=f.t;
+    const p={x:item.x,n:1,kind:'semente'};piles.push(p);return prioritizeFood(p);
+  }
+  return prioritizeFood(item);
+}
 function resourceAt(w,ptype){
   const tol=(ptype==='touch'?19:12)/scale()+4;
   let hit=null,dist=Infinity;
   const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
   for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0)check(c,c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*3+c.seed)*10:0),world.top[c.x]*CS-4-(c.drop||0));
-  for(const p of piles)if(p.n>0)check(p,p.x*CS+CS/2,world.top[p.x]*CS-3);
+  for(const p of piles)if(p.n>0){
+    const x=p.x*CS+CS/2,y=world.top[p.x]*CS;
+    for(let k=0;k<p.n;k++)check(p,x+(hash1(k*13+p.x)-.5)*16+(p.kind==='fruta'?3:0),y-1-(k%3)*1.5);
+    check(p,x,y-3);
+  }
+  for(const seed of colony.sprouts||[])if(!seed.done){
+    if(seedReady(seed))check(seed,seed.x*CS+CS/2,world.top[seed.x]*CS-2);
+    for(const f of fx)if(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===seed.x){const u=smooth(Math.min(1,f.t/f.life));check(seed,lerp(f.x,f.tx,u),lerp(f.y,f.gy,u)+Math.sin(f.t*4)*8*(1-u));}
+  }
   return hit;
 }
 const EVENT_GLYPHS={
@@ -756,6 +775,7 @@ function drawPile(p,g=ctx) {
   const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
   for (let k = 0; k < p.n; k++) {
     g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
+    if(p.kind==='semente'){g.fillStyle='#875b36';ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle='#bb9463';ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
     if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
     g.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(g, 11, 4.5, 0); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(1, 0); g.lineTo(9, 0); g.stroke();
@@ -844,6 +864,8 @@ canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
   if (pointers.size === 2) { resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
   const w = toWorld(e.clientX, e.clientY);
+  const resource=e.button===0?resourceAt(w,e.pointerType):null;
+  if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
   if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y, e.pointerType); S.lastPaint = w; }
 });
@@ -886,8 +908,8 @@ function endPointer(e) {
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY);
     // O pássaro pode entrar na área entre pressionar e soltar.
-    const item=S.tool==='hand'?resourceAt(w,e.pointerType):null;
-    if(item&&prioritizeFood(item)){resetHandTaps();sfx('click');saveSoon();return;}
+    const item=p.resource||(S.tool==='hand'?resourceAt(w,e.pointerType):null);
+    if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
     if (!tryHit(w, e.pointerType)) onTap(w);else resetHandTaps();
   }
 }
