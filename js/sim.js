@@ -1461,13 +1461,22 @@ function resolveCombat(dt) {
     if (!marked || v.marked > 0) cells.push(v.ci);
     if (v.marked > 0 && !v.kind) v.marked -= dt;
     const nearby=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const list=buckets.get((Math.floor(v.x/grid)+dx)+':'+(Math.floor(v.y/grid)+dy));if(list)nearby.push(...list);}
+    // Saltadores possuem uma janela de fuga própria em ECO.hopperDefense.
+    // Aqui só anima as mordidas das defensoras que chegaram ao corpo.
+    if(v.kind==='grilo'||v.kind==='gafanhoto'){
+      if(v.engaged&&!v.air&&!v.perch&&!v.leaving&&!v.gone){
+        const r=8+5*hopperDrawScale(v.kind);
+        for(const a of nearby)if(!a.dead&&!a.carry&&a.caste!=='queen'&&onSurface(a)&&Math.hypot(a.x-v.x,a.y-v.y)<r){a.chew=true;v.chew=true;}
+      }
+      continue;
+    }
     for (const a of nearby) {
       if(a.dead)continue;
       if (a.caste === 'queen' && Math.abs(a.x - v.x) > 14) continue;
       const dx = a.x - v.x, dy = a.y - v.y;
       if (dx * dx + dy * dy < 81) {
         const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1);
-        v.hp = ['worm','grilo','gafanhoto'].includes(v.kind)?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;
+        v.hp = v.kind==='worm'?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;
         if (a.caste === 'queen') a.hp = Math.max(1, a.hp);
         a.chew = true; v.chew = true;
         if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }
