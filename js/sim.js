@@ -401,6 +401,7 @@ function updateRestVisits(){
   const occupied=new Set(brood.filter(b=>!b.dead&&!b.carried).map(b=>b.ci));
   const usable=i=>restCenter(i)&&![-GW-1,-GW,-GW+1,-1,0,1,GW-1,GW,GW+1].some(d=>occupied.has(i+d));
   let center=active.length?active[0].restVisit.center:-1;
+  if(active.length&&!usable(center))return;
   if(center<0||!usable(center)){
     // Procura somente a cada visita, no máximo uma área; túneis estreitos não servem.
     center=-1;let best=Infinity;
@@ -484,12 +485,13 @@ function queenAI(a, dt) {
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
   // Uma postura por vez em colônias pequenas e médias. Só colônias realmente grandes
   // ganham escala suficiente para repor as perdas naturais, sem nascer tudo de uma vez.
-  const scale=Math.max(1,Math.sqrt(pop/1000));
+  const scale=Math.sqrt(1+pop/600);
   const rate=colony.founding?rr(6.5,9.5):healthy?rr(4.8,7.8)/scale:food>2?rr(7,11):rr(12,19);
   colony.layT=rate;
   const spaceFactor=clamp(world.stats.dug/Math.max(1,pop*.65),.2,1);
   const gardenFactor=clamp(world.stats.gardenCells.length/Math.max(1,pop*.4),.2,1);
-  const batch=colony.founding?1:healthy?Math.max(1,Math.floor((1+pop/1500)*Math.min(spaceFactor,gardenFactor))):1;
+  const expected=(1+pop/2400)*Math.min(spaceFactor,gardenFactor);
+  const batch=colony.founding||!healthy?1:Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const count=Math.min(batch,cap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
   if(pop>=MAX_ANTS&&brood.length>=replacement)return;
