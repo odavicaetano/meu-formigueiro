@@ -810,12 +810,18 @@ const antCache = new Map();
 const antVisualGaits = new WeakMap();
 function antLegsActive(a){return !S.paused&&!a.hitchHost&&!a.restVisit?.arrived&&!(a.brain?.microRestUntil>colony.time)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
 function antVisualGait(a) {
-  const now = S.t;
-  let pose = antVisualGaits.get(a);
-  if (!pose) { pose = { phase: Number.isFinite(a.gait) ? a.gait : Math.random() * TAU, last: now }; antVisualGaits.set(a, pose); }
-  const dt = Math.max(0, Math.min(.05, now - pose.last));
-  pose.phase = Number.isFinite(a.gait)?a.gait%TAU:pose.phase;pose.last=now;
-  return pose.phase;
+  const now=S.t, raw=Number.isFinite(a.gait)?a.gait:0;
+  let pose=antVisualGaits.get(a);
+  if(!pose){pose={phase:raw,last:now,raw};antVisualGaits.set(a,pose);}
+  const dt=clamp(now-pose.last,0,.08),delta=Math.max(0,raw-pose.raw);
+  if(!S.paused&&antLegsActive(a)){
+    // Maintain the measured stride phase; bridge short waypoint pauses.
+    const rate=delta>0&&dt>0?clamp(delta/dt,2,30):0;
+    if(rate>0)pose.rate=rate;
+    pose.phase+=delta>0?delta:dt*(pose.rate||0)*.65;
+  }
+  pose.last=now;pose.raw=raw;
+  return ((pose.phase%TAU)+TAU)%TAU;
 }
 const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
 function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
@@ -880,12 +886,12 @@ function drawRoomStuff(t,V) {
     if(!Number.isInteger(i)||world.room[i]!==ROOM_GARDEN||world.cell[i]!==DUG)return;
     const x=cx(i)*CS+CS/2+(hash1(k*13+i)-.5)*2,y=cy(i)*CS+CS/2-2.5-Math.min(5,(world.fungus[i]||0)*4);
     if(x<V.x0-8||x>V.x1+8||y<V.y0-8||y>V.y1+8)return;
-    const size=.72+.48*clamp(amount/2.4,0,1);
+    const size=.95+.55*clamp(amount/2.4,0,1);
     ctx.save();ctx.translate(x,y);
     for(let j=0;j<3;j++){
-      ctx.save();ctx.translate((j-1)*2.4-2,-j*1.15);ctx.rotate(-.8+hash1(k*7+j)*1.6);
-      ctx.scale(size,size);ctx.strokeStyle='#35481b';ctx.lineWidth=.65;ctx.fillStyle=ready?'#8fa64e':['#78a73a','#acd35e','#6b9e32'][j];
-      leafShape(ctx,7.4,3.1,0);ctx.fill();ctx.stroke();
+      ctx.save();ctx.translate((j-1)*3.3-3,-j*1.55);ctx.rotate(-.8+hash1(k*7+j)*1.6);
+      ctx.scale(size,size);ctx.strokeStyle='#2b4118';ctx.lineWidth=.8;ctx.fillStyle=ready?'#85a83d':['#6da52c','#b4df60','#548b24'][j];
+      leafShape(ctx,8.5,3.5,0);ctx.fill();ctx.stroke();
       ctx.beginPath();ctx.moveTo(.5,0);ctx.lineTo(6.4,0);ctx.strokeStyle='#e1efb1';ctx.lineWidth=.5;ctx.stroke();ctx.restore();
     }
     ctx.restore();
