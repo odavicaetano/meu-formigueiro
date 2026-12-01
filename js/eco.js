@@ -18,7 +18,7 @@ const SEASONS = [
     desc: 'Dias amenos e secos. O jardim de fungos precisa de umidade.' },
 ];
 const ECO_VIS = { autumn: 0, winter: 0, dry: 0, bloom: 0, tintKey: -1 };
-let worms = [], hoppers = [], spiders = [], branches = [], pits = [], swarms = [], ladybugs = [], butterflies = [];
+let worms = [], hoppers = [], spiders = [], branches = [], pits = [], swarms = [], ladybugs = [], butterflies = [], butterflyBrood = [];
 
 const ECO = (() => {
   let C = null, checkT = 0, choreT = 0, slowT = 0, lastFieldsVer = -1;
@@ -44,7 +44,7 @@ const ECO = (() => {
   function ensureStats() {
     const s = colony.stats && typeof colony.stats === 'object' ? colony.stats : (colony.stats = {});
     if (!s.deathsBy || typeof s.deathsBy !== 'object') s.deathsBy = {};
-    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest', 'aphidsEaten', 'aphidControlled', 'ladyPeak', 'hopperRepelled','hopperFalls','hopperDefeated','fragmentDelivered','seedDelivered','ladyAttractions','butterflyColors','butterflyCycles'])
+    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest', 'aphidsEaten', 'aphidControlled', 'ladyPeak', 'hopperRepelled','hopperFalls','hopperDefeated','fragmentDelivered','seedDelivered','ladyAttractions','butterflyColors','butterflyCycles','butterflyHatches','butterflyPupae','butterflyBorn','butterflyPollination'])
       if (typeof s[k] !== 'number') s[k] = 0;
     if (typeof s.peakPop !== 'number') s.peakPop = ants.length;
     if (typeof s.genBase !== 'number') s.genBase = colony.born || 0;
@@ -793,7 +793,7 @@ const ECO = (() => {
     if(butterflies.length>=3||dayFactor()<.48||colony.rain>.25||colony.founding)return false;
     const col=freeSurfaceCol(8,70,0);if(col<0)return false;
     const x=col*CS+4,y=groundAt(col)-rr(30,68);
-    const b={kind:'borboleta',x,y,life:DAY*rr(1.4,3.2),palette:Math.floor(rr(0,BUTTERFLY_COLORS.length)),scale:rr(.88,1.12),phase:rr(0,TAU),t:0,vx:0,vy:0,state:'fly',dir:1,tripT:0};
+    const b={kind:'borboleta',x,y,life:DAY*rr(4,8),palette:Math.floor(rr(0,BUTTERFLY_COLORS.length)),scale:rr(.88,1.12),phase:rr(0,TAU),t:0,vx:0,vy:0,state:'fly',dir:1,tripT:0};
     butterflyDestination(b);butterflies.push(b);ensureStats();colony.stats.butterflyColors|=1<<b.palette;unlockFact('borboletas',false);saveSoon();return true;
   }
   function butterflyDeath(b){
@@ -807,11 +807,13 @@ const ECO = (() => {
   function updateButterfly(b,dt){
     b.t+=dt;b.life-=dt;
     if(b.life<=0){butterflyDeath(b);return;}
+    if(b.state==='emerge'){b.emergeT-=dt;if(b.emergeT<=0){b.state='fly';butterflyDestination(b);}return;}
     const quiet=dayFactor()<.38||colony.rain>.35;
     if(b.state==='rest'){
       if(b.target&&plants.includes(b.target.p)&&b.target.p.leaves[b.target.i]?.hp>.2){
         const q=leafWorld(b.target.p,b.target.p.leaves[b.target.i]);b.x=q.x;b.y=q.y-3;
       }else if(b.target){b.target=null;b.y=groundAt(colOf(b.x))-3;}
+      if(!quiet&&b.target) butterflyReproduce(b);
       b.restT-=dt;
       if(b.restT<=0&&!quiet){b.state='fly';butterflyDestination(b);b.vx=0;b.vy=-5;}
       return;
@@ -835,10 +837,76 @@ const ECO = (() => {
   function drawButterfly(g,b,t){
     const fly=b.state==='fly',phase=b.t*15+b.phase;
     // Oclusão das asas no batimento, sem rotação brusca do corpo.
-    const open=fly?.16+.84*Math.abs(Math.sin(phase)):.15+.72*Math.pow(.5+.5*Math.sin(b.t*.95+b.phase),5);
+    const open=b.state==='emerge'?clamp(1-b.emergeT/12,.08,1):fly?.16+.84*Math.abs(Math.sin(phase)):.15+.72*Math.pow(.5+.5*Math.sin(b.t*.95+b.phase),5);
     g.save();g.translate(b.x,b.y);g.rotate(fly?clamp(b.vx/90,-.30,.30):b.dir*.15);
     const scale=FAUNA_VISUAL.borboleta*b.scale;g.scale(scale,scale);
     drawButterflyBody(g,b.palette,open,t,true);g.restore();
+  }
+
+  // ---------- metamorfose: usa as mesmas plantas e adultos ----------
+  function butterflyReproduce(b){
+    const p=b.target.p,i=b.target.i,L=p.leaves[i];
+    if(!L||L.hp<.55||p.grow<.5)return;
+    if(L.petal && colony.time>=(b.pollinateAt||0)){
+      b.pollinateAt=colony.time+DAY;
+      recordEcoAchievement('butterflyPollination');
+      if(colony.sprouts.length<4&&Math.random()<.25){
+        const col=freeSurfaceCol(8,70,3);
+        if(col>=0)colony.sprouts.push({x:col,at:colony.time+rr(15,30),readyAt:colony.time+6,src:'vento'});
+      }
+    }
+    if(L.petal||butterflyBrood.length>=6||colony.time<(b.layAt||0))return;
+    b.layAt=colony.time+DAY*rr(4,6);
+    if(Math.random()>.65*(C||climate()).insects||butterflyBrood.some(e=>e.p===p))return;
+    const q=leafWorld(p,L);
+    const e={kind:'borboleta',p,i,x:q.x,y:q.y,stage:'egg',left:DAY*rr(1,2),palette:b.palette,phase:rr(0,TAU),age:0};
+    butterflyBrood.push(e);unlockFact('borboleta_ovo',false);toast('Uma borboleta depositou um ovo em uma folha.','',5,e);saveSoon();
+  }
+  function updateButterflyBrood(e,dt){
+    const L=e.p.leaves[e.i];
+    if(!plants.includes(e.p)||!L||L.hp<.12){e.gone=true;saveSoon();return;}
+    const q=leafWorld(e.p,L);e.age+=dt;e.x=q.x;e.y=q.y+2;
+    if(e.stage==='larva'){
+      e.x+=Math.sin(e.age*.35+e.phase)*3;
+      L.hp=Math.max(Math.min(.24,L.hp),L.hp-dt*.00065);
+      if(L.regrow===undefined)L.regrow=0;
+    }
+    e.left-=dt;
+    if(e.left>0)return;
+    if(e.stage==='egg'){
+      if(butterflyBrood.filter(v=>v.stage==='larva'&&!v.gone).length>=3){e.left=5;return;}
+      e.stage='larva';e.age=0;e.left=DAY*rr(3,5);
+      recordEcoAchievement('butterflyHatches');unlockFact('borboleta_lagarta',false);
+      toast('Uma pequena lagarta nasceu no jardim.','',5,e);
+    }else if(e.stage==='larva'){
+      if(butterflyBrood.filter(v=>v.stage==='pupa'&&!v.gone).length>=3){e.left=5;return;}
+      e.stage='pupa';e.left=DAY*rr(2,4);e.age=0;
+      recordEcoAchievement('butterflyPupae');unlockFact('borboleta_pupa',false);
+      toast('Uma lagarta iniciou sua metamorfose.','',5,e);
+    }else{
+      if(butterflies.length>=4){e.left=5;return;}
+      const b={kind:'borboleta',x:e.x,y:e.y,life:DAY*rr(4,8),palette:e.palette,scale:rr(.88,1.12),phase:e.phase,t:0,vx:0,vy:0,state:'emerge',emergeT:12,dir:1,tripT:0,layAt:colony.time+DAY};
+      butterflies.push(b);e.gone=true;ensureStats();colony.stats.butterflyColors|=1<<b.palette;
+      recordEcoAchievement('butterflyBorn');unlockFact('borboleta_adulta',false);
+      toast('Uma nova borboleta nasceu no seu terreno!','good',5,b);
+    }
+    saveSoon();
+  }
+  function drawButterflyBrood(g,e){
+    g.save();g.translate(e.x,e.y);
+    if(e.stage==='egg'){
+      g.fillStyle='#e6dd9f';ellipse(g,0,0,1.6,2);g.fill();
+    }else if(e.stage==='larva'){
+      const size=clamp(.55+e.age/(DAY*4),.55,1.25);
+      g.scale(size,size);
+      for(let i=0;i<7;i++){g.fillStyle=i%2?'#77934b':'#a5b85a';ellipse(g,(i-3)*1.7,Math.sin(e.age*5-i*.7)*.8,1.5,1.7);g.fill();}
+      g.fillStyle='#414b28';ellipse(g,5.5,0,1.4,1.5);g.fill();
+    }else{
+      g.strokeStyle='#a9a17b';g.lineWidth=.5;g.beginPath();g.moveTo(0,-3);g.lineTo(0,0);g.stroke();
+      g.fillStyle='#77945a';ellipse(g,0,3,2,4);g.fill();
+      g.fillStyle='#c1c787';ellipse(g,-.6,2, .5,2.4);g.fill();
+    }
+    g.restore();
   }
 
   // ---------- controle biológico: pulgões e joaninhas ----------
@@ -1473,6 +1541,8 @@ const ECO = (() => {
     pits = pits.filter(p => !p.gone);
     for (const s of swarms) updateSwarm(s, dt);
     swarms = swarms.filter(s => !s.gone);
+    for(const e of butterflyBrood)updateButterflyBrood(e,dt);
+    butterflyBrood=butterflyBrood.filter(e=>!e.gone);
     for(const b of butterflies)updateButterfly(b,dt);
     butterflies=butterflies.filter(b=>!b.gone);
     updateAphids(dt);
@@ -1531,6 +1601,7 @@ const ECO = (() => {
     for (const h of hoppers) if (h.x > V.x0 - 15*hopperDrawScale(h.kind) && h.x < V.x1 + 15*hopperDrawScale(h.kind)) drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));
     for(const p of plants)if(p.aphids&&p.x*CS>V.x0-100&&p.x*CS<V.x1+100)drawAphids(g,p,t);
     for(const l of ladybugs)if(l.x>V.x0-20&&l.x<V.x1+20&&l.y>V.y0-20&&l.y<V.y1+20)drawFocusedObject(g,l,layer=>drawLadybug(layer,l,t));
+    for(const e of butterflyBrood)if(e.x>V.x0-15&&e.x<V.x1+15&&e.y>V.y0-15&&e.y<V.y1+15)drawButterflyBrood(g,e);
     for(const b of butterflies)if(b.x>V.x0-25&&b.x<V.x1+25&&b.y>V.y0-25&&b.y<V.y1+25)drawButterfly(g,b,t);
     for (const s of swarms) drawFocusedObject(g,s,layer=>drawSwarm(layer,s, t));
   }
@@ -1555,12 +1626,13 @@ const ECO = (() => {
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
       swarms: swarms.map(s => [Math.round(s.x), Math.round(s.life)]),
       plantEcology:plants.filter(p=>p.aphids||p.attractCooldown||p.aphidSafeUntil||p.ladyT).map(p=>[p.x,p.aphids||[],p.aphidBirth||0,p.aphidEaten||0,p.attractUntil||0,p.attractCooldown||0,p.attractCheck||0,p.aphidSafeUntil||0,p.ladyT||0]),
-      butterflies:butterflies.filter(b=>!b.gone).map(b=>[b.x,b.y,b.life,b.palette,b.scale,b.phase]),
+      butterflies:butterflies.filter(b=>!b.gone).map(b=>[b.x,b.y,b.life,b.palette,b.scale,b.phase,b.layAt||0,b.pollinateAt||0]),
+      butterflyBrood:butterflyBrood.filter(e=>!e.gone).map(e=>[e.p.x,e.i,e.stage,e.left,e.palette,e.phase,e.age]),
       ladybugs:ladybugs.filter(l=>l.state!=='leave'&&plants.includes(l.p)).map(l=>[l.p.x,l.li,Math.max(0,Math.round(l.life))]),
     };
   }
   function reset() {
-    worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = []; butterflies = [];
+    worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = []; butterflies = []; butterflyBrood = [];
     C = null; checkT = 0; choreT = 0; slowT = 0;
   }
   // d pode faltar (saves antigos); off/mapI convertem coordenadas de mundos menores
@@ -1584,11 +1656,17 @@ const ECO = (() => {
   }
 
   function loadPlantEcology(d,off=0){
-    for(const row of (Array.isArray(d?.butterflies)?d.butterflies:[]).slice(0,3)){
-      if(!Array.isArray(row)||row.length!==6||!row.every(Number.isFinite))continue;
-      const [x,y,life,palette,scale,phase]=row;if(life<=0)continue;
-      const b={kind:'borboleta',x:clamp(x+off*CS,CS*2,WW-CS*2),y,life:Math.min(life,DAY*4),palette:clamp(Math.floor(palette),0,BUTTERFLY_COLORS.length-1),scale:clamp(scale,.88,1.12),phase,t:0,vx:0,vy:0,state:'fly',dir:1};
+    for(const row of (Array.isArray(d?.butterflies)?d.butterflies:[]).slice(0,4)){
+      if(!Array.isArray(row)||(row.length!==6&&row.length!==8)||!row.every(Number.isFinite))continue;
+      const [x,y,life,palette,scale,phase,layAt=0,pollinateAt=0]=row;if(life<=0)continue;
+      const b={kind:'borboleta',x:clamp(x+off*CS,CS*2,WW-CS*2),y,life:Math.min(life,DAY*8),layAt,pollinateAt,palette:clamp(Math.floor(palette),0,BUTTERFLY_COLORS.length-1),scale:clamp(scale,.88,1.12),phase,t:0,vx:0,vy:0,state:'fly',dir:1};
       b.y=clamp(b.y,groundAt(colOf(b.x))-180,groundAt(colOf(b.x))-2);butterflyDestination(b);butterflies.push(b);
+    }
+    for(const row of (Array.isArray(d?.butterflyBrood)?d.butterflyBrood:[]).slice(0,6)){
+      if(!Array.isArray(row))continue;const [x,i,stage,left,palette,phase,age]=row;
+      if(![x,i,left,palette,phase,age].every(Number.isFinite)||!['egg','larva','pupa'].includes(stage))continue;
+      const p=plants.find(p=>p.x===x+off);if(!p?.leaves[i])continue;const q=leafWorld(p,p.leaves[i]);
+      butterflyBrood.push({kind:'borboleta',p,i,stage,left:clamp(left,0,DAY*5),palette:clamp(Math.floor(palette),0,BUTTERFLY_COLORS.length-1),phase,age:Math.max(0,age),x:q.x,y:q.y});
     }
     for(const row of (Array.isArray(d?.plantEcology)?d.plantEcology:[]).slice(0,40)){
       if(!Array.isArray(row)||!Array.isArray(row[1]))continue;const [x,counts,birth,eaten,until,cd,check,safe,lady]=row,p=plants.find(p=>p.x===x+off);if(!p)continue;
@@ -1623,6 +1701,7 @@ const ECO = (() => {
       for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:(h.kind==='grilo'?'Grilo':'Gafanhoto')+(h.feeding?' comendo folhas':''),icon:h.kind,priority:h.feeding?3:1});
       for(const p of aphidPlants()){const li=aphidLeaf(p),q=li>=0?leafWorld(p,p.leaves[li]):plantBase(p);marks.push({item:p,x:q.x,y:q.y,label:'Infestação de pulgões',icon:'attention',priority:2,plant:true});}
       for(const l of ladybugs)if(l.state!=='leave')marks.push({item:l,x:l.x,y:l.y,label:'Joaninha',icon:'ladybug',priority:1});
+      for(const e of butterflyBrood)marks.push({item:e,x:e.x,y:e.y,label:({egg:'Ovo de borboleta',larva:'Lagarta',pupa:'Crisálida'})[e.stage],icon:'attention',priority:1});
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
