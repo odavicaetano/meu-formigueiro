@@ -1247,8 +1247,9 @@ function buildQuickMenu() {
     ['sep'],
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
-  $('quickMenu').innerHTML = items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
+  $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div>'+items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
     `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span></button>`).join('');
+  $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
     if (q === 'achievements') openAchievements(); else if (q === 'diary') openDiary(); else if (q === 'report') openReport(); else if (q === 'account') openAccount();
@@ -1260,7 +1261,7 @@ function openQuickMenu() {
   refreshAccountBtn();
   const m = $('quickMenu'); m.hidden = false; m.inert=false; requestAnimationFrame(() => {if($('btnMenu').getAttribute('aria-expanded')==='true')m.classList.add('open');});
   $('btnMenu').setAttribute('aria-expanded', 'true'); $('btnMenu').classList.add('on');
-  const first = m.querySelector('button'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
+  const first = m.querySelector('[data-q]'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
 }
 function closeQuickMenu() {
   const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
@@ -1373,7 +1374,7 @@ function showInspect(a) {
   const carry = { morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
   const days = (a.age / DAY).toFixed(1);
   const depth = depthCm(cy(a.ci));
-  if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="mini" id="inspClose" aria-label="Fechar">${mi('close')}</button>`; el.dataset.id = a.id; $('inspClose').onclick = hideInspect; }
+  if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="cozy-close" id="inspClose" aria-label="Fechar" title="Fechar">${cozyCloseSVG}</button>`; el.dataset.id = a.id; $('inspClose').onclick = ()=>{audioInit();sfx('menuWood');hideInspect();}; }
   el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}`;
   antThumb(el.querySelector('canvas'), a);
 }
@@ -1433,19 +1434,32 @@ function revoada() {
 }
 
 // ---------- modais ----------
+const cozyCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+function installModalClose(sheet){
+  let b=sheet.querySelector('#mClose');
+  if(b&&b.closest('.rp-head,.howto')){
+    b.classList.add('cozy-close');b.innerHTML=cozyCloseSVG;b.setAttribute('aria-label','Fechar');b.title='Fechar';b.onclick=closeModal;return;
+  }
+  if(b){const parent=b.parentElement;b.remove();if(parent.classList.contains('actions')&&!parent.children.length)parent.remove();}
+  else{b=document.createElement('button');b.id='mClose';}
+  b.type='button';b.className='cozy-close';b.innerHTML=cozyCloseSVG;b.setAttribute('aria-label','Fechar');b.title='Fechar';b.onclick=closeModal;
+  const h=sheet.querySelector('.restore-heading,.achievement-heading,h2');
+  const row=document.createElement('div');row.className='cozy-modal-head';
+  if(h){h.before(row);row.append(h,b);}else{row.append(b);sheet.prepend(row);}
+}
 let modalCloseTimer=null;
 function openModal(html, onReady) {
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
   sheet.classList.remove('wide','rp-sheet');
-  sheet.innerHTML=html;modal.hidden=false;
+  sheet.innerHTML=html;installModalClose(sheet);modal.hidden=false;
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
 }
 function closeModal(){
   const modal=$('modal'),sheet=$('sheet');
-  if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing'))return;
+  if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing')||$('mClose')?.disabled)return;
   audioInit();sfx('menuWood');
   modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
   const finish=()=>{
@@ -1469,7 +1483,7 @@ function openTasks() {
 }
 
 
-function openSlotImport(slot) {
+function openSlotImport(slot, autoPick = false) {
   const playing=S.mode==='play';
   if(playing && slot!==SLOTS.current) return;
   if(playing && !S.paused) { S.paused=true; S.modalPaused=true; }
@@ -1480,11 +1494,11 @@ function openSlotImport(slot) {
     <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
     ${replacing?`<div class="restore-warning"><strong>Substituição do progresso</strong><p>Se você importar o save, os dados atuais deste formigueiro serão substituídos pelo progresso do arquivo. Exporte uma cópia antes, caso queira preservar a versão atual.</p></div><button class="restore-export" id="restoreExport">${mi('download')} Exportar uma cópia do save atual</button>`:'<p>Escolha um backup do Meu Formigueiro para continuar sua colônia neste espaço.</p>'}
     <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo de backup">
-    <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Escolher arquivo</b><small>Arquivo de progresso do jogo</small></span></button>
+    <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Importar save</b><small>Selecionar um backup neste aparelho</small></span></button>
     <div id="restorePreview" class="restore-preview" hidden></div>
     ${replacing?'<label class="restore-confirm" id="restoreConfirmRow" hidden><input type="checkbox" id="restoreConfirm"> <span>Confirmo que desejo substituir o progresso atual.</span></label>':''}
     <p id="restoreMsg" class="form-msg" role="status"></p>
-    <div class="actions"><button id="mClose">Cancelar</button><button class="primary" id="restoreApply" disabled>${replacing?'Substituir save':'Importar save'}</button></div>
+    <div class="actions"><button id="mClose">Cancelar</button><button class="primary" id="restoreApply" disabled>${replacing?'Substituir save':'Confirmar importação'}</button></div>
   </div>`,()=>{
     const file=$('restoreFile'), choose=$('restoreChoose'), apply=$('restoreApply'), msg=$('restoreMsg'), preview=$('restorePreview'), cancel=$('mClose'), confirm=$('restoreConfirm'), exp=$('restoreExport');
     let raw=null, seq=0, busy=false;
@@ -1546,6 +1560,7 @@ function openSlotImport(slot) {
         S.restoreBusy=false; say(e.message||'Não foi possível importar.');busy=false;choose.disabled=false;cancel.disabled=false;file.disabled=false;if(confirm)confirm.disabled=false;if(exp)exp.disabled=false;sync();
       }
     };
+    if(autoPick)file.click();
   });
 }
 
@@ -1560,7 +1575,7 @@ function openSaveTransfer() {
       <div class="restore-warning"><strong>Atenção</strong><p>Ao importar um save, o progresso atual será substituído pelo progresso do arquivo.</p></div>
       <p class="form-msg" id="saveTransferMsg" role="status"></p><div class="actions"><button id="mClose">Fechar</button></div></div>`,()=>{
       $('mClose').onclick=closeModal;
-      $('currentImport').onclick=()=>openSlotImport(SLOTS.current);
+      $('currentImport').onclick=()=>openSlotImport(SLOTS.current,true);
       const b=$('currentExport'), msg=$('saveTransferMsg');
       b.onclick=async()=>{b.disabled=true;try{
         const fresh=saveGame(); if(!fresh)throw Error('Não foi possível salvar o progresso atual.');
@@ -1571,53 +1586,25 @@ function openSaveTransfer() {
       }catch(e){msg.textContent=e.message||'Não foi possível exportar.';msg.className='form-msg alert';}finally{b.disabled=false;}};
     });return;
   }
-  const list = SLOTS.list(), occupied=list.filter(s=>!s.empty), empty=list.filter(s=>s.empty);
-  openModal(`<h2>Importar e exportar saves</h2><p class="small-note">Guarde uma cópia do seu formigueiro e leve seu progresso para outro aparelho. O arquivo não inclui dados da sua conta.</p>
-    <h3>Exportar save</h3>
-    ${occupied.length ? `<label class="field">Formigueiro<select id="saveExportSlot">${occupied.map(s=>`<option value="${s.slot}" ${s.slot===SLOTS.current?'selected':''}>${esc(s.name)} · Dia ${s.day||1}</option>`).join('')}</select></label><button id="saveExportBtn" class="primary">${mi('download')} Exportar save</button>` : '<p>Nenhum save para exportar.</p>'}
-    <h3>Importar save</h3>
-    ${empty.length ? `<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><label class="field">Arquivo de backup<input type="file" id="saveFile" accept=".json,application/json"></label><p id="savePreview" class="small-note"></p><button id="saveImportBtn" disabled>${mi('import')} Importar save</button>` : '<p>Todos os espaços estão ocupados. Exporte um backup antes de liberar um espaço. Nenhum save será sobrescrito.</p>'}
-    <p class="form-msg" id="saveTransferMsg" aria-live="polite"></p><div class="actions"><button id="mClose">Fechar</button></div>`,()=>{
-    const msg=$('saveTransferMsg');
-    const say=(s,ok=false)=>{msg.textContent=s;msg.className='form-msg '+(ok?'good':'alert');};
-    $('mClose').onclick=closeModal;
-    if($('saveExportBtn')) {
-      const b=$('saveExportBtn'), select=$('saveExportSlot');
-      b.onclick=async()=>{
-        b.disabled=true;
-        try {
-          const slot=+select.value, fresh=playing&&slot===SLOTS.current?saveGame():null;
-          if(playing&&slot===SLOTS.current&&!fresh) throw Error('Não foi possível salvar o progresso atual.');
-          const backup=await SLOTS.exportBackup(slot,fresh);
-          const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
-          const a=document.createElement('a'); a.href=url; a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';
-          document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
-          say('Backup preparado para download.',true);
-        } catch(e){say(e.message||'Não foi possível exportar o save.');}
-        finally {b.disabled=false;}
-      };
-    }
-    const file=$('saveFile'), b=$('saveImportBtn');
-    if(file&&b){
-      let raw=null, seq=0; const preview=$('savePreview'), dest=$('saveImportSlot');
-      file.onchange=async()=>{
-        const id=++seq; raw=null;b.disabled=true;preview.textContent='';
-        const f=file.files[0];if(!f)return;
-        try{
-          if(f.size>2000000)throw Error('Arquivo de backup muito grande.');
-          const data=await f.text();if(id!==seq)return;
-          const p=SLOTS.parseBackup(data);raw=data;
-          preview.textContent=p.name+' · Dia '+p.day+' · '+p.ants+' formigas'; b.disabled=false;say('');
-        }catch(e){if(id===seq)say(e.message||'Arquivo inválido.');}
-      };
-      b.onclick=async()=>{
-        if(!raw)return; b.disabled=true;file.disabled=true;dest.disabled=true;
-        try{
-          const result=await SLOTS.importBackup(+dest.value,raw);MENU.render();
-          if($('saveTransferMsg')===msg){closeModal();openSaveTransfer();const m=$('saveTransferMsg');m.textContent=result.pending?'Importado neste aparelho. A nuvem será sincronizada quando possível.':'Formigueiro importado com sucesso!';m.className='form-msg good';}
-        }catch(e){say(e.message||'Não foi possível importar.');b.disabled=false;file.disabled=false;dest.disabled=false;}
-      };
-    }
+  const list=SLOTS.list(),occupied=list.filter(s=>!s.empty),empty=list.filter(s=>s.empty);
+  openModal(`<div class="restore-dialog backup-home">
+    <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>Saves</h2><p class="small-note">Importar e exportar backups</p></div></div>
+    <p class="small-note">Guarde uma cópia do seu formigueiro. O arquivo contém apenas o progresso do jogo, sem os dados da sua conta.</p>
+    ${occupied.length?`<label class="field">Formigueiro<select id="saveExportSlot">${occupied.map(s=>`<option value="${s.slot}" ${s.slot===SLOTS.current?'selected':''}>${esc(s.name)} · Dia ${s.day||1}</option>`).join('')}</select></label><button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia neste aparelho.</small></span></button>`:'<button class="restore-picker" id="currentExport" disabled>'+mi('download')+'<span><b>Exportar save</b><small>Nenhum save disponível.</small></span></button>'}
+    ${empty.length?`<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Selecionar um backup neste aparelho.</small></span></button>`:'<button class="restore-picker" id="currentImport" disabled>'+mi('import')+'<span><b>Importar save</b><small>Nenhum espaço vazio disponível.</small></span></button><p class="small-note">Você pode restaurar um espaço ocupado pelas configurações do próprio save.</p>'}
+    <p class="form-msg" id="saveTransferMsg" role="status"></p></div>`,()=>{
+    const msg=$('saveTransferMsg'),b=$('currentExport'),imp=$('currentImport');
+    const say=(text,ok=false)=>{msg.textContent=text;msg.className='form-msg '+(ok?'good':'alert');};
+    if(occupied.length)b.onclick=async()=>{
+      b.disabled=true;
+      try{
+        const backup=await SLOTS.exportBackup(+$('saveExportSlot').value,null);
+        const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
+        const a=document.createElement('a');a.href=url;a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';
+        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say('Backup preparado para download.',true);
+      }catch(e){say(e.message||'Não foi possível exportar o save.');}finally{b.disabled=false;}
+    };
+    if(empty.length)imp.onclick=()=>openSlotImport(+$('saveImportSlot').value,true);
   });
 }
 
@@ -1657,11 +1644,10 @@ function openSettings() {
   <label>Destacar trilhas de feromônio <input type="checkbox" id="sTrail" ${S.showTrail ? 'checked' : ''}></label>
   <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
   <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
-  <div class="actions"><button id="sErase">Apagar progresso</button><button class="primary" id="mClose">Concluir</button></div>`, () => {
+  `, () => {
     $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
-    $('sErase').onclick = () => { if (confirm('Apagar os formigueiros guardados só neste aparelho (sem conta)? Isso não pode ser desfeito.')) { for (let s = 1; s <= 3; s++) localStorage.removeItem('mf-espaco-convidado-' + s); location.reload(); } };
     $('mClose').onclick = closeModal;
   });
 }
