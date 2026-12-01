@@ -2037,13 +2037,13 @@ function nestInfo(o){
     if(!brood.includes(b)||b.dead)return null;
     o.i=b.ci;
     const names={egg:'Ovo',larva:'Larva',pupa:'Pupa'},duration=({egg:24,larva:30,pupa:24}[b.type])*(1+clamp((b.ox||0)/3,-1,1)*.16),speed=(world.room[b.ci]===ROOM_NURSERY?1:.6)*(colony.founding?1.6:1);
-    const stalled=b.carried||b.type==='larva'&&(b.hunger>=1.2||b.t>=duration&&b.fed<2);
+    const stalled=b.carried||b.type==='larva'&&(b.hunger>=1.2||b.fed<2)||b.type==='pupa'&&ants.length>=MAX_ANTS;
     const left=Math.max(0,(duration-b.t)/speed,b.type==='pupa'?((colony.nextEmergenceAt||0)-colony.time):0);
-    return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?'Aguardando alimentação':b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?'Recebe alimento das operárias até se transformar em pupa.':'Última etapa antes do nascimento de uma formiga adulta.',detail:depthCm(cy(b.ci))+' cm · '+(stalled?'Tempo depende dos cuidados':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
+    return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?(b.type==='pupa'?'Aguardando espaço na colônia':'Aguardando alimentação'):b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?'Recebe alimento das operárias até se transformar em pupa.':'Última etapa antes do nascimento de uma formiga adulta.',detail:depthCm(cy(b.ci))+' cm · '+(stalled?'Tempo depende das condições':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
   }
   if(o.kind==='reproPupa'){
     if(!reproductives.includes(b)||b.state!=='pupa')return null;
-    return {title:'Pupa reprodutiva',icon:'egg',role:b.sex==='M'?'Futuro bitu':'Futura içá',action:'Metamorfose',desc:'Está desenvolvendo o corpo e as asas para a próxima revoada.',detail:loc+' · '+nestTime(b.hatchAt-colony.time)+' para emergir',metrics:[['Desenvolvimento',100-clamp((b.hatchAt-colony.time)/80,0,1)*100,'energy']],art:'pupa'};
+    return {title:'Pupa reprodutiva',icon:'egg',role:b.sex==='M'?'Futuro bitu':'Futura içá',action:'Metamorfose',desc:'Está desenvolvendo o corpo e as asas para a próxima revoada.',detail:loc+' · '+nestTime(b.hatchAt-colony.time)+' para emergir',metrics:[['Desenvolvimento',clamp((colony.time-b.pupaAt)/Math.max(1,b.hatchAt-b.pupaAt),0,1)*100,'energy']],art:'pupa'};
   }
   if(o.kind==='leaf'){
     if(!(colony.leafCulture||[]).includes(b))return null;
