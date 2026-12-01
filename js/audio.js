@@ -65,7 +65,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120, uiDrop: 100, uiPaper: 100 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
@@ -130,6 +130,7 @@ function sfx(kind) {
     case 'leaf': for (let k = 0; k < 5; k++) noiseBurst(0.07, rr(2500, 4500), 0.03); tone(520, 0.12, 'sine', 0.05, 180); break;
     case 'rainpour': noiseBurst(1.6, 2200, 0.09); break;
     case 'cricket': cricket(); break;
+    case 'cricketTap': cricket(false); break;
     case 'sprout': tone(330, 0.1, 'sine', 0.1, 400); tone(660, 0.18, 'triangle', 0.06, 300, 0.08); break;
   }
 }
@@ -158,4 +159,11 @@ function bemtevi() {
   syl(0.33, 0.46, 3000, 3950, 2450, 0.19);  // viiii
 }
 function chirp() { const f = rr(2400, 3600); tone(f, 0.09, 'sine', 0.05, 900, 0, true); tone(f * 0.85, 0.12, 'sine', 0.05, -500, 0.12, true); }
-function cricket() { const f = rr(4200, 4800); for (let k = 0; k < 3; k++) tone(f, 0.03, 'sine', 0.018, 0, k * 0.05, true); }
+function cricket(ambient=true) {
+  const f=rr(4200,4800),groups=ambient?1:2;
+  for(let n=0;n<groups;n++)for(let k=0;k<3;k++){
+    const at=n*.22+k*.045;
+    tone(f+rr(-60,60),.032,'sine',ambient?.018:.047,-80,at,ambient);
+    if(!ambient)tone(f*.5,.025,'triangle',.008,0,at,false);
+  }
+}
