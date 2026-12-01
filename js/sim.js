@@ -653,13 +653,13 @@ function restAI(a,dt){
   if(!v.arrived){
     const f=travelField(v.cell);if(!f){endRest(a);return false;}
     const r=follow(a,dt,f,.8);if(r===2){endRest(a);return false;}
-    if(r===1){v.arrived=true;v.until=colony.time+rr(9,19);a.wp=false;a.tap=true;recordEcoAchievement('restVisits');
+    if(r===1){v.arrived=true;v.until=colony.time+rr(9,19);a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;recordEcoAchievement('restVisits');
       if(colony.time>=(colony.restNoticeAt||0)){
         toast('Algumas formigas encontraram um cantinho tranquilo para descansar.','',5,a,'rest');
         colony.restNoticeAt=colony.time+DAY*2;
       }
     }
-  }else{a.wp=false;a.moving=false;a.tap=Math.sin(colony.time*1.7+a.id)>0.88;}
+  }else{a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;}
   return true;
 }
 function updateRestVisits(){
@@ -754,7 +754,7 @@ function updateAnt(a, dt) {
   if(restAI(a,dt))return;
   if(royalWorkerAI(a,dt))return;
   const b=brainOf(a);
-  if(b.microRestUntil>colony.time){if(a.job==='idle'&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)){a.moving=false;return;}b.microRestUntil=0;}
+  if(b.microRestUntil>colony.time){if(a.job==='idle'&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)){a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;return;}b.microRestUntil=0;}
   switch (a.job) {
     case 'queen': return queenAI(a, dt);
     case 'forage': return forageAI(a, dt);
@@ -881,7 +881,12 @@ function queenAI(a, dt) {
     }
     const center=a.royalCenter, distance=Math.abs(cx(center)-cx(a.ci))+Math.abs(cy(center)-cy(a.ci));
     if(distance>1){const route=travelField(center);if(route&&route[a.ci]!==UNREACH)follow(a,dt,route,.8);}
-    else if(a.wp){if(stepMove(a,dt,.35))onCellEnter(a);}
+    else if(a.wp){if(!colony.founding){a.royalActivity='Ajustando posição';a.royalActivityUntil=colony.time+.4;}if(stepMove(a,dt,.35))onCellEnter(a);}
+    else if(!colony.founding&&colony.time>=(a.royalMoveAt??(a.royalMoveAt=colony.time+rr(12,20)))&&a.royalActivity==='Em repouso'){
+      a.royalMoveAt=colony.time+rr(18,32);
+      const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.chamberAt[i]===world.chamberAt[a.ci]&&world.water[i]<.15&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);
+      if(opts.length){setWp(a,pick(opts));a.royalActivity='Ajustando posição';a.royalActivityUntil=colony.time+.4;}
+    }
     else if(colony.founding&&Math.random()<dt*.7){const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.water[i]<.25&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);if(opts.length)setWp(a,pick(opts));}
   }else if(colony.founding)wander(a,dt*.5,ROOM_ROYAL);
   if(colony.layT>0)return;
