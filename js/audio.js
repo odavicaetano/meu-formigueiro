@@ -103,7 +103,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
@@ -128,6 +128,13 @@ function sfx(kind) {
       tone(f,.15,'sine',.068,350);
       tone(f+330,.15,'sine',.040,-180,.10);
       tone((f+330)*2,.10,'sine',.008,-260,.10);
+      break;
+    }
+    // Resposta descendente ao assovio de abertura, curta e delicada.
+    case 'antWhistleClose': {
+      const f=rr(970,1050);
+      tone(f,.14,'sine',.047,-190);
+      tone(f-210,.15,'sine',.032,-280,.075);
       break;
     }
     // Quatro assinaturas originais, curtas, com o volume global do jogo.
