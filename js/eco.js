@@ -544,7 +544,7 @@ const ECO = (() => {
     const p = pick(cand), col = clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4);
     if (isHoleCol(col)) return false;
     spiders.push({ kind: 'spider', col, plantX: p.x, x: col * CS + 4, y: groundAt(col) - 12, hp: large?26:5, max: large?26:5, large, state: large?'lurk':'build', web: 0, captures: 0, life: DAY * rr(0.8, 1.4), t: 0, marked: 0, dir: Math.random() < 0.5 ? -1 : 1, ci: surfCell(col), dmg: large?1.5:0.5 });
-    unlockFact('aranha');
+    unlockFact('aranha');if(large)unlockFact('aranhalobo');
     toast(large?'Uma aranha-lobo apareceu perto da trilha. É uma caçadora resistente: toque nela para reunir defensoras.':'Uma pequena aranha montou teia perto de uma planta. Formigas sozinhas por ali correm perigo: toque nela para chamar as defensoras.', 'alert',0,spiders[spiders.length-1]);
     log(large?'uma aranha-lobo apareceu perto da trilha':'uma aranha montou teia perto da trilha');
     return true;
@@ -556,7 +556,7 @@ const ECO = (() => {
       s.exitT=(s.exitT||0)+dt;if(s.exitT>8)s.gone=true;
       return;
     }
-    if(s.large&&!s.strike&&s.marked<=0){s.roamAt=(s.roamAt||0)-dt;if(s.roamAt<=0){s.roamAt=rr(5,10);s.dir=Math.random()<.5?-1:1;}s.x=clamp(s.x+s.dir*dt*5,CS*3,WW-CS*4);s.col=colOf(s.x);}
+    if(s.large&&!s.strike&&s.marked<=0){s.roamAt=(s.roamAt||0)-dt;if(s.roamAt<=0){s.roamAt=rr(5,10);s.dir=Math.random()<.5?-1:1;}s.roamX=clamp((s.roamX??s.x)+s.dir*dt*5,CS*3,WW-CS*4);s.x=s.roamX;s.col=colOf(s.roamX);}
     s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
     s.y = groundAt(s.col) - 6 - s.web * 8;
     if (s.state === 'build') { s.web = Math.min(1, s.web + dt / 12); if (s.web >= 1) s.state = 'lurk'; }
@@ -1461,7 +1461,7 @@ const ECO = (() => {
   //  INTERAÇÃO (prioridade sobre a ferramenta selecionada)
   // =====================================================================
   function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
-  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const gy=groundAt(s.col),x=s.large?s.x:(s.plantX*CS+4+s.col*CS+4)/2,y=s.large?gy-5:gy-12+(s.fight||0)*9;if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
+  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const gy=groundAt(s.col),x=s.large?(s.roamX??s.x):(s.plantX*CS+4+s.col*CS+4)/2,y=s.large?gy-5:gy-12+(s.fight||0)*9;if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
   function branchHit(b, x, y, r) {
     if (b.state !== 'rest' || !b.cells.length) return false;
     let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
@@ -1668,7 +1668,7 @@ const ECO = (() => {
       v: 1,
       worms: worms.filter(w => w.state !== 'gone').map(w => [Math.round(w.x), Math.round(w.y), +w.h.toFixed(2), w.hp, w.state, Math.round(w.life),w.dug||0,w.blocked||0]),
       hoppers: hoppers.filter(h=>!h.gone).map(h => [h.kind, Math.round(h.x), Math.round(h.life),h.hp??h.max??5.5,h.meals||0,h.leaving?1:0]),
-      spiders: spiders.filter(s => s.state !== 'leave').map(s => [s.col, s.plantX, +s.hp.toFixed(1), +s.web.toFixed(2), s.captures, Math.round(s.life),s.large?1:0,Math.round(s.x)]),
+      spiders: spiders.filter(s => s.state !== 'leave').map(s => [s.col, s.plantX, +s.hp.toFixed(1), +s.web.toFixed(2), s.captures, Math.round(s.life),s.large?1:0,Math.round(s.roamX??s.x)]),
       branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
       swarms: swarms.map(s => [Math.round(s.x), Math.round(s.life)]),
