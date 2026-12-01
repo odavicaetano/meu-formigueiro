@@ -35,6 +35,11 @@ function groundSmooth(x) {
 const MOUND_RGB = [184, 96, 52];
 
 function initArt() {
+  if(!ART.paper)ART.paper=buildPaper();
+}
+// Recursos estáticos, preparados em etapas sem tocar no estado da colônia.
+function prepareArtBuffers(){
+  if(ART.waterImg)return;
   ART.soil = makeCanvas(WW, WH); ART.inter = makeCanvas(512, 512);
   ART.mask = makeCanvas(WW, WH); ART.comp = makeCanvas(WW, WH);
   ART.sg = ART.soil.getContext('2d'); ART.ig = ART.inter.getContext('2d');
@@ -46,9 +51,20 @@ function initArt() {
   ART.waterC = makeCanvas(GW, GH); ART.wg = ART.waterC.getContext('2d');
   ART.waterImg = ART.wg.createImageData(GW, GH);
   ART.dirty = null;
-  buildSkyArt();
-  buildSprites();
-  ART.paper = buildPaper();
+}
+function ensureGameArt(){
+  prepareArtBuffers();
+  if(!ART.hills)buildSkyArt();
+  if(!ART.fungus)buildSprites();
+}
+let artWarmRunning=false;
+function warmGameArt(){
+  if(artWarmRunning||ART.waterImg&&ART.hills&&ART.fungus)return;
+  artWarmRunning=true;
+  const steps=[prepareArtBuffers,()=>{if(!ART.hills)buildSkyArt();},()=>{if(!ART.fungus)buildSprites();}];
+  const schedule=fn=>{if(typeof requestIdleCallback==='function')requestIdleCallback(fn,{timeout:800});else requestAnimationFrame(()=>setTimeout(fn,0));};
+  const next=()=>{if(!steps.length){artWarmRunning=false;return;}try{steps.shift()();}catch(e){artWarmRunning=false;return;}schedule(next);};
+  schedule(next);
 }
 
 // ---------- solo ----------
