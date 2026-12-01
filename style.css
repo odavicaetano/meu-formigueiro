@@ -1261,5 +1261,5 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 @media(prefers-reduced-motion:reduce){#hudStatPanel .stat-pop-details,#hudStatPanel.expanded .stat-pop-details{transition:none}}
 
 /* Operária animada no cadastro: mesma arte do jogo, sem folha e sem alterar a altura dos campos. */
-#sheet .account-user-ant{display:block;width:28px;height:19px;flex:0 0 28px;object-fit:contain;pointer-events:none}
-#sheet .cloud-account button .account-user-ant{width:30px;height:20px;flex-basis:30px}
+#sheet .account-user-ant{display:block;width:34px;height:23px;flex:0 0 34px;object-fit:contain;pointer-events:none}
+#sheet .cloud-account button .account-user-ant{width:35px;height:23px;flex-basis:35px}
