@@ -65,13 +65,17 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120, uiDrop: 100, uiPaper: 100 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
+    case 'uiDrop':
+      tone(570,.095,'sine',.045,300); tone(900,.075,'sine',.017,-140,.045); break;
+    case 'uiPaper':
+      noiseBurst(.045,1800,.018); tone(430,.085,'sine',.032,95); break;
     // Toque seco de madeira macia: ataque curto e duas ressonâncias amortecidas.
     case 'menuWood':
       noiseBurst(.055, 1150, .065); tone(245,.085,'sine',.12,-65);
