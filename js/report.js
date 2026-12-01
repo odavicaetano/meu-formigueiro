@@ -28,7 +28,7 @@ const SEASON_IC = {
 };
 const seasonSvg = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SEASON_IC[id]}</svg>`;
 
-const DEATH_LABEL = { velhice: 'Velhice', fome: 'Fome', 'pássaro': 'Pássaros', luta: 'Combate', aranha: 'Aranhas', 'formiga-leão': 'Formiga-leão', alagamento: 'Alagamento (cria)', outras: 'Outras causas' };
+const DEATH_LABEL = { velhice: 'Velhice', fome: 'Fome', 'pássaro': 'Pássaros', luta: 'Combate', correicao:'Formigas-correição', ataque:'Ataques inimigos', aranha: 'Aranhas', 'formiga-leão': 'Formiga-leão', alagamento: 'Alagamento (cria)', outras: 'Outras causas' };
 
 function popChartSvg(hist) {
   const pts = hist.slice();
@@ -87,6 +87,7 @@ function openReport() {
       <div class="rp-pills rp-pills-2">${pill('nascimentos', nf(colony.born || 0))}${pill('mortes', nf(colony.deaths || 0))}${pill('maior população', nf(st.peakPop))}${pill('gerações', st.generations)}</div>
     </section>
     <section class="rp-card">${popChartSvg(colony.popHist)}</section>
+    ${(st.offlineAttacks||0)>0?`<h3>Durante sua ausência</h3><section class="rp-card"><div class="rp-pills rp-pills-2">${pill('ataques',nf(st.offlineAttacks))}${pill('baixas em ataques',nf(st.offlineAttackLosses||0))}</div></section>`:''}
     ${deaths.length ? `<h3>Causas de morte</h3><section class="rp-card rp-deaths">${deaths.map(([k, n]) => `<div class="rp-drow"><span>${k === '_antes' ? 'Antes do registro' : DEATH_LABEL[k] || k}</span><div class="rp-dbar"><i style="width:${Math.max(4, n / dmax * 100)}%"></i></div><b>${n}</b></div>`).join('')}</section>` : ''}
     <h3>Histórico</h3>
     <section class="rp-grid">
