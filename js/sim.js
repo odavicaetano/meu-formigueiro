@@ -39,7 +39,7 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0); ecoFoes = []; patrolCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
+  trail.fill(0); ecoFoes = []; patrolCache=null; exitCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
   if (typeof ECO !== 'undefined') ECO.reset();
 }
 
@@ -159,6 +159,7 @@ function travelField(i){
   if(i<0||i>=NCELL||!world.walk[i])return null;
   if(travelVersion!==world.fieldsVer){travelFields.clear();travelVersion=world.fieldsVer;}
   let f=travelFields.get(i);
+  if(f){travelFields.delete(i);travelFields.set(i,f);return f;}
   if(!f){
     f=new Uint16Array(NCELL);bfs(f,j=>j===i);
     if(travelFields.size>=96)travelFields.delete(travelFields.keys().next().value);
@@ -166,9 +167,12 @@ function travelField(i){
   }
   return f;
 }
+let exitCache=null;
 function exitOptions(){
-  return world.entrances.map(x=>({x,i:idx(x,world.top[x]-1)}))
+  if(exitCache&&exitCache.ver===world.fieldsVer&&exitCache.time===colony.time)return exitCache.options;
+  const options=world.entrances.map(x=>({x,i:idx(x,world.top[x]-1)}))
     .filter(e=>world.walk[e.i]&&world.cell[e.i]===AIR&&world.cell[e.i+GW]===DUG&&world.walk[e.i+GW]);
+  exitCache={ver:world.fieldsVer,time:colony.time,options};return options;
 }
 function forageRole(a){const n=((a.id*37)%100+100)%100;return n<65?'collect':n<90?'scout':'alternate';}
 // Índices compartilhados por passo: evitam percorrer todas as formigas para cada operária.
