@@ -1250,6 +1250,12 @@ function updateWeather(dt) {
     ART.waterNeeds = true;
   }
 }
+function collectLandedSeed(seed){
+  if(seed.done)return false;
+  seed.done=true;
+  fx=fx.filter(f=>!((f.type==='dropping'&&f.sx===seed.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===seed.x)));
+  const p={x:seed.x,n:1,kind:'semente'};piles.push(p);return prioritizeFood(p);
+}
 function updateEvents(dt) {
   if (colony.founding) return;
   if (!colony.raid && colony.time > colony.nextRaid && ants.length >= 18 && world.entrances.length) startRaid();
@@ -1261,6 +1267,7 @@ function updateEvents(dt) {
   }
   updateCarcasses(dt);
   if (colony.sprouts && colony.sprouts.length) {
+    for(const s of colony.sprouts)if(s.collectRequested&&!s.done&&colony.time>=(s.readyAt||0))collectLandedSeed(s);
     for (const s of colony.sprouts) if (colony.time >= s.at && !s.done) {
       s.done = true;
       if (plants.length < 28 && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
