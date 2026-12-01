@@ -17,9 +17,9 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 // ---------- ícones ----------
 const ICON = {
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
-  dig: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/><circle class="dot" cx="15" cy="19" r="1"/><circle class="dot" cx="19" cy="15.5" r=".8"/>',
-  room: '<path class="f2" d="m4 19.2 9.6-9.6 2.2 2.2-9.6 9.6a1.55 1.55 0 0 1-2.2-2.2z"/><path d="m4 19.2 9.6-9.6 2.2 2.2-9.6 9.6a1.55 1.55 0 0 1-2.2-2.2z"/><path class="pick-metal" d="M3 5.9C7.9 2.1 13 2.5 17.4 6.6c3.9 3.7 5.1 8.7 3.1 13.2-1.3-4.7-3.9-8-7-10.7C10.2 6.3 6.7 5.4 3 5.9Z"/><path d="M3 5.9C7.9 2.1 13 2.5 17.4 6.6c3.9 3.7 5.1 8.7 3.1 13.2-1.3-4.7-3.9-8-7-10.7C10.2 6.3 6.7 5.4 3 5.9ZM12.4 6.2l4.1 3.8" stroke-width="1.55"/>',
-  fill: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/><path class="f2" d="M12.5 21.5q1.3-3.6 3.6-3.7 1.4-3.1 3.7-.7 1.4.6 2.2 4.4z"/><path d="M12.5 21.5q1.3-3.6 3.6-3.7 1.4-3.1 3.7-.7 1.4.6 2.2 4.4z" stroke-width="1.4"/><circle class="dot" cx="17.7" cy="19.7" r=".65"/>',
+  dig: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/>',
+  room: '<path class="pick-handle" d="M4 19.3 15.8 7.5a1.65 1.65 0 0 1 2.3 0l.35.35a1.65 1.65 0 0 1 0 2.3L6.65 22Z"/><path class="pick-head" d="M8.1 3.5C15.8 2.5 22 8.5 21.4 16.8l-1.15.1c-.8-4-2.4-6.1-4.6-8.2-2-2-4.5-3.2-7.65-4.1Z"/><path class="pick-socket" d="m14.1 6.9 3.35 3.3-1.35 1.4-3.4-3.4z"/>',
+  fill: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/><path class="soil-pile" d="M1.6 21.5c.6-1.8 1.6-2.6 3.2-2.7.7-1.5 2.2-2.2 3.7-1.5.8.3 1.1 1.1 1.6 1.6 1.4.1 2.1 1.1 2.6 2.6z"/>',
   leaf: '<path class="f" d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11Z"/><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l4.5-4.5M8.5 16.5C12 13 15.5 9 18 6.5M11 14l-.5-3.2M13.6 11.3l3 .4M12.3 12.7l-.3-.1"/>',
   water: '<path class="f" d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path class="drop" d="M8.6 17.5l-1 2.4M12.6 17.5l-1 2.4M16.6 17.5l-1 2.4"/>',
   plant: '<path class="f2" d="M3.5 21.5c1.6-2.7 4.7-4 8.5-4s6.9 1.3 8.5 4z"/><ellipse class="seed" cx="12" cy="18.4" rx="2.6" ry="1.7"/><path class="f" d="M12 12.6c-3.8 0-5.4-2.1-5.4-5.4 3.6 0 5.4 2 5.4 5.4z"/><path class="f" d="M12 11.2c0-3.3 1.7-5.4 5.4-5.4 0 3.3-1.8 5.4-5.4 5.4z"/><path d="M3.5 21.5c1.6-2.7 4.7-4 8.5-4s6.9 1.3 8.5 4zM12 17V9.5M12 12.6c-3.8 0-5.4-2.1-5.4-5.4 3.6 0 5.4 2 5.4 5.4zM12 11.2c0-3.3 1.7-5.4 5.4-5.4 0 3.3-1.8 5.4-5.4 5.4z"/>',
@@ -390,6 +390,18 @@ function visibleRect() {
   const a = toWorld(0, 0), b = toWorld(SW, SH);
   return { x0: a.x - 30, y0: a.y - 30, x1: b.x + 30, y1: b.y + 30 };
 }
+// Um sprite compartilhado de três letras: nenhuma rasterização de texto por quadro.
+let restZzzSprite=null;
+const restReducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function getRestZzzSprite(){
+  if(restZzzSprite)return restZzzSprite;
+  const c=makeCanvas(96,96),g=c.getContext('2d');
+  g.scale(4,4);g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f5e7c8';
+  g.font='600 7px Arial, sans-serif';g.fillText('Z',4.5,19);
+  g.font='600 9px Arial, sans-serif';g.fillText('Z',10.5,12.8);
+  g.font='600 11px Arial, sans-serif';g.fillText('Z',18,6);
+  restZzzSprite=c;return c;
+}
 function render(dt) {
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
   drawEnvironmentalMarkers(t);
@@ -440,20 +452,20 @@ function render(dt) {
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
 
-  // Zzz suaves, somente durante descanso real ou micropausa individual.
+  // Trio pequeno/médio/grande, subindo em conjunto e com fade contínuo.
   if(sc>=.65){
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f5e7c8';
+    const reduced=restReducedMotion.matches;
+    ctx.save();
     for(const a of ants){
       if(a.dead||!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
-      const phase=(t*.31+(a.id*.137)%1)%1,focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
-      const fade=reduced?.72:Math.pow(Math.sin(Math.PI*phase),1.65);
-      const rise=reduced?2:phase*7;
-      const sway=reduced?0:Math.sin(phase*TAU)*1.5;
-      const size=reduced?8:7.5+Math.sin(phase*Math.PI)*.6;
-      ctx.globalAlpha=Math.min(1,fade*(.76+focus*.24));
-      ctx.font='600 '+size.toFixed(2)+'px Arial, sans-serif';
-      ctx.fillText('zzz',a.x+5+sway,a.y-11-rise);
+      const phase=(t*.20+(a.id*.137)%1)%1;
+      const fade=reduced?.75:Math.sin(Math.PI*phase)**2;
+      if(fade<.015)continue;
+      const rise=reduced?2:phase*8,sway=reduced?0:Math.sin(phase*TAU)*.9;
+      const focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
+      ctx.globalAlpha=Math.min(1,fade*(.85+focus*.15));
+      const size=reduced?24:24+Math.sin(Math.PI*phase)*.55;
+      ctx.drawImage(getRestZzzSprite(),a.x+1+sway,a.y-24-rise,size,size);
     }
     ctx.restore();
   }
