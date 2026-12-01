@@ -721,9 +721,9 @@ function idleAI(a, dt) {
 }
 function dropCarry(a, dt) {
   // carga sem destino: leva para o jardim/real ou larga
-  const f = (a.carry === 'leaf' || a.carry === 'petal') ? world.fields.r2 : world.fields.r1;
+  const f = ['leaf','petal','seed'].includes(a.carry) ? world.fields.r2 : world.fields.r1;
   const r = follow(a, dt, f);
-  if (r === 1 || r === 2) { if (a.carry === 'leaf' || a.carry === 'petal') colony.leaves++; a.carry = null; }
+  if (r === 1 || r === 2) { if (['leaf','petal','seed'].includes(a.carry)) colony.leaves++; a.carry = null; }
 }
 
 function broodCapacity(){
@@ -862,7 +862,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); a.pile=null;sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.carry = a.pile.kind==='semente'?'seed':'leaf'; a.leafCol = a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); a.pile=null;sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -1005,6 +1005,8 @@ function dispatchCarcassCrews(){
   const active=carcasses.filter(c=>c.state==='rest'&&c.amount>0);
   const preferred=activePriorityFood();
   active.sort((a,b)=>Number(b===preferred)-Number(a===preferred)||(b.t||0)-(a.t||0));
+  // Uma semente solicitada continua pendente mesmo depois de recarregar o save.
+  for(const p of piles)if(p.kind==='semente'&&p.n>0)requestedPiles.add(p);
   for(const p of requestedPiles){if(!piles.includes(p)||p.n<=0)requestedPiles.delete(p);else dispatchRequestedPile(p);}
   for(const c of active){c.claims=carcassCrew(c).length;dispatchCarcass(c,c===preferred);}
 }
@@ -1023,14 +1025,14 @@ function prioritizeFood(item){
 }
 function dispatchRequestedPile(item){
   if(!piles.includes(item)||item.n<=0||colony.rain>.35)return;
-  const capacity=Math.min(3,item.n);
+  const seed=item.kind==='semente',capacity=seed?1:Math.min(3,item.n);
   let assigned=ants.filter(a=>!a.dead&&a.job==='forage'&&a.pile===item&&a.state==='walk').length;
   if(assigned>=capacity)return;
   // A rota é reavaliada se o terreno mudou. Não abandona a solicitação por falta momentânea de coletoras.
   const f=travelField(surfCell(item.x));if(!f)return;
   const candidates=ants.filter(a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!(a.alarmT>0)&&!(a.fearT>0)&&a.pile!==item&&!(a.pile&&requestedPiles.has(a.pile)&&a.pile.n>0)&&!a.carc&&f[a.ci]!==UNREACH&&
     (a.job==='forage'&&['start','out','loiter','explore','walk'].includes(a.state)&&!(a.investigateTarget&&a.investigateUntil>colony.time)||a.job==='idle'&&!a.leaf));
-  candidates.sort((a,b)=>Number(b.job==='forage')-Number(a.job==='forage')||(f[a.ci]+(a.state==='walk'?25:0))-(f[b.ci]+(b.state==='walk'?25:0)));
+  candidates.sort((a,b)=>(seed?Number(b.caste==='med')-Number(a.caste==='med'):0)||Number(b.job==='forage')-Number(a.job==='forage')||(f[a.ci]+(a.state==='walk'?25:0))-(f[b.ci]+(b.state==='walk'?25:0)));
   for(const a of candidates){
     if(assigned>=capacity)break;
     if(a.job!=='forage'&&assigned>0)continue;
@@ -1066,7 +1068,12 @@ function chooseForage(a,only=null) {
     const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty*caution/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1);
     candidates.push({item,kind,w});
   };
-  for(const p of piles)if(p.n>0)add(p,'pile',p.n,Math.max(1,Math.min(3,p.n)),1.2);
+  for(const p of piles)if(p.n>0){
+    // A fila de sementes escolhe primeiro uma operária média; evita que uma
+    // mínima que passa perto roube sua reserva durante o caminho.
+    if(p.kind==='semente'&&only!==p)continue;
+    add(p,'pile',p.n,p.kind==='semente'?1:Math.max(1,Math.min(3,p.n)),1.2);
+  }
   for(const c of carcasses)if(c.state==='rest'&&c.amount>0)add(c,'carc',c.amount,Math.min(3,c.amount),4);
   for(const p of plants){
     if(p.grow<.5)continue;
@@ -1694,8 +1701,10 @@ function updateFx(dt) {
       f.vy += 420 * dt; f.y += f.vy * dt; f.x += Math.sin(f.t * 9) * 6 * dt;
       if (f.y >= f.gy) {
         f.y = f.gy; f.landed = true; f.t = 0; f.life = 25; sfx('drop');
-        (colony.sprouts = colony.sprouts || []).push({ x: f.sx, at: colony.time + 4 });
-        toast('Um sabiá passou e deixou cair uma sementinha no seu terreno. Fique de olho!','',0,f);
+        f.x=f.sx*CS+CS/2;
+        const seed={x:f.sx,at:colony.time+rr(35,55),readyAt:colony.time,src:'sabia'};
+        (colony.sprouts=colony.sprouts||[]).push(seed);
+        toast('O sabiá deixou uma semente. Toque nela para chamar uma operária maior ou deixe-a germinar.','',5,seed);
       }
     }
   }
@@ -1737,9 +1746,12 @@ function updateWeather(dt) {
 }
 function collectLandedSeed(seed){
   if(seed.done)return false;
+  seed.collectRequested=true;
+  if(colony.time<(seed.readyAt||0))return true;
   seed.done=true;
   fx=fx.filter(f=>!((f.type==='dropping'&&f.sx===seed.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===seed.x)));
-  const p={x:seed.x,n:1,kind:'semente'};piles.push(p);return prioritizeFood(p);
+  const p={x:seed.x,n:1,kind:'semente'};piles.push(p);
+  const ok=prioritizeFood(p);if(ok)toast('Coleta solicitada. Uma operária disponível irá buscar a semente.','',4,p);saveSoon();return ok;
 }
 function updateEvents(dt) {
   if (colony.founding) return;
