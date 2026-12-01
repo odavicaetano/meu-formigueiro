@@ -222,7 +222,7 @@ function saveGame() {
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h]),
       reproductives:saveReproductives(),
-      brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
+      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
@@ -291,7 +291,7 @@ function loadGame(str) {
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
   loadReproductives(data.reproductives,mapI,off);
-  for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
+  for(const [type,ci,t,fed,hunger,hp,ox,oy] of data.brood){const b=newBrood(type,mapI(ci));b.t=t;b.fed=fed;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3,3);if(Number.isFinite(oy))b.oy=clamp(oy,-1,1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
@@ -2022,9 +2022,10 @@ function nestObjectAt(w){
   for(const a of reproductives)if(a.state==='pupa')offer({kind:'reproPupa',ref:a,i:a.ci},a.x,a.y,4);
   const g=world.stats.gardenCells,q=colony.leafCulture||[];
   for(let k=0;k<q.length&&g.length;k++){const b=q[k],j=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length],seed=Number.isFinite(b[7])?b[7]:hash1(k+j*13);offer({kind:'leaf',ref:b,i:j},cx(j)*CS+CS/2+(seed-.5)*3,cy(j)*CS+CS/2-2.2-Math.min(3,(world.fungus[j]||0)*3),3);}
+  for(let k=0;k<Math.min(Math.floor(colony.leaves||0),26)&&g.length;k++){const j=g[k*7%g.length],art=colony.leafStockArt?.[k],seed=Number.isFinite(art?.[3])?art[3]:hash1(k+64+j*13);offer({kind:'stock',ref:k,i:j},cx(j)*CS+CS/2+(seed-.5)*3,cy(j)*CS+CS/2-2.2-Math.min(3,(world.fungus[j]||0)*3),3);}
   if(best&&best.d<=Math.max(4,tol*.65))return best;
   if(world.junk[i]>0)return {kind:'junk',i,d:Math.min(best?.d??Infinity,5)};
-  if(world.fungus[i]>=.04)return best?.kind==='leaf'&&best.d<7?best:{kind:'fungus',i,d:Math.min(best?.d??Infinity,5)};
+  if(world.fungus[i]>=.04)return ['leaf','stock'].includes(best?.kind)&&best.d<7?best:{kind:'fungus',i,d:Math.min(best?.d??Infinity,5)};
   if(world.water[i]>.05)return {kind:'water',i,d:5};
   return best;
 }
@@ -2049,6 +2050,7 @@ function nestInfo(o){
     const ready=b[0]<=colony.time,kind=b[6]||'leaf';
     return {title:({leaf:'Fragmento de folha',petal:'Pétala',seed:'Semente',morsel:'Fragmento de alimento'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
   }
+  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',morsel:'Alimento em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
   if(o.kind==='fungus'){
     const f=world.fungus[i];if(f<.04)return null;
     return {title:'Fungo cultivado',icon:'fungus',role:'Leucoagaricus gongylophorus',action:world.infect[i]>20?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam este fungo com material vegetal. Ele nutre a colônia e suas larvas.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
@@ -2125,9 +2127,9 @@ function showInspect(a) {
   put('name',String(a.name||cast));put('role',cast+(repro?(male?' · Macho alado':' · Fêmea alada'):royal?'':' · '+job.name));
   put('age',(a.age/DAY).toFixed(1).replace('.',',')+' dias de vida');const depth=depthCm(cy(a.ci));put('depth',depth?depth+' cm de profundidade':'Na superfície');
   put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
-  put('state',repro?(a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(a.royalActivity||'Em repouso'):state);
+  put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(a.royalActivity||'Em repouso'):state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?'Descansando':carry||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?'Descansando':carry||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
