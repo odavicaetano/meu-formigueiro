@@ -234,6 +234,7 @@ const SLOTS = (() => {
     // Novos dados opcionais: remove apenas o bloco inválido, não o ecossistema inteiro.
     if(plain(e)){
       if(!rows('plantEcology',40,r=>r.length===9&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Array.isArray(r[1])&&r[1].length<=500&&r[1].every(v=>Number.isInteger(v)&&v>=0&&v<=5)&&r.slice(2).every(num)))delete e.plantEcology;
+      if(!rows('butterflies',3,r=>r.length===6&&r.every(num)&&r[0]>=0&&r[0]<=w*8&&r[2]>0&&Number.isInteger(r[3])&&r[3]>=0&&r[3]<6&&r[4]>=.88&&r[4]<=1.12))delete e.butterflies;
       if(!rows('ladybugs',3,r=>r.length===3&&r.every(num)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Number.isInteger(r[1])&&r[1]>=0&&r[2]>=0))delete e.ladybugs;
     }
     if (!valid) delete p.eco;
