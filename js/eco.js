@@ -333,7 +333,6 @@ const ECO = (() => {
     g.fillStyle = '#4a372c'; ellipse(g, 0, 1.8, 2.6, 2.3); g.fill();
     g.fillStyle = '#3a2a22'; ellipse(g, 0, -0.8, 1.6, 1.4); g.fill();
     g.fillStyle = 'rgba(220,200,170,.4)'; ellipse(g, -0.6, 1.2, 0.8, 0.6); g.fill();
-    if (s.marked > 0) markRing(g, 0, 0);
     g.restore();
   }
 
@@ -366,7 +365,6 @@ const ECO = (() => {
     gr.addColorStop(0, 'rgba(90,60,30,.8)'); gr.addColorStop(0.55, 'rgba(196,160,104,.9)'); gr.addColorStop(1, 'rgba(216,192,138,0)');
     g.fillStyle = gr; ellipse(g, x, y - 0.5, r + 3, 3.4); g.fill();
     g.fillStyle = 'rgba(232,212,160,.7)'; for (let k = 0; k < 6; k++) { ellipse(g, x + Math.cos(k + p.col) * (r + 1), y - 1.2 + Math.sin(k * 2) * 0.6, 0.7, 0.5); g.fill(); }
-    if (p.known && p.fill < 1) { g.strokeStyle = 'rgba(155,68,52,.5)'; g.lineWidth = 0.8; g.setLineDash([2, 2]); g.beginPath(); g.ellipse(x, y - 1, r + 5, 5, 0, 0, TAU); g.stroke(); g.setLineDash([]); }
     g.restore();
   }
 
@@ -481,12 +479,6 @@ const ECO = (() => {
     g.strokeStyle = '#5d4128'; g.lineWidth = 1.8;
     for (let k = 0; k < 3; k++) { const px = -L + (k + 0.6) * (2 * L / 3.2); g.beginPath(); g.moveTo(px, -1); g.lineTo(px + 5, -7 - (k % 2) * 3); g.stroke(); }
     g.fillStyle = 'rgba(60,40,22,.6)'; for (let k = 0; k < 4; k++) { ellipse(g, -L + (k + 0.5) * (2 * L / 4), 0, 1, 0.6); g.fill(); }
-    if(b.state==='rest'){
-      const sc=scale(),pad=Math.max(3,4/sc);
-      g.strokeStyle=b.called?'rgba(255,252,235,.65)':'rgba(255,252,235,.43)';g.lineWidth=1.1/sc;
-      g.setLineDash([4/sc,4/sc]);g.beginPath();
-      g.roundRect(-L-pad,-11-pad,2*L+2*pad,16+2*pad,Math.min(6,pad+2));g.stroke();g.setLineDash([]);
-    }
     g.restore();
   }
 
@@ -786,9 +778,9 @@ const ECO = (() => {
       if (have >= want) continue;
       const f = kind === 'weed' ? T.field : targetField(T);
       const cands = ants.filter(a => !a.playerCall && !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
-        && (kind === 'weed' ? (a.job === 'garden' || a.job === 'nurse' || a.job === 'idle') : a.caste !== 'sol' || kind === 'clear'));
-      cands.sort((p, q) => f[p.ci] - f[q.ci]);
-      for (const a of cands) { if (have >= want) break; a.chore = { kind, target: T, st: 'go', t: 0 }; have++; }
+        && (kind === 'weed' ? (a.job === 'garden' || a.job === 'nurse' || a.job === 'idle') : a.caste !== 'sol' || kind === 'clear' || kind === 'fill'));
+      cands.sort((p,q)=>(kind==='fill'||kind==='clear'?Number(q.caste==='sol')-Number(p.caste==='sol'):0)||f[p.ci]-f[q.ci]);
+      for (const a of cands) { if (have >= want) break; a.wp=false;a.chore = { kind, target: T, st: 'go', t: 0 }; have++; }
     }
   }
   function alive(T) {
@@ -857,7 +849,7 @@ const ECO = (() => {
       if (a.caste === 'sol') a.alarmT = 10;
       else if (helpers < 8 && Math.abs(a.x - f.x) + Math.abs(a.y - f.y) < 420) { a.alarmT = 8; helpers++; }
     }
-    addFx('target', f.x, f.y, 1.2); sfx('rally');
+    markThreat(f,f.x,f.y); sfx('rally');
   }
   function hit(w, tol) {
     const e = entityAt(w.x, w.y, tol); if (!e) return false;
@@ -867,9 +859,9 @@ const ECO = (() => {
         sfx('uiDrop');unlockFact('minhoca',false);
       }
     } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); } }
-    else if (e.kind === 'branch') { if (!e.called) { e.called = true; choreT=0; sfx('click'); } }
-    else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; choreT=0; sfx('click'); unlockFact('formigaleao',false); } }
-    else if (e.kind === 'swarm') { e.life = Math.min(e.life, 1.2); sfx('scare'); }
+    else if (e.kind === 'branch') { markThreat(e,w.x,w.y);if (!e.called) { e.called = true; choreT=0; sfx('rally'); }else sfx('uiDrop'); }
+    else if (e.kind === 'pit') { markThreat(e,e.col*CS+4,groundAt(e.col)-4);e.known=true;if(!e.called){e.called=true;choreT=0;sfx('rally');unlockFact('formigaleao',false);}else sfx('uiDrop'); }
+    else if (e.kind === 'swarm') { markThreat(e,e.x,groundAt(e.col)-14);e.life = Math.min(e.life, 1.2); sfx('scare'); }
     else if(e.kind==='gafanhoto'||e.kind==='grilo'){
       if(!e.air&&!e.gone){jump(e);e.jumpT=rr(2,5);sfx('uiDrop');}else sfx('click');
       investigateSurface(colOf(e.x),e);
@@ -975,9 +967,6 @@ const ECO = (() => {
   };
 
   // ---------- desenho ----------
-  function markRing(g, x, y) {
-    g.strokeStyle = 'rgba(220,40,30,.85)'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y, 9 + Math.sin(colony.time * 10) * 1.5, 0, TAU); g.stroke();
-  }
   function drawUnder(g, V, t) {
     // contaminação do jardim: pontinhos cinza-esverdeados sobre o fungo
     const gc = world.stats.gardenCells;
