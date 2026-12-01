@@ -2,6 +2,23 @@
 // ============================================================
 //  DESENHO DAS FORMIGAS, CRIA, PLANTAS E BICHOS (pintura vetorial)
 // ============================================================
+// Escala morfométrica de referência: corpo de uma operária média (~7 mm).
+// 2,7 unidades de mundo/mm. Aves usam 50% da escala linear para preservar a leitura do cenário.
+const FAUNA_UNIT=2.7;
+const FAUNA_MM=Object.freeze({min:5,med:7,sol:15,queen:25,army:7,grilo:22,gafanhoto:55,borboleta:60,spider:7,ladybug:6,bird:230,sabia:250});
+function antDrawScale(a,type){
+  if(type==='army')return a.s*.98;
+  if(type==='soldier')return a.s*1.28;
+  if(type==='queen'||type==='alate')return a.s*1.38;
+  return a.s;
+}
+function hopperDrawScale(kind){return FAUNA_MM[kind]*FAUNA_UNIT/14.3;}
+function carcassDrawScale(c){
+  const base=FAUNA_MM[c.kind]*FAUNA_UNIT/(c.kind==='borboleta'?20.4:17.7);
+  return base*Math.max(.35,c.amount/c.max);
+}
+function birdDrawScale(b){return FAUNA_MM[b.kind==='sabia'?'sabia':'bird']*FAUNA_UNIT*.5/(b.kind==='sabia'?34.8:36.5);}
+function birdBeakOffset(b){return 17.5*birdDrawScale(b);}
 const ANT_PAL = {
   worker: { body: [134, 60, 28], dark: [74, 30, 12], light: [214, 128, 70], leg: [96, 44, 20] },
   soldier: { body: [120, 50, 22], dark: [62, 24, 10], light: [200, 112, 60], leg: [86, 38, 18] },
@@ -256,7 +273,7 @@ function drawPlant(g, p, t, wind) {
 // ---------- pássaro (bem-te-vi) ----------
 function drawBird(g, b, t) {
   g.save(); g.translate(b.x, b.y); if (b.dir < 0) g.scale(-1, 1);
-  const s = 1.25; g.scale(s, s);
+  const s = birdDrawScale(b); g.scale(s, s);
   const flying = b.state === 'fly' || b.state === 'leave' || b.state === 'pass';
   if (b.kind === 'sabia') return drawSabia(g, b, t, flying);
   const peck = b.state === 'peck' ? Math.max(0, Math.sin(b.t * 9)) : 0;
@@ -285,7 +302,6 @@ function drawBird(g, b, t) {
 
 // sabiá-laranjeira em voo (passa e espalha sementes)
 function drawSabia(g, b, t, flying) {
-  g.scale(1.1, 1.1);
   const flap = Math.sin(t * 18) * 0.9;
   g.fillStyle = '#7d6446'; g.beginPath(); g.moveTo(-8, -9); g.lineTo(-19, -7); g.lineTo(-17, -4); g.closePath(); g.fill();
   g.fillStyle = '#8a6c4a'; ellipse(g, -1, -10, 10, 5.5, -0.1); g.fill();
@@ -302,14 +318,14 @@ function drawSabia(g, b, t, flying) {
 // inseto caído (sem exagero): gafanhoto de lado ou borboleta com asas abertas
 function drawCarcass(g, c, t) {
   const bx = c.x * CS + CS / 2, gy = world.top[c.x] * CS;
-  const p = Math.max(0.35, c.amount / c.max), a = c.state === 'fading' ? Math.max(0, c.fade) : 1;
+  const a = c.state === 'fading' ? Math.max(0, c.fade) : 1;
   g.save(); g.globalAlpha = a;
   if (c.kind === 'borboleta') {
     const sway = c.state === 'falling' ? Math.sin(c.t * 3 + c.seed) * 10 : 0;
     const flap = c.state === 'falling' ? 0.4 + Math.sin(c.t * 7) * 0.35 : 0.05;
-    g.translate(bx + sway, gy - 1.5 - c.drop);
+    g.translate(bx + sway, gy - 1.5*carcassDrawScale(c) - c.drop);
     g.rotate(c.state === 'falling' ? Math.sin(c.t * 2) * 0.3 : -0.08);
-    g.scale(p, p);
+    const s=carcassDrawScale(c);g.scale(s,s);
     g.fillStyle = 'rgba(40,20,5,.12)'; if (c.state !== 'falling') { ellipse(g, 0, 2, 9, 1.4); g.fill(); }
     for (const s of [-1, 1]) {
       g.save(); g.scale(s, 1); g.rotate(-0.25 - flap);
@@ -322,8 +338,9 @@ function drawCarcass(g, c, t) {
     g.fillStyle = '#4a3a2c'; ellipse(g, 0, -1, 0.9, 3.6); g.fill();
     g.strokeStyle = '#4a3a2c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(0, -4.4); g.lineTo(-1.6, -7); g.moveTo(0, -4.4); g.lineTo(1.6, -7); g.stroke();
   } else {
-    g.translate(bx, gy - 2.2 - c.drop * (c.state === 'falling' ? 1 : 0));
-    g.rotate(0.12); g.scale(p, p);
+    const s=carcassDrawScale(c);
+    g.translate(bx, gy - 2.2*s - c.drop * (c.state === 'falling' ? 1 : 0));
+    g.rotate(0.12); g.scale(s,s);
     g.fillStyle = 'rgba(40,20,5,.14)'; ellipse(g, 0, 2, 10, 1.4); g.fill();
     const cr = c.kind === 'grilo';
     g.fillStyle = cr ? '#4b3a2c' : '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
