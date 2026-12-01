@@ -309,6 +309,28 @@ function skyColors(day, rain) {
   const grey = [150, 156, 160];
   return [mixRGB(top, mixRGB(grey, top, 0.4), rain * 0.7), mixRGB(bot, grey, rain * 0.6)];
 }
+const hillTintCache = new WeakMap();
+function tintedHill(image, index, dry, shade) {
+  if (!dry && !shade) return image;
+  let cache = hillTintCache.get(image);
+  if (!cache) {
+    const canvas = makeCanvas(image.width,image.height);
+    cache = {canvas,ctx:canvas.getContext('2d'),key:''};
+    hillTintCache.set(image,cache);
+  }
+  const key = index + ':' + dry + ':' + shade;
+  if (key !== cache.key) {
+    const g = cache.ctx, w = image.width, h = image.height;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0,0,w,h); g.drawImage(image,0,0);
+    g.globalCompositeOperation = 'source-atop';
+    if (dry) { g.fillStyle = 'rgba(176,150,82,'+dry+')'; g.fillRect(0,0,w,h); }
+    if (shade) { g.fillStyle = 'rgba(20,26,50,'+shade+')'; g.fillRect(0,0,w,h); }
+    g.globalCompositeOperation = 'source-over';
+    cache.key = key;
+  }
+  return cache.canvas;
+}
 function drawSky(day, rain) {
   const g = ctx, sc = scale();
   const groundS = toScreen(0, SURF * CS).y;
@@ -350,12 +372,16 @@ function drawSky(day, rain) {
     const par = k === 0 ? 0.15 : 0.35, w = h.width * hsc, hh = h.height * hsc;
     let ox = -((cam.x * sc * par) % w); if (ox > 0) ox -= w;
     const y = groundS - hh + (k === 0 ? 10 : 22) * hsc;
-    const dim = 0.35 + day * 0.65;
+    // Aplica o clima apenas aos pixels opacos das colinas e árvores.
+    // A área transparente acima das copas nunca deve produzir uma faixa no céu.
+    const dry = ECO_VIS.dry > .05 ? Math.round(ECO_VIS.dry * 40)/40 * (k === 0 ? .16 : .24) : 0;
+    const shade = Math.round((1 - day) * 40)/40 * .65 * .55;
+    const layer = tintedHill(h, k, dry, shade);
     g.globalAlpha = 1;
-    for (let x = ox; x < SW; x += w) g.drawImage(h, x, y, w, hh);
-    g.fillStyle = k === 0 ? '#96ac9e' : '#688854'; g.fillRect(0, y + hh - 2, SW, SH);
-    if (ECO_VIS.dry > 0.05) { g.fillStyle = `rgba(176,150,82,${ECO_VIS.dry * (k === 0 ? 0.16 : 0.24)})`; g.fillRect(0, y, SW, SH); }
-    if (dim < 1) { g.fillStyle = `rgba(20,26,50,${(1 - dim) * 0.55})`; g.fillRect(0, y, SW, SH); }
+    for (let x = ox; x < SW; x += w) g.drawImage(layer, x, y, w, hh);
+    const base = k === 0 ? [150,172,158] : [104,136,84];
+    g.fillStyle = rgb(mixRGB(mixRGB(base,[176,150,82],dry),[20,26,50],shade));
+    g.fillRect(0, y + hh - 2, SW, SH);
   });
 }
 
