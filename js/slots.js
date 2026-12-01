@@ -282,7 +282,7 @@ const SLOTS = (() => {
     if(p.colony.weights && !['forage','dig','garden','nurse'].every(k=>finite(p.colony.weights[k])&&p.colony.weights[k]>=0&&p.colony.weights[k]<=4)) fail();
     // Nunca importar campos que possam alterar o protótipo ou inserir credenciais.
     delete p.colony.__proto__; delete p.colony.constructor; delete p.colony.prototype;
-    if(p.reproductives!=null&&(!Array.isArray(p.reproductives)||p.reproductives.length>18||!p.reproductives.every(r=>Array.isArray(r)&&['M','F'].includes(r[0])&&typeof r[1]==='string'&&r[1].length<=120&&validCell(r[2])&&finite(r[3])&&finite(r[4])&&['maturing','ready','departing','flying'].includes(r[5])&&finite(r[6]))))delete p.reproductives;
+    if(p.reproductives!=null&&(!Array.isArray(p.reproductives)||p.reproductives.length>18||!p.reproductives.every(r=>Array.isArray(r)&&['M','F'].includes(r[0])&&typeof r[1]==='string'&&r[1].length<=120&&validCell(r[2])&&finite(r[3])&&finite(r[4])&&['pupa','emerging','maturing','ready','departing','flying'].includes(r[5])&&finite(r[6]))))delete p.reproductives;
     p.colony.raid=null;
     if(!finite(p.offlineSince))delete p.offlineSince;else p.offlineSince=Date.now(); // restauração manual não pune o tempo de armazenamento do backup
     if(!p.raidState||!['total','toSpawn','side'].every(k=>finite(p.raidState[k])))delete p.raidState;
