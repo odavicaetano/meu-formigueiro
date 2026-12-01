@@ -1460,7 +1460,7 @@ function resolveCombat(dt) {
       const dx = a.x - v.x, dy = a.y - v.y;
       if (dx * dx + dy * dy < 81) {
         const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1);
-        v.hp = v.kind==='worm'?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;
+        v.hp = ['worm','grilo','gafanhoto'].includes(v.kind)?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt; a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;
         if (a.caste === 'queen') a.hp = Math.max(1, a.hp);
         a.chew = true; v.chew = true;
         if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }
@@ -1498,6 +1498,11 @@ function spawnBird() {
 function updateBirds(dt) {
   for (const b of birds) {
     b.t += dt;
+    if(b.state==='seedRise'){
+      b.x+=b.dir*110*dt;b.y-=130*dt;
+      if(b.t>=1.1){b.state='pass';b.t=0;b.tx=b.sx*CS+CS/2;b.dir=b.tx>b.x?1:-1;}
+      continue;
+    }
     if (b.state === 'pass') {
       b.x += b.dir * 170 * dt; b.y += Math.sin(b.t * 3) * 12 * dt;
       if (!b.dropped && (b.x - b.tx) * b.dir >= 0) {
@@ -1516,6 +1521,12 @@ function updateBirds(dt) {
       if (b.state === 'land' && b.t > 1.2) { b.state = 'peck'; b.t = 0; }
       if (b.state === 'peck' && b.t > 0.9) {
         b.t = 0; b.pecks++;
+        if(b.kind==='sabia'){
+          const fruit=b.fruit;
+          if(fruit&&piles.includes(fruit)&&fruit.n>0&&b.pecks<=2){fruit.n--;addFx('leafdrop',fruit.x*CS+CS/2,world.top[fruit.x]*CS-3,.6);if(b.pecks===1){toast('O sabiá está comendo frutos caídos e ajudará a espalhar sementes.','',5,b);ECO.log('um sabiá se alimentou de frutos');}}
+          if(b.pecks>=2||!fruit||fruit.n<=0){b.fruit=null;b.state='seedRise';b.t=0;b.dir=b.sx*CS>b.x?1:-1;}
+          continue;
+        }
         const beak = b.x + b.dir * birdBeakOffset(b);
         const prey = ants.find(a => a.caste !== 'queen' && onSurface(a) && Math.abs(a.x - beak) < 22);
         if (prey) { prey.dead = true; prey.cause = 'pássaro'; addFx('splat', prey.x, prey.y, 2); }
@@ -1543,7 +1554,12 @@ function spawnSeedBird() {
   }
   if (x < 0 || plants.length >= plantCapacity()) return;
   const dir = Math.random() < 0.5 ? 1 : -1;
-  birds.push({ kind: 'sabia', x: x * CS - dir * 900, y: SURF * CS - rr(150, 220), dir, state: 'pass', t: 0, tx: x * CS + CS / 2, dropped: false, sx: x });
+  const fruits=piles.filter(p=>p.kind==='fruta'&&p.n>=3);
+  const fruit=fruits.length&&Math.random()<.85?pick(fruits):null;
+  const tx=fruit?clamp(fruit.x*CS+CS/2-dir*birdBeakOffset({kind:'sabia'}),CS,WW-CS):x*CS+CS/2;
+  const bird={kind:'sabia',x:tx-dir*600,y:SURF*CS-rr(150,220),dir,state:fruit?'fly':'pass',t:0,tx,dropped:false,sx:x,fruit,pecks:0};
+  birds.push(bird);
+  if(fruit)toast('Um sabiá veio visitar os frutos do terreno.','',5,bird);
 }
 function leaveBird(b) { b.state = 'leave'; b.t = 0; for (let k = 0; k < 6; k++) addFx('feather', b.x + rr(-8,8)*birdDrawScale(b), b.y + (-12+rr(-6,6))*birdDrawScale(b)); }
 
