@@ -309,7 +309,7 @@ function assignJobs() {
   let changes = Math.max(2, (n * 0.12) | 0);
   for (const a of workers) {
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
     if (!over) continue;
     for (const k of pref(a)) {
@@ -359,13 +359,87 @@ function updatePlayerCall(a,dt){
   if(result===1){a.moving=false;a.tap=true;c.stay-=dt;if(c.stay<=0){a.playerCall=null;a.wp=false;}}
   return true;
 }
+// Descanso opcional em áreas comuns, sem alterar a função da câmara nem criar uma nova necessidade.
+function restCell(i){
+  if(i<0||i>=NCELL||world.cell[i]!==DUG||world.room[i]!==ROOM_NONE||!world.walk[i]||world.water[i]>.18||world.plan[i]||world.fungus[i]>.02||world.junk[i])return false;
+  return true;
+}
+function restCenter(i){
+  if(!restCell(i)||cx(i)<2||cx(i)>GW-3||cy(i)<2||cy(i)>GH-3)return false;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(!restCell(i+dy*GW+dx))return false;
+  return true;
+}
+function restEligible(a){
+  return !a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&!a.carry&&!a.chore&&!a.task&&!a.playerCall&&!a.leaf&&!a.pile&&!a.carc&&!a.investigateTarget&&!(a.alarmT>0)&&!(a.fearT>0)&&!onSurface(a)&&
+    (a.job==='idle'||a.job==='forage'&&['start','out','loiter'].includes(a.state)||a.job==='garden'&&a.state==='go');
+}
+function endRest(a){a.restVisit=null;a.wp=false;a.pause=0;}
+function restAI(a,dt){
+  const v=a.restVisit;if(!v)return false;
+  if(!restEligible(a)||colony.alarm>0||colony.starveT>0||!restCenter(v.center)||!restCell(v.cell)||colony.time>v.until){endRest(a);return false;}
+  if(!v.arrived){
+    const f=travelField(v.cell);if(!f){endRest(a);return false;}
+    const r=follow(a,dt,f,.8);if(r===2){endRest(a);return false;}
+    if(r===1){v.arrived=true;v.until=colony.time+rr(9,19);a.wp=false;a.tap=true;
+      if(colony.time>=(colony.restNoticeAt||0)){
+        toast('Algumas formigas encontraram um cantinho tranquilo para descansar.','',5,a,'rest');
+        colony.restNoticeAt=colony.time+DAY*2;
+      }
+    }
+  }else{a.wp=false;a.moving=false;a.tap=Math.sin(colony.time*1.7+a.id)>0.88;}
+  return true;
+}
+function updateRestVisits(){
+  if(colony.founding||ants.length<12||colony.time<(colony.restCheckAt||0)||colony.alarm>0||colony.starveT>0)return;
+  colony.restCheckAt=colony.time+rr(14,23);
+  if(fungusTotal()<Math.max(.6,ants.length*.025))return;
+  const active=ants.filter(a=>a.restVisit&&!a.dead);
+  const limit=Math.min(8,Math.max(2,Math.floor(ants.length*.025)));
+  if(active.length>=limit)return;
+  const free=ants.filter(a=>!a.restVisit&&restEligible(a));
+  if(!free.length)return;
+  const occupied=new Set(brood.filter(b=>!b.dead&&!b.carried).map(b=>b.ci));
+  const usable=i=>restCenter(i)&&![-GW-1,-GW,-GW+1,-1,0,1,GW-1,GW,GW+1].some(d=>occupied.has(i+d));
+  let center=active.length?active[0].restVisit.center:-1;
+  if(center<0||!usable(center)){
+    // Procura somente a cada visita, no máximo uma área; túneis estreitos não servem.
+    center=-1;let best=Infinity;
+    const origin=free[Math.floor(Math.random()*free.length)];
+    for(let y=2;y<GH-2;y++)for(let x=2;x<GW-2;x++){
+      const i=y*GW+x;if(!usable(i)||!sameWalkRegion(i,origin.ci))continue;
+      const d=Math.abs(x-cx(origin.ci))+Math.abs(y-cy(origin.ci));
+      if(d<best){best=d;center=i;}
+    }
+  }
+  if(center<0){
+    if(ants.length>=24&&colony.time>=(colony.restHintAt||0)){
+      toast('Deixe uma câmara escavada sem função para as formigas fazerem pequenas pausas.','',6,null,'rest');
+      colony.restHintAt=colony.time+DAY*3;
+    }
+    return;
+  }
+  const field=travelField(center);if(!field)return;
+  const taken=new Set(active.map(a=>a.restVisit.cell));
+  const cells=[center,center-1,center+1,center-GW,center+GW,center-GW-1,center-GW+1,center+GW-1,center+GW+1].filter(i=>restCell(i)&&!occupied.has(i)&&!taken.has(i));
+  free.sort((a,b)=>Number(b.job==='idle')-Number(a.job==='idle')||field[a.ci]-field[b.ci]);
+  let count=active.length;
+  for(const a of free){
+    if(count>=limit||!cells.length)break;
+    if(field[a.ci]===UNREACH||field[a.ci]>45)continue;
+    const cell=cells.shift();
+    a.restVisit={center,cell,arrived:false,until:colony.time+Math.max(18,field[a.ci]*CS/a.spd*2+12)};a.wp=false;a.pause=0;a.exitCol=null;
+    count++;
+  }
+}
 function updateAnt(a, dt) {
   a.age += dt; a.moving = false; a.tap = false;
   ensureWalkable(a);
+  if(a.restVisit&&!restEligible(a))endRest(a);
   if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
   if (a.fearT > 0) a.fearT -= dt;
   if (a.chore && choreAI(a, dt)) return;
   if(updatePlayerCall(a,dt))return;
+  if(restAI(a,dt))return;
   switch (a.job) {
     case 'queen': return queenAI(a, dt);
     case 'forage': return forageAI(a, dt);
@@ -408,12 +482,14 @@ function queenAI(a, dt) {
   if(colony.layT>0)return;
   const {cap}=broodCapacity(),food=fungusTotal(),pop=ants.length;
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
-  const rate=colony.founding?7:healthy?2.35:food>2?3.2:food>.6?5.5:12;
-  colony.layT=rate*rr(.85,1.15);
-  // Colônias maduras põem lotes maiores; espaço, fungo e cuidado continuam limitando a cria.
+  // Uma postura por vez em colônias pequenas e médias. Só colônias realmente grandes
+  // ganham escala suficiente para repor as perdas naturais, sem nascer tudo de uma vez.
+  const scale=Math.max(1,Math.sqrt(pop/1000));
+  const rate=colony.founding?rr(6.5,9.5):healthy?rr(4.8,7.8)/scale:food>2?rr(7,11):rr(12,19);
+  colony.layT=rate;
   const spaceFactor=clamp(world.stats.dug/Math.max(1,pop*.65),.2,1);
   const gardenFactor=clamp(world.stats.gardenCells.length/Math.max(1,pop*.4),.2,1);
-  const batch=colony.founding?1:healthy?Math.max(1,Math.floor(Math.min(24,1+pop/70)*Math.min(spaceFactor,gardenFactor))):1;
+  const batch=colony.founding?1:healthy?Math.max(1,Math.floor((1+pop/1500)*Math.min(spaceFactor,gardenFactor))):1;
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const count=Math.min(batch,cap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
   if(pop>=MAX_ANTS&&brood.length>=replacement)return;
@@ -1260,21 +1336,24 @@ function consumeFood(dt) {
 function updateBrood(dt) {
   const T = { egg: 24, larva: 30, pupa: 24 };
   const cap = MAX_ANTS;
+  // Variação individual e intervalo entre emergências: preserva inclusive pupas de saves antigos.
+  const ready=colony.time>=(colony.nextEmergenceAt||0);let canEmerge=ready;
   for (const b of brood) {
-    if (b.carried) continue;
+    if (b.dead||b.carried) continue;
+    const variation=1+clamp((b.ox||0)/3,-1,1)*.16;
     const inN = world.room[b.ci] === ROOM_NURSERY;
     const speed = (inN ? 1 : 0.6) * (colony.founding ? 1.6 : 1);
     if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; ECO.ensureStats(); colony.stats.deathsBy['alagamento'] = (colony.stats.deathsBy['alagamento'] || 0) + 1; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
-    if (b.type === 'egg') { b.t += dt * speed; if (b.t > T.egg) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
+    if (b.type === 'egg') { b.t += dt * speed; if (b.t > T.egg*variation) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
       b.hunger = Math.min(2, b.hunger + dt / 46);
       if (colony.founding && colony.reserve > 0 && b.hunger > 0.5) { b.hunger = 0; b.fed++; colony.reserve -= 0.6; }
       if (b.hunger < 1.2) b.t += dt * speed;
       if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
-      if (b.t > T.larva && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
+      if (b.t > T.larva*variation && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
     } else {
       b.t += dt * speed;
-      if (b.t > T.pupa && ants.length < cap) { b.dead = true; emerge(b); }
+      if(b.t>T.pupa*variation&&ants.length<cap&&canEmerge){b.dead=true;emerge(b);canEmerge=false;colony.nextEmergenceAt=colony.time+rr(2.8,4.8)/Math.max(1,ants.length/650);}
     }
   }
   if(brood.some(b=>b.dead))brood=brood.filter(b=>!b.dead);
@@ -1497,6 +1576,7 @@ function simStep(dt) {
   autoPlan(dt);
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);
+  updateRestVisits();
   for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
