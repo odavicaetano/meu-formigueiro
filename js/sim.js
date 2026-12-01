@@ -773,7 +773,7 @@ function royalWorkerAI(a,dt){
   if(v.phase==='food'){
     const r=follow(a,dt,world.fields.r2);
     if(r===2){finish();return false;}
-    if(r===1){v.phase='approach';a.wp=false;}
+    if(r===1){if(!takeFungus(.025,a.ci)){finish();return false;}v.phase='approach';a.wp=false;}
     return true;
   }
   const f=travelField(queen.ci);if(!f||f[a.ci]===UNREACH){finish();return false;}
@@ -782,7 +782,7 @@ function royalWorkerAI(a,dt){
   a.h+=angDiff(a.h,Math.atan2(queen.y-a.y,queen.x-a.x))*Math.min(1,dt*3);
   queen.tap=true;v.care+=dt;
   if(v.care>=2.5){
-    if(v.feed&&takeFungus(.025,a.ci)){colony.royalNutrition=clamp(colony.royalNutrition+12,0,100);queen.royalActivity='Alimentando-se';queen.royalActivityUntil=colony.time+3;}
+    if(v.feed){colony.royalNutrition=clamp(colony.royalNutrition+12,0,100);queen.royalActivity='Alimentando-se';queen.royalActivityUntil=colony.time+3;}
     else{colony.royalHygiene=clamp(colony.royalHygiene+8,0,100);queen.royalActivity='Recebendo higiene';queen.royalActivityUntil=colony.time+3;}
     recordEcoAchievement('royalCareVisits');unlockFact('corte_real',false);finish();
   }
@@ -811,10 +811,11 @@ function queenAI(a, dt) {
       }a.royalEscape=null;
     }
   }
-  if(a.royalShelterUntil>colony.time&&world.water[a.ci]<.2){a.wp=false;return;}
-  if(f[a.ci]!==UNREACH&&f[a.ci]>0){follow(a,dt,f,1);return;}
+  const sheltered=a.royalShelterUntil>colony.time&&world.water[a.ci]<.2;
+  if(sheltered)a.wp=false;
+  if(!sheltered&&f[a.ci]!==UNREACH&&f[a.ci]>0){follow(a,dt,f,1);return;}
   // Centro seguro da câmara real: evita a rainha ficar nas bordas/entrada.
-  if(world.room[a.ci]===ROOM_ROYAL){
+  if(!sheltered&&world.room[a.ci]===ROOM_ROYAL){
     if(a.royalVer!==world.fieldsVer||a.royalCenter==null||world.water[a.royalCenter]>.3){
       a.royalVer=world.fieldsVer;
       const room=world.chambers[world.chamberAt[a.ci]], cells=room?.cells||world.stats.royalCells;
