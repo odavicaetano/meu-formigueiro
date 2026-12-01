@@ -481,7 +481,7 @@ function render(dt) {
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost)continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
-    else if(['climb','down','cut'].includes(a.state)||sc>1.3&&(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||Math.abs(a.headOffset||0)>.09)){
+    else if(['climb','down','cut'].includes(a.state)||sc>1.3&&(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
       const h=climbing?a.h:(facing<0?Math.PI:0)+Math.atan2(Math.sin(a.h)*.28,Math.abs(facing))*(facing<0?-1:1);
@@ -823,7 +823,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
-  drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
+  if(frame>=16)drawAntTurnFrame(g,type,frame-16,carry,leafCol);else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
   antCache.set(key, c);
   return c;
 }
@@ -835,11 +835,12 @@ function drawAntFast(a, type, sc, leafCol) {
   let f = ((Math.floor(gait / TAU * (distant?4:8)) % (distant?4:8)) + (distant?4:8)) % (distant?4:8);
   if(distant)f*=2;
   if (!a.moving) f += 8;
+  const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8);
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
-  const h=ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=ground?(facing<0?-1:1):1;
-  ctx.setTransform(co*fl*turnScale,si*fl*turnScale,-si,co, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
+  const h=turning?0:ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=turning?1:ground?(facing<0?-1:1):1;
+  ctx.setTransform(co*fl*(turning?1:turnScale),si*fl*(turning?1:turnScale),-si,co, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
 }
 function drawPlanOutline(V) {
@@ -868,8 +869,8 @@ function drawFungus(V, t) {
 function drawRoomStuff(t,V) {
   // folhas esperando no jardim
   const g = world.stats.gardenCells;
-  if (g.length && colony.leaves > 0) {
-    const n = Math.min(colony.leaves, 26);
+  if (g.length && (colony.leaves+(colony.leafCulture?.length||0)) > 0) {
+    const n = Math.min(colony.leaves+(colony.leafCulture?.length||0), 26);
     for (let k = 0; k < n; k++) {
       const i = g[(k * 7) % g.length], x = cx(i) * CS + CS / 2 + (hash1(k) - 0.5) * 6, y = antFloorY(i) + 1;
       ctx.save(); ctx.translate(x, y); ctx.rotate(hash1(k * 3) * TAU);
