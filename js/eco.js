@@ -231,7 +231,7 @@ const ECO = (() => {
     const night=dayFactor()<.45;
     kind=kind||(night||Math.random()<.5?'grilo':'gafanhoto');
     const col=freeSurfaceCol(8,80,0);if(col<0)return false;
-    const h={kind,x:col*CS+4,y:groundAt(col)-1,vx:0,vy:0,air:false,dir:Math.random()<.5?-1:1,jumpT:rr(1,4),life:DAY*rr(.6,1.6),t:0,chirpT:rr(2,6),leaving:false,foodT:rr(1,4),meals:0,hp:5,max:5,marked:0,dmg:0};
+    const h={kind,x:col*CS+4,y:groundAt(col)-1,vx:0,vy:0,air:false,dir:Math.random()<.5?-1:1,jumpT:rr(1,4),life:DAY*rr(.6,1.6),t:0,chirpT:rr(2,6),leaving:false,foodT:rr(1,4),meals:0,hp:kind==='gafanhoto'?7:5.5,max:kind==='gafanhoto'?7:5.5,marked:0,dmg:0};
     hoppers.push(h);
     toast('Um '+kind+' apareceu no terreno em busca de alimento.','',5,h);
     log('um '+kind+' apareceu no terreno');return true;
@@ -263,7 +263,7 @@ const ECO = (() => {
   }
   function fleeHopper(h,defended=false){
     if(h.leaving)return;
-    h.leaving=true;h.marked=0;h.food=null;h.feeding=false;h.life=Math.max(h.life,8);
+    h.leaving=true;h.marked=0;h.held=false;h.food=null;h.feeding=false;h.life=Math.max(h.life,8);
     h.dir=h.x<nestCol()*CS?-1:1;
     if(h.perch)hopperDescend(h);
     else if(!h.air){h.jumpT=.08;}
@@ -275,27 +275,68 @@ const ECO = (() => {
       toast('As formigas afastaram o '+h.kind+' e protegeram as plantas!','good',5);
     }
   }
+  // O chamado não força um salto. O inseto mantém seu ciclo natural até
+  // encontrar defensoras. Operárias contêm; soldados podem concluir o combate.
+  function callHopper(h){
+    h.marked=Math.max(h.marked||0,45);colony.rallyT=Math.max(colony.rallyT||0,45);colony.invT=0;
+    const target=surfCell(colOf(h.perch?.baseX??h.x));h.ci=target;
+    const f=travelField(target);
+    const free=ants.filter(a=>!a.dead&&!a.carry&&a.caste!=='queen'&&(!f||f[a.ci]!==UNREACH));
+    const distance=a=>f?f[a.ci]:Math.abs(a.x-h.x)+Math.abs(a.y-h.y);
+    const workers=free.filter(a=>a.caste==='med'||a.caste==='min').sort((a,b)=>Number(b.caste==='med')-Number(a.caste==='med')||distance(a)-distance(b));
+    const soldiers=free.filter(a=>a.caste==='sol').sort((a,b)=>distance(a)-distance(b));
+    for(const a of workers.slice(0,6))a.alarmT=Math.max(a.alarmT||0,48);
+    for(const a of soldiers.slice(0,4))a.alarmT=Math.max(a.alarmT||0,48);
+    markThreat(h,h.x,h.y-3.5*hopperDrawScale(h.kind));sfx('rally');
+  }
+  function defeatHopper(h){
+    if(h.gone)return;
+    h.gone=true;h.marked=0;h.food=null;h.feeding=false;
+    colony.stats.repelled++;
+    log('as defensoras derrotaram um '+h.kind);
+    addCarcass(colOf(h.x),h.kind,true);
+  }
   function hopperDefense(h,dt){
-    if(h.leaving)return;
+    if(h.leaving||h.gone)return;
     h.marked=Math.max(0,(h.marked||0)-dt);
-    h.checkT=(h.checkT||0)-dt;if(h.checkT>0)return;h.checkT=.6;
-    const col=colOf(h.perch?.baseX??h.x);
-    const nearby=ants.filter(a=>!a.dead&&a.caste!=='queen'&&onSurface(a)&&Math.abs(a.x-(h.perch?.baseX??h.x))<30);
-    const soldiers=nearby.filter(a=>a.caste==='sol').length;
-    // Pressão local, sem inventar dano nas operárias durante a defesa vegetal.
-    if((h.marked>0||h.feeding)&&nearby.length){
-      for(const a of nearby.slice(0,4)){if(!a.carry)a.alarmT=Math.max(a.alarmT||0,2);}
-      h.pressure=(h.pressure||0)+.6*(soldiers?2.5:Math.min(2,nearby.length*.55));
-      if(h.pressure>=2.2||h.hp<=2){fleeHopper(h,true);return;}
-      if(h.feeding&&h.marked<=0&&nearby.length>=2&&colony.rain<.35){
-        h.marked=6;colony.rallyT=Math.max(colony.rallyT||0,6);colony.invT=0;
-      }
-    }else h.pressure=Math.max(0,(h.pressure||0)-.6);
-    if(h.marked>0&&!h.air)h.ci=surfCell(col);
+    h.checkT=(h.checkT||0)-dt;if(h.checkT>0)return;
+    const tick=.30;h.checkT=tick;
+    const base=h.perch?.baseX??h.x;
+    const nearby=ants.filter(a=>!a.dead&&!a.carry&&a.caste!=='queen'&&onSurface(a)&&Math.abs(a.x-base)<28&&Math.abs(a.y-groundAt(colOf(a.x)))<18);
+    if(h.feeding&&h.marked<=0&&nearby.length>=2&&colony.rain<.35)callHopper(h);
+    if(h.marked<=0){h.engaged=false;h.held=false;h.encounter=0;h.escapeLeft=null;return;}
+    h.ci=surfCell(colOf(base));
+    const grounded=!h.air&&!h.perch;
+    const radius=8+5*hopperDrawScale(h.kind);
+    const contact=grounded?nearby.filter(a=>Math.hypot(a.x-h.x,a.y-h.y)<radius):[];
+    const workers=contact.filter(a=>a.caste==='med'||a.caste==='min').length;
+    const soldiers=contact.filter(a=>a.caste==='sol').length;
+    if(h.perch&&nearby.length){hopperDescend(h);h.food=null;}
+    if(!grounded)return;
+    if(workers+soldiers>0){
+      if(!h.engaged){h.engaged=true;h.escapeLeft=rr(3.8,5.4);h.encounter=0;}
+      h.encounter+=tick;
+      h.held=workers>0;h.marked=Math.max(h.marked,8);
+      // A contenção atrasa a fuga, mas jamais a impede indefinidamente.
+      h.escapeLeft-=tick*(workers>=2?.48:workers===1?.7:1);
+      if(workers>0)h.contained=true;
+      for(const a of contact.slice(0,8))a.alarmT=Math.max(a.alarmT||0,6);
+      if(h.contained&&soldiers>0){
+        h.hp-=tick*(Math.min(3,soldiers)*1.45+Math.min(3,workers)*.16);
+        if(h.hp<=0){defeatHopper(h);return;}
+      }else if(workers>0)h.hp=Math.max(h.max*.65,h.hp-tick*Math.min(3,workers)*.15);
+      if(h.escapeLeft<=0||h.encounter>=10){h.held=false;fleeHopper(h,true);return;}
+      // Interrompe o próximo salto enquanto estiver cercado.
+      h.jumpT=Math.max(h.jumpT,.5);
+    }else if(h.engaged){
+      h.held=false;h.escapeLeft-=tick;
+      if(h.escapeLeft<=0){fleeHopper(h,true);return;}
+    }
   }
   function updateHopper(h,dt){
     h.t+=dt;h.life-=dt;
-    h.hp=Number.isFinite(h.hp)?h.hp:5;
+    h.max=Number.isFinite(h.max)?h.max:(h.kind==='gafanhoto'?7:5.5);
+    h.hp=Number.isFinite(h.hp)?h.hp:h.max;
     h.foodT=(h.foodT??2)-dt;
     if(h.life<=0&&!h.leaving){
       if(!h.perch&&!h.air&&Math.random()<.5&&carcasses.length<3){addCarcass(colOf(h.x),h.kind);h.gone=true;return;}
@@ -303,6 +344,8 @@ const ECO = (() => {
     }
     if(h.leaving&&h.life<=0){h.gone=true;return;}
     hopperDefense(h,dt);
+    if(h.gone)return;
+    if(h.held&&!h.leaving&&!h.air&&!h.perch){h.y=groundAt(colOf(h.x))-1;return;}
     if(h.perch){
       const P=h.perch;P.t+=dt;
       if(P.mode==='up'){
@@ -1212,7 +1255,7 @@ const ECO = (() => {
       else sfx('uiDrop');
       if(e.leaving)return true;
       e.ci=surfCell(colOf(e.perch?.baseX??e.x));
-      const wasMarked=e.marked>0;rallyFoe(e);
+      const wasMarked=e.marked>0;callHopper(e);
       if(!wasMarked)toast('Defensoras chamadas para afastar o '+e.kind+'.','',4,e);
     }
     else { investigateSurface(colOf(e.x),e);sfx('click'); }
@@ -1354,7 +1397,7 @@ const ECO = (() => {
     return {
       v: 1,
       worms: worms.filter(w => w.state !== 'gone').map(w => [Math.round(w.x), Math.round(w.y), +w.h.toFixed(2), w.hp, w.state, Math.round(w.life)]),
-      hoppers: hoppers.map(h => [h.kind, Math.round(h.x), Math.round(h.life)]),
+      hoppers: hoppers.filter(h=>!h.gone).map(h => [h.kind, Math.round(h.x), Math.round(h.life),h.hp??h.max??5.5,h.meals||0,h.leaving?1:0]),
       spiders: spiders.filter(s => s.state !== 'leave').map(s => [s.col, s.plantX, +s.hp.toFixed(1), +s.web.toFixed(2), s.captures, Math.round(s.life)]),
       branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
@@ -1373,7 +1416,7 @@ const ECO = (() => {
     if (!d) return;
     try {
       worms = (d.worms || []).map(([x, y, h, hp, state, life]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(5.5, 8), pts: [], life, hp: Math.max(1,hp), max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true }));
-      hoppers = (d.hoppers || []).map(([kind, x, life]) => ({ kind, x: x + off * CS, y: groundAt(colOf(x+off*CS))-1, vx: 0, vy: 0, air: false, dir: 1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: false, foodT:rr(2,5),meals:0,hp:5,max:5,marked:0,dmg:0 }));
+      hoppers = (d.hoppers || []).map(([kind, x, life,hp,meals,leaving]) => ({ kind, x: x + off * CS, y: groundAt(colOf(x+off*CS))-1, vx: 0, vy: 0, air: false, dir: x+off*CS<WW/2?-1:1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: !!leaving, foodT:rr(2,5),meals:clamp(Number(meals)||0,0,3),hp:clamp(Number(hp)||(kind==='gafanhoto'?7:5.5),.1,kind==='gafanhoto'?7:5.5),max:kind==='gafanhoto'?7:5.5,marked:0,dmg:0 }));
       spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: 0, y: 0, hp, max: 5, state: web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: 0.5 }));
       branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
         const b = { kind: 'branch', x0: x0 + off, len, hp, max, state: 'rest', fy: 0, ang: 0, cells: cells.map(mapI), blocks: !!blocks, field: null, fv: -1, auto: !!auto, called: !!called, t: 20, seed: Math.random() * 10, life, n0: n0 || cells.length };
@@ -1430,12 +1473,13 @@ const ECO = (() => {
 })();
 
 // carcaça de inseto (reaproveita o sistema de restos existente)
-function addCarcass(col, kind) {
+function addCarcass(col, kind, defeated=false) {
   col=clamp(Math.round(col),1,GW-2);
   const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
   carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
   unlockFact('restos',false);
-  toast(`Um ${kind} completou seu ciclo de vida. Seus restos estão disponíveis para coleta.`,'',5,carcasses[carcasses.length-1]);
+  toast(defeated?`As defensoras derrotaram o ${kind}. Seus restos podem ser coletados.`:`Um ${kind} completou seu ciclo de vida. Seus restos estão disponíveis para coleta.`,defeated?'good':'',5,carcasses[carcasses.length-1]);
+  if(defeated){prioritizeFood(carcasses[carcasses.length-1]);saveSoon();}
 }
 // velocidade das formigas afetada pelo ambiente
 function ecoSpeed(a) {
