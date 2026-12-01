@@ -1275,8 +1275,10 @@ function hudStatInfo(id){
       return info('drop',Math.round(m)+'%',dry?'Solo muito seco':wet?'Solo encharcado':caution?'Umidade elevada':'Sem alerta de umidade',dry||wet?'warn':caution?'care':'good','Umidade geral do solo, não a quantidade de água dentro de cada túnel. O fungo precisa de umidade, mas água acumulada nas câmaras pode prejudicar fungos e crias.',dry?'Use Regar na superfície aos poucos e observe o indicador.':wet||caution?'Evite regar por enquanto. Aguarde a secagem natural e, se houver água nos túneis, crie câmaras mais altas ou um poço de escoamento.':'Não é preciso regar agora. Observe a umidade durante mudanças de estação.','Abaixo de 22%: solo seco. Acima de 95%: alerta de excesso.');
     }
     case 'brood':{
-      const total=brood.length,has=world.stats.nurseryCells.length>0;
-      return info('egg',String(total),!has?'Sem berçário':total?'Novas gerações':'Sem crias no momento',!has?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As crias crescem e dão origem a novas formigas. A falta de alimento ou água acumulada pode prejudicá-las.',!has?'Construa um berçário acessível e seco. As babás cuidarão das crias.':'Mantenha o berçário seco e conectado ao jardim de fungos, para facilitar o cuidado das babás.',brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas');
+      const total=brood.length,c=broodCapacity(),full=ants.length+total>=MAX_ANTS,space=total>=c.space*.82,busy=total>=c.care*.85,food=fungusTotal()<Math.max(.6,ants.length*.012);
+      const status=full?'Limite da colônia':!c.dry?'Berçário necessário':space?'Berçário quase cheio':food?'Pouco alimento':busy?'Babás ocupadas':total?'Novas gerações':'Aguardando postura';
+      const tip=full?'A colônia chegou ao limite de população da simulação. As próximas crias reporão as perdas.':!c.dry?'Construa um berçário seco e conectado à câmara real.':space?'Amplie o berçário ou construa outro para dar espaço às novas gerações.':food?'Ofereça folhas e mantenha o jardim de fungos abastecido.':busy?'Aumente a prioridade do cuidado das crias na divisão de tarefas.':'Mantenha o berçário seco e conectado ao jardim. As babás alimentam e transportam as crias.';
+      return info('egg',String(total),status,full?'neutral':!c.dry||space||busy||food?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As larvas precisam de alimento e as crias crescem melhor em um berçário seco.',tip,brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas · '+c.nurses+' babás. Capacidade atual: '+c.cap+' crias.');
     }
   }
 }
@@ -1485,7 +1487,7 @@ function closeQuickMenu() {
   const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
   audioInit(); sfx('menuWood');
   m.classList.remove('open'); m.inert=true; $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
-  clearTimeout(quickCloseTimer);quickCloseTimer=setTimeout(() => { if ($('btnMenu').getAttribute('aria-expanded')!=='true') m.hidden = true;quickCloseTimer=null; }, matchMedia('(prefers-reduced-motion: reduce)').matches?0:290);
+  clearTimeout(quickCloseTimer);quickCloseTimer=setTimeout(() => { if ($('btnMenu').getAttribute('aria-expanded')!=='true') m.hidden = true;quickCloseTimer=null; }, matchMedia('(prefers-reduced-motion: reduce)').matches?0:330);
 }
 let goalPanelMode = 'closed', goalPanelTimer = null;
 function setGoalPanel(mode) {
@@ -1757,7 +1759,7 @@ function closeModal(){
     if(S.mode==='play'&&S.modalPaused){S.paused=false;S.modalPaused=false;}
   };
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();
-  else modalCloseTimer=setTimeout(finish,280);
+  else modalCloseTimer=setTimeout(finish,330);
 }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 function openTasks() {
