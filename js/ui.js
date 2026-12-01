@@ -1634,9 +1634,16 @@ function positionToolOptions(){
     x=dock.right-hud.left+gap;
     if(x+w>hud.width-pad&&dock.left-hud.left>=w+gap+pad){x=dock.left-hud.left-gap-w;panel.classList.add('tool-opts-left');}
     x=clamp(x,pad,Math.max(pad,hud.width-w-pad));
-    y=centerY-bh/2;
-    if(!picker.hidden&&y+h>hud.height-pad&&centerY+bh/2-h>=pad){panel.classList.add('tool-opts-reverse');y=centerY+bh/2-h;}
-    y=clamp(y,pad,Math.max(pad,hud.height-h-pad));
+    // Câmara: centraliza o conjunto completo em relação à barra, não ao pincel.
+    // Cavar/Aterrar continuam com o seletor alinhado ao próprio botão.
+    const dockCenter=(dock.top+dock.bottom)/2-hud.top;
+    if(!picker.hidden){
+      const statBottom=$('hud').querySelector('.stats')?.getBoundingClientRect().bottom||hud.top;
+      const topRightBottom=$('hud').querySelector('.top-right')?.getBoundingClientRect().bottom||hud.top;
+      const safeTop=Math.min(Math.max(pad,Math.max(statBottom,topRightBottom)-hud.top+gap),Math.max(pad,hud.height-h-pad));
+      panel.classList.add('tool-opts-reverse');
+      y=clamp(dockCenter-h/2,safeTop,Math.max(safeTop,hud.height-h-pad));
+    }else y=clamp(centerY-bh/2,pad,Math.max(pad,hud.height-h-pad));
   }
   panel.style.left=x+'px';panel.style.top=y+'px';
 }
@@ -1893,12 +1900,12 @@ function clearAchievementToasts(){
   toastQ=toastQ.filter(q=>q.kind!=='achievement'&&q.kind!=='discovery');
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
-function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null) {
+function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
   const box = $('toast');
   if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
-  const item = { html, kind, dur, target, iconKey, factId, owner:target?colony:null, lastMarker:target?eventMarkerFor(target,environmentalMarkers()):null };
+  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null, lastMarker:target?eventMarkerFor(target,environmentalMarkers()):null };
   if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
@@ -1932,6 +1939,17 @@ function pumpToasts() {
       m.setAttribute('aria-label','Ler descoberta: '+FACTS[q.factId].t);
       m.onclick=read;
       m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();read(e);}};
+    }else if(q.iconKey==='tasks'&&q.owner===colony&&S.mode==='play'){
+      const open=e=>{
+        e?.stopPropagation();
+        if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
+        audioInit();sfx('uiDrop');closeQuickMenu();
+        openTasks(q.taskHint);
+        m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},450);
+      };
+      m.classList.add('locatable');m.setAttribute('role','button');m.tabIndex=0;
+      m.setAttribute('aria-label',q.html.replace(/<[^>]+>/g,'')+' Abrir divisão de tarefas.');
+      m.onclick=open;m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(e);}};
     }else if(q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
@@ -2059,15 +2077,26 @@ function closeModal(){
   else modalCloseTimer=setTimeout(finish,330);
 }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
-function openTasks() {
-  const cnt = {}; for (const a of ants) cnt[a.job] = (cnt[a.job] || 0) + 1;
-  const rows = [['forage', 'Coleta de folhas', 'cortam e trazem folhas'], ['dig', 'Escavação', 'cavam o que você desenhar'], ['garden', 'Jardinagem', 'transformam folhas em fungo'], ['nurse', 'Cuidado da cria', 'alimentam larvas e levam ovos']];
+function openTasks(taskHint=null) {
+  const cnt={};for(const a of ants)if(!a.dead)cnt[a.job]=(cnt[a.job]||0)+1;
+  const rows=[['forage','Coleta de folhas','cortam e trazem folhas'],['dig','Escavação','cavam o que você desenhar'],['garden','Jardinagem','transformam folhas em fungo'],['nurse','Cuidado da cria','alimentam larvas e levam ovos']];
+  const hint=rows.find(r=>r[0]===taskHint);
+  const current=hint?Number(colony.weights[hint[0]]):0;
+  const recommended=hint&&current<4?Math.min(4,current+1):null;
+  const guidance=hint?(recommended!==null?'Aumente a prioridade de '+hint[1].toLowerCase()+' para '+recommended+'.':'A prioridade de '+hint[1].toLowerCase()+' já está no máximo. Se necessário, reduza a prioridade de tarefas menos urgentes para liberar operárias.'):'';
   openModal(`<h2>Divisão de tarefas</h2><p class="small-note">As formigas se organizam sozinhas conforme a necessidade. Aqui você dá mais ou menos prioridade a cada trabalho.</p>
-    ${rows.map(([k, n, d]) => `<div class="task-row"><span class="name">${n}</span><span class="count">${cnt[k] || 0} formigas · ${d}</span><div class="dots">${[0, 1, 2, 3, 4].map(v => `<button data-job="${k}" data-v="${v}" class="${colony.weights[k] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}
-    <p class="small-note">Soldados: ${cnt.guard || 0} · Sem tarefa: ${cnt.idle || 0}</p>
-    <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`, () => {
-    for (const b of $('sheet').querySelectorAll('[data-job]')) b.onclick = () => { colony.weights[b.dataset.job] = +b.dataset.v; colony.assignT = 0; saveSoon(); openTasks(); sfx('click'); };
-    $('mClose').onclick = closeModal;
+    ${hint?`<div class="task-guidance"><span class="task-guidance-icon">${svg('tasks')}</span><div><strong>Ajuste recomendado</strong><p>${esc(guidance)}</p></div></div>`:''}
+    ${rows.map(([k,n,d])=>`<div class="task-row${hint&&k===hint[0]?' task-suggested':''}"><span class="name">${n}</span><span class="count">${cnt[k]||0} formigas · ${d}</span><div class="dots">${[0,1,2,3,4].map(v=>`<button data-job="${k}" data-v="${v}" aria-pressed="${colony.weights[k]===v}" aria-label="${n}: prioridade ${v}${hint&&k===hint[0]&&v===recommended?', recomendada':''}" class="${colony.weights[k]===v?'on':''}${hint&&k===hint[0]&&v===recommended?' task-next':''}">${v}</button>`).join('')}</div></div>`).join('')}
+    <p class="small-note">Soldados: ${cnt.guard||0} · Sem tarefa: ${cnt.idle||0}</p>
+    <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`,()=>{
+    const sheet=$('sheet');sheet.scrollTop=0;
+    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{
+      const job=b.dataset.job,value=+b.dataset.v,old=colony.weights[job];
+      colony.weights[job]=value;colony.assignT=0;saveSoon();
+      const applied=hint&&(job===hint[0]&&value>old||recommended===null&&job!==hint[0]&&value<old);
+      openTasks(applied?null:taskHint);sfx('click');
+    };
+    $('mClose').onclick=closeModal;
   });
 }
 
