@@ -486,7 +486,7 @@ function render(dt) {
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost)continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
-    else if(['climb','down','cut'].includes(a.state)||sc>1.3&&(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)){
+    else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
       const h=climbing?a.h:(facing<0?Math.PI:0)+Math.atan2(Math.sin(a.h)*.28,Math.abs(facing))*(facing<0?-1:1);
@@ -809,7 +809,8 @@ function screenOverlay() {
 const antCache = new Map();
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
-function antLegsActive(a){return !S.paused&&!a.hitchHost&&!a.restVisit?.arrived&&!(a.brain?.microRestUntil>colony.time)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
+function antSleeping(a){return !!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);}
+function antLegsActive(a){return !S.paused&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
 function antVisualGait(a) {
   const now=S.t, raw=Number.isFinite(a.gait)?a.gait:0;
   let pose=antVisualGaits.get(a);
@@ -825,8 +826,8 @@ function antVisualGait(a) {
   return ((pose.phase%TAU)+TAU)%TAU;
 }
 const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
-function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
-  const key = type + '|' + frame + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'');
+function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=false) {
+  const key = type + '|' + frame + (sleeping?'|sleep':'') + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'');
   let c = antCache.get(key);
   if (c) {antCache.delete(key);antCache.set(key,c);return c;}
   // Evita recriar de uma só vez centenas de sprites ao cruzar um nível de zoom.
@@ -835,7 +836,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
-  if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
+  if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart,sleeping);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart,sleep:sleeping });
   antCache.set(key, c);
   return c;
 }
@@ -849,8 +850,9 @@ function drawAntFast(a, type, sc, leafCol) {
   const active=antLegsActive(a);
   const phase=active?f:8;
   if (!active) f += 8;
+  const sleeping=antSleeping(a);if(sleeping)f=8;
   const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
-  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null);
+  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
   const h=turning?0:ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=turning?1:ground?(facing<0?-1:1):1;
