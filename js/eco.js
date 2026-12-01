@@ -93,86 +93,130 @@ const ECO = (() => {
   //  CRIATURAS E OBSTÁCULOS
   // =====================================================================
   // ---------- minhocas ----------
-  function spawnWorm() {
-    if (worms.length >= 2) return false;
-    const e = nestCol();
-    for (let k = 0; k < 40; k++) {
-      const x0 = clamp(Math.round(e + rr(-60, 60)), 5, GW - 6), y0 = clamp(Math.round(SURF + 8 + rr(0, 40)), SURF + 5, GH - 8);
-      if (world.cell[idx(x0, y0)] !== SOIL) continue;
-      let tgt = null;
-      if (Math.random() < 0.45 && world.stats.dug > 0) { // algumas cruzam uma galeria
-        for (let j = 0; j < 30; j++) { const i = (Math.random() * NCELL) | 0; if (world.cell[i] === DUG && cy(i) > SURF + 3 && Math.abs(cx(i) - x0) < 45) { tgt = { x: cx(i) * CS + 4, y: cy(i) * CS + 4 }; break; } }
-      }
-      worms.push({ kind: 'worm', x: x0 * CS + 4, y: y0 * CS + 4, h: rr(0, TAU), spd: rr(4, 6.5), pts: [], life: DAY * rr(0.5, 1.1), hp: 14, max: 14, state: 'roam', tgt, paintD: 0, alpha: 0, marked: 0, ci: idx(x0, y0), dmg: 0, fate: Math.random() < 0.45 });
+  // Escolhe uma galeria real, em vez de depender de sorte na grade inteira.
+  function wormGalleryTarget(x,y,maxDist=440){
+    const candidates=[];
+    for(let i=0;i<NCELL;i++){
+      if(world.cell[i]!==DUG||cy(i)<SURF+4)continue;
+      const px=cx(i)*CS+CS/2,py=cy(i)*CS+CS/2,d=Math.hypot(px-x,py-y);
+      if(d<maxDist)candidates.push({x:px,y:py,d});
+    }
+    candidates.sort((a,b)=>a.d-b.d);
+    const near=candidates.filter(p=>p.d<Math.min(maxDist,(candidates[0]?.d||0)+80));
+    return near.length?pick(near):null;
+  }
+  function wormValid(x,y){
+    if(x<3*CS||x>WW-3*CS||y<(SURF+3)*CS||y>(GH-3)*CS)return false;
+    const c=world.cell[cellAt(x,y)];return c===SOIL||c===DUG||c===MOUND;
+  }
+  function spawnWorm(){
+    if(worms.length>=2)return false;
+    const e=nestCol(),visit=Math.random()<.68,home=visit?wormGalleryTarget(e*CS,(SURF+16)*CS,580):null;
+    for(let k=0;k<60;k++){
+      const x0=home?clamp(Math.round(home.x/CS+rr(-15,15)),5,GW-6):clamp(Math.round(e+rr(-50,50)),5,GW-6);
+      const y0=home?clamp(Math.round(home.y/CS+rr(-10,12)),SURF+5,GH-8):clamp(Math.round(SURF+8+rr(0,36)),SURF+5,GH-8);
+      if(world.cell[idx(x0,y0)]!==SOIL)continue;
+      const x=x0*CS+4,y=y0*CS+4;
+      if(home&&Math.hypot(home.x-x,home.y-y)<36)continue;
+      worms.push({kind:'worm',x,y,h:home?Math.atan2(home.y-y,home.x-x):rr(0,TAU),spd:rr(5.5,8),pts:[],life:DAY*rr(.55,1.15),hp:14,max:14,state:'roam',tgt:home,paintD:0,alpha:0,marked:0,ci:idx(x0,y0),dmg:0,phase:rr(0,TAU),visit});
       log('uma minhoca começou a cavar perto do ninho');
       toast('Uma minhoca apareceu no solo e está cavando perto do formigueiro.','',5);
       return true;
     }
     return false;
   }
-  function updateWorm(w, dt) {
-    w.alpha = w.state === 'gone' ? Math.max(0, w.alpha - dt * 0.6) : Math.min(1, w.alpha + dt * 0.5);
-    if (w.state === 'gone') return;
-    let want = w.h + Math.sin(colony.time * 0.7 + w.spd) * 0.6;
-    if (w.state === 'leave') want = Math.PI / 2 + Math.sin(colony.time) * 0.5;
-    else if (w.tgt) { want = Math.atan2(w.tgt.y - w.y, w.tgt.x - w.x); if (Math.hypot(w.tgt.x - w.x, w.tgt.y - w.y) < 6) w.tgt = null; }
-    w.h += angDiff(w.h, want) * Math.min(1, dt * 0.9) + rr(-1, 1) * dt * 0.7;
-    if (w.roomT > 0) w.roomT -= dt;
-    const sp = w.spd * (w.inGallery ? (w.roomT > 0 ? 0.9 : 1.5) : 1) * dt;
-    const nx = w.x + Math.cos(w.h) * sp, ny = w.y + Math.sin(w.h) * sp;
-    const ci = cellAt(nx, ny), c = world.cell[ci];
-    if (w.roomT > 0 && w.inGallery && c !== DUG && w.state === 'roam') { w.h += (Math.random() < 0.5 ? 1 : -1) * 2.2; return; } // fica um tempo na câmara
-    if (c === ROCK || c === AIR || ny < (SURF + 3) * CS || ny > (GH - 3) * CS || nx < 3 * CS || nx > WW - 3 * CS) { w.h += (Math.random() < 0.5 ? 1 : -1) * 1.9; return; }
-    const moved = Math.hypot(nx - w.x, ny - w.y);
-    w.x = nx; w.y = ny; w.ci = ci;
-    const last = w.pts[0];
-    if (!last || Math.hypot(last[0] - w.x, last[1] - w.y) > 1.6) { w.pts.unshift([w.x, w.y]); if (w.pts.length > 15) w.pts.pop(); }
-    const wasIn = w.inGallery;
-    w.inGallery = c === DUG;
-    if (!w.inGallery) { // abre caminhos finos na terra (visual) e melhora o solo
-      w.paintD += moved;
-      if (w.paintD > 5 && ART.sg) {
-        w.paintD = 0;
-        ART.sg.globalCompositeOperation = 'source-atop';
-        ART.sg.fillStyle = 'rgba(60,28,12,0.16)'; ellipse(ART.sg, w.x, w.y, 2.4, 1.9, w.h); ART.sg.fill();
-        ART.sg.globalCompositeOperation = 'source-over';
-        markDirty(ci, 4);
-        colony.soil = Math.min(1, (colony.soil || 0) + 0.0006);
+  function fleeWorm(w,announce=false){
+    if(w.state==='leave'||w.state==='gone')return false;
+    w.state='leave';w.tgt=null;w.roomT=0;w.marked=0;w.hp=Math.max(1,w.hp);
+    w.escapeT=0;w.escapeDistance=0;w.escapeH=(w.x<nestCol()*CS?Math.PI*.72:Math.PI*.28);
+    if(announce){colony.stats.repelled++;log('as formigas espantaram uma minhoca');toast('As formigas espantaram um intruso! A minhoca voltou para a terra.','good',5);}
+    return true;
+  }
+  // Amostras espaçadas por distância percorrida. A cabeça permanece contínua
+  // mesmo entre duas amostras; o corpo desliza em vez de saltar em blocos.
+  function wormTrail(w,ox,oy,moved){
+    if(!w.pts.length)w.pts.push([ox,oy]);
+    const spacing=1.05;
+    let rem=w.trailRem||0;
+    for(let d=spacing-rem;d<=moved+1e-7;d+=spacing){
+      const p=Math.min(1,d/moved);
+      w.pts.unshift([ox+(w.x-ox)*p,oy+(w.y-oy)*p]);
+    }
+    w.trailRem=(rem+moved)%spacing;
+    while(w.pts.length>34)w.pts.pop();
+  }
+  function updateWorm(w,dt){
+    w.alpha=w.state==='gone'?Math.max(0,w.alpha-dt*.65):Math.min(1,w.alpha+dt*.65);
+    if(w.state==='gone')return;
+    w.life-=dt;w.phase=(w.phase||0)+dt*(w.state==='leave'?8:4.1);
+    if(w.state==='roam'&&w.hp<=w.max*.52)fleeWorm(w,true);
+    if(w.life<=0&&w.state==='roam')fleeWorm(w);
+    if(w.roomT>0)w.roomT-=dt;
+    if(w.state==='leave'){w.escapeT=(w.escapeT||0)+dt;if(w.escapeH==null)w.escapeH=w.x<nestCol()*CS?Math.PI*.72:Math.PI*.28;}
+    let want=w.h+Math.sin(w.phase*.24)*.32;
+    if(w.state==='leave')want=w.escapeH+Math.sin(w.phase*.18)*.32;
+    else if(w.tgt){
+      want=Math.atan2(w.tgt.y-w.y,w.tgt.x-w.x);
+      if(Math.hypot(w.tgt.x-w.x,w.tgt.y-w.y)<6)w.tgt=null;
+    }
+    // Evita o giro brusco de 180 graus ao tocar uma parede.
+    const flee=w.state==='leave',speed=w.spd*(flee?3.2:w.inGallery?1.25:1)*(.83+.17*Math.sin(w.phase));
+    const ok=(h,d)=>wormValid(w.x+Math.cos(h)*d,w.y+Math.sin(h)*d);
+    if(!ok(want,5)){
+      let best=null,score=Infinity;
+      for(const off of [0,.45,-.45,.9,-.9,1.35,-1.35,1.9,-1.9,2.6,-2.6,Math.PI]){
+        const h=want+off;
+        if(!ok(h,5))continue;
+        const cost=Math.abs(off)+Math.abs(angDiff(w.h,h))*.35;
+        if(cost<score){best=h;score=cost;}
       }
-    } else if (!wasIn) {
+      if(best!=null)want=best;
+    }
+    w.h+=angDiff(w.h,want)*(1-Math.exp(-dt*(flee?5:2.7)));
+    const sp=speed*dt,ox=w.x,oy=w.y,nx=ox+Math.cos(w.h)*sp,ny=oy+Math.sin(w.h)*sp;
+    if(wormValid(nx,ny)){
+      w.x=nx;w.y=ny;w.ci=cellAt(nx,ny);wormTrail(w,ox,oy,sp);
+    }
+    const moved=Math.hypot(w.x-ox,w.y-oy),wasIn=w.inGallery;
+    w.inGallery=world.cell[w.ci]===DUG;
+    if(!w.inGallery){
+      w.paintD+=moved;
+      if(w.paintD>5&&ART.sg){
+        w.paintD=0;ART.sg.globalCompositeOperation='source-atop';ART.sg.fillStyle='rgba(60,28,12,0.16)';
+        ellipse(ART.sg,w.x,w.y,2.9,2.2,w.h);ART.sg.fill();ART.sg.globalCompositeOperation='source-over';markDirty(w.ci,5);
+        colony.soil=Math.min(1,(colony.soil||0)+.0006);
+      }
+    }else if(!wasIn&&!flee){
       unlockFact('minhoca');
-      const room = world.room[ci];
-      if (!w.seen) { w.seen = true; log(room ? 'uma minhoca invadiu uma câmara' : 'uma minhoca atravessou uma galeria'); }
-      if (room && !w.warned) {
-        w.warned = true; w.roomT = rr(18, 32);
-        toast('Uma minhoca entrou numa câmara e as defensoras reagiram. Toque nela para chamar reforços.', 'alert');
-        for (const a of ants) if (a.caste !== 'queen' && !a.carry && Math.abs(a.x - w.x) + Math.abs(a.y - w.y) < 220 && (a.caste === 'sol' || Math.random() < 0.3)) a.alarmT = 7;
+      if(!w.seen){w.seen=true;log('uma minhoca atravessou uma galeria');}
+      if(!w.warned){
+        w.warned=true;w.roomT=rr(9,18);w.tgt=null;
+        toast('Uma minhoca entrou no formigueiro. Toque nela para espantá-la.','alert',5);
+        for(const a of ants)if(a.caste!=='queen'&&!a.carry&&Math.abs(a.x-w.x)+Math.abs(a.y-w.y)<200&&(a.caste==='sol'||Math.random()<.28))a.alarmT=7;
       }
     }
-    w.life -= dt;
-    if (w.life <= 0 && w.state === 'roam') w.state = 'leave';
-    if (w.state === 'leave' && !w.inGallery && (w.y > (SURF + 46) * CS || w.life < -DAY * 0.25)) w.state = 'gone';
-    if (w.hp < w.max * 0.5 && w.state === 'roam' && w.hp > 0 && !(w.fate && w.marked > 0)) { w.state = 'leave'; w.tgt = null; w.roomT = 0; colony.stats.repelled++; log('as defensoras expulsaram uma minhoca'); toast('A minhoca foi expulsa e voltou para a terra.', 'good'); }
-    if (w.hp <= 0 && w.state !== 'gone') {
-      w.state = 'gone'; w.alpha = 0;
-      colony.leaves += 2; addFx('poof', w.x, w.y);
-      colony.stats.repelled++; log('as defensoras abateram uma minhoca; os restos viraram adubo');
-      toast('A minhoca foi abatida. As operárias levaram os restos para adubar o jardim.', 'good');
-      unlockFact('decomposicao');
+    if(flee){
+      w.escapeDistance=(w.escapeDistance||0)+moved;
+      if((!w.inGallery&&w.escapeDistance>100&&w.escapeT>4)||w.escapeT>13)w.state='gone';
     }
   }
-  function drawWorm(g, w) {
-    if (w.pts.length < 2 || w.alpha <= 0.02) return;
-    const a = w.alpha * (w.inGallery ? 1 : 0.62);
-    g.save(); g.globalAlpha = a; g.lineCap = 'round'; g.lineJoin = 'round';
-    const path = () => { g.beginPath(); w.pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); };
-    path(); g.strokeStyle = '#6e4034'; g.lineWidth = 4.4; g.stroke();
-    path(); g.strokeStyle = '#c4897a'; g.lineWidth = 3.1; g.stroke();
-    if (w.pts.length > 6) { g.beginPath(); for (let k = 2; k < 5; k++) { const [x, y] = w.pts[k]; k === 2 ? g.moveTo(x, y) : g.lineTo(x, y); } g.strokeStyle = '#d9a493'; g.lineWidth = 4; g.stroke(); }
-    g.strokeStyle = 'rgba(110,60,50,0.45)'; g.lineWidth = 0.6;
-    for (let k = 1; k < w.pts.length - 1; k += 2) { const [x, y] = w.pts[k], [x2, y2] = w.pts[k + 1]; const an = Math.atan2(y2 - y, x2 - x) + Math.PI / 2; g.beginPath(); g.moveTo(x + Math.cos(an) * 1.5, y + Math.sin(an) * 1.5); g.lineTo(x - Math.cos(an) * 1.5, y - Math.sin(an) * 1.5); g.stroke(); }
-    g.fillStyle = 'rgba(255,230,220,.5)'; ellipse(g, w.pts[0][0], w.pts[0][1] - 0.6, 1, 0.6); g.fill();
-    if (w.marked > 0) markRing(g, w.x, w.y);
+  function drawWorm(g,w){
+    if(w.alpha<=.02)return;
+    const pts=[[w.x,w.y],...w.pts];if(pts.length<2)return;
+    // Uma pequena onda de contração ao longo do corpo, sem quebrar a silhueta.
+    const p=pts.map(([x,y],k)=>{
+      if(!k)return[x,y];
+      const prev=pts[k-1],next=pts[Math.min(k+1,pts.length-1)],an=Math.atan2(next[1]-prev[1],next[0]-prev[0]);
+      const bend=Math.sin((w.phase||0)-k*.28)*.65*Math.min(1,k/5);
+      return[x-Math.sin(an)*bend,y+Math.cos(an)*bend];
+    });
+    g.save();g.globalAlpha=w.alpha*(w.inGallery?1:.76);g.lineCap='round';g.lineJoin='round';
+    const path=()=>{g.beginPath();g.moveTo(...p[0]);for(let k=1;k<p.length-1;k++)g.quadraticCurveTo(p[k][0],p[k][1],(p[k][0]+p[k+1][0])/2,(p[k][1]+p[k+1][1])/2);g.lineTo(...p[p.length-1]);};
+    path();g.strokeStyle='#704238';g.lineWidth=5.6;g.stroke();
+    path();g.strokeStyle='#c58e7d';g.lineWidth=4.3;g.stroke();
+    if(p.length>12){g.beginPath();g.moveTo(...p[7]);for(let k=8;k<=12;k++)g.lineTo(...p[k]);g.strokeStyle='#dba898';g.lineWidth=5;g.stroke();}
+    g.strokeStyle='rgba(108,59,48,.36)';g.lineWidth=.55;
+    for(let k=3;k<p.length-1;k+=3){const [x,y]=p[k],[x2,y2]=p[k+1],an=Math.atan2(y2-y,x2-x)+Math.PI/2;g.beginPath();g.moveTo(x+Math.cos(an)*1.95,y+Math.sin(an)*1.95);g.lineTo(x-Math.cos(an)*1.95,y-Math.sin(an)*1.95);g.stroke();}
     g.restore();
   }
 
@@ -788,7 +832,7 @@ const ECO = (() => {
   // =====================================================================
   //  INTERAÇÃO (prioridade sobre a ferramenta selecionada)
   // =====================================================================
-  function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && w.pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r); }
+  function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
   function spiderPos(s) { const gy = groundAt(s.col); return s.state === 'leave' ? [s.x, s.y] : [(s.plantX * CS + 4 + s.col * CS + 4) / 2, gy - 12 + (s.fight || 0) * 9]; }
   function branchHit(b, x, y, r) {
     if (b.state !== 'rest' || !b.cells.length) return false;
@@ -818,9 +862,10 @@ const ECO = (() => {
   function hit(w, tol) {
     const e = entityAt(w.x, w.y, tol); if (!e) return false;
     if (e.kind === 'worm') {
-      if (e.inGallery) { rallyFoe(e); }
-      else { sfx('click'); }
-      unlockFact('minhoca',false);
+      if(fleeWorm(e,true)){
+        S.invalidToolTap={x:w.x,y:w.y,at:performance.now()};
+        sfx('uiDrop');unlockFact('minhoca',false);
+      }
     } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); } }
     else if (e.kind === 'branch') { if (!e.called) { e.called = true; choreT=0; sfx('click'); } }
     else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; choreT=0; sfx('click'); unlockFact('formigaleao',false); } }
@@ -983,7 +1028,7 @@ const ECO = (() => {
     reset();
     if (!d) return;
     try {
-      worms = (d.worms || []).map(([x, y, h, hp, state, life]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(4, 6.5), pts: [], life, hp, max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true }));
+      worms = (d.worms || []).map(([x, y, h, hp, state, life]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(5.5, 8), pts: [], life, hp: Math.max(1,hp), max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true }));
       hoppers = (d.hoppers || []).map(([kind, x, life]) => ({ kind, x: x + off * CS, y: 0, vx: 0, vy: 0, air: false, dir: 1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: false }));
       spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: 0, y: 0, hp, max: 5, state: web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: 0.5 }));
       branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
