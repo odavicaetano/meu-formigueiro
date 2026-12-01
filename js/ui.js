@@ -440,13 +440,13 @@ function render(dt) {
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlant(g,p,t,wind)); }
   for (const p of piles) drawFocusedObject(ctx,p,g=>drawPile(p,g));
   for(const seed of colony.sprouts||[])if(seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
-  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 40 && px < V.x1 + 40) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
+  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
   ECO.drawSurface(ctx, V, t);
   // formigas
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
-    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,wings:a.wings,flying:a.state==='landing'});
+    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,wings:a.wings,flying:a.state==='landing'});
     else drawAntFast(a, type, sc, a.leafCol);
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
@@ -475,9 +475,9 @@ function render(dt) {
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   if (S.follow && ants.includes(S.follow)) {
     const a = S.follow; ctx.strokeStyle = 'rgba(255,240,190,0.85)'; ctx.lineWidth = 1.2 / sc * 1.5; ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * a.s + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * antDrawScale(a,a.caste==='queen'?'queen':a.caste==='sol'?'soldier':'worker') + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
-  for (const b of birds) drawFocusedObject(ctx,b,g=>drawBird(g,b,t));
+  for (const b of birds) {const r=22*birdDrawScale(b);if(b.x>V.x0-r&&b.x<V.x1+r&&b.y>V.y0-r&&b.y<V.y1+r)drawFocusedObject(ctx,b,g=>drawBird(g,b,t));}
   drawFx(t);
   drawBrushPreview();
   // céu noturno e vaga-lumes (coordenadas de mundo)
@@ -516,7 +516,7 @@ function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
   if(colony.raid){const m=eventMarkerFor(colony.raid,[]);if(m)list.push({...m,label:'Formigas-de-correição'});}
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
-    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:(c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto')+(c.state==='rest'?' (alimento)':''),icon:c.kind,priority:2,food:true});
+    list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4*carcassDrawScale(c)-(c.drop||0),label:(c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto')+(c.state==='rest'?' (alimento)':''),icon:c.kind,priority:2,food:true});
   }
   for(const p of piles)if(p.n>0){
     if(!eventSeen.has(p))eventSeen.set(p,now);
@@ -538,7 +538,7 @@ function resourceAt(w,ptype){
   const tol=(ptype==='touch'?19:12)/scale()+4;
   let hit=null,dist=Infinity;
   const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
-  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0)check(c,c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*3+c.seed)*10:0),world.top[c.x]*CS-4-(c.drop||0));
+  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0){const s=carcassDrawScale(c),x=c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*3+c.seed)*10:0),y=world.top[c.x]*CS-4*s-(c.drop||0);const d=Math.hypot((w.x-x)/(12*s+tol),(w.y-y)/(6*s+tol));if(d<1&&d*tol<dist){hit=c;dist=d*tol;}}
   for(const p of piles)if(p.n>0){
     const x=p.x*CS+CS/2,y=world.top[p.x]*CS;
     for(let k=0;k<p.n;k++)check(p,x+(hash1(k*13+p.x)-.5)*16+(p.kind==='fruta'?3:0),y-1-(k%3)*1.5);
@@ -621,7 +621,7 @@ function drawFocusedObject(g,item,paint){
   const f=S.eventFocus;
   if(!f||f.item!==item||!f.marker||!(f.amount>.005)){paint(g);return;}
   // Camada isolada: a tinta só alcança pixels do objeto, nunca o chão.
-  const radius=120,quality=Math.min(3,Math.max(1,Math.hypot(g.getTransform().a,g.getTransform().b)));
+  const radius=birds.includes(item)?Math.ceil(24*birdDrawScale(item)):120,quality=Math.min(radius>120?1.5:3,Math.max(1,Math.hypot(g.getTransform().a,g.getTransform().b)));
   const size=Math.ceil(radius*2*quality);
   if(!eventTintCanvas){eventTintCanvas=document.createElement('canvas');eventTintCtx=eventTintCanvas.getContext('2d');}
   if(eventTintCanvas.width!==size||eventTintCanvas.height!==size){eventTintCanvas.width=size;eventTintCanvas.height=size;}
@@ -648,7 +648,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
   const found=list.find(m=>m.item===item);if(found)return found;
   if(item.restVisit?.arrived&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
-  if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-12,icon:'bird'};
+  if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-10*birdDrawScale(item),icon:'bird'};
   if(plants.includes(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-20,icon:'leaf'};
   if(piles.includes(item)&&item.n>0)return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-3,icon:item.kind==='fruta'?'fruit':'leaf'};
   if(fx.includes(item)&&item.type==='seedfly'){
@@ -777,7 +777,7 @@ function antSprite(type, frame, carry, leafCol, ppu) {
   return c;
 }
 function drawAntFast(a, type, sc, leafCol) {
-  const px = DPR * sc * a.s;                       // pixels de tela por unidade da formiga
+  const px = DPR * sc * antDrawScale(a,type);                       // pixels de tela por unidade da formiga
   const ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
   const gait = antVisualGait(a);
   const distant=px<2.3&&ants.length>700;
@@ -898,7 +898,7 @@ function drawFx(t) {
     });}
     else if (f.type === 'poof') { ctx.fillStyle = `rgba(150,105,60,${0.5 * (1 - u)})`; for (let k = 0; k < 6; k++) { const a2 = k / 6 * TAU; ellipse(ctx, f.x + Math.cos(a2) * u * 14, f.y - 3 + Math.sin(a2) * u * 6, 3 + u * 3, 2 + u * 2); ctx.fill(); } }
     else if (f.type === 'target') { ctx.strokeStyle = `rgba(220,40,30,${1 - u})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y - 2, 4 + u * 30, 0, TAU); ctx.stroke(); }
-    else if (f.type === 'alate') drawAnt(ctx, f.x, f.y, -Math.PI / 2 + Math.sin(f.t * 4 + f.r) * 0.3, f.r > 3 ? 1.4 : 1, 0, false, null, 'alate', t * 4 + f.r, { flying: true, wings: true });
+    else if (f.type === 'alate') drawAnt(ctx, f.x, f.y, -Math.PI / 2 + Math.sin(f.t * 4 + f.r) * 0.3, f.r > 3 ? 3.04 : 1.5, 0, false, null, 'alate', t * 4 + f.r, { flying: true, wings: true });
   }
 }
 function drawRain(rain, dt) {
@@ -1027,8 +1027,8 @@ function birdAt(w, ptype = 'mouse', extra = 0) {
   let best = null, bd = Infinity;
   for (const b of birds) {
     if (b.kind === 'sabia' || b.gone) continue;
-    const dx = w.x - b.x, dy = w.y - (b.y - 12);
-    const d = (dx / (28 + pad)) ** 2 + (dy / (23 + pad)) ** 2;
+    const size=birdDrawScale(b),dx=w.x-b.x,dy=w.y-(b.y-10*size);
+    const d=(dx/(20*size+pad))**2+(dy/(12*size+pad))**2;
     if (d <= 1 && (d < bd || (best?.state === 'leave' && b.state !== 'leave'))) {
       if (best && best.state !== 'leave' && b.state === 'leave') continue;
       best = b; bd = d;
@@ -1053,7 +1053,7 @@ function tryHit(w, ptype) {
   const bird = birdAt(w, ptype);
   if (bird) {
     if (bird.state !== 'leave') {
-      markThreat(bird,bird.x,bird.y-12);leaveBird(bird); colony.birdsScared++; sfx('scare');
+      markThreat(bird,bird.x,bird.y-10*birdDrawScale(bird));leaveBird(bird); colony.birdsScared++; sfx('scare');
       toast('Você espantou o bem-te-vi!', 'good'); saveSoon();
     }
     return true;
