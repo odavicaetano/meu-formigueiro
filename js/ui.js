@@ -329,7 +329,7 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx })); } catch (e) { } }
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx, offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
 function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } audioVolume(S.volume); }
 
 // ---------- renderização ----------
@@ -2368,11 +2368,13 @@ function openSettings() {
   <label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(S.volume * 100)}"></label>
   <label>Destacar trilhas de feromônio <input type="checkbox" id="sTrail" ${S.showTrail ? 'checked' : ''}></label>
   <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
+  <label>Consequências de ataques durante ausência <input type="checkbox" id="sOfflineCombat" ${S.offlineCombat!==false?'checked':''}></label>
   <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
   `, () => {
     $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
+    $('sOfflineCombat').onchange=e=>{S.offlineCombat=e.target.checked;savePrefs();};
     $('mClose').onclick = closeModal;
   });
 }
