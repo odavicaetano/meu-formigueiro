@@ -515,6 +515,7 @@ let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
   if(colony.raid){const m=eventMarkerFor(colony.raid,[]);if(m)list.push({...m,label:'Formigas-de-correição'});}
+  for(const b of birds)if(!b.gone&&b.state!=='leave'&&(b.kind!=='sabia'||b.fruit||b.state==='seedRise'))list.push({item:b,x:b.x,y:b.y-10*birdDrawScale(b),label:b.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',priority:b.kind==='sabia'?1:3});
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
     list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4*carcassDrawScale(c)-(c.drop||0),label:(c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto')+(c.state==='rest'?' (alimento)':''),icon:c.kind,priority:2,food:true});
   }
@@ -659,6 +660,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
   return null;
 }
 function isThreatEvent(m){
+  if(m?.item?.kind==='sabia')return false;
   if(!m||m.food)return false;
   return ['pit','spider','swarm','bird','fly','branch','invader'].includes(m.item?.kind)||['pit','spider','bird','fly','branch','invader'].includes(m.icon)||(m.item?.kind==='worm'&&m.item.inGallery);
 }
