@@ -407,8 +407,7 @@ function render(dt) {
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
-    const opts = { chew: a.chew, tap: a.tap, leafCol: a.leafCol, wings: a.wings, flying: a.state === 'landing' };
-    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, antVisualGait(a), a.moving, a.carry, type, t + a.id, opts);
+    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, a.s, antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,wings:a.wings,flying:a.state==='landing'});
     else drawAntFast(a, type, sc, a.leafCol);
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
@@ -1058,7 +1057,7 @@ function surfaceTool(w) {
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
     if (colony.moist > 92 && !wasWet) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
   } else if (S.tool === 'plant') {
-    if (plants.length >= 28) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
+    if (plants.length >= plantCapacity()) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
     const near = plants.find(p => Math.abs(p.x - x) < 4);
     if (near) return rejectSurface(w, 'plant-near', 'Já tem uma planta bem aqui. Tente um pouco mais para o lado.');
     if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return rejectSurface(w, 'plant-hole', 'Plante sobre a grama, longe dos olheiros e do monte de terra.');
