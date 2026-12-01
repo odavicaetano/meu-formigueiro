@@ -224,55 +224,162 @@ const ECO = (() => {
   }
 
   // ---------- grilos e gafanhotos vivos ----------
+  // Saltadores disputam recursos de forma limitada: procuram folhas, comem
+  // alguns bocados e voltam a explorar. Defensoras podem afastá-los sem matar.
   function spawnHopper(kind) {
-    if (hoppers.length >= 3) return false;
-    const night = dayFactor() < 0.45;
-    kind = kind || (night || Math.random() < 0.5 ? 'grilo' : 'gafanhoto');
-    const col = freeSurfaceCol(8, 80, 0); if (col < 0) return false;
-    hoppers.push({ kind, x: col * CS + 4, y: groundAt(col) - 1, vx: 0, vy: 0, air: false, dir: Math.random() < 0.5 ? -1 : 1, jumpT: rr(1, 4), life: DAY * rr(0.6, 1.6), t: 0, chirpT: rr(2, 6), leaving: false });
-    toast(`Um ${kind} apareceu na superfície. Toque nele para enviar uma exploradora.`,'',5,hoppers[hoppers.length-1]);
-    log(`um ${kind} apareceu no terreno`);
-    return true;
+    if(hoppers.length>=3)return false;
+    const night=dayFactor()<.45;
+    kind=kind||(night||Math.random()<.5?'grilo':'gafanhoto');
+    const col=freeSurfaceCol(8,80,0);if(col<0)return false;
+    const h={kind,x:col*CS+4,y:groundAt(col)-1,vx:0,vy:0,air:false,dir:Math.random()<.5?-1:1,jumpT:rr(1,4),life:DAY*rr(.6,1.6),t:0,chirpT:rr(2,6),leaving:false,foodT:rr(1,4),meals:0,hp:5,max:5,marked:0,dmg:0};
+    hoppers.push(h);
+    toast('Um '+kind+' apareceu no terreno em busca de alimento.','',5,h);
+    log('um '+kind+' apareceu no terreno');return true;
   }
-  function updateHopper(h, dt) {
-    h.t += dt; h.life -= dt;
-    if (h.air) {
-      h.vy += 320 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
-      const g = groundAt(colOf(h.x)) - 1;
-      if (h.y >= g && h.vy > 0) { h.y = g; h.air = false; h.vx = 0; }
-    } else {
-      h.y = groundAt(colOf(h.x)) - 1;
-      h.jumpT -= dt;
-      if (h.jumpT <= 0) { jump(h); h.jumpT = h.leaving ? rr(0.6, 1.2) : rr(1.5, 5); }
+  function hopperFood(h){
+    let best=null,cost=Infinity;
+    for(const p of plants){
+      if(p.grow<.45||Math.abs(p.x*CS+4-h.x)>CS*95||p===h.lastPlant)continue;
+      for(const L of p.leaves){
+        if(L.petal||L.hp<.48)continue;
+        const pos=leafWorld(p,L),base=groundAt(p.x);
+        // Preferência pelas folhas inferiores: não salta para o alto das árvores.
+        if(base-pos.y>45||Math.abs(pos.x-p.x*CS-4)>36)continue;
+        const d=Math.abs(p.x*CS+4-h.x)+Math.max(0,base-pos.y)*2+Math.max(0,1-L.hp)*16;
+        if(d<cost){cost=d;best={p,L};}
+      }
     }
-    // Reflete o movimento real antes de sair do terreno, sem inverter a cada quadro.
+    return best;
+  }
+  function hopperGround(h){
+    h.perch=null;h.food=null;h.feeding=false;h.air=false;
+    h.x=clamp(h.x,CS*1.5,WW-CS*1.5);h.y=groundAt(colOf(h.x))-1;
+  }
+  function hopperDescend(h){
+    if(!h.perch){h.food=null;h.feeding=false;return;}
+    h.feeding=false;
+    if(h.perch.mode==='down')return;
+    h.perch={mode:'down',t:0,x:h.x,y:h.y,tx:clamp(h.perch.baseX,CS*1.5,WW-CS*1.5),ty:groundAt(colOf(h.perch.baseX))-1,baseX:h.perch.baseX};
+  }
+  function fleeHopper(h,defended=false){
+    if(h.leaving)return;
+    h.leaving=true;h.marked=0;h.food=null;h.feeding=false;h.life=Math.max(h.life,8);
+    h.dir=h.x<nestCol()*CS?-1:1;
+    if(h.perch)hopperDescend(h);
+    else if(!h.air){h.jumpT=.08;}
+    else h.vx=h.dir*Math.max(65,Math.abs(h.vx));
+    h.life=Math.min(h.life,18);
+    if(defended){
+      colony.stats.repelled++;
+      log('as defensoras afastaram um '+h.kind);
+      toast('As formigas afastaram o '+h.kind+' e protegeram as plantas!','good',5);
+    }
+  }
+  function hopperDefense(h,dt){
+    if(h.leaving)return;
+    h.marked=Math.max(0,(h.marked||0)-dt);
+    h.checkT=(h.checkT||0)-dt;if(h.checkT>0)return;h.checkT=.6;
+    const col=colOf(h.perch?.baseX??h.x);
+    const nearby=ants.filter(a=>!a.dead&&a.caste!=='queen'&&onSurface(a)&&Math.abs(a.x-(h.perch?.baseX??h.x))<30);
+    const soldiers=nearby.filter(a=>a.caste==='sol').length;
+    // Pressão local, sem inventar dano nas operárias durante a defesa vegetal.
+    if((h.marked>0||h.feeding)&&nearby.length){
+      for(const a of nearby.slice(0,4)){if(!a.carry)a.alarmT=Math.max(a.alarmT||0,2);}
+      h.pressure=(h.pressure||0)+.6*(soldiers?2.5:Math.min(2,nearby.length*.55));
+      if(h.pressure>=2.2||h.hp<=2){fleeHopper(h,true);return;}
+      if(h.feeding&&h.marked<=0&&nearby.length>=2&&colony.rain<.35){
+        h.marked=6;colony.rallyT=Math.max(colony.rallyT||0,6);colony.invT=0;
+      }
+    }else h.pressure=Math.max(0,(h.pressure||0)-.6);
+    if(h.marked>0&&!h.air)h.ci=surfCell(col);
+  }
+  function updateHopper(h,dt){
+    h.t+=dt;h.life-=dt;
+    h.hp=Number.isFinite(h.hp)?h.hp:5;
+    h.foodT=(h.foodT??2)-dt;
+    if(h.life<=0&&!h.leaving){
+      if(!h.perch&&!h.air&&Math.random()<.5&&carcasses.length<3){addCarcass(colOf(h.x),h.kind);h.gone=true;return;}
+      fleeHopper(h);
+    }
+    if(h.leaving&&h.life<=0){h.gone=true;return;}
+    hopperDefense(h,dt);
+    if(h.perch){
+      const P=h.perch;P.t+=dt;
+      if(P.mode==='up'){
+        if(!h.food||!plants.includes(h.food.p)||h.food.L.hp<.22){hopperDescend(h);return;}
+        const u=clamp(P.t/.85,0,1),q=u*u*(3-2*u);
+        h.x=lerp(P.x,P.tx,q);h.y=lerp(P.y,P.ty,q);
+        if(u>=1){P.mode='eat';P.t=0;h.feeding=true;h.biteT=.45;h.bites=0;
+          if(!h.warned){h.warned=true;toast('Um '+h.kind+' está comendo as folhas. Toque nele para chamar as defensoras.','alert',5,h);log('um '+h.kind+' disputou folhas com a colônia');}
+        }
+      }else if(P.mode==='eat'){
+        const F=h.food;
+        if(!F||!plants.includes(F.p)||F.L.hp<.24){hopperDescend(h);return;}
+        h.biteT-=dt;
+        if(h.biteT<=0){
+          h.biteT=rr(.7,1.1);h.bites++;
+          F.L.hp=Math.max(.16,F.L.hp-(h.kind==='gafanhoto'?.18:.12));
+          if(F.L.regrow===undefined)F.L.regrow=0;
+          const pos=leafWorld(F.p,F.L);addFx('leafdrop',pos.x,pos.y,.6);
+          if(visibleX(h.x))sfx('cut');
+          if(h.bites>=(h.kind==='gafanhoto'?3:2)||F.L.hp<=.24){h.meals=(h.meals||0)+1;h.lastPlant=F.p;hopperDescend(h);}
+        }
+      }else{
+        const u=clamp(P.t/.65,0,1),q=u*u*(3-2*u);
+        h.x=lerp(P.x,P.tx,q);h.y=lerp(P.y,P.ty,q);
+        if(u>=1){hopperGround(h);h.foodT=rr(14,24);h.jumpT=h.leaving?.08:rr(.7,1.5);}
+      }
+    }else if(h.air){
+      h.vy+=320*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;
+      const gy=groundAt(colOf(h.x))-1;
+      if(h.y>=gy&&h.vy>0){h.y=gy;h.air=false;h.vx=0;}
+    }else{
+      h.y=groundAt(colOf(h.x))-1;
+      if(!h.leaving&&h.foodT<=0&&!h.food&&(h.meals||0)<3){h.food=hopperFood(h);h.foodT=rr(8,15);}
+      if(h.food&&(!plants.includes(h.food.p)||h.food.L.hp<.24))h.food=null;
+      if(h.food&&!h.leaving){
+        const base=h.food.p.x*CS+4,dx=base-h.x;
+        if(Math.abs(dx)<8){
+          const pos=leafWorld(h.food.p,h.food.L),sc=hopperDrawScale(h.kind);
+          h.dir=pos.x>=base?1:-1;
+          h.perch={mode:'up',t:0,x:h.x,y:h.y,tx:clamp(pos.x-h.dir*6.4*sc,CS*1.5,WW-CS*1.5),ty:pos.y+4.5*sc,baseX:base};h.air=false;
+        }else{
+          h.dir=dx>=0?1:-1;h.jumpT-=dt;
+          if(h.jumpT<=0){jump(h,base);h.jumpT=rr(.45,.85);}
+        }
+      }else{
+        h.jumpT-=dt;
+        if(h.jumpT<=0){jump(h);h.jumpT=h.leaving?rr(.25,.55):rr(1.5,5);}
+      }
+    }
     const left=CS*1.5,right=WW-CS*1.5;
     if(h.x<left||h.x>right){
       if(h.leaving){h.gone=true;return;}
-      const side=h.x<left?1:-1;h.x=clamp(h.x,left,right);h.dir=side;
-      if(h.air)h.vx=side*Math.abs(h.vx);
+      const side=h.x<left?1:-1;h.x=clamp(h.x,left,right);h.dir=side;if(h.air)h.vx=side*Math.abs(h.vx);
     }
-    if (h.kind === 'grilo') {
-      h.chirpT -= dt;
-      if (h.chirpT <= 0) { h.chirpT = rr(1.4, 4); if (dayFactor() < 0.45 && visibleX(h.x)) { sfx('cricket'); if (!h.heard) { h.heard = true; unlockFact('grilo'); } } }
+    if(h.kind==='grilo'){
+      h.chirpT-=dt;
+      if(h.chirpT<=0){h.chirpT=rr(1.4,4);if(!h.feeding&&dayFactor()<.45&&visibleX(h.x)){sfx('cricket');if(!h.heard){h.heard=true;unlockFact('grilo');}}}
     }
-    if (h.life <= 0 && !h.leaving) {
-      if (Math.random() < 0.5 && carcasses.length < 3) { addCarcass(colOf(h.x), h.kind); h.gone = true; }
-      else { h.leaving = true; h.dir = h.x < WW / 2 ? -1 : 1; h.life = DAY * 0.2; }
-    }
-    if (h.leaving && h.life <= 0) h.gone = true;
   }
-  function jump(h) { if (!h.leaving && Math.random() < 0.3) h.dir = -h.dir; h.air = true; h.vy = -rr(70, 130); h.vx = h.dir * rr(40, 95); }
+  function jump(h,target=null){
+    if(h.perch)return;
+    if(target!=null)h.dir=target>=h.x?1:-1;
+    else if(!h.leaving&&Math.random()<.3)h.dir=-h.dir;
+    h.air=true;h.vy=-rr(70,130);
+    const flight=-2*h.vy/320;
+    h.vx=h.dir*(target==null?rr(40,95):clamp(Math.abs(target-h.x)/flight,8,100));
+  }
   function drawHopper(g,h,t){
     const cric=h.kind==='grilo',size=hopperDrawScale(h.kind);
     const body=cric?'#554331':'#84934b',dark=cric?'#32281f':'#536236',light=cric?'#8b7051':'#b0b96e',wing=cric?'#705b44':'#95a55a';
-    const crouch=h.air?0:1-clamp(h.jumpT/.32,0,1);
+    const crouch=h.air||h.perch?0:1-clamp(h.jumpT/.32,0,1);
     const kick=h.air?clamp((h.vy+115)/170,0,1):0;
     const extension=h.air?Math.sin(Math.PI*(.2+.8*kick)):0;
     const tilt=h.air?clamp(h.vy/340,-.40,.36):0;
     g.save();g.translate(h.x,h.y-2.5*size);if(h.dir<0)g.scale(-1,1);g.scale(size,size);
-    if(!h.air)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,7,1);
-    g.translate(0,crouch*.65);g.rotate(tilt);
+    if(!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,7,1);
+    g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
     // Pernas saltatórias: fêmur robusto, tíbia e tarso articulados.
     const hindLeg=side=>{
       const delta=side*.45,hipX=-.75,hipY=-.65+delta;
@@ -299,13 +406,14 @@ const ECO = (() => {
     faunaOval(g,body,5.0,-2.05,1.85,1.72);
     faunaOval(g,'#201c16',5.95,-2.5,.63,.62);
     faunaOval(g,'rgba(255,255,230,.55)',5.82,-2.69,.17,.17);
+    if(h.feeding){const chew=Math.sin(t*20)*.25;faunaPoly(g,dark,6.55,-1.5,7.5,-1.1+chew,6.6,-.7);}
     // A perna traseira próxima fica à frente do abdômen e não desaparece atrás dele.
     hindLeg(1);
     if(cric){g.strokeStyle=dark;g.lineWidth=.28;g.beginPath();g.moveTo(-8.5,-1.45);g.lineTo(-10.5,-2.25);g.moveTo(-8.45,-.8);g.lineTo(-10.4,-.2);g.stroke();}
     // Quatro pernas anteriores, com deslocamento curto durante o salto.
     g.strokeStyle=dark;g.lineWidth=.44;g.beginPath();
     for(let k=0;k<4;k++){
-      const x=1.6+k*.95,y=.15-(k%2)*.65,fold=h.air?-.9+kick*.6:Math.sin(t*5+k)*.08;
+      const x=1.6+k*.95,y=.15-(k%2)*.65,fold=h.air?-.9+kick*.6:h.perch&&h.perch.mode!=='eat'?Math.sin(t*16+k*Math.PI)*.45:Math.sin(t*5+k)*.08;
       g.moveTo(x,y);g.lineTo(x+1.05,1.35+fold);g.lineTo(x+1.8,2.1+fold);
     }g.stroke();
     // Grilos têm antenas mais longas que gafanhotos.
@@ -953,9 +1061,10 @@ const ECO = (() => {
       if(e.gone)return true;
       if(e.kind==='grilo'){sfx('cricketTap');e.chirpT=rr(2,5);if(!e.heard){e.heard=true;unlockFact('grilo',false);}}
       else sfx('uiDrop');
-      if(!e.air){jump(e);e.jumpT=rr(2,5);}
-      // Um inseto vivo é apenas observado. A coleta só usa restos do ciclo natural.
-      investigateSurface(colOf(e.x),e);
+      if(e.leaving)return true;
+      e.ci=surfCell(colOf(e.perch?.baseX??e.x));
+      const wasMarked=e.marked>0;rallyFoe(e);
+      if(!wasMarked)toast('Defensoras chamadas para afastar o '+e.kind+'.','',4,e);
     }
     else { investigateSurface(colOf(e.x),e);sfx('click'); }
     return true;
@@ -1062,6 +1171,7 @@ const ECO = (() => {
     const out = [];
     for (const w of worms) if (w.inGallery && w.state === 'roam' && w.alpha > 0.3) out.push(w);
     for (const s of spiders) if (s.state !== 'leave') { const [x, y] = spiderPos(s); s.x = x; s.y = y; out.push(s); }
+    for(const h of hoppers)if(!h.leaving&&h.marked>0){h.ci=surfCell(colOf(h.perch?.baseX??h.x));out.push(h);}
     return out;
   };
 
@@ -1117,7 +1227,7 @@ const ECO = (() => {
     if (!d) return;
     try {
       worms = (d.worms || []).map(([x, y, h, hp, state, life]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(5.5, 8), pts: [], life, hp: Math.max(1,hp), max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true }));
-      hoppers = (d.hoppers || []).map(([kind, x, life]) => ({ kind, x: x + off * CS, y: 0, vx: 0, vy: 0, air: false, dir: 1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: false }));
+      hoppers = (d.hoppers || []).map(([kind, x, life]) => ({ kind, x: x + off * CS, y: groundAt(colOf(x+off*CS))-1, vx: 0, vy: 0, air: false, dir: 1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: false, foodT:rr(2,5),meals:0,hp:5,max:5,marked:0,dmg:0 }));
       spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: 0, y: 0, hp, max: 5, state: web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: 0.5 }));
       branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
         const b = { kind: 'branch', x0: x0 + off, len, hp, max, state: 'rest', fy: 0, ang: 0, cells: cells.map(mapI), blocks: !!blocks, field: null, fv: -1, auto: !!auto, called: !!called, t: 20, seed: Math.random() * 10, life, n0: n0 || cells.length };
@@ -1151,7 +1261,7 @@ const ECO = (() => {
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
-      for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:h.kind,priority:1});
+      for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:(h.kind==='grilo'?'Grilo':'Gafanhoto')+(h.feeding?' comendo folhas':''),icon:h.kind,priority:h.feeding?3:1});
       for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4*FAUNA_VISUAL.ladybug,label:'Joaninha',icon:'ladybug',priority:1});}}
       return marks;
     },
