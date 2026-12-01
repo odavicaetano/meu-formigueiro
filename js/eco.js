@@ -585,7 +585,7 @@ const ECO = (() => {
     else if (s.captures >= (s.large?5:3) || s.life <= 0) { s.state = 'leave'; s.dir = Math.random() < 0.5 ? -1 : 1; }
   }
   function drawSpider(g,s,t){
-    const gy=groundAt(s.col),px=s.plantX*CS+4,top=gy-26;
+    const gy=groundAt(s.col),px=s.plantX*CS+4,top=gy-(s.large?48:30);
     const cxw=(px+s.col*CS+4)/2,cyw=gy-(s.large?21:12),radius=s.large?27:16,vertical=s.large?20:12;
     if(s.web>.02){
       g.save();g.globalAlpha=.72*s.web;g.strokeStyle=s.large?'#e6c98a':'#f1eee5';g.lineWidth=s.large?.65:.52;
@@ -615,7 +615,8 @@ const ECO = (() => {
     }
     // Abdômen, cefalotórax, pedipalpos e olhos pequenos.
     faunaOval(g,'#37271f',0,1.8,2.6,2.3);
-    faunaOval(g,'#614638',0,1.65,2.36,2.04);
+    faunaOval(g,s.large?'#8b7043':'#614638',0,1.65,2.36,2.04);
+    if(s.large){for(const side of [-1,1])for(let j=0;j<3;j++)faunaOval(g,'#d7ae57',side*(.85+j*.08),.5+j*.92,.36,.27);}
     faunaOval(g,'#83634d',-.65,.85,.95,.60,-.25);
     g.strokeStyle='rgba(54,34,25,.5)';g.lineWidth=.26;g.beginPath();g.moveTo(0,.0);g.lineTo(.7,1.4);g.lineTo(0,2.8);g.lineTo(-.7,1.4);g.closePath();g.stroke();
     faunaOval(g,'#36271f',0,-.8,1.6,1.4);
