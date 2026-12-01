@@ -259,6 +259,7 @@ function loadGame(str) {
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
   Object.assign(colony, data.colony); colony.raid = null;
+  colony.lifeBalanceVersion=2;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
   if (data.junk) {
     const oj = new Uint8Array(ow * oh); rleDecode(data.junk, oj);
@@ -278,7 +279,7 @@ function loadGame(str) {
   }
   for (const [caste, job, age, life, name, ci] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
-    const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = life; a.name = name; a.state = 'start';
+    const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
     if (caste === 'queen') queen = a;
   }
   for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
@@ -1336,10 +1337,11 @@ function hudStatInfo(id){
       return info('drop',Math.round(m)+'%',dry?'Solo muito seco':wet?'Solo encharcado':caution?'Umidade elevada':'Sem alerta de umidade',dry||wet?'warn':caution?'care':'good','Umidade geral do solo, não a quantidade de água dentro de cada túnel. O fungo precisa de umidade, mas água acumulada nas câmaras pode prejudicar fungos e crias.',dry?'Use Regar na superfície aos poucos e observe o indicador.':wet||caution?'Evite regar por enquanto. Aguarde a secagem natural e, se houver água nos túneis, crie câmaras mais altas ou um poço de escoamento.':'Não é preciso regar agora. Observe a umidade durante mudanças de estação.','Abaixo de 22%: solo seco. Acima de 95%: alerta de excesso.');
     }
     case 'brood':{
-      const total=brood.length,c=broodCapacity(),full=ants.length+total>=MAX_ANTS,space=total>=c.space*.82,busy=total>=c.care*.85,food=fungusTotal()<Math.max(.6,ants.length*.012);
-      const status=full?'Limite da colônia':!c.dry?'Berçário necessário':space?'Berçário quase cheio':food?'Pouco alimento':busy?'Babás ocupadas':total?'Novas gerações':'Aguardando postura';
-      const tip=full?'A colônia chegou ao limite de população da simulação. As próximas crias reporão as perdas.':!c.dry?'Construa um berçário seco e conectado à câmara real.':space?'Amplie o berçário ou construa outro para dar espaço às novas gerações.':food?'Ofereça folhas e mantenha o jardim de fungos abastecido.':busy?'Aumente a prioridade do cuidado das crias na divisão de tarefas.':'Mantenha o berçário seco e conectado ao jardim. As babás alimentam e transportam as crias.';
-      return info('egg',String(total),status,full?'neutral':!c.dry||space||busy||food?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As larvas precisam de alimento e as crias crescem melhor em um berçário seco.',tip,brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas · '+c.nurses+' babás. Capacidade atual: '+c.cap+' crias.');
+      const total=brood.length,c=broodCapacity(),full=ants.length>=MAX_ANTS,space=total>=c.space*.82,busy=total>=c.care*.85,food=fungusTotal()<Math.max(.6,ants.length*.012);
+      const spaceNeeded=ants.length>=40&&world.stats.dug<ants.length*.65,gardenNeeded=ants.length>=40&&world.stats.gardenCells.length<ants.length*.4;
+      const status=full?'Colônia gigantesca':spaceNeeded?'Mais espaço necessário':gardenNeeded?'Amplie o jardim':!c.dry?'Berçário necessário':space?'Berçário quase cheio':food?'Pouco alimento':busy?'Babás ocupadas':total?'Novas gerações':'Aguardando postura';
+      const tip=full?'A colônia chegou à capacidade de 10 mil adultas. As próximas crias reporão as perdas.':spaceNeeded?'Amplie os túneis e câmaras para acolher mais formigas.':gardenNeeded?'Amplie os jardins de fungos para sustentar novas gerações.':!c.dry?'Construa um berçário seco e conectado à câmara real.':space?'Amplie o berçário ou construa outro para dar espaço às novas gerações.':food?'Ofereça folhas e mantenha o jardim de fungos abastecido.':busy?'Aumente a prioridade do cuidado das crias na divisão de tarefas.':'Mantenha o berçário seco e conectado ao jardim. As babás alimentam e transportam as crias.';
+      return info('egg',String(total),status,full?'neutral':!c.dry||space||busy||food||spaceNeeded||gardenNeeded?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As larvas precisam de alimento e as crias crescem melhor em um berçário seco.',tip,brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas · '+c.nurses+' babás. Capacidade atual: '+c.cap+' crias.');
     }
   }
 }
