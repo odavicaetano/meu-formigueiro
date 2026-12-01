@@ -1640,33 +1640,66 @@ function positionToolOptions(){
   }
   panel.style.left=x+'px';panel.style.top=y+'px';
 }
+let toolOptionsMotion=0,toolOptionsClosing=false;
+function toolOptionDirection(panel){
+  const mobile=panel.classList.contains('tool-opts-mobile'),left=panel.classList.contains('tool-opts-left');
+  return {dx:mobile?0:left?10:-10,dy:mobile?10:0,origin:mobile?'50% 100%':left?'100% 50%':'0% 50%'};
+}
+function stopToolOptionMotion(){
+  for(const el of [$('brushSeg'),$('roomPicker')])el.getAnimations?.().forEach(a=>a.cancel());
+}
 function animateToolOptions(){
   const panel=$('toolOpts'),brush=$('brushSeg'),picker=$('roomPicker');
+  ++toolOptionsMotion;toolOptionsClosing=false;panel.inert=false;
+  stopToolOptionMotion();
   if(panel.hidden||restReducedMotion.matches||!brush.animate)return;
-  const mobile=panel.classList.contains('tool-opts-mobile'),left=panel.classList.contains('tool-opts-left');
-  const dx=mobile?0:left?15:-15,dy=mobile?15:0;
-  const origin=mobile?'50% 100%':left?'100% 50%':'0% 50%';
+  const {dx,dy,origin}=toolOptionDirection(panel);
   for(const el of [brush,picker]){
     if(el.hidden)continue;
-    el.getAnimations().forEach(a=>a.cancel());el.style.transformOrigin=origin;
+    el.style.transformOrigin=origin;
     el.animate([
-      {opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.82)'},
-      {opacity:1,transform:'translate('+(-dx*.18)+'px,'+(-dy*.18)+'px) scale(1.045)',offset:.66},
+      {opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.94)'},
+      {opacity:1,transform:'translate('+(-dx*.08)+'px,'+(-dy*.08)+'px) scale(1.012)',offset:.78,easing:'ease-out'},
       {opacity:1,transform:'translate(0,0) scale(1)'}
-    ],{duration:340,easing:'cubic-bezier(.18,.72,.25,1)'});
+    ],{duration:420,easing:'cubic-bezier(.22,.65,.32,1)'});
   }
+}
+function closeToolOptions(){
+  const panel=$('toolOpts'),brush=$('brushSeg'),picker=$('roomPicker');
+  if(panel.hidden||toolOptionsClosing)return;
+  const token=++toolOptionsMotion;
+  toolOptionsClosing=true;panel.inert=true;
+  const finish=()=>{
+    if(token!==toolOptionsMotion)return;
+    panel.hidden=true;picker.hidden=true;toolOptionsClosing=false;
+    stopToolOptionMotion();
+  };
+  if(restReducedMotion.matches||!brush.animate||$('hud').hidden){finish();return;}
+  const {dx,dy,origin}=toolOptionDirection(panel);
+  const animations=[];
+  for(const el of [brush,picker]){
+    if(el.hidden)continue;
+    // Continua da aparência atual, inclusive quando o usuário fecha durante a entrada.
+    const cs=getComputedStyle(el),from={opacity:cs.opacity,transform:cs.transform};
+    el.getAnimations().forEach(a=>a.cancel());
+    el.style.transformOrigin=origin;
+    animations.push(el.animate([from,{opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.95)'}],
+      {duration:280,easing:'cubic-bezier(.4,0,.55,1)',fill:'forwards'}));
+  }
+  Promise.allSettled(animations.map(a=>a.finished)).then(finish);
 }
 function selectTool(id) {
   resetHandTaps();
   const again=S.tool===id,panel=$('toolOpts'),picker=$('roomPicker');
-  const wasHidden=panel.hidden,wasPickerHidden=picker.hidden;
+  const wasHidden=panel.hidden||toolOptionsClosing,wasPickerHidden=picker.hidden;
   S.tool=id;refreshTools();
-  picker.hidden=id!=='room'||(again&&!wasPickerHidden);
-  panel.hidden=!['dig','room','fill'].includes(id);
-  if(!panel.hidden){
+  if(['dig','room','fill'].includes(id)){
+    picker.hidden=id!=='room'||(again&&!wasPickerHidden);
+    panel.hidden=false;
+    if(wasHidden){++toolOptionsMotion;toolOptionsClosing=false;panel.inert=false;stopToolOptionMotion();}
     positionToolOptions();
     if(wasHidden||!again||wasPickerHidden!==picker.hidden){animateToolOptions();sfx('toolBubble');}
-  }
+  }else closeToolOptions();
   S._lastTool=id;
   closeQuickMenu();
 }
