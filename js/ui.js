@@ -18,7 +18,7 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 const ICON = {
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
   dig: '<path class="f2" d="M2.5 21.5c1.5-2.6 4-3.6 7-3.6"/><path class="f" d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8z"/><path d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8zM8.2 15.8 18.5 5.5M16 3l5 5"/><circle class="dot" cx="15" cy="19" r="1"/><circle class="dot" cx="19" cy="15.5" r=".8"/>',
-  room: '<path class="f2" d="M2 7.5h20v14H2z"/><ellipse class="f" cx="12" cy="15" rx="7.5" ry="4.2"/><path d="M2 7.5h20M12 7.5v6.5"/><ellipse cx="12" cy="15" rx="7.5" ry="4.2"/><ellipse class="egg" cx="9.5" cy="16" rx="1.4" ry="1"/><ellipse class="egg" cx="12.5" cy="16.4" rx="1.4" ry="1"/><ellipse class="egg" cx="15" cy="15.8" rx="1.2" ry=".9"/>',
+  room: '<path class="f2" d="M3 4h18v16H3z"/><path d="M3 4h18v16H3z"/><path class="f" d="M10 4v6H8a4 4 0 0 0 0 8h8a4 4 0 0 0 0-8h-2V4"/><path d="M10 4v6H8a4 4 0 0 0 0 8h8a4 4 0 0 0 0-8h-2V4"/>',
   fill: '<path class="f2" d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7z"/><path d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7zM12 2.5v8M8.8 7.5 12 10.7l3.2-3.2"/><circle class="dot" cx="8" cy="18" r=".9"/><circle class="dot" cx="14.5" cy="17.5" r=".9"/><circle class="dot" cx="11.5" cy="19.5" r=".7"/>',
   leaf: '<path class="f" d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11Z"/><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l4.5-4.5M8.5 16.5C12 13 15.5 9 18 6.5M11 14l-.5-3.2M13.6 11.3l3 .4M12.3 12.7l-.3-.1"/>',
   water: '<path class="f" d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path class="drop" d="M8.6 17.5l-1 2.4M12.6 17.5l-1 2.4M16.6 17.5l-1 2.4"/>',
@@ -71,10 +71,12 @@ const mi = (k, cls = 'mi') => `<svg class="${cls}" viewBox="0 0 24 24" fill="non
 const statSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${STAT_ICON[k]}</svg>`;
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
+const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Restaura a terra, fecha túneis e cancela escavações planejadas com as mesmas proteções de Aterrar.'};
+const roomChoice=()=>ROOMS[S.roomType]||NATURAL_ROOM;
 const TOOLS = [
-  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la.' },
+  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la. Toque em um local livre para chamar operárias próximas.' },
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
-  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara: jardim, berçário, câmara real ou lixeira.' },
+  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para restaurar o solo.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
   { id: 'sep' },
   { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
@@ -438,6 +440,7 @@ function render(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
   drawEnvironmentalMarkers(t);
+  drawHandPulse();
   drawToolCursor(t);
   drawInvalidToolTap();
 }
@@ -482,8 +485,8 @@ function drawEnvironmentalMarkers(t){
   const now=performance.now();
   if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();}
   refreshEventEdges();
-  // Sem anéis permanentes sobre os elementos: somente a sinalização nas bordas.
-
+  // O destaque temporário só existe após tocar em um sinalizador lateral.
+  drawEventFocus(now);
 }
 function refreshEventEdges(){
   const chosen={left:null,right:null};
@@ -512,14 +515,34 @@ function refreshEventEdges(){
     }
   }
 }
+let focusGlyphEl=null;
+function clearEventFocus(){S.eventFocus=null;if(focusGlyphEl)focusGlyphEl.hidden=true;}
+function drawEventFocus(now){
+  const f=S.eventFocus;if(!f){if(focusGlyphEl)focusGlyphEl.hidden=true;return;}
+  const m=eventMarkersNow.find(m=>m.item===f.item);
+  if(!m||now-f.requested>6500){clearEventFocus();return;}
+  const p=toScreen(m.x,m.y);
+  if(!f.start){if(S.eventCamera&&now-f.requested<1400)return;if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;f.start=now;}
+  if(now-f.start>=2100){clearEventFocus();return;}
+  if(!focusGlyphEl){focusGlyphEl=document.createElement('div');focusGlyphEl.id='event-focus-glyph';focusGlyphEl.setAttribute('aria-hidden','true');document.body.appendChild(focusGlyphEl);}
+  if(focusGlyphEl.dataset.icon!==f.icon){focusGlyphEl.innerHTML=eventGlyph(f.icon);focusGlyphEl.dataset.icon=f.icon;}
+  focusGlyphEl.hidden=false;focusGlyphEl.style.left=clamp(p.x,16,SW-16)+'px';focusGlyphEl.style.top=clamp(p.y-24,18,SH-18)+'px';
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  focusGlyphEl.style.opacity=String(reduced?.85:.18+.8*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2));
+}
+function drawHandPulse(){
+  const f=S.handPulse;if(!f)return;const t=(performance.now()-f.at)/780;if(t>=1){S.handPulse=null;return;}
+  const p=toScreen(f.x,f.y);ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.strokeStyle='rgba(247,217,130,'+(.65*(1-t))+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,5+14*t,0,TAU);ctx.stroke();ctx.restore();
+}
 function focusEnvironmentalEvent(b){
   const m=b._marker;if(!m)return;
-  hideInspect();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};
+  hideInspect();clearEventFocus();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};
+  S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0};
   if(m.food&&carcasses.includes(m.item))prioritizeFood(m.item);
   sfx('click');
 }
 function resetEventMarkers(){
-  S.eventCamera=null;eventMarkersNow=[];eventRefreshAt=0;
+  S.eventCamera=null;clearEventFocus();S.handPulse=null;eventMarkersNow=[];eventRefreshAt=0;
   for(const side of ['left','right']){const b=$('eventEdge-'+side);b.hidden=true;b._marker=null;}
 }
 
@@ -723,7 +746,7 @@ function drawBrushPreview() {
   if (!S.hover || !['dig', 'room', 'fill'].includes(S.tool) || S.mode !== 'play') return;
   const p = S.hover, r = (S.brush + 0.5) * CS;
   if (hostileAt(p, 'mouse', r)) return;
-  ctx.strokeStyle = S.tool === 'fill' ? 'rgba(80,40,20,0.8)' : S.tool === 'room' ? rgb(ROOMS[S.roomType].color, 0.95) : 'rgba(255,240,200,0.9)';
+  ctx.strokeStyle = S.tool === 'fill' ? 'rgba(80,40,20,0.8)' : S.tool === 'room' ? rgb(roomChoice().color, 0.95) : 'rgba(255,240,200,0.9)';
   ctx.lineWidth = 1.2 / scale() * 1.5; ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
 }
@@ -734,7 +757,7 @@ let gesture = null;
 canvas.addEventListener('pointerdown', e => {
   audioInit();
   if (S.mode === 'menu') { titleTap(e.clientX, e.clientY); return; }
-  S.eventCamera=null;
+  S.eventCamera=null;clearEventFocus();
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
   if (pointers.size === 2) { gesture = pinchState(); S.lastPaint = null; return; }
@@ -877,9 +900,10 @@ function onTap(w) {
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
   if (best) { S.follow = best; showInspect(best); sfx('antWhistle'); if (best.caste === 'queen') unlockFact('rainha'); return; }
-  hideInspect();
-  const i = cellAt(w.x, w.y), r = world.room[i];
-  if (r && world.cell[i] === DUG) toast(`<b>${ROOMS[r].name}</b> — ${ROOMS[r].tip}`);
+  const preferred=S.follow;hideInspect();
+  const called=callAntsAt(w.x,w.y,preferred);
+  if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
+  else {const i=cellAt(w.x,w.y),r=world.room[i];if(r&&world.cell[i]===DUG)toast(`<b>${ROOMS[r].name}</b> · ${ROOMS[r].tip}`);}
 }
 // Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
 function pulseTool(id, cls) {
@@ -929,7 +953,7 @@ function paintAt(wx, wy, ptype = 'mouse') {
   if (hostileAt({ x: wx, y: wy }, ptype, (S.brush + 0.5) * CS)) return;
   if (ECO.protects(wx, wy, (S.brush + 0.5) * CS + (ptype === 'touch' ? 8 : 2))) return;   // minhocas, aranhas, galhos e funis
   const gx = Math.round((wx - CS / 2) / CS), gy = Math.round((wy - CS / 2) / CS), r = S.brush;
-  if(S.tool==='fill'){
+  if(S.tool==='fill'||(S.tool==='room'&&S.roomType===0)){
     const cells=[];
     for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
       if(dx*dx+dy*dy>r*r+r*.6)continue;
@@ -974,7 +998,7 @@ function fillSafely(cells,wx,wy){
     const now=performance.now();
     if(S.fillWarningReason!==reason||S.fillWarningAt==null||now-S.fillWarningAt>3500){
       S.fillWarningReason=reason;S.fillWarningAt=now;S.invalidToolTap={x:wx,y:wy,at:now};
-      pulseTool('fill','tool-rejected');toast(message);
+      pulseTool(S.tool,'tool-rejected');toast(message);
     }
     return false;
   };
@@ -1080,6 +1104,7 @@ function fillSafely(cells,wx,wy){
 }
 
 const ROOM_MENU_ICONS={
+  0:'<path d="M3 7h18M3 12h18M3 17h18M7 5v2m9 5v2m-6 3v2"/><path d="M7 10h.01M17 15h.01"/>',
   1:'<path d="m3 6 4.5 4L12 3l4.5 7L21 6l-2 12H5z"/><path d="M5 21h14"/>',
   2:'<path d="M3 13a9 9 0 0 1 18 0H3zM10 13v6h4v-6"/><path d="M7 9h.1M12 6h.1M17 10h.1"/>',
   3:'<ellipse cx="8" cy="12.5" rx="4" ry="6" transform="rotate(-18 8 12.5)"/><ellipse cx="17" cy="14" rx="3.5" ry="5" transform="rotate(20 17 14)"/>',
@@ -1099,15 +1124,15 @@ function buildHUD() {
     nav.append(b);
   }
   const rp = $('roomPicker');
-  for (let r = 1; r <= 4; r++) {
-    const R = ROOMS[r], b = document.createElement('button');
+  for (const r of [1,2,3,4,0]) {
+    const R = ROOMS[r]||NATURAL_ROOM, b = document.createElement('button');
     b.dataset.room = r;
     b.innerHTML = `<span class="room-menu-icon" style="--room-color:${rgb(R.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ROOM_MENU_ICONS[r]}</svg></span><span>${R.name}</span>`;
     b.title = R.tip;
     b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; };
     rp.append(b);
   }
-  const note = document.createElement('p'); note.textContent = 'Pinte sobre túneis ou sobre a terra: as operárias cavam a câmara.'; rp.append(note);
+  const note = document.createElement('p'); note.textContent = 'Pinte para criar câmaras. Terra natural restaura o solo e cancela planos de escavação.'; rp.append(note);
   const statIcons = ['sun', 'season', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statIcons[k] === 'season' ? '' : statSvg(statIcons[k]); });
   const statsBar = document.querySelector('.stats');
@@ -1233,7 +1258,7 @@ function refreshTools() {
     b.classList.toggle('on', t.id === S.tool);
     if (t.id === 'room') {
       let sw = b.querySelector('.swatch'); if (!sw) { sw = document.createElement('i'); sw.className = 'swatch'; b.append(sw); }
-      sw.style.background = rgb(ROOMS[S.roomType].color);
+      sw.style.background = rgb(roomChoice().color);
     }
   }
   for (const b of $('roomPicker').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.room === S.roomType);
@@ -1871,6 +1896,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, m
 
 let menuHideTimer = null;
 async function goMenu() {
+  clearEventFocus();S.handPulse=null;
   if (S.mode === 'play') {
     showLoading('Salvando seu formigueiro…');
     saveGame();
@@ -1957,7 +1983,8 @@ function frame(now) {
     if (S.follow && ants.includes(S.follow)) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     else if(S.eventCamera){
-      const p=S.eventCamera,hw=SW/2/scale(),hh=SH/2/scale();
+      const p=S.eventCamera,live=S.eventFocus&&eventMarkersNow.find(m=>m.item===S.eventFocus.item),hw=SW/2/scale(),hh=SH/2/scale();
+      if(live){p.x=live.x;p.y=live.y;}
       const tx=clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
       const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*7);
       cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
