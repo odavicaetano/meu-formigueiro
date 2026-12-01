@@ -44,7 +44,7 @@ const ECO = (() => {
   function ensureStats() {
     const s = colony.stats && typeof colony.stats === 'object' ? colony.stats : (colony.stats = {});
     if (!s.deathsBy || typeof s.deathsBy !== 'object') s.deathsBy = {};
-    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest'])
+    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest', 'aphidsEaten', 'aphidControlled', 'ladyPeak'])
       if (typeof s[k] !== 'number') s[k] = 0;
     if (typeof s.peakPop !== 'number') s.peakPop = ants.length;
     if (typeof s.genBase !== 'number') s.genBase = colony.born || 0;
@@ -666,25 +666,163 @@ const ECO = (() => {
     g.restore();
   }
 
-  // ---------- joaninhas ----------
-  function spawnLadybug() {
-    if (ladybugs.length >= 3) return false;
-    const cand = plants.filter(p => p.grow > 0.6 && p.kind !== 'capim' && p.leaves.some(L=>L.hp>=.2));
-    if (!cand.length) return false;
-    const p=pick(cand),li=pick(p.leaves.map((L,i)=>L.hp>=.2?i:-1).filter(i=>i>=0));
-    ladybugs.push({ p, li, t: 0, life: DAY * rr(0.4, 0.9) });
-    p.ladyT = DAY * 0.8;
-    toast('Uma joaninha pousou em uma das plantas do terreno.','',4,ladybugs[ladybugs.length-1]);
-    unlockFact('relacoes');
-    return true;
+  // ---------- controle biológico: pulgões e joaninhas ----------
+  const aphidCount=p=>(p.aphids||[]).reduce((n,v)=>n+(v||0),0);
+  const plantHealth=p=>Math.round(100*(p.leaves.length?p.leaves.reduce((n,L)=>n+clamp(L.hp,0,1),0)/p.leaves.length:1));
+  const eligiblePlant=p=>p.grow>.55&&p.kind!=='capim'&&p.leaves.some(L=>!L.petal&&L.hp>.32);
+  const aphidPlants=()=>plants.filter(p=>aphidCount(p)>0);
+  function spawnAphids(){
+    if(aphidPlants().length>=2)return false;
+    const options=plants.filter(p=>eligiblePlant(p)&&!aphidCount(p)&&(p.aphidSafeUntil||0)<=colony.time);
+    if(!options.length)return false;
+    const p=pick(options),ls=p.leaves.map((L,i)=>!L.petal&&L.hp>.55?i:-1).filter(i=>i>=0);
+    if(!ls.length)return false;
+    p.aphids=p.leaves.map(()=>0);p.aphids[pick(ls)]=4;p.aphidBirth=rr(12,22);p.aphidEaten=0;
+    toast('Pulgões apareceram em uma planta. Toque no aviso para localizá-la.','alert',5,p);
+    log('pulgões colonizaram uma planta');unlockFact('pulgoes',false);return true;
+  }
+  function plantAt(w,r){
+    let best=null,bd=Infinity;
+    for(const p of plants){
+      if(!eligiblePlant(p)&&!aphidCount(p)&&!(p.attractUntil>colony.time))continue;
+      for(const L of p.leaves){
+        if(L.hp<.15)continue;
+        const q=leafWorld(p,L),d=Math.hypot(q.x-w.x,q.y-w.y);
+        if(d<r+Math.min(8,L.len*p.grow*.4)&&d<bd){bd=d;best=p;}
+      }
+    }return best;
+  }
+  function attractionInfo(p){
+    return {count:aphidCount(p),health:plantHealth(p),visitors:ladybugs.filter(l=>l.p===p&&l.state!=='leave').length,
+      active:(p.attractUntil||0)>colony.time,cooldown:Math.max(0,(p.attractCooldown||0)-colony.time)};
+  }
+  function attractLadybugs(p){
+    if(!plants.includes(p)||!eligiblePlant(p)||!aphidCount(p)||(p.attractCooldown||0)>colony.time)return false;
+    // Atração é um estímulo temporário, não teletransporte. A chegada depende
+    // do clima e de espaço para visitantes; joaninhas presentes podem migrar.
+    p.attractUntil=colony.time+DAY*.75;p.attractCooldown=colony.time+DAY;
+    p.attractCheck=colony.time+rr(8,14);saveSoon();
+    log('o jardim foi preparado para atrair joaninhas');return true;
+  }
+  function aphidLeaf(p){
+    const cand=p.leaves.map((L,i)=>({i,n:p.aphids?.[i]||0,L})).filter(q=>q.n>0&&q.L.hp>.15).sort((a,b)=>b.n-a.n);
+    if(cand.length)return cand[0].i;
+    const ls=p.leaves.map((L,i)=>L.hp>=.2&&!L.petal?i:-1).filter(i=>i>=0);
+    return ls.length?pick(ls):-1;
+  }
+  function ladyTarget(exclude=null){
+    const opts=plants.filter(p=>p!==exclude&&eligiblePlant(p)&&!ladybugs.some(l=>l.p===p&&l.state!=='leave'));
+    const weighted=opts.map(p=>({p,w:1+aphidCount(p)*2+(p.attractUntil>colony.time?18:0)+(p.bloomT>0||p.leaves.some(L=>L.petal&&L.hp>.3)?3:0)}));
+    weighted.sort((a,b)=>b.w-a.w);
+    if(!weighted.length)return null;
+    let n=weighted.reduce((a,b)=>a+b.w,0)*Math.random();
+    for(const q of weighted){n-=q.w;if(n<=0)return q.p;}
+    return weighted[0].p;
+  }
+  function ladyPoint(p,li){const L=p?.leaves[li];if(!L)return null;const q=leafWorld(p,L);return {x:q.x,y:q.y-1.4*FAUNA_VISUAL.ladybug};}
+  function ladyFly(l,p,li){
+    const q=ladyPoint(p,li);if(!q)return false;
+    l.p=p;l.li=li;l.state='fly';l.flight=0;l.fromX=l.x;l.fromY=l.y;
+    l.flightDur=clamp(Math.hypot(q.x-l.x,q.y-l.y)/65,.75,4.5);return true;
+  }
+  function spawnLadybug(preferred=null){
+    if(ladybugs.length>=3)return false;
+    const p=preferred&&eligiblePlant(preferred)?preferred:ladyTarget();
+    if(!p||ladybugs.some(l=>l.p===p&&l.state!=='leave'))return false;
+    const li=aphidLeaf(p),q=ladyPoint(p,li);if(!q)return false;
+    const l={kind:'ladybug',p,li,x:q.x+(Math.random()<.5?-1:1)*110,y:q.y-80,t:0,life:DAY*rr(.55,.95),biteT:1,state:'fly',dir:1};
+    ladyFly(l,p,li);ladybugs.push(l);
+    if(ladybugs.filter(l=>l.state!=='leave').length>=3)colony.stats.ladyPeak=Math.max(3,colony.stats.ladyPeak||0);
+    unlockFact('relacoes',false);return true;
+  }
+  function finishAphids(p){
+    if(aphidCount(p)>0)return;
+    p.aphids=null;p.aphidSafeUntil=colony.time+DAY*1.6;p.attractUntil=0;
+    if(p.aphidEaten>0){
+      colony.stats.aphidControlled++;p.ladyT=DAY*.45;
+      toast('As joaninhas controlaram os pulgões. A planta está se recuperando!','good',5,p);
+      log('uma infestação foi controlada pelas joaninhas');unlockFact('controlebiologico',false);saveSoon();
+    }
+    p.aphidEaten=0;
+  }
+  function updateAphids(dt){
+    for(const p of plants){
+      if(!aphidCount(p))continue;
+      for(let i=0;i<p.leaves.length;i++){
+        const L=p.leaves[i],n=p.aphids[i]||0;if(!n)continue;
+        if(L.hp<.12||L.petal){p.aphids[i]=0;continue;}
+        // Fração pequena de seiva; plantas não morrem de uma infestação.
+        L.hp=Math.max(.24,L.hp-n*.00038*dt);if(L.regrow===undefined)L.regrow=0;
+        if(colony.rain>.65&&Math.random()<dt*.025)p.aphids[i]=Math.max(0,n-1);
+      }
+      if(!aphidCount(p)){finishAphids(p);continue;}
+      p.aphidBirth=(p.aphidBirth??15)-dt;
+      if(p.aphidBirth<=0){
+        p.aphidBirth=rr(15,26);
+        if(aphidCount(p)<18){
+          const ls=p.leaves.map((L,i)=>!L.petal&&L.hp>.35&&(p.aphids[i]||0)<5?i:-1).filter(i=>i>=0);
+          if(ls.length)p.aphids[pick(ls)]++;
+        }
+      }
+      if(p.attractUntil>colony.time&&(p.attractCheck||0)<=colony.time){
+        p.attractCheck=colony.time+rr(9,16);
+        if(colony.rain<.35&&!ladybugs.some(l=>l.p===p&&l.state!=='leave')){
+          const visitor=ladybugs.find(l=>l.state==='walk'&&!aphidCount(l.p));
+          if(visitor)ladyFly(visitor,p,aphidLeaf(p));
+          else if(Math.random()<.65)spawnLadybug(p);
+        }
+      }
+    }
+  }
+  function updateLadybug(l,dt){
+    l.t+=dt;l.life-=dt;
+    if(l.state==='leave'){l.x+=l.dir*50*dt;l.y-=40*dt;if((l.leaveT=(l.leaveT||0)+dt)>2.2)l.gone=true;return;}
+    const q=ladyPoint(l.p,l.li);
+    if(l.life<=0||!plants.includes(l.p)||!q){l.state='leave';l.dir=l.x<WW/2?-1:1;return;}
+    if(l.state==='fly'){
+      l.flight+=dt;const u=clamp(l.flight/l.flightDur,0,1),v=u*u*(3-2*u);
+      l.dir=q.x>=l.x?1:-1;l.x=lerp(l.fromX,q.x,v);l.y=lerp(l.fromY,q.y,v)-Math.sin(u*Math.PI)*22;
+      if(u>=1){l.state='walk';l.biteT=1;l.idleT=0;if(aphidCount(l.p)>0){toast('Uma joaninha encontrou os pulgões.','',4,l);unlockFact('controlebiologico',false);}}
+      return;
+    }
+    const n=l.p.aphids?.[l.li]||0;
+    if(n){
+      // Aproxima-se do pulgão que será consumido, com pausa de mastigação.
+      const target=aphidPoint(l.p,l.li,n-1);
+      const dx=target.x-l.x,dy=target.y-l.y,d=Math.hypot(dx,dy);
+      l.dir=dx>=0?1:-1;
+      if(d>2.4){l.x+=dx/d*Math.min(d,dt*8);l.y+=dy/d*Math.min(d,dt*8);l.eating=false;return;}
+      l.eating=true;l.idleT=0;l.biteT-=dt;
+      if(l.biteT<=0){l.biteT=rr(1.7,2.8);l.p.aphids[l.li]=Math.max(0,n-1);l.p.aphidEaten=(l.p.aphidEaten||0)+1;colony.stats.aphidsEaten++;
+        if(!aphidCount(l.p))finishAphids(l.p);
+      }
+    }else{
+      l.eating=false;l.idleT=(l.idleT||0)+dt;
+      if(aphidCount(l.p)>0){const li=aphidLeaf(l.p);if(li>=0&&li!==l.li)ladyFly(l,l.p,li);}
+      else{
+        l.x=lerp(l.x,q.x+Math.sin(l.t*1.4)*1.6,Math.min(1,dt*3));l.y=lerp(l.y,q.y,Math.min(1,dt*3));
+        if(l.idleT>6){const p=ladyTarget(l.p);if(p&&aphidCount(p))ladyFly(l,p,aphidLeaf(p));else if(l.idleT>18){l.state='leave';l.dir=l.x<WW/2?-1:1;}}
+      }
+    }
+  }
+  function aphidPoint(p,i,k){
+    const L=p.leaves[i],q=leafWorld(p,L),angle=L.a;
+    const along=(k%3-1)*2.7,side=(Math.floor(k/3)-.5)*2.8;
+    return {x:q.x+Math.cos(angle)*along-Math.sin(angle)*side,y:q.y+Math.sin(angle)*along+Math.cos(angle)*side};
+  }
+  function drawAphids(g,p,t){
+    for(let i=0;i<p.leaves.length;i++)for(let k=0;k<(p.aphids?.[i]||0);k++){
+      const q=aphidPoint(p,i,k);g.save();g.translate(q.x,q.y);g.rotate(p.leaves[i].a+.4*k);
+      g.strokeStyle='#455634';g.lineWidth=.25;g.beginPath();
+      for(const sign of [-1,1]){for(let j=0;j<3;j++){g.moveTo(-.5+j*.5,sign*.2);g.lineTo(-.8+j*.5,sign*(1.1+.08*Math.sin(t*5+j)));}g.moveTo(1,sign*.3);g.lineTo(1.75,sign*(.75+.12*Math.sin(t*4+k)));}g.stroke();
+      faunaOval(g,'#607849',-.45,0,1.25,.85);faunaOval(g,'#94ac62',-.65,-.2,.72,.43);faunaOval(g,'#465b34',.75,0,.57,.53);g.restore();
+    }
   }
   function drawLadybug(g,l,t){
-    const L=l.p.leaves[l.li];if(!L||L.hp<.2||!plants.includes(l.p))return;
-    const pos=leafWorld(l.p,L),phase=t*1.4+l.li,wob=Math.sin(phase)*1.6,size=FAUNA_VISUAL.ladybug;
-    g.save();g.translate(pos.x+wob,pos.y-1.4*size);g.scale(size,size);
-    // A joaninha percorre a folha, gira discretamente e move as seis pernas.
-    g.rotate(.12*Math.sin(phase+.7));
-    if(Math.cos(phase)<0)g.scale(-1,1);
+    const phase=t*1.4+l.li,size=FAUNA_VISUAL.ladybug,flying=l.state==='fly'||l.state==='leave';
+    g.save();g.translate(l.x,l.y);g.scale(size,size);if(l.dir<0)g.scale(-1,1);
+    g.rotate(l.eating?Math.sin(t*18)*.07:.10*Math.sin(phase+.7));
+    if(flying){const flap=.65+.4*Math.sin(t*33);for(const side of [-1,1]){g.save();g.rotate(side*.45);faunaOval(g,'rgba(235,230,204,.67)',-.5,side*1.8,1.8,Math.max(.2,flap),side*.55);g.restore();}}
     g.strokeStyle='#35241b';g.lineWidth=.25;g.lineCap='round';g.beginPath();
     for(const side of [-1,1])for(let k=0;k<3;k++){
       const x=-.95+k*.9,walk=Math.sin(t*9+k*Math.PI+(side>0?Math.PI:0))*.27;
@@ -905,7 +1043,8 @@ const ECO = (() => {
     { id: 'grilo', tier: 'common', w: c => hoppers.length < 3 ? 1.1 * c.insects : 0, run: () => spawnHopper() },
     { id: 'semente', tier: 'common', w: c => plants.length < 26 ? 0.4 + c.bloom * 0.5 + (1 - c.winter) * 0.3 : 0, run: windSeed },
     { id: 'brisa', tier: 'common', w: c => 0.7, run: () => gust(rr(0.3, 0.5), rr(20, 40)) },
-    { id: 'joaninha', tier: 'common', w: c => ladybugs.length < 3 ? 0.6 * c.insects * (1 - c.winter) : 0, run: spawnLadybug },
+    { id: 'pulgoes', tier: 'common', w:c=>aphidPlants().length<2&&plants.some(eligiblePlant)? .55*c.insects:0, run:spawnAphids },
+    { id: 'joaninha', tier: 'common', w: c => ladybugs.length < 3 ? (aphidPlants().length?2.0:.45) * c.insects * (1-.7*c.winter) : 0, run:()=>spawnLadybug() },
     { id: 'minhoca', tier: 'occasional', w: c => worms.length < 2 ? 1 + (colony.moist > 60 ? 0.5 : 0) : 0, run: spawnWorm },
     { id: 'aranha', tier: 'occasional', threat: true, w: c => spiders.length < 1 && plants.length ? 0.8 * c.insects : 0, run: spawnSpider },
     { id: 'chuvaforte', tier: 'occasional', w: c => colony.rainLeft <= 0 && !droughtActive() ? 0.6 * c.rain : 0, run: () => startRain(0.95, rr(40, 65), 'Chuva forte! A água pode entrar pelos olheiros.') },
@@ -1142,16 +1281,10 @@ const ECO = (() => {
     pits = pits.filter(p => !p.gone);
     for (const s of swarms) updateSwarm(s, dt);
     swarms = swarms.filter(s => !s.gone);
-    for (const l of ladybugs) {
-      l.life-=dt;
-      if(!plants.includes(l.p))continue;
-      if(!l.p.leaves[l.li]||l.p.leaves[l.li].hp<.2){
-        const leaves=l.p.leaves.map((L,i)=>L.hp>=.2?i:-1).filter(i=>i>=0);
-        if(leaves.length)l.li=pick(leaves);
-        else{const options=plants.filter(p=>p!==l.p&&p.grow>.6&&p.kind!=='capim'&&p.leaves.some(L=>L.hp>=.2));if(options.length){l.p=pick(options);l.li=pick(l.p.leaves.map((L,i)=>L.hp>=.2?i:-1).filter(i=>i>=0));}else l.life=0;}
-      }
-    }
-    ladybugs = ladybugs.filter(l => l.life > 0 && plants.includes(l.p));
+    updateAphids(dt);
+    for(const l of ladybugs)updateLadybug(l,dt);
+    ladybugs=ladybugs.filter(l=>!l.gone);
+    if(ladybugs.filter(l=>l.state!=='leave').length>=3)colony.stats.ladyPeak=Math.max(3,colony.stats.ladyPeak||0);
     for (const w of worms) if (w.marked > 0) w.marked -= dt;
     // tarefas e verificações periódicas
     choreT -= dt; if (choreT <= 0) { choreT = 1; assignChores(); }
@@ -1167,7 +1300,7 @@ const ECO = (() => {
     let m = c.growth;
     if (droughtActive()) m *= 0.55;
     if ((colony.growBoostUntil || 0) > colony.time) m *= 1.6;
-    if (p && p.ladyT > 0) m *= 1.25;
+    if(p){m*=1-Math.min(.38,aphidCount(p)*.022);if(p.ladyT>0)m*=1.15;}
     if (c.info.season.id === 'verao' && colony.moist < 35) m *= 0.75;
     return m;
   };
@@ -1202,7 +1335,8 @@ const ECO = (() => {
     for (const b of branches) drawFocusedObject(g,b,layer=>drawBranch(layer,b, t));
     for (const s of spiders) drawFocusedObject(g,s,layer=>drawSpider(layer,s, t));
     for (const h of hoppers) if (h.x > V.x0 - 15*hopperDrawScale(h.kind) && h.x < V.x1 + 15*hopperDrawScale(h.kind)) drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));
-    for (const l of ladybugs) drawFocusedObject(g,l,layer=>drawLadybug(layer,l, t));
+    for(const p of plants)if(p.aphids&&p.x*CS>V.x0-100&&p.x*CS<V.x1+100)drawAphids(g,p,t);
+    for(const l of ladybugs)if(l.x>V.x0-20&&l.x<V.x1+20&&l.y>V.y0-20&&l.y<V.y1+20)drawFocusedObject(g,l,layer=>drawLadybug(layer,l,t));
     for (const s of swarms) drawFocusedObject(g,s,layer=>drawSwarm(layer,s, t));
   }
   function drawSky(g, groundS, day) {
@@ -1225,6 +1359,8 @@ const ECO = (() => {
       branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
       swarms: swarms.map(s => [Math.round(s.x), Math.round(s.life)]),
+      plantEcology:plants.filter(p=>p.aphids||p.attractCooldown||p.aphidSafeUntil||p.ladyT).map(p=>[p.x,p.aphids||[],p.aphidBirth||0,p.aphidEaten||0,p.attractUntil||0,p.attractCooldown||0,p.attractCheck||0,p.aphidSafeUntil||0,p.ladyT||0]),
+      ladybugs:ladybugs.filter(l=>l.state!=='leave'&&plants.includes(l.p)).map(l=>[l.p.x,l.li,Math.max(0,Math.round(l.life))]),
     };
   }
   function reset() {
@@ -1251,6 +1387,17 @@ const ECO = (() => {
     } catch (e) { reset(); }
   }
 
+  function loadPlantEcology(d,off=0){
+    for(const row of (Array.isArray(d?.plantEcology)?d.plantEcology:[]).slice(0,40)){
+      if(!Array.isArray(row)||!Array.isArray(row[1]))continue;const [x,counts,birth,eaten,until,cd,check,safe,lady]=row,p=plants.find(p=>p.x===x+off);if(!p)continue;
+      let remaining=18;p.aphids=p.leaves.map((L,i)=>{const n=Math.min(remaining,5,Math.max(0,Math.floor(Number(counts[i])||0)));remaining-=n;return n;});
+      p.aphidBirth=clamp(Number(birth)||15,0,30);p.aphidEaten=clamp(Number(eaten)||0,0,1000);p.attractUntil=Number(until)||0;p.attractCooldown=Number(cd)||0;p.attractCheck=Number(check)||0;p.aphidSafeUntil=Number(safe)||0;p.ladyT=clamp(Number(lady)||0,0,DAY);
+    }
+    for(const row of (Array.isArray(d?.ladybugs)?d.ladybugs:[]).slice(0,3)){
+      if(!Array.isArray(row))continue;const [x,li,life]=row,p=plants.find(p=>p.x===x+off),q=ladyPoint(p,li);if(!q||!(life>0))continue;
+      ladybugs.push({kind:'ladybug',p,li,x:q.x,y:q.y,t:0,life:Math.min(DAY*2,life),biteT:1,state:'walk',dir:1});
+    }
+  }
   function snapshot() {
     ensureStats();
     const c = C || climate(), s = c.info;
@@ -1261,7 +1408,7 @@ const ECO = (() => {
   return {
     seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes,
     choreAI, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
-    drawUnder, drawSurface, drawSky, serialize, load, reset, snapshot, droughtActive,
+    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs,
     eventMarkers:()=>{
       const marks=branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>{
         const cols=b.cells.map(cx);
@@ -1272,7 +1419,8 @@ const ECO = (() => {
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
       for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:(h.kind==='grilo'?'Grilo':'Gafanhoto')+(h.feeding?' comendo folhas':''),icon:h.kind,priority:h.feeding?3:1});
-      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4*FAUNA_VISUAL.ladybug,label:'Joaninha',icon:'ladybug',priority:1});}}
+      for(const p of aphidPlants()){const li=aphidLeaf(p),q=li>=0?leafWorld(p,p.leaves[li]):plantBase(p);marks.push({item:p,x:q.x,y:q.y,label:'Infestação de pulgões',icon:'attention',priority:2,plant:true});}
+      for(const l of ladybugs)if(l.state!=='leave')marks.push({item:l,x:l.x,y:l.y,label:'Joaninha',icon:'ladybug',priority:1});
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
