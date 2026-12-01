@@ -16,7 +16,7 @@ function antDrawScale(a,type){
 function hopperDrawScale(kind){return FAUNA_VISUAL[kind]||1;}
 function carcassDrawScale(c){
   const base=c.kind==='borboleta'?FAUNA_VISUAL.borboleta:c.kind==='gafanhoto'?1.62:1.50;
-  return base*Math.max(.35,c.amount/c.max);
+  return base; // A coleta remove partes; não reduz a escala do animal.
 }
 function birdDrawScale(b){return b.kind==='sabia'?FAUNA_VISUAL.sabia:FAUNA_VISUAL.bird;}
 function birdBeakOffset(b){return 17.5*birdDrawScale(b);}
@@ -145,9 +145,24 @@ function drawCargo(g, carry, x, y, t, opts) {
     g.beginPath(); g.moveTo(-1.5, 0.3); g.lineTo(5.5, -0.4); g.stroke();
     g.strokeStyle = '#7a5838'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(-1, -0.2); g.lineTo(5, -0.8); g.stroke();
   } else if (carry === 'morsel') {
-    g.fillStyle = (opts && opts.leafCol) || '#9a8a55';
-    g.beginPath(); g.moveTo(0, -1.4); g.lineTo(2.6, -1); g.lineTo(3, 1.2); g.lineTo(0.4, 1.6); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(255,240,200,.35)'; ellipse(g, 1.2, -0.4, 0.9, 0.5); g.fill();
+    const color=opts?.leafCol||'#9a8a55',part=opts?.morselPart||'body';
+    g.rotate(-.24);
+    if(part==='leg'){
+      g.strokeStyle='#453528';g.lineWidth=1.35;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(.1,.4);g.lineTo(2.2,-2.5);g.lineTo(5.5,-.3);g.lineTo(6.2,1);g.stroke();
+      g.strokeStyle=color;g.lineWidth=.8;g.beginPath();g.moveTo(.1,.3);g.lineTo(2.2,-2.5);g.lineTo(5.5,-.3);g.stroke();
+    }else if(part==='wing'){
+      g.fillStyle='#534332';g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(2,-4,5.5,-3);g.quadraticCurveTo(6,0,3.4,2.2);g.closePath();g.fill();
+      g.fillStyle=color;g.beginPath();g.moveTo(.5,0);g.quadraticCurveTo(2.2,-3.4,5,-2.7);g.quadraticCurveTo(5.4,0,3.3,1.7);g.closePath();g.fill();
+      g.strokeStyle='rgba(65,44,28,.7)';g.lineWidth=.3;g.beginPath();g.moveTo(.8,0);g.lineTo(4,-2.7);g.moveTo(.8,0);g.lineTo(4.8,-.4);g.stroke();
+      faunaOval(g,'rgba(250,235,196,.55)',4,-1.7,.55,.45);
+    }else{
+      faunaOval(g,'#493629',2.2,0,2.6,1.8,-.12);
+      faunaOval(g,color,2.15,-.2,2.4,1.55,-.12);
+      g.strokeStyle='#564536';g.lineWidth=.32;g.beginPath();
+      if(part==='head'){faunaOval(g,'#27221c',3.4,-.65,.55,.55);g.moveTo(4,-.8);g.lineTo(5.4,-2.1);}
+      else for(let k=0;k<3;k++){const x=.9+k*1.1;g.moveTo(x,-1.35);g.quadraticCurveTo(x+.5,0,x,1.35);}
+      g.stroke();faunaOval(g,'rgba(255,240,200,.24)',1.6,-.8,1.0,.45);
+    }
   } else if (carry === 'soil') {
     g.fillStyle = '#7a3e1c'; ellipse(g, 1.2, 0.4, 1.9, 1.7); g.fill();
     g.fillStyle = 'rgba(230,160,100,0.6)'; ellipse(g, 0.7, -0.3, 0.8, 0.5); g.fill();
@@ -396,6 +411,38 @@ function drawButterflyBody(g,palette,openness,t,alive){
   for(const side of [-1,1]){const wig=alive?Math.sin(t*5+side)*.26:0;g.moveTo(side*.3,-4.4);g.quadraticCurveTo(side*1.0,-5.9,side*(1.9+wig),-6.8);for(let k=0;k<3;k++){g.moveTo(side*.4,-2+k*.8);g.lineTo(side*1.1,-1.5+k*.8);}}g.stroke();
 }
 
+// Cada porção corresponde a uma região fixa do corpo, removida na ordem
+// de coleta. A máscara usa a silhueta original: nenhum fragmento encolhe.
+function carcassPieces(c){
+  const n=Math.max(1,Math.round(c.max||1));
+  if(c.kind==='borboleta'&&n===7)return [
+    {type:'wing',box:[-16,-16,10,16]},{type:'wing',box:[6,-16,10,16]},
+    {type:'wing',box:[-6,-16,5,15]},{type:'wing',box:[1,-16,5,15]},
+    {type:'wing',box:[-16,0,15,10]},{type:'wing',box:[1,0,15,10]},
+    {type:'body',box:[-1,-16,2,26]}
+  ];
+  // Divisões verticais no abdômen, tórax e cabeça. As extremidades
+  // inferiores são retiradas como patas antes dos segmentos centrais.
+  const out=[{type:'leg',box:[-16,0.65,32,10]},{type:'leg',box:[-16,-12,10,12.65]}];
+  const segments=Math.max(1,n-2),w=22/segments;
+  for(let k=0;k<segments;k++)out.push({type:k===segments-1?'head':'body',box:[-6+k*w,-12,w,12.65]});
+  return out.slice(0,n);
+}
+function carcassNextPiece(c){
+  const pieces=carcassPieces(c),index=clamp(Math.round(c.max-c.amount),0,pieces.length-1);
+  return pieces[index]?.type||'body';
+}
+function clipCarcassPieces(g,c){
+  if(c.amount>=c.max)return;
+  const pieces=carcassPieces(c),start=clamp(Math.round(c.max-c.amount),0,pieces.length);
+  g.beginPath();
+  for(const p of pieces.slice(start))g.rect(...p.box);
+  g.clip();
+}
+function carcassCargoColor(c){
+  return c.kind==='borboleta'?butterflyPalette(c.palette??0)[0]:c.col||(c.kind==='grilo'?'#6a5640':'#8c9550');
+}
+
 // inseto caído (sem exagero): gafanhoto de lado ou borboleta com asas abertas
 function drawCarcass(g, c, t) {
   const bx = c.x * CS + CS / 2, gy = world.top[c.x] * CS;
@@ -405,12 +452,13 @@ function drawCarcass(g, c, t) {
     const falling=c.state==='falling',s=carcassDrawScale(c),phase=c.t*2.4+c.seed;
     const sway=falling?Math.sin(phase)*7*Math.min(1,c.drop/14):0;
     g.translate(bx+sway,gy-2*s-c.drop);g.rotate(falling?Math.sin(phase*.7)*.35:-.08);g.scale(s,s);
+    clipCarcassPieces(g,c);
     if(!falling)faunaOval(g,'rgba(40,20,5,.12)',0,2,8,1.4);
     drawButterflyBody(g,c.palette??0,falling?.66+.28*Math.sin(phase*1.7):.85,t,false);
   } else {
     const s=carcassDrawScale(c);
     g.translate(bx, gy - 2.2*s - c.drop * (c.state === 'falling' ? 1 : 0));
-    g.rotate(0.12); g.scale(s,s);
+    g.rotate(0.12); g.scale(s,s);clipCarcassPieces(g,c);
     g.fillStyle = 'rgba(40,20,5,.14)'; ellipse(g, 0, 2, 10, 1.4); g.fill();
     const cr = c.kind === 'grilo';
     g.fillStyle = cr ? '#4b3a2c' : '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
@@ -433,7 +481,7 @@ function antThumb(canvas, a) {
   g.fillStyle = '#f0e2c2'; g.beginPath(); g.arc(canvas.width / 2, canvas.height / 2, canvas.width / 2, 0, TAU); g.fill();
   const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
   const sc = (canvas.width / 20) / (a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.25 : 1);
-  drawAnt(g, canvas.width / 2 + 2 * sc, canvas.height / 2 + 1 * sc, 0, sc, performance.now() / 120, true, a.carry, type, performance.now() / 1000, { leafCol: a.leafCol });
+  drawAnt(g, canvas.width / 2 + 2 * sc, canvas.height / 2 + 1 * sc, 0, sc, performance.now() / 120, true, a.carry, type, performance.now() / 1000, { leafCol: a.leafCol, morselPart:a.morselPart });
 }
 
 // mistura duas cores hex (usado nos tons sazonais)
