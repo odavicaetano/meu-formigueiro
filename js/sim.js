@@ -1286,7 +1286,7 @@ function depositLeafCulture(ci,fromStock=false){
 }
 function processLeafCulture(ci,amount){
   const q=colony.leafCulture||[];
-  const i=q.findIndex(b=>b[0]<=colony.time&&(!Number.isInteger(b[2])||sameWalkRegion(ci,b[2])));
+  const i=q.findIndex(b=>b[0]<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||sameWalkRegion(ci,b[2])));
   if(i<0)return false;
   const b=q[i];const target=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:ci;
   const made=growFungus(Math.min(amount,b[1]),target);
