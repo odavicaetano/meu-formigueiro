@@ -134,6 +134,12 @@ function drawCargo(g, carry, x, y, t, opts) {
     g.fillStyle = col; leafShape(g, 10.5, 4.4, 0.7); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(0.5, 0); g.lineTo(9, 0); g.stroke();
     g.fillStyle = 'rgba(255,255,230,0.18)'; ellipse(g, 4.5, -1.3, 3, 0.9); g.fill();
+  } else if (carry === 'seed') {
+    g.rotate(-.35+Math.sin(t*3)*.045);
+    faunaOval(g,'#54351f',2.25,-.15,2.8,1.7,-.18);
+    faunaOval(g,'#936239',2.1,-.38,2.5,1.38,-.18);
+    faunaOval(g,'#c69a64',1.65,-.87,1.25,.42,-.18);
+    g.strokeStyle='#6a4328';g.lineWidth=.3;g.beginPath();g.moveTo(.1,-.2);g.quadraticCurveTo(2.2,.6,4.5,-.25);g.stroke();
   } else if (carry === 'twig') {
     g.rotate(-0.3); g.strokeStyle = '#5d4128'; g.lineWidth = 1.6; g.lineCap = 'round';
     g.beginPath(); g.moveTo(-1.5, 0.3); g.lineTo(5.5, -0.4); g.stroke();
