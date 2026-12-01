@@ -1420,3 +1420,68 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #sheet .plant-attract svg{width:21px;height:21px;flex:none}
 #sheet .plant-attract:disabled{opacity:.65;cursor:default}
 #sheet .plant-ecology>.small-note{margin:0;line-height:1.4}
+
+/* Ficha individual: medalhão de história natural, papel e indicadores compactos. */
+#inspect:not([hidden]){
+  box-sizing:border-box;position:relative;display:grid;grid-template-columns:82px minmax(0,1fr);
+  grid-template-areas:"portrait main" "portrait metrics";align-items:center;gap:9px 16px;
+  width:min(100%,540px);min-width:0;max-height:min(48vh,330px);overflow:auto;
+  padding:15px 16px 14px;border:1.5px solid #c9ae80;border-radius:22px;
+  background:linear-gradient(145deg,#fffaed,#f3e8cc);color:var(--ink);
+  box-shadow:inset 0 0 0 3px #fff9e9,inset 0 0 0 4px #d9c49e,0 5px 18px #3a26162e;
+  text-align:left;transform-origin:center bottom;
+}
+#inspect.inspect-enter{animation:inspect-enter .34s cubic-bezier(.2,.8,.3,1) both}
+@keyframes inspect-enter{0%{opacity:0;transform:translateY(10px) scale(.94)}70%{opacity:1;transform:translateY(-1px) scale(1.012)}100%{opacity:1;transform:none}}
+#inspect .inspect-portrait{grid-area:portrait;position:relative;align-self:center;width:82px;height:82px;border:2px solid #bb9660;border-radius:50%;background:#f0e2c2;box-shadow:0 2px 5px #6648212b,inset 0 0 0 3px #f9efda;display:grid;place-items:center}
+#inspect .inspect-portrait canvas{width:72px;height:72px;border-radius:50%;display:block}
+#inspect .inspect-emblem{display:grid;place-items:center;position:absolute;left:-4px;top:-4px;width:25px;height:25px;border-radius:9px;background:#f6eed4;color:#74874c;border:1px solid #c4ad77;box-shadow:0 1px 3px #79582e26}
+#inspect .inspect-emblem svg{width:16px;height:16px}
+#inspect .inspect-main{grid-area:main;min-width:0;display:grid;gap:4px;padding-right:30px}
+#inspect .inspect-title{display:flex;align-items:center;gap:6px;min-width:0;font-size:21px;line-height:1.15;color:#3a2616}
+#inspect .inspect-title b{font-weight:800;overflow-wrap:anywhere}
+#inspect .inspect-title-icon{color:#a38454;display:inline-flex;flex:none}
+#inspect svg{width:15px;height:15px;flex:none;vertical-align:middle}
+#inspect .inspect-title-icon svg{width:20px;height:20px}
+#inspect .inspect-line{display:flex;align-items:center;gap:5px;font-size:12px;line-height:1.3;min-width:0;color:#65533e}
+#inspect .inspect-line>svg,#inspect .inspect-line>[data-i="roleIcon"]{color:#977849;display:inline-flex}
+#inspect .inspect-role>[data-i="roleIcon"]{color:#708b45}
+#inspect .inspect-action{display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;padding:3px 7px;border-radius:7px;background:#e2e7ce;color:#475b31;font-size:12px;line-height:1.3}
+#inspect .inspect-meta{display:flex;flex-wrap:wrap;gap:3px 10px}
+#inspect .inspect-personality{flex-wrap:wrap}
+#inspect .inspect-state{color:#786044}
+#inspect .inspect-state:not(:empty)::before{content:"·";margin-right:5px}
+#inspect .inspect-metrics{grid-area:metrics;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 14px;min-width:0}
+#inspect .inspect-meter{--meter:#c08a3f;min-width:0;display:grid;gap:3px}
+#inspect .meter-nutrition{--meter:#80a34e}
+#inspect .meter-drop{--meter:#4f9ac5}
+#inspect .meter-hygiene{--meter:#4baea0}
+#inspect .inspect-meter-label{display:flex;align-items:center;gap:4px;font-size:11px;line-height:1.2;color:#5a4733}
+#inspect .inspect-meter-label svg{color:var(--meter);width:14px;height:14px}
+#inspect .inspect-meter-label b{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+#inspect .inspect-track{height:8px;background:#e2d6b9;border-radius:10px;overflow:hidden;box-shadow:inset 0 1px 2px #66482126}
+#inspect .inspect-track>span{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(180deg,#ffffff45,#00000012),var(--meter);transition:width .28s ease}
+#inspect button#inspClose{position:absolute;right:12px;top:12px;z-index:2;width:30px;height:30px;min-width:30px;min-height:30px;background:#fbf5e4}
+#inspect button#inspClose svg{width:17px;height:17px}
+#inspect.inspect-royal .inspect-emblem,#inspect.inspect-royal .inspect-title-icon,#inspect.inspect-royal .inspect-role>[data-i="roleIcon"]{color:#a47b2e}
+#inspect.inspect-royal .inspect-portrait{border-color:#b79247;box-shadow:0 2px 5px #6648212b,inset 0 0 0 3px #faefc9}
+@media(max-width:480px){
+ #inspect:not([hidden]){grid-template-columns:60px minmax(0,1fr);grid-template-areas:"portrait main" "metrics metrics";gap:8px 10px;padding:11px 12px 12px;border-radius:17px}
+ #inspect .inspect-portrait{width:60px;height:60px}
+ #inspect .inspect-portrait canvas{width:52px;height:52px}
+ #inspect .inspect-emblem{width:21px;height:21px;border-radius:7px}
+ #inspect .inspect-emblem svg{width:13px;height:13px}
+ #inspect .inspect-title{font-size:18px}
+ #inspect .inspect-line,#inspect .inspect-action{font-size:11px}
+ #inspect .inspect-main{padding-right:26px;gap:3px}
+ #inspect button#inspClose{right:9px;top:9px}
+}
+@media(max-height:470px) and (min-width:481px){
+ #inspect:not([hidden]){padding:10px 13px;grid-template-columns:62px minmax(0,1fr);gap:5px 10px;max-height:48vh}
+ #inspect .inspect-portrait{width:62px;height:62px}
+ #inspect .inspect-portrait canvas{width:54px;height:54px}
+ #inspect .inspect-main{gap:2px}
+ #inspect .inspect-title{font-size:18px}
+ #inspect .inspect-metrics{gap:4px 10px}
+}
+@media(prefers-reduced-motion:reduce){#inspect.inspect-enter{animation:none}#inspect .inspect-track>span{transition:none}}
