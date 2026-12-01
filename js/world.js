@@ -120,7 +120,7 @@ function generateWorld(seed) {
 }
 
 // ---------- alterações de terreno ----------
-const terrainHooks = { carve: null, fill: null, mound: null, treasure: null };
+const terrainHooks = { carve: null, fill: null, mound: null, treasure: null, rooms: null };
 
 function digCell(i) {
   const t = world.cell[i];
@@ -213,6 +213,7 @@ function rebuildFields() {
   rebuildChambers();
   world.fieldsDirty = false; world.fieldsVer++;
   rebuildStats();
+  terrainHooks.rooms && terrainHooks.rooms();
 }
 // câmaras = grupos conectados de células escavadas do mesmo tipo; cada uma ganha seu próprio campo
 const chamberFieldPool = [];
@@ -250,13 +251,15 @@ function rebuildInvField(cells) {
 function rebuildStats() {
   const { cell, room, plan } = world, st = world.stats;
   st.plan = 0; st.dug = 0; st.rooms = [0, 0, 0, 0, 0]; st.maxDepth = 0;
-  st.gardenCells = []; st.nurseryCells = []; st.royalCells = []; st.trashCells = [];
+  st.gardenCells = []; st.nurseryCells = []; st.royalCells = []; st.trashCells = []; st.looseFungusCells=[];st.looseTrashCells=[];
   for (let i = 0; i < NCELL; i++) {
     if (plan[i] && diggable(i)) st.plan++;
     if (cell[i] === DUG) {
       st.dug++;
       const y = cy(i); if (y > st.maxDepth) st.maxDepth = y;
       const r = room[i];
+      if(r!==ROOM_GARDEN&&(world.fungus[i]>0||world.infect[i]))st.looseFungusCells.push(i);
+      if(r!==ROOM_TRASH&&world.junk[i])st.looseTrashCells.push(i);
       if (r) {
         st.rooms[r]++;
         if (r === 2) st.gardenCells.push(i); else if (r === 3) st.nurseryCells.push(i); else if (r === 1) st.royalCells.push(i); else st.trashCells.push(i);
