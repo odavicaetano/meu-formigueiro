@@ -2,22 +2,23 @@
 // ============================================================
 //  DESENHO DAS FORMIGAS, CRIA, PLANTAS E BICHOS (pintura vetorial)
 // ============================================================
-// Escala morfométrica de referência: corpo de uma operária média (~7 mm).
-// 2,7 unidades de mundo/mm. Aves usam 50% da escala linear para preservar a leitura do cenário.
+// Escala artística: mantém as saúvas como protagonistas. Medidas biológicas
+// são referência de anatomia, não uma conversão literal para o cenário.
 const FAUNA_UNIT=2.7;
 const FAUNA_MM=Object.freeze({min:5,med:7,sol:15,queen:25,army:7,grilo:22,gafanhoto:55,borboleta:60,spider:7,ladybug:6,bird:230,sabia:250});
+const FAUNA_VISUAL=Object.freeze({grilo:1.26,gafanhoto:1.55,borboleta:1.48,spider:1.20,ladybug:1.30,bird:1.55,sabia:1.72});
 function antDrawScale(a,type){
   if(type==='army')return a.s*.98;
   if(type==='soldier')return a.s*1.28;
   if(type==='queen'||type==='alate')return a.s*1.38;
   return a.s;
 }
-function hopperDrawScale(kind){return FAUNA_MM[kind]*FAUNA_UNIT/14.3;}
+function hopperDrawScale(kind){return FAUNA_VISUAL[kind]||1;}
 function carcassDrawScale(c){
-  const base=FAUNA_MM[c.kind]*FAUNA_UNIT/(c.kind==='borboleta'?20.4:17.7);
+  const base=c.kind==='borboleta'?FAUNA_VISUAL.borboleta:c.kind==='gafanhoto'?1.40:1.19;
   return base*Math.max(.35,c.amount/c.max);
 }
-function birdDrawScale(b){return FAUNA_MM[b.kind==='sabia'?'sabia':'bird']*FAUNA_UNIT*.5/(b.kind==='sabia'?34.8:36.5);}
+function birdDrawScale(b){return b.kind==='sabia'?FAUNA_VISUAL.sabia:FAUNA_VISUAL.bird;}
 function birdBeakOffset(b){return 17.5*birdDrawScale(b);}
 const ANT_PAL = {
   worker: { body: [134, 60, 28], dark: [74, 30, 12], light: [214, 128, 70], leg: [96, 44, 20] },
