@@ -1338,9 +1338,8 @@ function buildHUD() {
   $('goalsToggle').querySelector('.goals-icon').innerHTML = svg('objectives');
   $('goalsToggle').querySelector('.goals-chevron').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
   $('goalsClose').innerHTML=cozyCloseSVG;
-  $('goalsClose').onclick=()=>{audioInit();sfx('menuWood');setGoalPanel('closed');};
+  $('goalsClose').onclick=()=>setGoalPanel('closed');
   $('goalsToggle').onclick = () => {
-    audioInit(); sfx(goalPanelMode==='manual'?'menuWood':'click');
     if (goalPanelMode === 'manual') setGoalPanel('closed');
     else if (goalPanelMode === 'auto') setGoalPanel('manual');
     else { closeQuickMenu(); setGoalPanel('manual'); }
@@ -1471,21 +1470,28 @@ function buildQuickMenu() {
   };
 }
 function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }
+let quickCloseTimer=null;
 function openQuickMenu() {
+  clearTimeout(quickCloseTimer);quickCloseTimer=null;
   audioInit();sfx('uiDrop');refreshAccountBtn();
-  const m = $('quickMenu'); m.hidden = false; m.inert=false; requestAnimationFrame(() => {if($('btnMenu').getAttribute('aria-expanded')==='true')m.classList.add('open');});
-  $('btnMenu').setAttribute('aria-expanded', 'true'); $('btnMenu').classList.add('on');
+  const m=$('quickMenu'),wasHidden=m.hidden;
+  m.hidden=false;m.inert=false;
+  $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
+  if(wasHidden){m.classList.remove('open');void m.offsetWidth;}
+  m.classList.add('open');
   const first = m.querySelector('[data-q]'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
 }
 function closeQuickMenu() {
   const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
   audioInit(); sfx('menuWood');
   m.classList.remove('open'); m.inert=true; $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
-  setTimeout(() => { if ($('btnMenu').getAttribute('aria-expanded')!=='true') m.hidden = true; }, matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
+  clearTimeout(quickCloseTimer);quickCloseTimer=setTimeout(() => { if ($('btnMenu').getAttribute('aria-expanded')!=='true') m.hidden = true;quickCloseTimer=null; }, matchMedia('(prefers-reduced-motion: reduce)').matches?0:290);
 }
 let goalPanelMode = 'closed', goalPanelTimer = null;
 function setGoalPanel(mode) {
   clearTimeout(goalPanelTimer);
+  const previous=goalPanelMode;
+  if(S.mode==='play'&&mode!==previous){if(mode==='manual'&&previous==='closed'){audioInit();sfx('uiDrop');}else if(mode==='closed'&&previous==='manual'){audioInit();sfx('menuWood');}}
   goalPanelMode = mode;
   const open = mode !== 'closed', p = $('goals'), b = $('goalsToggle');
   p.classList.toggle('collapsed', !open);
@@ -1630,17 +1636,17 @@ function pumpToasts() {
     const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind)+'<div class="event-toast-copy">'+q.html+'</div></div>'; m.dataset.html = q.html;
     m.setAttribute('role','status');
     if(q.target&&q.owner===colony&&S.mode==='play'){
-      const link=document.createElement('button');link.type='button';link.className='toast-location';
-      link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4m0 10v4M3 12h4m10 0h4"/><circle cx="12" cy="12" r="6"/></svg><span>Ver no cenário</span>';
-      link.setAttribute('aria-label','Ver no cenário: '+q.html.replace(/<[^>]+>/g,''));
       const locate=()=>{
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
         const target=eventMarkerFor(q.target,environmentalMarkers());
-        if(!target){link.disabled=true;link.querySelector('span').textContent='Evento encerrado';return;}
-        if(navigateToEvent(target)){link.querySelector('span').textContent='Localizado';}
+        if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
+        navigateToEvent(target);
       };
-      link.onclick=e=>{e.stopPropagation();locate();};
-      m.classList.add('locatable');m._eventTarget=q.target;m.append(link);m.onclick=locate;
+      m.classList.add('locatable');m._eventTarget=q.target;
+      m.setAttribute('role','button');m.tabIndex=0;
+      m.setAttribute('aria-label',q.html.replace(/<[^>]+>/g,'')+' Localizar acontecimento.');
+      m.onclick=locate;
+      m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();locate();}};
     }
     box.append(m);
     if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
@@ -1751,7 +1757,7 @@ function closeModal(){
     if(S.mode==='play'&&S.modalPaused){S.paused=false;S.modalPaused=false;}
   };
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();
-  else modalCloseTimer=setTimeout(finish,220);
+  else modalCloseTimer=setTimeout(finish,280);
 }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 function openTasks() {
