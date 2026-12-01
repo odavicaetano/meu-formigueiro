@@ -702,33 +702,57 @@ const ECO = (() => {
     const out = ants.filter(a => a.job === 'forage' && onSurface(a));
     if (out.length < 3) return false;
     const a0 = pick(out);
-    swarms.push({ kind: 'swarm', x: a0.x, col: colOf(a0.x), t: 0, life: rr(40, 70), n: 6 });
+    swarms.push({ kind: 'swarm', x: a0.x, col: colOf(a0.x), t: 0, life: rr(65, 100), n: 7, pressure:0, called:0, attacks:0 });
     unlockFact('forideos');
     toast('Moscas parasitoides rondam a trilha. Algumas cortadeiras interrompem a coleta e voltam ao ninho.', 'alert',0,swarms[swarms.length-1]);
     log('moscas parasitoides rondaram a trilha das cortadeiras');
     return true;
   }
-  function updateSwarm(s, dt) {
-    s.t += dt; s.life -= dt;
-    const out = ants.filter(a => a.job === 'forage' && onSurface(a) && Math.abs(a.x - s.x) < 160);
-    if (out.length) { const tg = out[0]; s.x += clamp(tg.x - s.x, -40, 40) * dt; }
-    for (const a of out) if (!a.carry && Math.abs(a.x - s.x) < 110 && Math.random() < dt * 0.35) a.fearT = rr(8, 16);
-    s.col = colOf(s.x);
-    if (s.life <= 0) s.gone = true;
+  function swarmY(s){return groundAt(s.col)-23-(s.lift||0);}
+  function updateSwarm(s,dt){
+    s.t+=dt;s.life-=dt;s.called=Math.max(0,(s.called||0)-dt);
+    const out=ants.filter(a=>!a.dead&&!a.reserveHidden&&a.job==='forage'&&onSurface(a)&&Math.abs(a.x-s.x)<160);
+    const guards=ants.filter(a=>!a.dead&&!a.reserveHidden&&a.caste==='sol'&&onSurface(a)&&Math.abs(a.x-s.x)<42);
+    if(s.leaving){s.lift=(s.lift||0)+dt*15;s.x=clamp(s.x+(s.dir||1)*dt*25,CS,WW-CS);s.col=colOf(s.x);if(s.life<=0)s.gone=true;return;}
+    const tg=out.find(a=>!a.hitchRider)||out[0];
+    if(tg)s.x=clamp(s.x+clamp(tg.x-s.x,-22,22)*dt,CS,WW-CS);
+    else s.x=clamp(s.x+Math.sin(s.t*.8)*dt*8,CS,WW-CS);
+    s.col=colOf(s.x);s.lift=lerp(s.lift||0,guards.length?8:0,Math.min(1,dt*2));
+    s.pressure=clamp((s.pressure||0)+dt*(Math.min(5,guards.length)*.17+(s.called>0?.035:0)-(guards.length?0:.09)),0,10);
+    for(const a of out)if(!a.hitchRider&&Math.abs(a.x-s.x)<55&&Math.random()<dt*.22)a.fearT=Math.max(a.fearT||0,rr(6,12));
+    s.attackAt=(s.attackAt||0)-dt;
+    if(s.t>5&&s.attackAt<=0){s.attackAt=rr(8,13);
+      const prey=out.find(a=>!a.hitchRider&&!a.webTrap&&Math.abs(a.x-s.x)<27&&!ants.some(o=>o!==a&&!o.dead&&!o.reserveHidden&&onSurface(o)&&Math.hypot(o.x-a.x,o.y-a.y)<12));
+      if(prey&&!guards.length&&(s.attacks||0)<2&&Math.random()<.35){
+        const q=colony.phoridRisks||(colony.phoridRisks=[]);
+        if(q.length<4&&!q.some(r=>r[0]===prey.name)){q.push([prey.name,colony.time+DAY*.35]);s.attacks=(s.attacks||0)+1;prey.fearT=16;toast('Uma cortadeira foi atacada por uma mosca parasitoide. A colônia corre risco de perder essa operária.','alert',6,s);}
+      }
+    }
+    if(s.life<=0||s.pressure>=8){const repelled=s.pressure>=8;s.leaving=true;s.life=5;s.dir=s.x<nestCol()*CS?-1:1;
+      if(repelled){colony.stats.repelled++;log('as defensoras dispersaram as moscas parasitoides');toast('As moscas se afastaram da trilha.','good',4,s);}}
+  }
+  function updatePhoridRisks(){
+    if(!Array.isArray(colony.phoridRisks))return;
+    colony.phoridRisks=colony.phoridRisks.filter(r=>{
+      if(!Array.isArray(r)||typeof r[0]!=='string'||!Number.isFinite(r[1]))return false;
+      const a=ants.find(a=>a.name===r[0]&&!a.dead);if(!a)return false;
+      if(colony.time<r[1])return true;
+      a.dead=true;a.cause='forideos';log('uma cortadeira morreu após o ataque de uma mosca parasitoide');toast('Uma cortadeira não resistiu ao ataque anterior das moscas.','alert',5);return false;
+    });
   }
   function drawSwarm(g,s,t){
-    const y=groundAt(s.col)-14,a=Math.min(1,s.t*2,s.life*.8);
+    const y=swarmY(s),a=Math.min(1,s.t*2,s.life*.8);
     g.save();g.globalAlpha=Math.max(0,a);
     for(let k=0;k<s.n;k++){
-      const phase=t*(2.6+k*.4)+k*2,fx=s.x+Math.sin(phase)*18,fy=y+Math.cos(t*(3.4+k*.3)+k)*7;
-      const angle=Math.atan2(-Math.sin(t*(3.4+k*.3)+k)*7*(3.4+k*.3),Math.cos(phase)*18*(2.6+k*.4));
-      const flap=.44+.24*Math.sin(t*44+k*2.1);
-      g.save();g.translate(fx,fy);g.rotate(angle);
-      faunaOval(g,'rgba(225,233,232,.63)',-.5,-1.0,1.25,flap,-.55);
-      faunaOval(g,'rgba(225,233,232,.58)',-.5,1.0,1.25,flap,.55);
-      faunaOval(g,'#413830',-.45,0,.85,.58);
-      faunaOval(g,'#28231e',.53,0,.54,.49);
-      faunaOval(g,'#735348',.72,-.24,.25,.20);g.restore();
+      const phase=t*(2.6+k*.4)+k*2,fx=s.x+Math.sin(phase)*23,fy=y+Math.cos(t*(3.4+k*.3)+k)*10;
+      const angle=Math.atan2(-Math.sin(t*(3.4+k*.3)+k)*10*(3.4+k*.3),Math.cos(phase)*23*(2.6+k*.4));
+      const flap=.56+.34*Math.sin(t*44+k*2.1);
+      g.save();g.translate(fx,fy);g.rotate(angle);g.scale(2.1,2.1);
+      faunaOval(g,'rgba(225,233,232,.85)',-.5,-1.0,1.45,flap,-.55);
+      faunaOval(g,'rgba(225,233,232,.78)',-.5,1.0,1.45,flap,.55);
+      faunaOval(g,'#413830',-.45,0,.98,.68);
+      faunaOval(g,'#28231e',.53,0,.60,.55);
+      faunaOval(g,'#a05d43',.72,-.24,.30,.24);g.restore();
     }g.restore();
   }
 
@@ -1509,7 +1533,7 @@ const ECO = (() => {
     for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.35:1.6)) return s; }
     for (const b of branches) if (branchHit(b, x, y, r)) return b;
     for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
-    for (const s of swarms) if (Math.abs(s.x - x) < r + 24 && Math.abs(groundAt(s.col) - 14 - y) < r + 16) return s;
+    for (const s of swarms) if (!s.leaving&&Math.abs(s.x-x)<r+30&&Math.abs(swarmY(s)-y)<r+18)return s;
     for (const h of hoppers) {const s=hopperDrawScale(h.kind);if(((h.x-x)/(11*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
     return null;
   }
@@ -1533,7 +1557,7 @@ const ECO = (() => {
     } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); } }
     else if (e.kind === 'branch') { markThreat(e,w.x,w.y);if (!e.called) { e.called = true; choreT=0; sfx('rally'); }else sfx('uiDrop'); }
     else if (e.kind === 'pit') { markThreat(e,e.col*CS+4,groundAt(e.col)-4);e.known=true;if(!e.called){e.called=true;choreT=0;sfx('rally');unlockFact('formigaleao',false);}else sfx('uiDrop'); }
-    else if (e.kind === 'swarm') { markThreat(e,e.x,groundAt(e.col)-14);e.life = Math.min(e.life, 1.2); sfx('scare'); }
+    else if(e.kind==='swarm'){if(!e.leaving){const first=!(e.called>0);e.called=30;e.marked=30;e.ci=surfCell(e.col);colony.guardReserveAt=0;colony.invT=0;markThreat(e,e.x,swarmY(e));sfx('rally');if(first)toast('Defensoras chamadas para dispersar as moscas. Elas precisam chegar à trilha.','',4,e);}}
     else if(e.kind==='gafanhoto'||e.kind==='grilo'){
       if(e.gone)return true;
       if(e.kind==='grilo'){sfx('cricketTap');e.chirpT=rr(2,5);if(!e.heard){e.heard=true;unlockFact('grilo',false);}}
@@ -1617,6 +1641,7 @@ const ECO = (() => {
     for (const p of pits) updatePit(p, dt);
     pits = pits.filter(p => !p.gone);
     for (const s of swarms) updateSwarm(s, dt);
+    updatePhoridRisks();
     swarms = swarms.filter(s => !s.gone);
     for(const e of butterflyBrood)updateButterflyBrood(e,dt);
     butterflyBrood=butterflyBrood.filter(e=>!e.gone);
@@ -1657,6 +1682,7 @@ const ECO = (() => {
     for (const w of worms) if (w.inGallery && w.state === 'roam' && w.alpha > 0.3) out.push(w);
     for (const s of spiders) if (s.state !== 'leave') { const [x, y] = spiderPos(s); s.x = x; s.y = y; out.push(s); }
     for(const h of hoppers)if(!h.leaving&&h.marked>0){h.ci=surfCell(colOf(h.perch?.baseX??h.x));out.push(h);}
+    for(const s of swarms)if(!s.leaving&&s.called>0){s.marked=s.called;s.ci=surfCell(s.col);s.y=swarmY(s);out.push(s);}
     return out;
   };
 
@@ -1709,7 +1735,7 @@ const ECO = (() => {
       spiderTraps:spiders.filter(s=>s.state!=='leave').flatMap(s=>(s.traps||[]).filter(r=>r.ant&&!r.ant.dead).map(r=>[s.col,r.ant.name,Math.max(0,r.left),Math.max(0,r.rescue)])),
       branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
-      swarms: swarms.map(s => [Math.round(s.x), Math.round(s.life)]),
+      swarms: swarms.map(s=>[Math.round(s.x),Math.round(s.life),s.pressure||0,s.called||0,s.attacks||0,s.leaving?1:0,s.lift||0,s.dir||1]),
       plantEcology:plants.filter(p=>p.aphids||p.attractCooldown||p.aphidSafeUntil||p.ladyT).map(p=>[p.x,p.aphids||[],p.aphidBirth||0,p.aphidEaten||0,p.attractUntil||0,p.attractCooldown||0,p.attractCheck||0,p.aphidSafeUntil||0,p.ladyT||0]),
       butterflies:butterflies.filter(b=>!b.gone).map(b=>[b.x,b.y,b.life,b.palette,b.scale,b.phase,b.layAt||0,b.pollinateAt||0]),
       butterflyBrood:butterflyBrood.filter(e=>!e.gone).map(e=>[e.p.x,e.i,e.stage,e.left,e.palette,e.phase,e.age]),
@@ -1736,7 +1762,7 @@ const ECO = (() => {
         return b;
       });
       pits = (d.pits || []).map(([col, known, fill, captures, life, called]) => ({ kind: 'pit', col: col + off, known: !!known, fill, captures, life, t: 0, called: !!called, field: null, fv: -1 }));
-      swarms = (d.swarms || []).map(([x, life]) => ({ kind: 'swarm', x: x + off * CS, col: 0, t: 1, life, n: 6 }));
+      swarms = (d.swarms || []).map(([x,life,pressure=0,called=0,attacks=0,leaving=0,lift=0,dir=1])=>({kind:'swarm',x:x+off*CS,col:0,t:1,life,n:7,pressure:clamp(pressure,0,10),called:clamp(called,0,30),attacks:clamp(attacks,0,2),leaving:!!leaving,lift:clamp(lift,0,100),dir:dir<0?-1:1}));
       for (const s of swarms) s.col = clamp(Math.round(s.x / CS), 1, GW - 2);
     } catch (e) { reset(); }
   }
@@ -1783,7 +1809,7 @@ const ECO = (() => {
       for(const s of spiders)if(s.state!=='leave'){const [x,y]=spiderPos(s);marks.push({item:s,x,y,label:s.large?'Aranha-de-teia-dourada':'Aranha',icon:'spider',priority:s.large?4:3});}
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
-      for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
+      for(const s of swarms)if(!s.leaving&&s.life>1.2)marks.push({item:s,x:s.x,y:swarmY(s),label:'Moscas',icon:'fly',priority:2});
       for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:(h.kind==='grilo'?'Grilo':'Gafanhoto')+(h.feeding?' comendo folhas':''),icon:h.kind,priority:h.feeding?3:1});
       for(const p of aphidPlants()){const li=aphidLeaf(p),q=li>=0?leafWorld(p,p.leaves[li]):plantBase(p);marks.push({item:p,x:q.x,y:q.y,label:'Infestação de pulgões',icon:'attention',priority:2,plant:true});}
       for(const l of ladybugs)if(l.state!=='leave')marks.push({item:l,x:l.x,y:l.y,label:'Joaninha',icon:'ladybug',priority:1});
