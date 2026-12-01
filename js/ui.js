@@ -1173,7 +1173,7 @@ function onTap(w) {
   // selecionar formiga
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
-  if (best) { resetHandTaps(); S.follow = best; showInspect(best); sfx('antWhistle'); if (best.caste === 'queen') unlockFact('rainha'); return; }
+  if (best) { resetHandTaps(); S.follow = best; showInspect(best); if (best.caste === 'queen') unlockFact('rainha'); return; }
   const preferred=S.follow;hideInspect();
   if(!registerHandTap(w,performance.now(),scale()))return;
   const called=callAntsAt(w.x,w.y,preferred);
@@ -1979,23 +1979,54 @@ function onGoal(g) {
   toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5,null,null,freshFact?g.fact:null);
   if(g.bonus!==false)piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }
+// Ficha individual: ícones vetoriais, estrutura estável e valores atualizados sem remontar o card.
+const inspectIcons={
+  time:'<path d="M6 3h12M6 21h12M7 3v3c0 3 3 4.5 5 6-2 1.5-5 3-5 6v3M17 3v3c0 3-3 4.5-5 6 2 1.5 5 3 5 6v3"/>',
+  chat:'<path d="M20 11c0 4-3.6 7-8 7H8l-4 3 1-5a6.5 6.5 0 0 1-1-5c0-4 3.5-7 8-7s8 3 8 7Z"/><path d="M8 11h.1M12 11h.1M16 11h.1"/>',
+  energy:'<path d="m13 2-9 12h7l-1 8 10-13h-8z" fill="currentColor" stroke="none"/>',
+  nutrition:'<path d="M12 7c-3-3-9-1-9 5 0 5 3 9 6 9 1 0 2-1 3-1s2 1 3 1c3 0 6-4 6-9 0-6-6-8-9-5Z"/><path d="M12 7c0-3 2-5 5-5"/>',
+  hygiene:'<path d="M12 3c0 5-3 8-8 9 5 1 8 4 8 9 1-5 4-8 9-9-5-1-8-4-9-9Z" fill="currentColor" stroke="none"/><path d="M20 2v5M17.5 4.5h5"/>',
+  sleep:'<path d="M3 4h8L3 12h8M14 14h7l-7 7h7"/>',
+  shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'
+};
+const inspectIcon=k=>inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):statSvg(k);
+const inspectMetrics=[['energy','Energia'],['nutrition','Nutrição'],['drop','Hidratação'],['hygiene','Higiene']];
 function showInspect(a) {
-  const el = $('inspect'); el.hidden = false;
-  const now = performance.now();
-  if (now - S.inspectT < 200 && el.dataset.id == a.id) { antThumb(el.querySelector('canvas'), a); return; }
-  S.inspectT = now;
-  const cast = a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'min' ? 'Operária mínima' : a.job==='forage'?'Forrageira':'Operária média';
-  const job = JOBS[a.job] || JOBS.idle;
-  const carry = { seed:'carregando uma semente para o formigueiro', morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
-  const brain=brainOf(a),profile=brainProfile(a);
-  const state=a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.restVisit?.arrived||brain.microRestUntil>colony.time?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
-  const known=brain.food>=0&&brain.foodUntil>colony.time;
-  const individual=a.caste==='queen'?`<br><small class="ant-brain-profile">${colony.founding?'Fundação':'Colônia estabelecida'} · Nutrição ${Math.round(colony.royalNutrition??85)}% · Higiene ${Math.round(colony.royalHygiene??90)}%<br>Corte real: ${ants.filter(w=>w.royalVisit&&!w.dead).length} operária(s)</small>`:`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}<br>Energia ${Math.round(brain.energy*100)}% · Nutrição ${Math.round((1-brain.hunger)*100)}%<br>Hidratação ${Math.round((brain.hydration??.85)*100)}% · Higiene ${Math.round((brain.hygiene??.9)*100)}%</small>`;
-  const days = (a.age / DAY).toFixed(1);
-  const depth = depthCm(cy(a.ci));
-  if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="cozy-close" id="inspClose" aria-label="Fechar" title="Fechar">${cozyCloseSVG}</button>`; el.dataset.id = a.id; $('inspClose').onclick = ()=>{audioInit();sfx('menuWood');hideInspect();}; }
-  el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : a.caste==='queen'?(a.royalActivity||job.verb):job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}${individual}`;
-  antThumb(el.querySelector('canvas'), a);
+  const el=$('inspect'),now=performance.now(),fresh=el.hidden||el.dataset.id!==String(a.id),royal=a.caste==='queen';
+  if(fresh){
+    el.classList.toggle('inspect-royal',royal);
+    const roleIcon=royal?'crown':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
+    el.innerHTML=`<div class="inspect-portrait"><canvas width="160" height="160" aria-hidden="true"></canvas><span class="inspect-emblem" aria-hidden="true">${inspectIcon(roleIcon)}</span></div>
+      <div class="inspect-main"><div class="inspect-title"><b data-i="name"></b><span class="inspect-title-icon">${inspectIcon(royal?'crown':'ant')}</span></div>
+      <div class="inspect-line inspect-role"><span data-i="roleIcon">${inspectIcon(roleIcon)}</span><span data-i="role"></span></div>
+      <div class="inspect-action" data-i="action"></div>
+      <div class="inspect-meta"><span class="inspect-line">${inspectIcon('time')}<span data-i="age"></span></span><span class="inspect-line">${inspectIcon('dig')}<span data-i="depth"></span></span></div>
+      <div class="inspect-line inspect-personality">${inspectIcon('chat')}<span data-i="profile"></span><span class="inspect-state" data-i="state"></span></div></div>
+      <div class="inspect-metrics">${inspectMetrics.map(([key,label])=>`<div class="inspect-meter meter-${key}"><div class="inspect-meter-label">${inspectIcon(key)}<span>${label}</span><b data-value="${key}">0%</b></div><div class="inspect-track" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-meter="${key}"><span></span></div></div>`).join('')}</div>
+      <button class="cozy-close" id="inspClose" aria-label="Fechar ficha da formiga" title="Fechar">${cozyCloseSVG}</button>`;
+    el.dataset.id=String(a.id);el.hidden=false;el.classList.remove('inspect-enter');void el.offsetWidth;el.classList.add('inspect-enter');
+    $('inspClose').onclick=()=>{audioInit();sfx('menuWood');hideInspect();};
+    audioInit();sfx('antWhistle');
+  }
+  if(!fresh&&now-S.inspectT<200){antThumb(el.querySelector('canvas'),a);return;}
+  S.inspectT=now;
+  const cast=royal?'Rainha':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
+  const job=JOBS[a.job]||JOBS.idle,brain=brainOf(a),sleeping=antSleeping(a);
+  const carry={seed:'Carregando uma semente',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
+  const state=sleeping?'Dormindo':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
+  const roleIcon=royal?'crown':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
+  const actionIcon=sleeping?'sleep':roleIcon;
+  const put=(key,value)=>{const node=el.querySelector('[data-i="'+key+'"]');if(node.textContent!==value)node.textContent=value;};
+  put('name',String(a.name||cast));put('role',cast+(royal?'':' · '+job.name));
+  put('age',(a.age/DAY).toFixed(1).replace('.',',')+' dias de vida');const depth=depthCm(cy(a.ci));put('depth',depth?depth+' cm de profundidade':'Na superfície');
+  put('profile',royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
+  put('state',royal?(a.royalActivity||'Em repouso'):state);
+  const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
+  const action=el.querySelector('[data-i="action"]'),verb=sleeping?'Descansando':carry||(royal?(a.royalActivity||job.verb):job.verb);
+  if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
+  const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
+  inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
+  antThumb(el.querySelector('canvas'),a);
 }
 function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = ''; S.follow = null; }
 
