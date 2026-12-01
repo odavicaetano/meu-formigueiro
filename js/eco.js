@@ -44,7 +44,7 @@ const ECO = (() => {
   function ensureStats() {
     const s = colony.stats && typeof colony.stats === 'object' ? colony.stats : (colony.stats = {});
     if (!s.deathsBy || typeof s.deathsBy !== 'object') s.deathsBy = {};
-    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest', 'aphidsEaten', 'aphidControlled', 'ladyPeak'])
+    for (const k of ['repelled', 'raids', 'plantsPlanted', 'events', 'obstacles', 'recoveries', 'rescued', 'generations', 'sprouts', 'broodLost', 'leafDelivered', 'petalDelivered', 'morselDelivered', 'farDelivered', 'edgeLeft', 'edgeRight', 'larvaFeeds', 'broodRescued', 'wasteDelivered', 'infectionRecovered', 'droughtSurvived', 'gardenStable', 'gardenStableBest', 'aphidsEaten', 'aphidControlled', 'ladyPeak', 'hopperRepelled','hopperFalls','hopperDefeated','fragmentDelivered','seedDelivered','ladyAttractions','butterflyColors','butterflyCycles'])
       if (typeof s[k] !== 'number') s[k] = 0;
     if (typeof s.peakPop !== 'number') s.peakPop = ants.length;
     if (typeof s.genBase !== 'number') s.genBase = colony.born || 0;
@@ -271,6 +271,7 @@ const ECO = (() => {
     h.life=Math.min(h.life,18);
     if(defended){
       colony.stats.repelled++;
+      recordEcoAchievement('hopperRepelled');unlockFact('saltadores',false);
       log('as defensoras afastaram um '+h.kind);
       toast('As formigas afastaram o '+h.kind+' e protegeram as plantas!','good',5);
     }
@@ -293,6 +294,7 @@ const ECO = (() => {
     if(h.gone)return;
     h.gone=true;h.marked=0;h.food=null;h.feeding=false;
     colony.stats.repelled++;
+    recordEcoAchievement('hopperDefeated');unlockFact('defesa_cooperativa',false);
     log('as defensoras derrotaram um '+h.kind);
     addCarcass(colOf(h.x),h.kind,true);
   }
@@ -386,7 +388,7 @@ const ECO = (() => {
     if(h.perch?.mode==='fall'){
       h.vy+=235*dt;h.x=clamp(h.x+h.vx*dt,CS*1.5,WW-CS*1.5);h.y+=h.vy*dt;
       const gy=groundAt(colOf(h.x))-1;
-      if(h.y>=gy){hopperGround(h);h.jumpT=.7;h.foodT=rr(14,24);h.marked=Math.max(h.marked,12);for(const a of ants)if(a.hopperGrip?.hopper===h){a.hopperGrip=null;a.x=h.x+(a.id%2?5:-5);placeOnSurface(a);a.state='out';a.alarmT=Math.max(a.alarmT||0,12);}h.contained=true;h.held=true;h.checkT=0;addFx('dust',h.x,h.y,.65);}
+      if(h.y>=gy){hopperGround(h);h.jumpT=.7;h.foodT=rr(14,24);h.marked=Math.max(h.marked,12);for(const a of ants)if(a.hopperGrip?.hopper===h){a.hopperGrip=null;a.x=h.x+(a.id%2?5:-5);placeOnSurface(a);a.state='out';a.alarmT=Math.max(a.alarmT||0,12);}h.contained=true;h.held=true;h.checkT=0;recordEcoAchievement('hopperFalls');unlockFact('defesa_cooperativa',false);addFx('dust',h.x,h.y,.65);saveSoon();}
       return;
     }
     if(h.perch){
@@ -396,7 +398,7 @@ const ECO = (() => {
         const u=clamp(P.t/(P.duration||1.15),0,1),q=u*u*(3-2*u);
         h.x=lerp(P.x,P.tx,q);h.y=lerp(P.y,P.ty,q)-Math.sin(Math.PI*u)*Math.min(14,Math.max(6,Math.abs(P.ty-P.y)*.24));
         h.vy=(P.ty-P.y)/(P.duration||1.15)-Math.cos(Math.PI*u)*20;
-        if(u>=1){P.mode='eat';P.t=0;h.feeding=true;h.biteT=.45;h.bites=0;h.gripWait=0;
+        if(u>=1){P.mode='eat';P.t=0;unlockFact('saltadores',false);h.feeding=true;h.biteT=.45;h.bites=0;h.gripWait=0;
           if(!h.warned){h.warned=true;toast('Um '+h.kind+' está comendo as folhas. Toque nele para chamar as defensoras.','alert',5,h);log('um '+h.kind+' disputou folhas com a colônia');}
         }
       }else if(P.mode==='eat'){
@@ -792,13 +794,13 @@ const ECO = (() => {
     const col=freeSurfaceCol(8,70,0);if(col<0)return false;
     const x=col*CS+4,y=groundAt(col)-rr(30,68);
     const b={kind:'borboleta',x,y,life:DAY*rr(1.4,3.2),palette:Math.floor(rr(0,BUTTERFLY_COLORS.length)),scale:rr(.88,1.12),phase:rr(0,TAU),t:0,vx:0,vy:0,state:'fly',dir:1,tripT:0};
-    butterflyDestination(b);butterflies.push(b);return true;
+    butterflyDestination(b);butterflies.push(b);ensureStats();colony.stats.butterflyColors|=1<<b.palette;unlockFact('borboletas',false);saveSoon();return true;
   }
   function butterflyDeath(b){
     if(b.gone)return;b.gone=true;
     const x=colOf(b.x),drop=clamp(groundAt(x)-b.y-2*FAUNA_VISUAL.borboleta,0,180);
     const c={x,kind:'borboleta',amount:7,max:7,claims:0,palette:b.palette,col:butterflyPalette(b.palette)[0],state:drop>3?'falling':'rest',drop:drop>3?drop:0,t:0,seed:b.phase};
-    carcasses.push(c);unlockFact('restos',false);
+    carcasses.push(c);recordEcoAchievement('butterflyCycles');unlockFact('borboletas',false);unlockFact('restos',false);saveSoon();
     toast('Uma borboleta completou seu ciclo de vida. Seus restos podem ser coletados.','',5,c);
     log('uma borboleta completou seu ciclo de vida');
   }
@@ -874,7 +876,7 @@ const ECO = (() => {
     // Atração é um estímulo temporário, não teletransporte. A chegada depende
     // do clima e de espaço para visitantes; joaninhas presentes podem migrar.
     p.attractUntil=colony.time+DAY*.75;p.attractCooldown=colony.time+DAY;
-    p.attractCheck=colony.time+rr(8,14);saveSoon();
+    p.attractCheck=colony.time+rr(8,14);recordEcoAchievement('ladyAttractions');saveSoon();
     log('o jardim foi preparado para atrair joaninhas');return true;
   }
   function aphidLeaf(p){
@@ -957,7 +959,7 @@ const ECO = (() => {
       l.flight+=dt;const u=clamp(l.flight/l.flightDur,0,1),f=clamp((u-.14)/.72,0,1),v=f*f*(3-2*f);
       l.x=lerp(l.fromX,q.x,v);l.y=lerp(l.fromY,q.y,v)-Math.sin(f*Math.PI)*(l.flightArc||12);
       if(u>.86){l.x=q.x;l.y=q.y;}
-      if(u>=1){l.state='walk';l.biteT=1;l.idleT=0;if(aphidCount(l.p)>0&&l.notifiedPlant!==l.p){l.notifiedPlant=l.p;toast('Uma joaninha encontrou os pulgões.','',4,l,'ladybug');unlockFact('controlebiologico',false);}}
+      if(u>=1){l.state='walk';l.biteT=1;l.idleT=0;unlockFact('asas_joaninha',false);if(aphidCount(l.p)>0&&l.notifiedPlant!==l.p){l.notifiedPlant=l.p;toast('Uma joaninha encontrou os pulgões.','',4,l,'ladybug');unlockFact('controlebiologico',false);}}
       return;
     }
     const n=l.p.aphids?.[l.li]||0;
