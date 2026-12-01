@@ -432,13 +432,24 @@ function forageAI(a, dt) {
     if (a.t <= 0) { if (!chooseForage(a)) startScoutWalk(a); }
   } else if(st==='explore'){
     const h=a.investigateTarget;
-    if(h&&!h.gone&&colony.time<a.investigateUntil){
+    const finish=()=>{a.investigateTarget=null;a.investigateUntil=0;a.investigateLookUntil=0;a.state='out';a.wp=false;};
+    if(h){
+      if(h.gone||colony.time>=a.investigateUntil){finish();return;}
+      if(a.investigateLookUntil>0){
+        if(colony.time>=a.investigateLookUntil){finish();return;}
+        a.wp=false;a.moving=false;a.tap=true;
+        a.h+=angDiff(a.h,Math.atan2(h.y-a.y,h.x-a.x))*Math.min(1,dt*5);
+        return;
+      }
       const tx=clamp(Math.round((h.x-CS/2)/CS),1,GW-2);
-      if(onSurface(a)&&Math.abs(cx(a.ci)-tx)<=1){a.investigateTarget=null;a.investigateUntil=0;a.state='out';a.wp=false;return;}
+      if(onSurface(a)&&Math.abs(cx(a.ci)-tx)<=2){
+        a.investigateLookUntil=colony.time+rr(1.4,2.5);a.wp=false;a.tap=true;return;
+      }
       a.tx=tx;
-    }else if(h){a.investigateTarget=null;a.investigateUntil=0;a.state='out';a.wp=false;return;}
+    }
     const r=travelToSurface(a,dt,a.tx);
-    if(r!==0){a.investigateTarget=null;a.investigateUntil=0;a.state='out';a.wp=false;}
+    if(r===1&&h){a.investigateLookUntil=colony.time+rr(1.4,2.5);a.wp=false;}
+    else if(r!==0)finish();
   } else if (st === 'walk') {
     const valid=a.carc?carcasses.includes(a.carc)&&a.carc.amount>0:a.pile?piles.includes(a.pile)&&a.pile.n>0:a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>0.05;
     const cf=valid&&a.carc?carcassField(a.carc,a.ci):null;
@@ -613,10 +624,11 @@ function prioritizeFood(item){
 // Observação de insetos vivos: uma exploradora visita a região, sem atacar.
 function investigateSurface(x,target=null){
   const tx=clamp(Math.round(x),1,GW-2),f=travelField(surfCell(tx));if(!f)return false;
-  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore'].includes(a.state)&&f[a.ci]!==UNREACH);
+  if(target&&ants.some(a=>!a.dead&&a.job==='forage'&&a.state==='explore'&&a.investigateTarget===target&&a.investigateUntil>colony.time))return true;
+  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore'].includes(a.state)&&!(a.investigateTarget&&a.investigateUntil>colony.time)&&f[a.ci]!==UNREACH);
   if(!candidates.length||colony.rain>.35)return false;
   candidates.sort((a,b)=>f[a.ci]-f[b.ci]);const a=candidates[0];
-  a.tx=tx;a.state='explore';a.wp=false;a.exitCol=null;a.investigateTarget=target;a.investigateUntil=colony.time+Math.max(60,f[a.ci]*CS/12+20);return true;
+  a.tx=tx;a.state='explore';a.wp=false;a.exitCol=null;a.investigateTarget=target;a.investigateLookUntil=0;a.investigateUntil=colony.time+Math.max(60,f[a.ci]*CS/12+20);return true;
 }
 function chooseForage(a,only=null) {
   const x=a.ci%GW,role=forageRole(a),candidates=[],preferred=activePriorityFood();
