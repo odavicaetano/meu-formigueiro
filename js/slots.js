@@ -209,7 +209,7 @@ const SLOTS = (() => {
     if (c.stats != null) {
       if (!plain(c.stats)) delete c.stats;
       else {
-        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since','leafDelivered','petalDelivered','morselDelivered','farDelivered','edgeLeft','edgeRight','larvaFeeds','broodRescued','wasteDelivered','infectionRecovered','droughtSurvived','gardenStable','gardenStableBest','aphidsEaten','aphidControlled','ladyPeak'];
+        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since','leafDelivered','petalDelivered','morselDelivered','farDelivered','edgeLeft','edgeRight','larvaFeeds','broodRescued','wasteDelivered','infectionRecovered','droughtSurvived','gardenStable','gardenStableBest','aphidsEaten','aphidControlled','ladyPeak','hopperRepelled','hopperFalls','hopperDefeated','fragmentDelivered','seedDelivered','ladyAttractions','butterflyColors','butterflyCycles'];
         for (const k of keys) if (num(c.stats[k]) && c.stats[k] >= 0) s[k] = c.stats[k];
         s.deathsBy = {};
         if (plain(c.stats.deathsBy)) for (const [k, v] of Object.entries(c.stats.deathsBy)) if (/^[a-zà-ú-]{1,20}$/i.test(k) && num(v) && v >= 0) s.deathsBy[k] = v;
