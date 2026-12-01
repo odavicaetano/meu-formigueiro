@@ -1105,3 +1105,21 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
   #menu .who button.link{font-size:12px}
 }
 @media(max-width:360px){#sheet .backup-slot{min-height:110px;padding-inline:3px}#sheet .backup-slot .backup-slot-name{font-size:10px}}
+
+/* Barra de jogador: formiga e nome juntos à esquerda, ações à direita. */
+#menu .main-menu>.who{width:100%;box-sizing:border-box;justify-content:flex-start;flex-wrap:nowrap;gap:8px;padding:5px 12px;border-radius:14px;min-width:0}
+#menu .who-ant{flex:none;margin:0}
+#menu .who-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+#menu .who>button{flex:none;white-space:nowrap}
+#menu .who>button.link{padding:5px 6px;text-decoration:none}
+@media(max-width:700px){
+  #menu .main-menu>.who{padding:4px 8px;gap:5px}
+  #menu .who-ant{width:48px;height:32px;flex-basis:48px}
+  #menu .who-name{font-size:clamp(11px,3.4vw,15px);white-space:nowrap;overflow-wrap:normal}
+  #menu .who>button.link{font-size:clamp(10px,2.8vw,12px);padding:5px 3px}
+  #menu .who>button.chip{font-size:clamp(10px,2.8vw,12px);padding:4px 7px}
+}
+#roomPicker button[data-room="0"]{border-top-color:#b9956a}
+#event-focus-glyph{position:fixed;z-index:9;width:30px;height:30px;display:grid;place-items:center;transform:translate(-50%,-50%);pointer-events:none;color:#ffe3a0;filter:drop-shadow(0 1px 1px rgba(74,48,15,.7)) drop-shadow(0 0 5px rgba(255,210,91,.55))}
+#event-focus-glyph svg{width:26px;height:26px;stroke-width:1.9}
+#event-focus-glyph[hidden],#modal:not([hidden])~#event-focus-glyph{display:none!important}
