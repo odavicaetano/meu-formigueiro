@@ -20,7 +20,7 @@ function audioLifecycle(){
     audioSetGain(SND.master.gain,0,now);
     audioSetGain(SND.ambientBus.gain,0,now);
     SND.ambientActive=false;
-    if(ctx.state!=='suspended')ctx.suspend().catch(()=>{});
+    if(ctx.state!=='suspended')ctx.suspend().then(()=>{if(audioForeground())audioLifecycle();}).catch(()=>{});
     return;
   }
   audioSetGain(SND.master.gain,SND.vol*.6,now);
