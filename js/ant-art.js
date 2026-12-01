@@ -72,14 +72,26 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   const lw = army ? 0.55 : 0.62, spread = army ? 1.25 : 1, longLeg = army ? 1.15 : 1;
   // Sem sombra projetada: as formigas percorrem túneis, paredes e superfície.
   drawLegs(g, gait, moving, pal, true, spread, lw, longLeg);
-  // asas (rainha alada)
-  if (type === 'alate' || male || (opts && opts.wings)) {
-    const flap = opts && opts.flying ? Math.sin(t * 40) * 0.7 : 0.15;
-    g.fillStyle = 'rgba(235,240,245,0.45)'; g.strokeStyle = 'rgba(120,110,100,0.5)'; g.lineWidth = 0.3;
-    g.save(); g.translate(1, -2.2); g.rotate(-0.25 - flap);
-    ellipse(g, -6, -1.5, male?7.8:8.5, male?1.85:2.4, -0.1); g.fill(); g.stroke();
-    g.rotate(0.3); ellipse(g, -5, -0.5, 6.5, 1.8, 0); g.fill(); g.stroke();
-    g.restore();
+  // Dois pares de asas articulados no mesossomo, com raiz fixa no tórax.
+  if(type==='alate'||male||opts?.wings){
+    const unfolding=clamp(opts?.wingGrowth??1,0,1),flap=opts?.flying?Math.sin(t*40)*.55:0;
+    if(unfolding>.02){
+      g.save();g.translate(.7,-1.9);
+      for(const far of [true,false]){
+        g.save();g.rotate((far?.16:-.12)+(far?-1:1)*flap-(1-unfolding)*.35);
+        g.scale(unfolding,unfolding);
+        g.fillStyle=far?'rgba(226,232,228,.40)':'rgba(238,242,236,.57)';
+        g.strokeStyle='rgba(115,106,91,.50)';g.lineWidth=.23;
+        const len=male?10.1:12.2,wide=male?1.7:2.2;
+        for(const back of [true,false]){
+          const l=len*(back?.76:1),w=wide*(back?.76:1),dy=back?.45:-.35;
+          g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-l*.3,-w+dy,-l*.8,-w+dy,-l,dy);g.bezierCurveTo(-l*.9,w+dy,-l*.3,w*.8+dy,0,0);g.closePath();g.fill();g.stroke();
+          g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-l*.45,dy*.7,-l*.88,dy);g.moveTo(-l*.38,dy*.4);g.lineTo(-l*.62,-w*.65+dy);g.stroke();
+        }
+        g.restore();
+      }
+      g.restore();
+    }
   }
   g.translate(0, bob);
   // gáster
