@@ -1616,7 +1616,7 @@ function drawToolCursor(t) {
 // Posiciona o seletor junto ao botão real; nada de medições por quadro.
 function positionToolOptions(){
   const panel=$('toolOpts'),brush=$('brushSeg'),picker=$('roomPicker'),button=$('tool-'+S.tool);
-  if(!panel||panel.hidden||!button||$('hud').hidden)return;
+  if(!panel||panel.hidden||toolOptionsClosing||!button||$('hud').hidden)return;
   const hud=$('hud').getBoundingClientRect(),dock=$('tools').getBoundingClientRect(),anchor=button.getBoundingClientRect();
   const mobile=matchMedia('(max-width: 700px)').matches;
   const pad=8,gap=9;
