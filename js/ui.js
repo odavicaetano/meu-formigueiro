@@ -98,7 +98,7 @@ const TOOLS = [
 
 // ---------- inicialização ----------
 function resize() {
-  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, 2);
+  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, S.renderDprCap || 2);
   canvas.width = Math.round(SW * DPR); canvas.height = Math.round(SH * DPR);
   ctx.imageSmoothingQuality = 'high';
   S.vignette = null;
@@ -559,7 +559,7 @@ function refreshEventEdges(){
   }
   for(const side of ['left','right']){
     const b=$('eventEdge-'+side),c=chosen[side];b.hidden=!c;
-    if(!c){b._marker=null;continue;}
+    if(!c){b._marker=null;b._edgeRect=null;continue;}
     b._marker=c.m;
     // Evita forçar recálculo de layout a cada quadro; posição só muda ao redimensionar.
     const now=performance.now();if(!b._edgeRect||now>b._edgeRectAt){b._edgeRect=b.getBoundingClientRect();b._edgeRectAt=now+250;}
@@ -741,8 +741,9 @@ const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
 function antSprite(type, frame, carry, leafCol, ppu) {
   const key = type + '|' + frame + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu;
   let c = antCache.get(key);
-  if (c) return c;
-  if (antCache.size > 500) antCache.clear();
+  if (c) {antCache.delete(key);antCache.set(key,c);return c;}
+  // Evita recriar de uma só vez centenas de sprites ao cruzar um nível de zoom.
+  if(antCache.size>=600){let n=0;for(const key of antCache.keys()){antCache.delete(key);if(++n>=60)break;}}
   c = makeCanvas(SPR_W * ppu, SPR_H * ppu);
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
@@ -2407,8 +2408,24 @@ function updateLanding(dt) {
 
 // ---------- laço principal ----------
 let last = performance.now();
+// Ajuste de resolução somente quando a queda de quadros é sustentada.
+let renderSlow=0,renderFast=0,renderQualityAt=0;
+function updateRenderBudget(dt,now){
+  if(document.hidden||S.mode!=='play'||S.restoreBusy||dt<=0||dt>.25){renderSlow=0;renderFast=0;return;}
+  if(dt>.032&&ants.length>=600){renderSlow+=dt;renderFast=0;}
+  else if(dt<.022){renderFast+=dt;renderSlow=Math.max(0,renderSlow-dt*2);}
+  else{renderSlow=Math.max(0,renderSlow-dt*.5);renderFast=0;}
+  if(now<renderQualityAt)return;
+  if(renderSlow>2.5&&DPR>1.25){
+    S.renderDprCap=Math.max(1.25,DPR-.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
+  }else if(renderFast>15&&S.renderDprCap&&S.renderDprCap<Math.min(2,devicePixelRatio||1)){
+    S.renderDprCap=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
+  }
+}
 function frame(now) {
-  const dtR = Math.min(0.05, (now - last) / 1000); last = now;
+  const elapsed=(now-last)/1000;
+  const dtR = Math.min(0.05, elapsed); last = now;
+  updateRenderBudget(elapsed,now);
   S.t += dtR;
   if (S.mode === 'menu') {
     updateTitle(dtR); drawTitleScreen();
