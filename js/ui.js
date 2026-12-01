@@ -440,12 +440,23 @@ function render(dt) {
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
 
-  // Pequenos Zzz apenas sobre as formigas que de fato chegaram para descansar.
-  if(sc>=.65){ctx.save();ctx.textAlign='center';ctx.font='bold 8px Georgia, serif';
-    for(const a of ants)if(a.restVisit?.arrived&&!a.dead&&a.x>=V.x0&&a.x<=V.x1&&a.y>=V.y0&&a.y<=V.y1){
-      const phase=(t*.55+a.id*.13)%1,focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
-      ctx.globalAlpha=Math.min(1,.36+Math.sin(phase*Math.PI)*.40+focus*.3);ctx.fillStyle='#f5e7c8';ctx.fillText('Zz',a.x+5,a.y-9-phase*5);
-    }ctx.restore();}
+  // Zzz suaves, somente durante descanso real ou micropausa individual.
+  if(sc>=.65){
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f5e7c8';
+    for(const a of ants){
+      if(a.dead||!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
+      const phase=(t*.31+(a.id*.137)%1)%1,focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
+      const fade=reduced?.72:Math.pow(Math.sin(Math.PI*phase),1.65);
+      const rise=reduced?2:phase*7;
+      const sway=reduced?0:Math.sin(phase*TAU)*1.5;
+      const size=reduced?8:7.5+Math.sin(phase*Math.PI)*.6;
+      ctx.globalAlpha=Math.min(1,fade*(.76+focus*.24));
+      ctx.font='600 '+size.toFixed(2)+'px Arial, sans-serif';
+      ctx.fillText('zzz',a.x+5+sway,a.y-11-rise);
+    }
+    ctx.restore();
+  }
   if (colony.rallyT > 0) for (const a of ants) if (a.caste === 'sol' && a.alarmT > 0 && a.x > V.x0 && a.x < V.x1) {
     ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
   }
