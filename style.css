@@ -1167,3 +1167,20 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet .account-info .danger-zone summary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:32px;border-radius:10px;padding:5px 10px;box-sizing:border-box}
 #sheet .account-info .danger-zone p{margin:9px 0}
 @media(max-width:360px){#sheet .account-info .actions button{font-size:12px;gap:4px;padding-inline:5px}}
+
+/* Conta: pequenos toques de terracota, sem alterar as dimensões da barra. */
+#menu .who>button.link,#menu .who>button.chip{transition:background-color .22s ease,color .22s ease,border-color .22s ease,transform .18s ease}
+#menu .who>button:active,#menu .who>button.account-pressed{background:#a45c38;color:#fff8e8;border-color:#9b5231;transform:scale(.98)}
+#menu .who>button:focus-visible{outline:2px solid #a45c38;outline-offset:2px}
+#sheet .account-info h2 .account-ant{width:53px;height:35px;flex:0 0 53px;object-fit:contain}
+#sheet .cloud-account{gap:10px}
+#sheet .cloud-account .tabs{display:flex;gap:7px;margin:2px 0}
+#sheet .cloud-account .tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1;min-width:0;padding:9px 7px;border-radius:12px;min-height:39px;font-size:13px;line-height:1.2}
+#sheet .cloud-account .tabs button.on{background:#a45c38;color:#fff8e8;border-color:#9b5231}
+#sheet .cloud-account .tabs button,#sheet .cloud-account .actions button,#sheet .cloud-account .row-actions button{transition:background-color .2s ease,color .2s ease,transform .17s ease,border-color .2s ease}
+#sheet .cloud-account button:active:not(:disabled){transform:scale(.98)}
+#sheet .cloud-account .row-actions{margin:0}
+#sheet .cloud-account .row-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:7px 10px;font-size:12px}
+#sheet .cloud-account .small-note{margin:0;line-height:1.4}
+#sheet .cloud-account label.field input{box-sizing:border-box;min-width:0;width:100%}
+@media(prefers-reduced-motion:reduce){#menu .who>button,#sheet .cloud-account button{transition:none!important;transform:none!important}}
