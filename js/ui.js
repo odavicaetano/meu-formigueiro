@@ -1765,7 +1765,7 @@ function refreshTools() {
 function buildQuickMenu() {
   const items = [
     ['achievements', 'achievement', 'Conquistas', ''],
-    ['diary', 'diary', 'Diário de descobertas', ''],
+    ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
     ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
     ['how', 'howto', 'Como jogar', ''],
@@ -1787,7 +1787,7 @@ function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true'
 let quickCloseTimer=null;
 function openQuickMenu() {
   clearTimeout(quickCloseTimer);quickCloseTimer=null;
-  audioInit();sfx('uiDrop');refreshAccountBtn();
+  audioInit();sfx('uiDrop');refreshAccountBtn();refreshDiaryCount();
   const m=$('quickMenu'),wasHidden=m.hidden;
   m.hidden=false;m.inert=false;
   $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
@@ -2008,9 +2008,11 @@ function updateDiaryMilestones() {
   colony.nextDiaryT = colony.time + 18;
   unlockFact(next.id); saveSoon();
 }
+function diaryProgress(){const ids=Object.keys(FACTS),found=new Set(colony.found||[]);return {ids,found,n:ids.filter(id=>found.has(id)).length,total:ids.length};}
+function refreshDiaryCount(){const el=$('qmDiaryCount');if(el){const d=diaryProgress();el.textContent=d.n+'/'+d.total+' descobertas';}}
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
-  colony.found.push(id);
+  colony.found.push(id);refreshDiaryCount();saveSoon();
   if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 6,null,null,id);
 }
 function revoada() {
@@ -2284,8 +2286,7 @@ function openDiscovery(id){
   });
 }
 function openDiary(focusId=null) {
-  const ids = Object.keys(FACTS);
-  const found = new Set(colony.found), n = ids.filter(id => found.has(id)).length;
+  const {ids,found,n}=diaryProgress();
   const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
   const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
   openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo.</p>
