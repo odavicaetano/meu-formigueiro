@@ -1020,7 +1020,7 @@ const ECO = (() => {
   }
   function updateLadybug(l,dt){
     l.t+=dt;l.life-=dt;
-    if(l.state==='leave'){l.x+=l.dir*50*dt;l.y-=40*dt;if((l.leaveT=(l.leaveT||0)+dt)>2.2)l.gone=true;return;}
+    if(l.state==='leave'){l.leaveT=(l.leaveT||0)+dt;l.x+=l.dir*45*dt;l.y-=(45+Math.min(75,l.leaveT*22))*dt;if(l.leaveT>4.5){l.gone=true;l.p=null;}return;}
     const q=ladyPoint(l.p,l.li);
     if(l.life<=0||!plants.includes(l.p)||!q){l.state='leave';l.dir=l.x<WW/2?-1:1;return;}
     if(l.state==='fly'){
@@ -1065,7 +1065,7 @@ const ECO = (() => {
   }
   function drawLadybug(g,l,t){
     const phase=t*1.4+l.li,size=FAUNA_VISUAL.ladybug,flying=l.state==='fly'||l.state==='leave';
-    g.save();g.translate(l.x,l.y);g.scale(size,size);if(l.dir<0)g.scale(-1,1);
+    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);g.translate(l.x,l.y);g.scale(size,size);if(l.dir<0)g.scale(-1,1);
     g.rotate(l.eating?Math.sin(t*18)*.07:.10*Math.sin(phase+.7));
     const u=l.state==='fly'?clamp(l.flight/l.flightDur,0,1):l.state==='leave'?clamp((l.leaveT||0)/.3,0,1):0;
     const open=l.state==='leave'?u:flying?Math.min(1,u/.14,(1-u)/.14):0;
@@ -1120,14 +1120,27 @@ const ECO = (() => {
     }
     return true;
   }
+  const flyingDebris=[];
+  function detachPlantLeaf(p,L,pow){
+    const q=leafWorld(p,L);if(flyingDebris.length<60)flyingDebris.push({x:q.x,y:q.y,vx:rr(45,100)*pow,vy:rr(-75,-25),a:L.a,spin:rr(-3,3),life:4,max:4,col:L.col,len:L.len*p.grow,w:L.wid*p.grow});
+    L.hp=0;L.regrow=rr(DAY*.4,DAY*.8);
+  }
+  function uprootPlant(p,pow){
+    if(flyingDebris.length<60)flyingDebris.push({plant:p,x:plantBase(p).x,y:plantBase(p).y,vx:rr(50,85)*pow,vy:-65,a:0,spin:rr(1,2),life:5,max:5});
+    p.departing=true;
+    for(const a of ants)if(a.plant===p){releaseClaim(a);a.plant=null;a.surfaceSide=null;a.wp=false;if(['climb','cut','down'].includes(a.state))placeOnSurface(a);a.state=a.carry?'home':'out';}
+    plants.splice(plants.indexOf(p),1);
+    for(const l of ladybugs)if(l.p===p){l.state='leave';l.leaveT=0;l.dir=l.x<WW/2?-1:1;}
+    for(const e of butterflyBrood)if(e.p===p)e.gone=true;
+  }
   function breakPlants(pow) {
-    const young = shuffle(plants.filter(p => p.grow < 0.75));
+    const young = shuffle(plants.filter(p => p.grow < 0.75||pow>.85&&plants.length>24&&!p.planted));
     const maxBreak = Math.min(2, Math.max(1, Math.floor(plants.length * 0.15)));
     let broken = 0;
     for (const p of young) {
       if (broken >= maxBreak) break;
       if (Math.random() < 0.55 * pow) {
-        plants.splice(plants.indexOf(p), 1); broken++;
+        uprootPlant(p,pow); broken++;
         const gx = p.x * CS + 4, gy = groundAt(p.x);
         addFx('poof', gx, gy - 2);
         for (let k = 0; k < 4; k++) { const f = addFx('leaffall', gx + rr(-8, 8), gy - rr(20, 50)); f.gy = gy - 2; f.col = pick(LEAF_COLS); }
@@ -1136,7 +1149,7 @@ const ECO = (() => {
     // plantas grandes perdem algumas folhas, que ficam no chão para as formigas
     for (const p of shuffle(plants.filter(p => p.grow >= 0.75)).slice(0, 3)) {
       let lost = 0;
-      for (const L of p.leaves) if (L.hp > 0.4 && Math.random() < 0.2 * pow) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); lost++; }
+      for (const L of p.leaves) if (L.hp > 0.4 && Math.random() < 0.2 * pow) { detachPlantLeaf(p,L,pow);lost++; }
       if (lost) piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -3 : 3), 3, GW - 4), n: Math.min(5, lost + 1) });
     }
     if (broken) { toast(`A ventania derrubou ${broken === 1 ? 'uma muda' : broken + ' mudas'}. Replante com Plantar quando o vento passar.`); log(`a ventania derrubou ${broken === 1 ? 'uma planta' : broken + ' plantas'}`); }
@@ -1218,7 +1231,8 @@ const ECO = (() => {
   function storm() {
     if (!startRain(1, rr(60, 90), 'Tempestade! Chuva forte e vento: a água pode entrar pelos olheiros.')) return false;
     gust(0.9, 70, true);
-    breakPlants(0.8);
+    breakPlants(0.9);
+    if(branches.length<2&&Math.random()<.65)dropBranch();
     return true;
   }
   // ---------- infecção do jardim (inspirada no Escovopsis) ----------
@@ -1490,6 +1504,7 @@ const ECO = (() => {
   //  PASSO PRINCIPAL
   // =====================================================================
   function step(dt) {
+    for(let i=flyingDebris.length-1;i>=0;i--){const d=flyingDebris[i];d.life-=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=dt*12;d.a+=d.spin*dt;if(d.life<=0||d.x>WW+200||d.x< -200)flyingDebris.splice(i,1);}
     ensureStats();
     C = climate();
     // estação nova
@@ -1595,6 +1610,11 @@ const ECO = (() => {
     for (const w of worms) if (w.x > V.x0 - 112 && w.x < V.x1 + 112 && w.y > V.y0 - 112 && w.y < V.y1 + 112) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
   }
   function drawSurface(g, V, t) {
+    for(const d of flyingDebris){if(d.x<V.x0-100||d.x>V.x1+100||d.y<V.y0-120||d.y>V.y1+120)continue;
+      g.save();g.globalAlpha*=clamp(d.life/1.5,0,1);g.translate(d.x,d.y);g.rotate(d.a);
+      if(d.plant){const b=plantBase(d.plant);g.translate(-b.x,-b.y);drawPlant(g,d.plant,t,0);}
+      else{g.fillStyle=d.col;leafShape(g,d.len,d.w*.5,0);g.fill();}g.restore();
+    }
     for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawFocusedObject(g,p,layer=>drawPit(layer,p, t));
     for (const b of branches) drawFocusedObject(g,b,layer=>drawBranch(layer,b, t));
     for (const s of spiders) drawFocusedObject(g,s,layer=>drawSpider(layer,s, t));
@@ -1632,7 +1652,7 @@ const ECO = (() => {
     };
   }
   function reset() {
-    worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = []; butterflies = []; butterflyBrood = [];
+    flyingDebris.length=0;worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = []; butterflies = []; butterflyBrood = [];
     C = null; checkT = 0; choreT = 0; slowT = 0;
   }
   // d pode faltar (saves antigos); off/mapI convertem coordenadas de mundos menores
