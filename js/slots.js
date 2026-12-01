@@ -225,7 +225,7 @@ const SLOTS = (() => {
     const e = p.eco, rows = (k, max, ok) => !(k in e) || (Array.isArray(e[k]) && e[k].length <= max && e[k].every(r => Array.isArray(r) && ok(r)));
     const cellsOk = a => Array.isArray(a) && a.length <= 80 && a.every(i => Number.isInteger(i) && i >= 0 && i < n);
     const valid = plain(e)
-      && rows('worms', 4, r => r.length === 6 && num(r[0]) && num(r[1]) && num(r[2]) && num(r[3]) && ['roam', 'leave'].includes(r[4]) && num(r[5]))
+      && rows('worms', 4, r => (r.length===6||r.length===8) && num(r[0]) && num(r[1]) && num(r[2]) && num(r[3]) && ['roam', 'leave'].includes(r[4]) && r.slice(5).every(num))
       && rows('hoppers', 6, r => ['grilo', 'gafanhoto'].includes(r[0]) && num(r[1]) && num(r[2]))
       && rows('spiders', 2, r => r.every(num))
       && rows('branches', 4, r => num(r[0]) && num(r[1]) && num(r[2]) && num(r[3]) && cellsOk(r[4]) && r.slice(5).every(num))
