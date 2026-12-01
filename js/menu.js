@@ -197,8 +197,6 @@ const MENU = (() => {
     if (act === 'slot-back') { setSlotSettings(c, false, true); return; }
     closeSlotSettings();
     if (['account','switch','login'].includes(act)) {
-      b.classList.remove('account-pressed');void b.offsetWidth;b.classList.add('account-pressed');
-      setTimeout(()=>b.classList.remove('account-pressed'),480);
       return act==='account'?openAccount():openAccount('login');
     }
     if (act === 'how') return openHow(0);
