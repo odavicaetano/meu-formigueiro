@@ -1772,6 +1772,24 @@ function resolveCombat(dt) {
       }
       continue;
     }
+    if(v.kind==='spider'){
+      const radius=v.large?21:13,limit=v.large?7:4;
+      const contact=nearby.filter(a=>!a.dead&&a.caste!=='queen'&&onSurface(a)&&!a.carry&&Math.hypot(a.x-v.x,a.y-v.y)<radius)
+        .sort((a,b)=>Math.hypot(a.x-v.x,a.y-v.y)-Math.hypot(b.x-v.x,b.y-v.y)||a.id-b.id).slice(0,limit);
+      for(const a of contact){
+        v.hp-=(a.caste==='sol'?2.6:.7)*dt*(v.large?.46:.72)*(v.marked>0?1.18:1);
+        a.chew=true;v.chew=true;a.alarmT=Math.max(a.alarmT||0,5);
+      }
+      v.counterT=Math.max(0,(v.counterT||0)-dt);
+      if(contact.length&&v.hp>0&&v.counterT<=0){
+        v.counterT=v.large?1.05:1.65;
+        const a=contact[0],damage=v.large?2.4:1.25;
+        a.hp-=damage*(a.caste==='sol'?.8:1);a.lastAttackCause='aranha';
+        addFx('alarm',a.x,a.y);colony.alarm=1.5;
+        if(a.hp<=0){a.dead=true;a.cause='aranha';v.defenseLosses=(v.defenseLosses||0)+1;}
+      }
+      continue;
+    }
     for (const a of nearby) {
       if(a.dead)continue;
       if (a.caste === 'queen' && Math.abs(a.x - v.x) > 14) continue;
@@ -2202,6 +2220,7 @@ function simStep(dt) {
   autoPlan(dt);
   updateRaid(dt);
   updateSoldierReserve();
+  if(colony.spiderLossNotice>0&&colony.time>=(colony.spiderNoticeAt||0)){const n=colony.spiderLossNotice;colony.spiderLossNotice=0;colony.spiderNoticeAt=colony.time+8;ECO.log(`${n} formiga(s) morreram em ataques de aranha`);toast(`${n} formiga(s) perdidas em ataques de aranha. Consulte o relatório.`,'alert',5);}
   colony.alarm = Math.max(0, colony.alarm - dt);
   updateRestVisits();
   royalCareStep(dt);
@@ -2227,7 +2246,7 @@ function simStep(dt) {
   const before = ants.length;
   for(const a of ants)if(!a.dead&&a.hp<=0&&a.caste!=='queen'){a.dead=true;a.cause=a.lastAttackCause||'luta';}
   for (const a of ants) if (a.dead) {
-    colony.deaths++; ECO.onDeath(a);if(a.cause==='correicao'&&colony.raid)colony.raid.losses=(colony.raid.losses||0)+1;
+    colony.deaths++; ECO.onDeath(a);if(a.cause==='aranha'){colony.spiderLossNotice=(colony.spiderLossNotice||0)+1;}if(a.cause==='correicao'&&colony.raid)colony.raid.losses=(colony.raid.losses||0)+1;
     if (a.carry && a.carry !== 'soil' && a.carry !== 'leaf' && a.carry !== 'petal' && a.carry !== 'fungus' && a.carry !== 'waste') {
       const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
     }
