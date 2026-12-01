@@ -355,6 +355,7 @@ function visibleRect() {
 }
 function render(dt) {
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
+  drawEnvironmentalMarkers(t);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.imageSmoothingEnabled = true;
   drawSky(day, rain);
@@ -388,8 +389,8 @@ function render(dt) {
   drawTrail(V);
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawPlant(ctx, p, t, wind); }
-  for (const p of piles) drawPile(p);
-  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 40 && px < V.x1 + 40) drawCarcass(ctx, c, t); }
+  for (const p of piles) drawFocusedObject(ctx,p,g=>drawPile(p,g));
+  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 40 && px < V.x1 + 40) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
   ECO.drawSurface(ctx, V, t);
   // formigas
   for (const a of ants) {
@@ -442,7 +443,6 @@ function render(dt) {
   if (rain > 0.02) drawRain(rain, dt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
-  drawEnvironmentalMarkers(t);
   drawHandPulse();
   drawToolCursor(t);
   drawInvalidToolTap();
@@ -518,20 +518,36 @@ function refreshEventEdges(){
     }
   }
 }
-let focusGlyphEl=null;
-function clearEventFocus(){S.eventFocus=null;if(focusGlyphEl)focusGlyphEl.hidden=true;}
+// O próprio desenho recebe uma cor amarela temporária, sem símbolo ou anel extra.
+let eventTintCanvas=null,eventTintCtx=null;
+function clearEventFocus(){S.eventFocus=null;}
 function drawEventFocus(now){
-  const f=S.eventFocus;if(!f){if(focusGlyphEl)focusGlyphEl.hidden=true;return;}
+  const f=S.eventFocus;if(!f)return;
   const m=eventMarkersNow.find(m=>m.item===f.item);
-  if(!m||now-f.requested>6500){clearEventFocus();return;}
+  if(!m||now-f.requested>9000){clearEventFocus();return;}
   const p=toScreen(m.x,m.y);
-  if(!f.start){if(S.eventCamera&&now-f.requested<1400)return;if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;f.start=now;}
+  if(!f.start){
+    if(S.eventCamera&&now-f.requested<3500)return;
+    if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;
+    f.start=now;
+  }
   if(now-f.start>=2100){clearEventFocus();return;}
-  if(!focusGlyphEl){focusGlyphEl=document.createElement('div');focusGlyphEl.id='event-focus-glyph';focusGlyphEl.setAttribute('aria-hidden','true');document.body.appendChild(focusGlyphEl);}
-  if(focusGlyphEl.dataset.icon!==f.icon){focusGlyphEl.innerHTML=eventGlyph(f.icon);focusGlyphEl.dataset.icon=f.icon;}
-  focusGlyphEl.hidden=false;focusGlyphEl.style.left=clamp(p.x,16,SW-16)+'px';focusGlyphEl.style.top=clamp(p.y-24,18,SH-18)+'px';
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  focusGlyphEl.style.opacity=String(reduced?.85:.18+.8*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2));
+  f.marker=m;
+  f.amount=matchMedia('(prefers-reduced-motion: reduce)').matches?.52:.72*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2);
+}
+function drawFocusedObject(g,item,paint){
+  const f=S.eventFocus;
+  if(!f||f.item!==item||!f.marker||!(f.amount>.005)){paint(g);return;}
+  // Camada isolada: a tinta só alcança pixels do objeto, nunca o chão.
+  const radius=120,quality=Math.min(3,Math.max(1,Math.hypot(g.getTransform().a,g.getTransform().b)));
+  const size=Math.ceil(radius*2*quality);
+  if(!eventTintCanvas){eventTintCanvas=document.createElement('canvas');eventTintCtx=eventTintCanvas.getContext('2d');}
+  if(eventTintCanvas.width!==size||eventTintCanvas.height!==size){eventTintCanvas.width=size;eventTintCanvas.height=size;}
+  const c=eventTintCtx,x=f.marker.x-radius,y=f.marker.y-radius;
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,size,size);
+  c.save();c.setTransform(quality,0,0,quality,-x*quality,-y*quality);paint(c);c.restore();
+  c.save();c.globalCompositeOperation='source-atop';c.globalAlpha=f.amount;c.fillStyle='#ffe198';c.fillRect(0,0,size,size);c.restore();
+  g.drawImage(eventTintCanvas,x,y,size/quality,size/quality);
 }
 function drawHandPulse(){
   const f=S.handPulse;if(!f)return;const t=(performance.now()-f.at)/780;if(t>=1){S.handPulse=null;return;}
@@ -673,14 +689,14 @@ function drawTrail(V) {
     ctx.fillRect(x * CS, y, CS, strong ? 2.4 : 1.4);
   }
 }
-function drawPile(p) {
+function drawPile(p,g=ctx) {
   const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
   for (let k = 0; k < p.n; k++) {
-    ctx.save(); ctx.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); ctx.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
-    if (p.kind === 'fruta') { ctx.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(ctx, 3, 0, 3.4, 3); ctx.fill(); ctx.fillStyle = 'rgba(255,240,200,.45)'; ellipse(ctx, 2, -1.2, 1.2, 0.8); ctx.fill(); ctx.restore(); continue; }
-    ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 11, 4.5, 0); ctx.fill();
-    ctx.strokeStyle = 'rgba(240,250,200,0.5)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(9, 0); ctx.stroke();
-    ctx.restore();
+    g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
+    if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
+    g.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(g, 11, 4.5, 0); g.fill();
+    g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(1, 0); g.lineTo(9, 0); g.stroke();
+    g.restore();
   }
 }
 function drawFx(t) {
@@ -999,14 +1015,16 @@ function clearRoomRole(cells){
   if(result.fungus)toast('O fungo foi realocado para o jardim disponível.','good',4);
   if(result.waste)toast('O lixo foi realocado para a lixeira disponível.','good',4);
   if(result.brood)toast('A cria foi realocada para o berçário disponível.','good',4);
-  if(result.pending)toast('Área desativada. O conteúdo restante foi preservado no túnel até haver espaço compatível.','',5);
-  else if(!result.fungus&&!result.waste&&!result.brood)toast('Esta área voltou a ser uma câmara escavada comum.','good',3);
+  if(result.pendingWaste)toast(destinations[ROOM_TRASH].length?'O lixo restante foi preservado. As formigas o moverão quando houver mais espaço na lixeira.':'O lixo foi preservado. As formigas o moverão quando você construir outra lixeira.','',6);
+  if(result.pendingFungus)toast(destinations[ROOM_GARDEN].length?'O fungo restante foi preservado. As formigas o moverão quando houver mais espaço no jardim.':'O fungo foi preservado. As formigas o moverão quando você construir outro jardim de fungos.','',6);
+  if(result.pendingBrood)toast('As crias foram preservadas. As formigas as transferirão quando você construir outro berçário.','',6);
+  if(!result.pending&&!result.fungus&&!result.waste&&!result.brood)toast('Esta área voltou a ser uma câmara escavada comum.','good',3);
   return true;
 }
 // Transferências limitadas pela capacidade real. Sobras continuam nas células
 // escavadas e no save, mesmo quando elas não têm mais uma função.
 function relocateRoomContents(sources,destinations,pendingOnly=false){
-  const result={fungus:0,waste:0,brood:0,pending:false};
+  const result={fungus:0,waste:0,brood:0,pending:false,pendingFungus:false,pendingWaste:false,pendingBrood:false};
   const sourceSet=new Set(sources),gardens=destinations[ROOM_GARDEN],bins=destinations[ROOM_TRASH],nurseries=destinations[ROOM_NURSERY];
   const distance=(a,b)=>(cx(a)-cx(b))**2+(cy(a)-cy(b))**2;
   const ordered=(i,arr)=>arr.slice().sort((a,b)=>distance(i,a)-distance(i,b));
@@ -1020,7 +1038,7 @@ function relocateRoomContents(sources,destinations,pendingOnly=false){
         if(amount<=1e-7){if(infection)world.infect[j]=Math.max(world.infect[j],infection);infection=0;break;}
       }
       world.fungus[i]=Math.max(0,amount);world.infect[i]=infection;
-      if(amount>0||infection)result.pending=true;
+      if(amount>0||infection){result.pending=true;result.pendingFungus=true;}
     }
     let n=world.junk[i];
     if(n&&(!pendingOnly||world.room[i]!==ROOM_TRASH)){
@@ -1029,7 +1047,7 @@ function relocateRoomContents(sources,destinations,pendingOnly=false){
         const part=Math.min(n,Math.max(0,4-world.junk[j]));
         world.junk[j]+=part;n-=part;result.waste+=part;if(!n)break;
       }
-      world.junk[i]=n;if(n)result.pending=true;
+      world.junk[i]=n;if(n){result.pending=true;result.pendingWaste=true;}
     }
   }
   if(pendingOnly)return result;
@@ -1043,7 +1061,7 @@ function relocateRoomContents(sources,destinations,pendingOnly=false){
       const d=(load.get(j)||0)*100000+distance(b.ci,j);
       if(d<score){score=d;best=j;}
     }
-    if(best<0){result.pending=true;continue;}
+    if(best<0){result.pending=true;result.pendingBrood=true;continue;}
     b.ci=best;b.x=cx(best)*CS+CS/2+(b.ox||0);b.y=antFloorY(best)+(b.oy||0);
     load.set(best,(load.get(best)||0)+1);result.brood++;
     for(const a of ants)if(a.task?.b===b)a.wp=false;
@@ -1061,8 +1079,8 @@ terrainHooks.rooms=()=>{
   st.looseFungusCells=st.looseFungusCells.filter(i=>world.fungus[i]>0||world.infect[i]);
   st.looseTrashCells=st.looseTrashCells.filter(i=>world.junk[i]>0);
   if(S.mode==='play'&&(result.fungus||result.waste)){
-    if(result.fungus)toast('O fungo preservado foi realocado para o jardim.','good',4);
-    if(result.waste)toast('O lixo preservado foi realocado para a lixeira.','good',4);
+    if(result.fungus)toast(result.pendingFungus?'Parte do fungo foi transferida para o jardim. O restante continua preservado.':'As formigas transferiram o fungo preservado para o jardim!','good',5);
+    if(result.waste)toast(result.pendingWaste?'Parte do lixo foi transferida. O restante continua preservado.':'As formigas transferiram o lixo preservado para a lixeira!','good',5);
     saveSoon();
   }
 };
