@@ -124,9 +124,10 @@ function sfx(kind) {
       break;
     // Pequeno assovio original, com variação de altura a cada toque.
     case 'antWhistle': {
-      const f=rr(810,1150);
-      tone(f,.12,'sine',.065,rr(230,420));
-      tone(f*1.27,.10,'sine',.045,-rr(180,280),.085);
+      const f=rr(720,850);
+      tone(f,.15,'sine',.068,350);
+      tone(f+330,.15,'sine',.040,-180,.10);
+      tone((f+330)*2,.10,'sine',.008,-260,.10);
       break;
     }
     // Quatro assinaturas originais, curtas, com o volume global do jogo.
