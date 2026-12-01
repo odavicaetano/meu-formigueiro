@@ -485,9 +485,9 @@ const ECO = (() => {
   // ---------- joaninhas ----------
   function spawnLadybug() {
     if (ladybugs.length >= 3) return false;
-    const cand = plants.filter(p => p.grow > 0.6 && p.kind !== 'capim');
+    const cand = plants.filter(p => p.grow > 0.6 && p.kind !== 'capim' && p.leaves.some(L=>L.hp>=.2));
     if (!cand.length) return false;
-    const p = pick(cand), li = (Math.random() * p.leaves.length) | 0;
+    const p=pick(cand),li=pick(p.leaves.map((L,i)=>L.hp>=.2?i:-1).filter(i=>i>=0));
     ladybugs.push({ p, li, t: 0, life: DAY * rr(0.4, 0.9) });
     p.ladyT = DAY * 0.8;
     toast('Uma joaninha pousou em uma das plantas do terreno.','',4,ladybugs[ladybugs.length-1]);
@@ -936,7 +936,15 @@ const ECO = (() => {
     pits = pits.filter(p => !p.gone);
     for (const s of swarms) updateSwarm(s, dt);
     swarms = swarms.filter(s => !s.gone);
-    for (const l of ladybugs) l.life -= dt;
+    for (const l of ladybugs) {
+      l.life-=dt;
+      if(!plants.includes(l.p))continue;
+      if(!l.p.leaves[l.li]||l.p.leaves[l.li].hp<.2){
+        const leaves=l.p.leaves.map((L,i)=>L.hp>=.2?i:-1).filter(i=>i>=0);
+        if(leaves.length)l.li=pick(leaves);
+        else{const options=plants.filter(p=>p!==l.p&&p.grow>.6&&p.kind!=='capim'&&p.leaves.some(L=>L.hp>=.2));if(options.length){l.p=pick(options);l.li=pick(l.p.leaves.map((L,i)=>L.hp>=.2?i:-1).filter(i=>i>=0));}else l.life=0;}
+      }
+    }
     ladybugs = ladybugs.filter(l => l.life > 0 && plants.includes(l.p));
     for (const w of worms) if (w.marked > 0) w.marked -= dt;
     // tarefas e verificações periódicas
@@ -1057,7 +1065,7 @@ const ECO = (() => {
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
       for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4,label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:h.kind,priority:1});
-      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x,y:pos.y,label:'Joaninha',icon:'ladybug',priority:1});}}
+      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4,label:'Joaninha',icon:'ladybug',priority:1});}}
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
