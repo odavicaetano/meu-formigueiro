@@ -1916,11 +1916,11 @@ function showInspect(a) {
   const brain=brainOf(a),profile=brainProfile(a);
   const state=a.restVisit?.arrived||brain.microRestUntil>colony.time?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const known=brain.food>=0&&brain.foodUntil>colony.time;
-  const individual=a.caste==='queen'?'':`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}</small>`;
+  const individual=a.caste==='queen'?`<br><small class="ant-brain-profile">${colony.founding?'Fundação':'Colônia estabelecida'} · Nutrição ${Math.round(colony.royalNutrition??85)}% · Higiene ${Math.round(colony.royalHygiene??90)}%<br>Corte real: ${ants.filter(w=>w.royalVisit&&!w.dead).length} operária(s)</small>`:`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}</small>`;
   const days = (a.age / DAY).toFixed(1);
   const depth = depthCm(cy(a.ci));
   if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="cozy-close" id="inspClose" aria-label="Fechar" title="Fechar">${cozyCloseSVG}</button>`; el.dataset.id = a.id; $('inspClose').onclick = ()=>{audioInit();sfx('menuWood');hideInspect();}; }
-  el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}${individual}`;
+  el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : a.caste==='queen'?(a.royalActivity||job.verb):job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}${individual}`;
   antThumb(el.querySelector('canvas'), a);
 }
 function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = ''; S.follow = null; }
