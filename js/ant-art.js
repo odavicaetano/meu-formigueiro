@@ -510,14 +510,29 @@ function drawCarcass(g, c, t) {
 }
 
 // miniatura para o cartão de inspeção
-function antThumb(canvas, a) {
-  const g = canvas.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
-  g.fillStyle = '#f0e2c2'; g.beginPath(); g.arc(canvas.width / 2, canvas.height / 2, canvas.width / 2, 0, TAU); g.fill();
-  const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
-  const sc = (canvas.width / 20) / (a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.25 : 1);
+const antPortraitLayouts=new Map();
+function antPortraitLayout(type){
+  if(antPortraitLayouts.has(type))return antPortraitLayouts.get(type);
+  // Mede uma vez a silhueta completa de cada casta, incluindo antenas e extremos das passadas.
+  const c=makeCanvas(192,192),g=c.getContext('2d',{willReadFrequently:true}),origin=96,scale=6;
+  for(let i=0;i<8;i++)drawAnt(g,origin,origin,0,scale,i*TAU/8,true,null,type,i*.17,{});
+  drawAnt(g,origin,origin,0,scale,0,false,null,type,0,{sleep:true});
+  const d=g.getImageData(0,0,c.width,c.height).data;
+  let x0=c.width,y0=c.height,x1=-1,y1=-1;
+  for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(d[(y*c.width+x)*4+3]>28){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+  let layout={x:0,y:-1,r:12};
+  if(x1>=x0){const mx=(x0+x1)/2,my=(y0+y1)/2;layout={x:(mx-origin)/scale,y:(my-origin)/scale,r:Math.hypot(x1-x0+1,y1-y0+1)/(2*scale)};}
+  antPortraitLayouts.set(type,layout);return layout;
+}
+function antThumb(canvas,a){
+  const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,canvas.width,canvas.height);
+  const cx=canvas.width/2,cy=canvas.height/2;
+  g.fillStyle='#f0e2c2';g.beginPath();g.arc(cx,cy,Math.min(cx,cy),0,TAU);g.fill();
+  const type=a.caste==='sol'?'soldier':a.caste==='queen'?'queen':'worker',layout=antPortraitLayout(type);
+  const sc=Math.min(cx,cy)*.88/layout.r;
   const sleep=!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
   const moving=!sleep&&!!(a.moving||a.turning)&&!S.paused;
-  drawAnt(g, canvas.width / 2 + 2 * sc, canvas.height / 2 + 1 * sc, 0, sc, a.gait||0, moving, null, type, sleep?0:S.t, {sleep});
+  drawAnt(g,cx-layout.x*sc,cy-layout.y*sc,0,sc,a.gait||0,moving,null,type,sleep?0:S.t,{sleep});
 }
 
 // mistura duas cores hex (usado nos tons sazonais)
