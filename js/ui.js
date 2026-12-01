@@ -635,7 +635,7 @@ function drawThreatReticle(){
 }
 function navigateToEvent(m,prioritize=false){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
-  hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
   S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m)};
   if(prioritize&&m.food&&carcasses.includes(m.item))prioritizeFood(m.item);
   audioInit();sfx('uiDrop');return true;
@@ -941,6 +941,7 @@ function pinchState() {
 }
 addEventListener('keydown', e => {
   if (S.mode !== 'play' || !$('modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
+  if(e.target?.closest?.('button,[role="button"],input,textarea,select'))return;
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
   const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 5: 'leaf', 6: 'water', 7: 'plant' }[e.key];
   if (k) selectTool(k);
@@ -1342,13 +1343,60 @@ function hudStatInfo(id){
     }
   }
 }
-function openHudStat(id){
-  const data=hudStatInfo(id);if(!data)return;
-  audioInit();sfx('uiDrop');closeQuickMenu();resetHandTaps();
-  if(S.mode==='play'&&!S.paused){S.paused=true;S.modalPaused=true;}
+let hudStatId=null,hudStatAnchor=null,hudStatAnim=null,hudStatDetail=false,hudStatSignature='';
+function positionHudStat(){
+  if(!hudStatAnchor)return false;
+  const p=$('hudStatPanel'),r=hudStatAnchor.getBoundingClientRect(),bar=document.querySelector('.stats').getBoundingClientRect();
+  if(r.right<=bar.left||r.left>=bar.right||r.bottom<=0||r.top>=innerHeight)return false;
+  const w=Math.min(330,innerWidth-20),left=clamp((r.left+r.right-w)/2,10,innerWidth-w-10);
+  p.style.width=w+'px';p.style.left=left+'px';p.style.top=(Math.max(r.bottom,bar.bottom)+7)+'px';
+  p.style.maxHeight=Math.max(95,innerHeight-Math.max(r.bottom,bar.bottom)-100)+'px';
+  return true;
+}
+function hudStatMotion(open){
+  const p=$('hudStatPanel'),r=hudStatAnchor?.getBoundingClientRect(),q=p.getBoundingClientRect();
+  hudStatAnim?.cancel();
+  if(!r||!q.width||!q.height||matchMedia('(prefers-reduced-motion: reduce)').matches||!p.animate){if(!open)p.hidden=true;return;}
+  const start='translate('+((r.left+r.width/2)-(q.left+q.width/2))+'px,'+((r.top+r.height/2)-(q.top+q.height/2))+'px) scale('+Math.min(.95,r.width/q.width)+','+Math.min(.95,r.height/q.height)+')';
+  const frames=open?[{transform:start,opacity:0},{transform:'scale(1.025,1.018)',opacity:1,offset:.68},{transform:'scale(.995)',opacity:1,offset:.86},{transform:'none',opacity:1}]:[{transform:'none',opacity:1},{transform:'scale(1.008)',opacity:1,offset:.17},{transform:start,opacity:0}];
+  const anim=p.animate(frames,{duration:open?410:300,easing:open?'cubic-bezier(.22,.72,.25,1)':'cubic-bezier(.4,0,.25,1)',fill:'both'});
+  hudStatAnim=anim;anim.onfinish=()=>{if(hudStatAnim!==anim)return;if(!open)p.hidden=true;anim.cancel();hudStatAnim=null;};
+}
+function closeHudStat(sound=true){
+  if(!hudStatId)return;
+  const p=$('hudStatPanel');
+  if(sound){audioInit();sfx('menuWood');}
+  hudStatAnchor?.setAttribute('aria-expanded','false');p.inert=true;p.setAttribute('aria-hidden','true');
+  hudStatMotion(false);hudStatId=null;hudStatAnchor=null;hudStatDetail=false;hudStatSignature='';
+}
+function refreshHudStat(){
+  if(!hudStatId)return;
+  if(!positionHudStat()){closeHudStat(false);return;}
+  const p=$('hudStatPanel'),data=hudStatInfo(hudStatId);if(!data)return;
+  const signature=JSON.stringify(data);if(signature===hudStatSignature)return;hudStatSignature=signature;
   const icon=data.icon==='season'?seasonSvg(ECO.seasonInfo().season.id):statSvg(data.icon);
   const tipIcon=data.status==='Babás ocupadas'?svg('tasks'):mi('ant');
-  openModal(`<div class="hud-stat-guide"><div class="restore-heading stat-guide-heading"><span class="stat-guide-icon">${icon}</span><div><h2>${HUD_STAT_LABELS[id]}</h2><p class="small-note">Entenda sua colônia</p></div></div><div class="stat-guide-value ${data.tone}"><div><small>Valor atual</small><strong>${esc(data.value)}</strong></div><span>${esc(data.status)}</span></div><div class="stat-guide-section"><h3>O que significa?</h3><p>${esc(data.meaning)}</p></div><div class="stat-guide-section"><h3>${tipIcon} O que fazer?</h3><p>${esc(data.tip)}</p></div>${data.extra?`<p class="stat-guide-note">${esc(data.extra)}</p>`:''}</div>`);
+  p.querySelector('.stat-pop-icon').innerHTML=icon;
+  p.querySelector('.stat-guide-value').className='stat-guide-value '+data.tone;
+  p.querySelector('.stat-pop-number').textContent=data.value;
+  p.querySelector('.stat-pop-status').textContent=data.status;
+  p.querySelector('.stat-pop-meaning').textContent=data.meaning;
+  p.querySelector('.stat-pop-tip').innerHTML=esc(data.tip);
+  p.querySelector('.stat-pop-tip-icon').innerHTML=tipIcon;
+  const note=p.querySelector('.stat-guide-note');note.textContent=data.extra;note.hidden=!data.extra;
+}
+function openHudStat(id){
+  if(hudStatId===id){closeHudStat();return;}
+  const data=hudStatInfo(id),anchor=document.querySelector('.stats [data-stat="'+id+'"]');if(!data||!anchor)return;
+  closeHudStat(false);hudStatAnim?.cancel();hudStatAnim=null;
+  closeQuickMenu();setGoalPanel('closed');resetHandTaps();audioInit();sfx('uiDrop');
+  const p=$('hudStatPanel');hudStatId=id;hudStatAnchor=anchor;hudStatDetail=false;hudStatSignature='';
+  p.hidden=false;p.inert=false;p.setAttribute('aria-hidden','false');anchor.setAttribute('aria-expanded','true');
+  p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> O que fazer?</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
+  const info=p.querySelector('.stat-pop-info'),details=p.querySelector('#statPopDetails');
+  info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
+  p.classList.remove('expanded');p.querySelector('.stat-pop-close').onclick=()=>closeHudStat();
+  refreshHudStat();if(hudStatId)hudStatMotion(true);
 }
 function buildHUD() {
   const nav = $('tools');
@@ -1377,12 +1425,13 @@ function buildHUD() {
   const statsBar = document.querySelector('.stats');
   for(const el of statsBar.querySelectorAll('[data-stat]')){
     const id=el.dataset.stat;
-    el.setAttribute('aria-haspopup','dialog');
+    el.setAttribute('aria-controls','hudStatPanel');el.setAttribute('aria-expanded','false');
     el.setAttribute('aria-label',HUD_STAT_LABELS[id]+': ver explicação');
     el.onclick=()=>openHudStat(id);
     el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openHudStat(id);}};
   }
-  statsBar.addEventListener('scroll', statsFade, { passive: true });
+  statsBar.addEventListener('scroll',()=>{statsFade();if(hudStatId&&!positionHudStat())closeHudStat(false);},{passive:true});
+  addEventListener('resize',()=>{if(hudStatId&&!positionHudStat())closeHudStat(false);});
   addEventListener('resize', statsFade);
   $('btnPause').innerHTML = svg('pause');
   $('btnTasks').innerHTML = svg('tasks');
@@ -1568,8 +1617,9 @@ function previewGoals() {
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#quickMenu, #btnMenu')) closeQuickMenu();
   if (!e.target.closest('.goals-wrap')) setGoalPanel('closed');
+  if (!e.target.closest('#hudStatPanel,.stats [data-stat]')) closeHudStat();
 });
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
 function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
 function updateHUD() {
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
@@ -1594,6 +1644,7 @@ function updateHUD() {
     const label=HUD_STAT_LABELS[el.dataset.stat]+': '+value+'. Ver explicação.';
     if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
   }
+  refreshHudStat();
   updateGoals();
   updateDiaryMilestones();
   if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
@@ -1676,10 +1727,10 @@ function clearAchievementToasts(){
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null) {
   const box = $('toast');
-  if ([...box.children].some(c => c.dataset.html === html) || toastQ.some(q => q.html === html)) return;
+  if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
-  const item = { html, kind, dur, target, iconKey, owner:target?colony:null };
+  const item = { html, kind, dur, target, iconKey, owner:target?colony:null, lastMarker:target?eventMarkerFor(target,environmentalMarkers()):null };
   if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement'); if(k<0)break; toastQ.splice(k, 1); }
@@ -1702,7 +1753,7 @@ function pumpToasts() {
     if(q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
-        const target=eventMarkerFor(q.target,environmentalMarkers());
+        const target=eventMarkerFor(q.target,environmentalMarkers())||q.lastMarker;
         if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
         navigateToEvent(target);
       };
@@ -1801,7 +1852,7 @@ function installPasswordEyes(sheet){
   }
 }
 function openModal(html, onReady) {
-  resetHandTaps();releaseBackupNames();
+  closeHudStat(false);resetHandTaps();releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
@@ -2194,7 +2245,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, m
 
 let menuHideTimer = null;
 async function goMenu() {
-  clearEventFocus();S.handPulse=null;resetHandTaps();
+  closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {
     showLoading('Salvando seu formigueiro…');
     saveGame();
@@ -2281,12 +2332,13 @@ function frame(now) {
     if (S.follow && ants.includes(S.follow)) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     else if(S.eventCamera){
-      const p=S.eventCamera,live=S.eventFocus&&eventMarkerFor(S.eventFocus.item),hw=SW/2/scale(),hh=SH/2/scale();
+      const p=S.eventCamera,live=S.eventFocus&&eventMarkerFor(S.eventFocus.item);
       if(live){p.x=live.x;p.y=live.y;}
-      const tx=clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
+      if(p.z){cam.z=lerp(cam.z,p.z,1-Math.exp(-dtR*7));clampCam();}
+      const hw=SW/2/scale(),hh=SH/2/scale();const tx=clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
       const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*7);
       cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
-      if(Math.hypot(cam.x-tx,cam.y-ty)<1)S.eventCamera=null;
+      if(Math.hypot(cam.x-tx,cam.y-ty)<1&&(!p.z||Math.abs(cam.z-p.z)<.015))S.eventCamera=null;
     }
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
