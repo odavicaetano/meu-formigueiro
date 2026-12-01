@@ -120,7 +120,7 @@ const ECO = (() => {
       if(home&&Math.hypot(home.x-x,home.y-y)<36)continue;
       worms.push({kind:'worm',x,y,h:home?Math.atan2(home.y-y,home.x-x):rr(0,TAU),spd:rr(5.5,8),pts:[],life:DAY*rr(.55,1.15),hp:14,max:14,state:'roam',tgt:home,paintD:0,alpha:0,marked:0,ci:idx(x0,y0),dmg:0,phase:rr(0,TAU),visit});
       log('uma minhoca começou a cavar perto do ninho');
-      toast('Uma minhoca apareceu no solo e está cavando perto do formigueiro.','',5);
+      toast('Uma minhoca apareceu no solo e está cavando perto do formigueiro.','',5,worms[worms.length-1]);
       return true;
     }
     return false;
@@ -191,7 +191,7 @@ const ECO = (() => {
       if(!w.seen){w.seen=true;log('uma minhoca atravessou uma galeria');}
       if(!w.warned){
         w.warned=true;w.roomT=rr(9,18);w.tgt=null;
-        toast('Uma minhoca entrou no formigueiro. Toque nela para espantá-la.','alert',5);
+        toast('Uma minhoca entrou no formigueiro. Toque nela para espantá-la.','alert',5,w);
         for(const a of ants)if(a.caste!=='queen'&&!a.carry&&Math.abs(a.x-w.x)+Math.abs(a.y-w.y)<200&&(a.caste==='sol'||Math.random()<.28))a.alarmT=7;
       }
     }
@@ -227,7 +227,7 @@ const ECO = (() => {
     kind = kind || (night || Math.random() < 0.5 ? 'grilo' : 'gafanhoto');
     const col = freeSurfaceCol(8, 80, 0); if (col < 0) return false;
     hoppers.push({ kind, x: col * CS + 4, y: groundAt(col) - 1, vx: 0, vy: 0, air: false, dir: Math.random() < 0.5 ? -1 : 1, jumpT: rr(1, 4), life: DAY * rr(0.6, 1.6), t: 0, chirpT: rr(2, 6), leaving: false });
-    toast(`Um ${kind} apareceu na superfície. Toque nele para enviar uma exploradora.`,'',5);
+    toast(`Um ${kind} apareceu na superfície. Toque nele para enviar uma exploradora.`,'',5,hoppers[hoppers.length-1]);
     log(`um ${kind} apareceu no terreno`);
     return true;
   }
@@ -288,7 +288,7 @@ const ECO = (() => {
     if (isHoleCol(col)) return false;
     spiders.push({ kind: 'spider', col, plantX: p.x, x: col * CS + 4, y: groundAt(col) - 12, hp: 5, max: 5, state: 'build', web: 0, captures: 0, life: DAY * rr(0.8, 1.4), t: 0, marked: 0, dir: Math.random() < 0.5 ? -1 : 1, ci: surfCell(col), dmg: 0.5 });
     unlockFact('aranha');
-    toast('Uma pequena aranha montou teia perto de uma planta. Formigas sozinhas por ali correm perigo: toque nela para chamar as defensoras.', 'alert');
+    toast('Uma pequena aranha montou teia perto de uma planta. Formigas sozinhas por ali correm perigo: toque nela para chamar as defensoras.', 'alert',0,spiders[spiders.length-1]);
     log('uma aranha montou teia perto da trilha');
     return true;
   }
@@ -307,7 +307,7 @@ const ECO = (() => {
       if (prey && !ants.some(o => o !== prey && onSurface(o) && Math.abs(o.x - prey.x) < 30) && Math.random() < 0.2) {
         prey.dead = true; prey.cause = 'aranha'; s.captures++;
         addFx('alarm', prey.x, prey.y);
-        if (s.captures === 1) toast('A aranha capturou uma formiga isolada. Toque nela para mobilizar as defensoras.', 'alert');
+        if (s.captures === 1) toast('A aranha capturou uma formiga isolada. Toque nela para mobilizar as defensoras.', 'alert',0,s);
       }
     }
     if (s.hp < s.max * 0.45) { s.state = 'leave'; s.dir = s.x < nestCol() * CS ? -1 : 1; colony.stats.repelled++; log('as defensoras afastaram uma aranha'); toast('A aranha foi afastada pelas defensoras!', 'good'); }
@@ -354,7 +354,7 @@ const ECO = (() => {
       if (victim && Math.random() < (p.known ? 0.04 : 0.3)) {
         victim.dead = true; victim.cause = 'formiga-leão'; p.captures++;
         addFx('dust', victim.x, victim.y); addFx('dust', victim.x + 2, victim.y);
-        if (!p.known) { p.known = true; unlockFact('formigaleao'); toast('Uma formiga-leão capturou uma operária. As formigas identificaram a armadilha e passam a evitá-la. Toque no funil para aterrá-lo.', 'alert'); log('as formigas identificaram a armadilha de uma formiga-leão'); }
+        if (!p.known) { p.known = true; unlockFact('formigaleao'); toast('Uma formiga-leão capturou uma operária. As formigas identificaram a armadilha e passam a evitá-la. Toque no funil para aterrá-lo.', 'alert',0,p); log('as formigas identificaram a armadilha de uma formiga-leão'); }
       }
     }
   }
@@ -378,7 +378,7 @@ const ECO = (() => {
     const a0 = pick(out);
     swarms.push({ kind: 'swarm', x: a0.x, col: colOf(a0.x), t: 0, life: rr(40, 70), n: 6 });
     unlockFact('forideos');
-    toast('Moscas parasitoides rondam a trilha. Algumas cortadeiras interrompem a coleta e voltam ao ninho.', 'alert');
+    toast('Moscas parasitoides rondam a trilha. Algumas cortadeiras interrompem a coleta e voltam ao ninho.', 'alert',0,swarms[swarms.length-1]);
     log('moscas parasitoides rondaram a trilha das cortadeiras');
     return true;
   }
@@ -434,10 +434,10 @@ const ECO = (() => {
     world.fieldsDirty = true;
     addFx('dust', (b.x0 + b.len / 2) * CS, groundAt(b.x0 + (b.len >> 1)));
     if (b.blocks) {
-      toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.', 'alert');
+      toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.', 'alert',0,b);
       log('um galho caiu e bloqueou uma entrada');
       // O contorno permanece até a remoção; sem aviso repetido.
-    } else {log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5);}
+    } else {log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5,b);}
   }
   function updateBranch(b, dt) {
     b.t += dt;
@@ -498,7 +498,7 @@ const ECO = (() => {
     const p = pick(cand), li = (Math.random() * p.leaves.length) | 0;
     ladybugs.push({ p, li, t: 0, life: DAY * rr(0.4, 0.9) });
     p.ladyT = DAY * 0.8;
-    toast('Uma joaninha pousou em uma das plantas do terreno.','',4);
+    toast('Uma joaninha pousou em uma das plantas do terreno.','',4,ladybugs[ladybugs.length-1]);
     unlockFact('relacoes');
     return true;
   }
@@ -560,7 +560,7 @@ const ECO = (() => {
       for (let k = 0; k < n + 2; k++) { const f = addFx('leaffall', gx + rr(-14, 14), gy - rr(40, 80)); f.gy = gy - 2; f.col = C.autumn > 0.4 ? pick(['#c9963e', '#b8743a', '#d4b04a', '#a8823a']) : pick(LEAF_COLS); }
       piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: n + 1 });fallen+=n;
     }
-    if(fallen)toast('Folhas caíram no terreno e estão disponíveis para coleta.','',4);
+    if(fallen)toast('Folhas caíram no terreno e estão disponíveis para coleta.','',4,piles[piles.length-1]);
     return fallen>0;
   }
   function windSeed() {
@@ -569,7 +569,7 @@ const ECO = (() => {
     colony.sprouts.push({ x: col, at: colony.time + rr(15, 30), src: 'vento' });
     const f = addFx('seedfly', (col - 30) * CS, groundAt(col) - 120, 6); f.tx = col * CS + 4; f.gy = groundAt(col) - 1;
     log('o vento trouxe uma semente');
-    toast('O vento trouxe uma nova semente para o terreno.','',4);
+    toast('O vento trouxe uma nova semente para o terreno.','',4,f);
     return true;
   }
   function fruitFall() {
@@ -577,7 +577,7 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand);
     piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), n: 6, kind: 'fruta' });
-    toast('Frutos maduros caíram no terreno e podem ser coletados.','',4);
+    toast('Frutos maduros caíram no terreno e podem ser coletados.','',4,piles[piles.length-1]);
     log('frutos maduros caíram no terreno');
     unlockFact('decomposicao');
     return true;
@@ -595,7 +595,7 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand);
     piles.push({ x: clamp(p.x + (Math.random() < 0.5 ? -3 : 3), 3, GW - 4), n: 10 });
-    toast('Uma reserva natural de folhas se formou na superfície.','',4);
+    toast('Uma reserva natural de folhas se formou na superfície.','',4,piles[piles.length-1]);
     log('formou-se uma reserva natural de folhas');
     return true;
   }
@@ -1079,7 +1079,7 @@ function addCarcass(col, kind) {
   const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
   carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
   unlockFact('restos',false);
-  toast(`Um ${kind} deixou restos na superfície. As operárias podem coletá-los.`,'',5);
+  toast(`Um ${kind} deixou restos na superfície. As operárias podem coletá-los.`,'',5,carcasses[carcasses.length-1]);
 }
 // velocidade das formigas afetada pelo ambiente
 function ecoSpeed(a) {
