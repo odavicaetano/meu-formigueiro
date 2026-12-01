@@ -198,7 +198,9 @@ function openHow(start) {
   });
 }
 function showHowPage(i) {
-  howPage = clamp(i, 0, HOW_PAGES.length - 1);
+  const next=clamp(i,0,HOW_PAGES.length-1);
+  if(next!==howPage){audioInit();sfx('uiPaper');}
+  howPage=next;
   const p = HOW_PAGES[howPage], sh = $('sheet');
   sh.querySelector('.howto-step').textContent = `${howPage + 1} de ${HOW_PAGES.length}`;
   sh.querySelector('.howto-title').textContent = p.title;
