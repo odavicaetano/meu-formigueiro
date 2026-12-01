@@ -313,7 +313,7 @@ function reproductiveStep(dt){
     const home=cells.length?cells:world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH);
     if(home.length&&fungusTotal()>2&&colony.starveT<=0){
       const n=Math.min(18,Math.max(4,Math.floor(ants.length/100)));
-      for(let i=0;i<n;i++)reproductiveAt(i%3===0?'F':'M',home[i%home.length]);
+      for(let i=0;i<n;i++){const a=reproductiveAt(i%3===0?'F':'M',home[i%home.length]);a.state='pupa';a.hatchAt=colony.time+rr(20,35)+i*3;a.readyAt=a.hatchAt+rr(DAY*.22,DAY*.42);a.wings=false;}
       colony.reproNext=colony.time+DAY;ECO.log('Uma geração de içás e bitus começou a se preparar para a revoada.');
       toast('Içás e bitus estão se preparando para a próxima revoada.','good',5);saveSoon();
     }else colony.reproNext=colony.time+20;
@@ -327,6 +327,8 @@ function reproductiveStep(dt){
     }
     if(a.age>a.life){a.gone=true;a.cause='velhice';continue;}
     ensureWalkable(a);if(a.wp&&!world.walk[a.nci])a.wp=false;
+    if(a.state==='pupa'){a.age=0;a.wp=false;if(colony.time>=a.hatchAt){a.state='emerging';a.emergeAt=colony.time;a.wings=true;sfx('birth');}continue;}
+    if(a.state==='emerging'){a.wp=false;if(colony.time-a.emergeAt>=3){a.state='maturing';a.age=0;}continue;}
     const b=brainOf(a);
     if(colony.time>=a.feedAt){
       a.feedAt=colony.time+rr(14,22);
@@ -360,7 +362,7 @@ function releaseReproductives(){
   return true;
 }
 function saveReproductives(){
-  return reproductives.map(a=>[a.sex,a.name,a.ci,a.age,a.readyAt,a.state,a.h,packBrain(a),a.x,a.y,a.flightT||0]);
+  return reproductives.map(a=>[a.sex,a.name,a.ci,a.age,a.readyAt,a.state,a.h,packBrain(a),a.x,a.y,a.flightT||0,a.hatchAt||0,a.emergeAt||0]);
 }
 function loadReproductives(rows,mapI,off){
   if(!Array.isArray(rows))return;
@@ -370,7 +372,7 @@ function loadReproductives(rows,mapI,off){
     const key=typeof row[1]==='string'&&row[1].length<=120?antNameKey(row[1]):'',name=key&&!usedAntNames.has(key)?row[1]:nextAntName(row[0]==='M');
     usedAntNames.add(antNameKey(name));const a=reproductiveAt(row[0],i,name);
     a.age=clamp(Number(row[3])||0,0,DAY*8);a.readyAt=Number.isFinite(row[4])?row[4]:colony.time+DAY*.25;
-    a.state=['maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
+    a.state=['pupa','emerging','maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';a.hatchAt=Number.isFinite(row[11])?row[11]:colony.time+25;a.emergeAt=Number.isFinite(row[12])?row[12]:colony.time;a.wings=a.state!=='pupa';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
     if(a.state==='flying'){a.x=clamp((Number(row[8])||a.x)+off*CS,0,WW);a.y=clamp(Number(row[9])||a.y,-600,WH);a.flightT=clamp(Number(row[10])||0,0,6);}
   }
   colony.reproFlight=reproductives.some(a=>a.state==='departing'||a.state==='flying');
@@ -1773,6 +1775,7 @@ function resolveCombat(dt) {
       }
       continue;
     }
+    if(v.kind==='swarm')continue; // moscas voam fora do alcance das mandíbulas; dispersão em ECO
     if(v.kind==='spider'){
       const radius=v.large?21:13,limit=v.large?7:4;
       const contact=nearby.filter(a=>!a.dead&&!a.webTrap&&a.caste!=='queen'&&onSurface(a)&&!a.carry&&Math.hypot(a.x-v.x,a.y-v.y)<radius)
