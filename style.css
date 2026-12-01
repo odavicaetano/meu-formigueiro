@@ -1338,6 +1338,11 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet .account-v2 button:focus-visible,#sheet .account-v2 input:focus-visible{outline:2px solid #a45c38;outline-offset:2px}
 @media(max-width:360px){#sheet .account-v2 .account-heading{grid-template-columns:52px minmax(0,1fr);gap:9px}#sheet .account-v2 .account-heading-icon{width:52px;height:52px;border-radius:14px}#sheet .account-v2 .account-heading-icon canvas{width:48px;height:32px}#sheet .account-v2 .account-form-panel{padding:10px}#sheet .account-v2 .account-actions{flex-direction:column}}
 
-/* A picareta de Câmara mantém o preenchimento da função escolhida, inclusive ativa. */
-#tools button.tool-room svg .f,#tools button.tool-room.on svg .f{opacity:1}
-#tools button.tool-room.on svg path:last-child{stroke:#563d2b}
+/* A cor identifica a câmara no quadrado ativo, não no desenho da picareta. */
+#tools button.tool-room.on,#tools button.tool-room.on:hover,#tools button.tool-room.on:active{
+  background:var(--room-button-color,#ececd6);color:#493725;
+  border-color:rgba(73,55,37,.46);box-shadow:0 3px 10px rgba(73,55,37,.2)
+}
+#tools button.tool-room.on svg .f{opacity:1}
+#sheet .account-v2 .auth-alternative:has(>button:only-child){padding-top:9px}
+
