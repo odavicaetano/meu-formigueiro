@@ -233,7 +233,7 @@ function resetColony() {
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
     lifeBalanceVersion:2,
-    time: DAY * 0.3, moist: 62, leaves: 0, waste: 0, trash: 0, reserve: 0,
+    time: DAY * 0.3, moist: 62, leaves: 0, leafCulture: [], waste: 0, trash: 0, reserve: 0,
     rain: 0, rainTarget: 0, rainLeft: 0, nextRain: DAY * 1.6, nextRaid: DAY * 4.2, nextBird: DAY * 1.2,
     raid: null, starveT: 0, born: 0, deaths: 0, lostBrood: 0, revoadas: 0, raidsWon: 0, birdsScared: 0,
     weights: { forage: 2, dig: 2, garden: 2, nurse: 2 },
@@ -295,7 +295,7 @@ function stepMove(a, dt, mul = 1) {
     a.headOffset=clamp(err,-.45,.45);
     const turn=clamp(err,-dt*(a.caste==='queen'?3.2:8),dt*(a.caste==='queen'?3.2:8));
     a.h+=turn;
-    if(Math.abs(err)>1.05){a.moving=false;return false;}
+    if(Math.abs(err)>1.05){a.moving=false;a.turning=true;a.gait+=Math.abs(turn)*2.2;return false;}
   }
   if (d <= v) { a.x = a.wx; a.y = a.wy; a.ci = a.nci; a.gait += d * 0.55 / a.s; a.wp = false; return true; }
   a.x += dx / d * v; a.y += dy / d * v; a.gait += v * 0.55 / a.s;
@@ -538,7 +538,7 @@ function jobDemand() {
   return {
     forage: colony.rain > 0.3 ? .12 : 1+Math.min(1.1,plants.length/35)+(colony.leaves<3?.6:0),
     dig: st.plan > 0 && world.fields.dig ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
-    garden: st.gardenCells.length ? (0.45 + Math.min(1.4, colony.leaves / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
+    garden: st.gardenCells.length ? (0.45 + Math.min(1.4, (colony.leaves+(colony.leafCulture?.length||0)) / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
     nurse: nest ? Math.min(2.2, .12 + brood.length / 10 + brood.filter(b=>!b.dead&&b.type==='larva'&&b.hunger>.55).length*.065) : 0,
   };
 }
@@ -738,7 +738,7 @@ function updateAnt(a, dt) {
     else{a.age+=dt;a.x=h.x;a.y=h.y;a.ci=h.ci;a.h=h.h;a.moving=false;a.tap=true;return;}
   }
   thinkAnt(a);
-  a.age += dt; a.moving = false; a.tap = false;a.headOffset=(a.headOffset||0)*Math.exp(-dt*8);
+  a.age += dt; a.moving = false; a.turning=false; a.tap = false;a.headOffset=(a.headOffset||0)*Math.exp(-dt*8);
   if(a.hopperGrip&&ECO.hopperAntAI(a,dt))return;
   if(!['climb','cut','down','landing'].includes(a.state)&&!a.wings&&!a.hopperGrip){
     if(!Number.isFinite(a.x)||!Number.isFinite(a.y)){a.x=cx(a.ci)*CS+CS/2;a.y=antFloorY(a.ci);a.wp=false;}
@@ -778,7 +778,7 @@ function dropCarry(a, dt) {
   // carga sem destino: leva para o jardim/real ou larga
   const f = ['leaf','petal','seed'].includes(a.carry) ? world.fields.r2 : world.fields.r1;
   const r = follow(a, dt, f);
-  if (r === 1 || r === 2) { if (['leaf','petal','seed'].includes(a.carry)) colony.leaves++; a.carry = null; }
+  if (r === 1 || r === 2) { if (['leaf','petal','seed'].includes(a.carry)) depositLeafCulture(r===1?a.ci:null); a.carry = null; }
 }
 
 function broodCapacity(){
@@ -1039,8 +1039,7 @@ function forageAI(a, dt) {
     if (r === 1 || r === 2) {
       if (r===1) {
         if(world.room[a.ci]===ROOM_GARDEN&&!spreadRoomWork(a,dt,ROOM_GARDEN))return;
-        // Parte da carga inicia o cultivo assim que chega; o restante é processado pelas jardineiras.
-        if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG)growFungus(a.carry==='morsel'?.9:.55,a.ci);
+        // Toda carga vegetal passa pelo substrato visível antes de virar fungo.
         if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG){
           if(a.carry==='leaf'||a.carry==='petal')recordEcoAchievement('leafDelivered');
           if(a.carry==='petal')recordEcoAchievement('petalDelivered');
@@ -1053,7 +1052,7 @@ function forageAI(a, dt) {
             if(x>=GW*.85)recordEcoAchievement('edgeRight');
           }
         }
-        colony.leaves++; a.carry = null; a.state = 'out'; a.dest = null;
+        depositLeafCulture(a.ci); a.carry = null; a.state = 'out'; a.dest = null;
       }
       else wander(a, dt);
     }
@@ -1277,6 +1276,23 @@ function findDigTarget(i) {
   return opts[0];
 }
 
+// Lote: [momento de maturação, substrato restante, célula do depósito].
+function depositLeafCulture(ci,fromStock=false){
+  if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
+  const q=colony.leafCulture;
+  if(!Number.isInteger(ci)||world.room[ci]!==ROOM_GARDEN||world.cell[ci]!==DUG||q.length>=64){if(!fromStock)colony.leaves++;return false;}
+  if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;}
+  q.push([colony.time+rr(25,45),2.4,ci]);return true;
+}
+function processLeafCulture(ci,amount){
+  const q=colony.leafCulture||[];
+  const i=q.findIndex(b=>b[0]<=colony.time&&(!Number.isInteger(b[2])||sameWalkRegion(ci,b[2])));
+  if(i<0)return false;
+  const b=q[i];const target=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:ci;
+  const made=growFungus(Math.min(amount,b[1]),target);
+  if(made>.0001){b[1]-=made;if(b[1]<=.05){q.splice(i,1);colony.waste+=.18;recordEcoAchievement('leafProcessed');unlockFact('processamento_folhas',false);}}
+  return true;
+}
 function gardenAI(a, dt) {
   const f2 = world.fields.r2;
   if (f2[a.ci] === UNREACH && !a.carry) { a.job = 'idle'; a.state='start'; return; }
@@ -1294,10 +1310,7 @@ function gardenAI(a, dt) {
     if (a.t <= 0) {
       if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
       const batches=colony.leafCulture;
-      const ready=batches.findIndex(b=>b[0]<=colony.time);
-      if(ready>=0){const made=growFungus(.35,a.ci);if(made>.01){batches[ready][1]-=made;if(batches[ready][1]<=.05){batches.splice(ready,1);colony.waste+=.18;recordEcoAchievement('leafProcessed');unlockFact('processamento_folhas',false);}}}
-      else if(colony.leaves>0&&batches.length<32){colony.leaves--;batches.push([colony.time+rr(25,45),2.4]);}
-      else if(fungusTotal()>0)growFungus(.025,a.ci);
+      if(!processLeafCulture(a.ci,.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0)growFungus(.025,a.ci);}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
@@ -1783,7 +1796,7 @@ function consumeFood(dt) {
   const dry = colony.moist < 20 ? 0.0025 : 0;
   if(dry||world.wet)for(const i of cells){const old=world.fungus[i];world.fungus[i]=Math.max(0,old-(dry+(world.water[i]>.35?.02:0))*dt);fungusDelta(world.fungus[i]-old);}
   // folhas sem jardineiras se decompõem devagar
-  if(colony.leaves>0&&cells.length&&Math.random()<dt*.04){if(growFungus(.5)>.01)colony.leaves--;}
+  if(cells.length&&Math.random()<dt*.04){const ci=pick(cells);if(!processLeafCulture(ci,.25)&&colony.leaves>0)depositLeafCulture(ci,true);}
 }
 
 // ---------- cria ----------
