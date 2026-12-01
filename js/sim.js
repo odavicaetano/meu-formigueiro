@@ -1052,7 +1052,7 @@ function forageAI(a, dt) {
             if(x>=GW*.85)recordEcoAchievement('edgeRight');
           }
         }
-        depositLeafCulture(a.ci); a.carry = null; a.state = 'out'; a.dest = null;
+        depositLeafCulture(a.ci,false,a); a.carry = null; a.state = 'out'; a.dest = null;
       }
       else wander(a, dt);
     }
@@ -1277,12 +1277,17 @@ function findDigTarget(i) {
 }
 
 // Lote: [momento de maturação, substrato restante, célula do depósito].
-function depositLeafCulture(ci,fromStock=false){
+function depositLeafCulture(ci,fromStock=false,carrier=null){
   if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
   const q=colony.leafCulture;
-  if(!Number.isInteger(ci)||world.room[ci]!==ROOM_GARDEN||world.cell[ci]!==DUG||q.length>=64){if(!fromStock)colony.leaves++;return false;}
-  if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;}
-  q.push([colony.time+rr(45,65),2.4,ci,0]);return true;
+  const kind=carrier?.carry||'leaf',col=carrier?.leafCol||'#6f9a3c',size=carrier?antDrawScale(carrier,'worker'):1.15;
+  if(!Array.isArray(colony.leafStockArt))colony.leafStockArt=[];
+  let art=[col,size,kind,Math.random(),carrier?.morselPart||null];
+  if(!Number.isInteger(ci)||world.room[ci]!==ROOM_GARDEN||world.cell[ci]!==DUG||q.length>=64){
+    if(!fromStock){colony.leaves++;if(colony.leafStockArt.length<128)colony.leafStockArt.push(art);}return false;
+  }
+  if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;art=colony.leafStockArt.shift()||art;}
+  q.push([colony.time+rr(45,65),2.4,ci,0,...art]);return true;
 }
 function processLeafCulture(ci,amount){
   const q=colony.leafCulture||[];
