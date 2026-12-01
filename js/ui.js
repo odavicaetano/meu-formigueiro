@@ -519,9 +519,10 @@ function environmentalMarkers(){
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
     list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4*carcassDrawScale(c)-(c.drop||0),label:(c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto')+(c.state==='rest'?' (alimento)':''),icon:c.kind,priority:2,food:true});
   }
+  for(const seed of colony.sprouts||[])if(seedReady(seed))list.push({item:seed,x:seed.x*CS+CS/2,y:world.top[seed.x]*CS-2,label:'Semente no chão',icon:'leaf',priority:1,food:true});
   for(const p of piles)if(p.n>0){
     if(!eventSeen.has(p))eventSeen.set(p,now);
-    if(now-eventSeen.get(p)<18000||p.kind==='fruta')list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':'Folhas',icon:p.kind==='fruta'?'fruit':'leaf',priority:1,food:true,pile:true});
+    if(now-eventSeen.get(p)<18000||p.kind==='fruta')list.push({item:p,x:p.x*CS+CS/2,y:world.top[p.x]*CS-3,label:p.kind==='fruta'?'Frutos':p.kind==='semente'?'Semente aguardando coleta':'Folhas',icon:p.kind==='fruta'?'fruit':'leaf',priority:1,food:true,pile:true});
   }
   return list;
 }
@@ -552,6 +553,7 @@ function resourceAt(w,ptype){
   return hit;
 }
 const EVENT_GLYPHS={
+  attention:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>',
   grilo:'<ellipse cx="11" cy="12" rx="6" ry="3.4" transform="rotate(-18 11 12)"/><circle cx="17.5" cy="9.6" r="2.3"/><path d="m15.5 8-1-5m4 4 3-4M7 13l-3-6-2 10m7-2-4 5m8-5 3 4M7 12l6-2"/>',
   gafanhoto:'<path d="M3 14c5-3 9-6 14-5l3 2-2 3-12 2Z M8 14 5 7l-3 11m12-4-3 6m7-11 3-5m-2 5 3-2"/><circle cx="17.5" cy="10.5" r=".55"/>',
   borboleta:'<path d="M12 12C9 5 4 3 3 7c-1 3 1 6 6 7-5-1-6 4-3 6 3 1 5-3 6-6 1 3 3 7 6 6 3-2 2-7-3-6 5-1 7-4 6-7-1-4-6-2-9 5ZM12 10v8m-1-9L9 5m4 4 2-4"/>',
@@ -591,7 +593,7 @@ function refreshEventEdges(){
     const rect=b._edgeRect, bx=rect.left+rect.width/2,by=rect.top+rect.height/2;
     const angle=Math.atan2(c.p.y-by,c.p.x-bx)*180/Math.PI;
     b.style.setProperty('--event-angle',angle+'deg');
-    const glyph=EVENT_GLYPHS[c.m.item?.kind]?c.m.item.kind:c.m.icon;
+    const glyph=c.m.item?.kind==='gafanhoto'?(c.m.food?'leaf':'attention'):EVENT_GLYPHS[c.m.item?.kind]?c.m.item.kind:c.m.icon;
     const key=c.m.label+':'+glyph;
     if(b.dataset.eventKey!==key){
       b.dataset.eventKey=key;
@@ -704,8 +706,9 @@ function drawThreatReticle(){
 function navigateToEvent(m,prioritize=false){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
   closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
-  S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
-  if(prioritize&&m.food&&carcasses.includes(m.item))prioritizeFood(m.item);
+  S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
+  if(prioritize&&m.food&&(carcasses.includes(m.item)||piles.includes(m.item)))prioritizeFood(m.item);
+  // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
   audioInit();sfx('uiDrop');return true;
 }
 function focusEnvironmentalEvent(b){const m=b._marker;if(m)navigateToEvent(m,true);}
@@ -1883,7 +1886,7 @@ function showInspect(a) {
   S.inspectT = now;
   const cast = a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'min' ? 'Operária mínima' : 'Operária média';
   const job = JOBS[a.job] || JOBS.idle;
-  const carry = { morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
+  const carry = { seed:'carregando uma semente para o formigueiro', morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
   const brain=brainOf(a),profile=brainProfile(a);
   const state=a.restVisit?.arrived||brain.microRestUntil>colony.time?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const known=brain.food>=0&&brain.foodUntil>colony.time;
