@@ -385,7 +385,7 @@ function broodGrowthNotice(){
   else if(n>=c.space*.82)msg='O berçário está ficando cheio. Amplie-o ou construa outro para acolher mais crias.';
   else if(f<Math.max(.6,ants.length*.012))msg='A reprodução precisa de alimento. Ofereça folhas e mantenha o jardim de fungos abastecido.';
   else if(n>=c.care*.85||brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length>Math.max(3,n*.25))msg='As babás estão ocupadas. Aumente a prioridade do cuidado das crias na divisão de tarefas.';
-  if(msg){toast(msg,'',6);colony.broodNoticeT=colony.time+DAY*.85;}
+  if(msg){toast(msg,'',6,null,msg.includes('divisão de tarefas')?'tasks':null);colony.broodNoticeT=colony.time+DAY*.85;}
   else colony.broodNoticeT=colony.time+15;
 }
 function foundingQueen(a, dt) {
@@ -907,7 +907,7 @@ function rallyAt(wx, wy, r) {
     if (a.caste === 'sol') a.alarmT = 10;
     else if (helpers < 10 && Math.abs(a.x - hit.x) + Math.abs(a.y - hit.y) < 420) { a.alarmT = 8; helpers++; }
   }
-  addFx('target', hit.x, hit.y, 1.2); addFx('alarm', hit.x, hit.y);
+  markThreat(hit,hit.x,hit.y-2);
   return true;
 }
 
