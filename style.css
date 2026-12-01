@@ -1069,3 +1069,20 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #goals .goals-inner>header{gap:6px;align-items:center}
 #goals .goals-inner>header>span{flex:1;min-width:0}
 #goals .goals-inner>header>small{flex:none}
+
+/* Espaços de backup: estado legível mesmo sem distinguir cores. */
+.backup-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#sheet .backup-slot{min-width:0;min-height:108px;padding:9px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid;border-radius:13px;box-shadow:none;line-height:1.15;transition:transform .15s,box-shadow .15s,background .15s}
+#sheet .backup-slot.available{background:#e4ebd2;border-color:#aab88a;color:#42572e}
+#sheet .backup-slot.occupied{background:#e8d5c8;border-color:#c1a091;color:#794538}
+#sheet .backup-slot[aria-pressed="true"]{box-shadow:inset 0 0 0 1.5px currentColor,0 2px 5px rgba(65,39,18,.10)}
+#sheet .backup-slot:active:not(:disabled){transform:scale(.97)}
+#sheet .backup-slot-number{font-size:12px;font-weight:800}
+#sheet .backup-slot-symbol{display:grid;place-items:center;height:24px}
+#sheet .backup-slot-symbol svg{width:23px;height:23px;stroke-width:1.7}
+#sheet .backup-slot-state{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10px;font-weight:700}
+#sheet .backup-slot-state i{width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+#sheet .backup-slot small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:500;opacity:.84}
+#sheet .backup-slot:disabled{opacity:.6}
+.backup-home #backupSlotNote{font-size:12px;text-align:center}
+@media(max-width:360px){.backup-slots{gap:5px}#sheet .backup-slot{padding:7px 3px;min-height:98px}#sheet .backup-slot-number{font-size:11px}}
