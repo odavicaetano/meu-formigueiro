@@ -143,7 +143,8 @@ const ECO = (() => {
       w.pts.unshift([ox+(w.x-ox)*p,oy+(w.y-oy)*p]);
     }
     w.trailRem=(rem+moved)%spacing;
-    while(w.pts.length>34)w.pts.pop();
+    if(!w.bodySamples){w.bodySamples=Math.round(rr(38,88));w.bodyWidth=rr(.82,1.42);}
+    while(w.pts.length>w.bodySamples)w.pts.pop();
   }
   function updateWorm(w,dt){
     w.alpha=w.state==='gone'?Math.max(0,w.alpha-dt*.65):Math.min(1,w.alpha+dt*.65);
@@ -212,11 +213,12 @@ const ECO = (() => {
     });
     g.save();g.globalAlpha=w.alpha*(w.inGallery?1:.76);g.lineCap='round';g.lineJoin='round';
     const path=()=>{g.beginPath();g.moveTo(...p[0]);for(let k=1;k<p.length-1;k++)g.quadraticCurveTo(p[k][0],p[k][1],(p[k][0]+p[k+1][0])/2,(p[k][1]+p[k+1][1])/2);g.lineTo(...p[p.length-1]);};
-    path();g.strokeStyle='#704238';g.lineWidth=5.6;g.stroke();
-    path();g.strokeStyle='#c58e7d';g.lineWidth=4.3;g.stroke();
-    if(p.length>12){g.beginPath();g.moveTo(...p[7]);for(let k=8;k<=12;k++)g.lineTo(...p[k]);g.strokeStyle='#dba898';g.lineWidth=5;g.stroke();}
+    const width=w.bodyWidth||1;
+    path();g.strokeStyle='#704238';g.lineWidth=5.6*width;g.stroke();
+    path();g.strokeStyle='#c58e7d';g.lineWidth=4.3*width;g.stroke();
+    if(p.length>12){g.beginPath();g.moveTo(...p[7]);for(let k=8;k<=12;k++)g.lineTo(...p[k]);g.strokeStyle='#dba898';g.lineWidth=5*width;g.stroke();}
     g.strokeStyle='rgba(108,59,48,.36)';g.lineWidth=.55;
-    for(let k=3;k<p.length-1;k+=3){const [x,y]=p[k],[x2,y2]=p[k+1],an=Math.atan2(y2-y,x2-x)+Math.PI/2;g.beginPath();g.moveTo(x+Math.cos(an)*1.95,y+Math.sin(an)*1.95);g.lineTo(x-Math.cos(an)*1.95,y-Math.sin(an)*1.95);g.stroke();}
+    for(let k=3;k<p.length-1;k+=3){const [x,y]=p[k],[x2,y2]=p[k+1],an=Math.atan2(y2-y,x2-x)+Math.PI/2;g.beginPath();g.moveTo(x+Math.cos(an)*1.95*width,y+Math.sin(an)*1.95*width);g.lineTo(x-Math.cos(an)*1.95*width,y-Math.sin(an)*1.95*width);g.stroke();}
     g.restore();
   }
 
@@ -263,7 +265,8 @@ const ECO = (() => {
   function drawHopper(g, h, t) {
     const cric = h.kind === 'grilo';
     const body = cric ? '#4b3a2c' : '#7f8a48', light = cric ? '#6b5642' : '#9aa35c', leg = cric ? '#3d2f24' : '#6a7438';
-    g.save(); g.translate(h.x, h.y - 2.5); if (h.dir < 0) g.scale(-1, 1);
+    const size=hopperDrawScale(h.kind);
+    g.save(); g.translate(h.x, h.y - 2.5*size); if (h.dir < 0) g.scale(-1, 1);g.scale(size,size);
     const tilt = h.air ? clamp(h.vy / 300, -0.5, 0.5) : 0; g.rotate(tilt);
     g.fillStyle = 'rgba(30,15,5,.14)'; if (!h.air) { ellipse(g, 0, 2.4, 7, 1.1); g.fill(); }
     g.fillStyle = body; ellipse(g, -1, -1.4, 6, 2.3, -0.06); g.fill();
@@ -324,7 +327,7 @@ const ECO = (() => {
       g.restore();
     }
     const sx = s.state === 'leave' ? s.x : (px + s.col * CS + 4) / 2, sy = s.state === 'leave' ? s.y : gy - 12 + (s.fight || 0) * 9 + Math.sin(t * 2) * 0.6;
-    g.save(); g.translate(sx, sy);
+    g.save(); g.translate(sx, sy);const size=FAUNA_MM.spider*FAUNA_UNIT/6.5;g.scale(size,size);
     g.strokeStyle = '#3a2a22'; g.lineWidth = 0.6; g.lineCap = 'round';
     const wig = s.state === 'leave' ? Math.sin(t * 20) * 0.8 : 0;
     g.beginPath();
@@ -498,7 +501,8 @@ const ECO = (() => {
     const L = l.p.leaves[l.li]; if (!L || L.hp < 0.2 || !plants.includes(l.p)) return;
     const pos = leafWorld(l.p, L);
     const wob = Math.sin(t * 1.4 + l.li) * 1.6;
-    g.save(); g.translate(pos.x + wob, pos.y - 1.4);
+    const size=FAUNA_MM.ladybug*FAUNA_UNIT/4.3;
+    g.save(); g.translate(pos.x + wob, pos.y - 1.4*size);g.scale(size,size);
     g.fillStyle = '#b8432f'; ellipse(g, 0, 0, 1.9, 1.5); g.fill();
     g.fillStyle = '#2a2018'; ellipse(g, 1.6, -0.1, 0.8, 0.8); g.fill();
     g.fillRect(-0.1, -1.4, 0.2, 2.8);
@@ -835,11 +839,11 @@ const ECO = (() => {
   }
   function entityAt(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
-    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 10) return s; }
+    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_MM.spider*FAUNA_UNIT/6.5) return s; }
     for (const b of branches) if (branchHit(b, x, y, r)) return b;
     for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
     for (const s of swarms) if (Math.abs(s.x - x) < r + 24 && Math.abs(groundAt(s.col) - 14 - y) < r + 16) return s;
-    for (const h of hoppers) if (Math.hypot(h.x - x, h.y - 3 - y) < r + 7) return h;
+    for (const h of hoppers) {const s=hopperDrawScale(h.kind);if(((h.x-x)/(8*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
     return null;
   }
   function rallyFoe(f) {
@@ -989,13 +993,13 @@ const ECO = (() => {
       g.fillStyle = `rgba(110,125,85,${0.25 + 0.5 * v / 255})`;
       for (let k = 0; k < 4; k++) { ellipse(g, x + (hash1(i * 7 + k) - 0.5) * 8, y - 2 + (hash1(i * 3 + k) - 0.5) * 6, 1.2, 1); g.fill(); }
     }
-    for (const w of worms) if (w.x > V.x0 - 40 && w.x < V.x1 + 40 && w.y > V.y0 - 40 && w.y < V.y1 + 40) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
+    for (const w of worms) if (w.x > V.x0 - 105 && w.x < V.x1 + 105 && w.y > V.y0 - 105 && w.y < V.y1 + 105) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
   }
   function drawSurface(g, V, t) {
     for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawFocusedObject(g,p,layer=>drawPit(layer,p, t));
     for (const b of branches) drawFocusedObject(g,b,layer=>drawBranch(layer,b, t));
     for (const s of spiders) drawFocusedObject(g,s,layer=>drawSpider(layer,s, t));
-    for (const h of hoppers) if (h.x > V.x0 - 20 && h.x < V.x1 + 20) drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));
+    for (const h of hoppers) if (h.x > V.x0 - 15*hopperDrawScale(h.kind) && h.x < V.x1 + 15*hopperDrawScale(h.kind)) drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));
     for (const l of ladybugs) drawFocusedObject(g,l,layer=>drawLadybug(layer,l, t));
     for (const s of swarms) drawFocusedObject(g,s,layer=>drawSwarm(layer,s, t));
   }
@@ -1065,8 +1069,8 @@ const ECO = (() => {
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
-      for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4,label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:h.kind,priority:1});
-      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4,label:'Joaninha',icon:'ladybug',priority:1});}}
+      for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:h.kind,priority:1});
+      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4*FAUNA_MM.ladybug*FAUNA_UNIT/4.3,label:'Joaninha',icon:'ladybug',priority:1});}}
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
