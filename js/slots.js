@@ -236,6 +236,7 @@ const SLOTS = (() => {
       if(!rows('plantEcology',40,r=>r.length===9&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Array.isArray(r[1])&&r[1].length<=500&&r[1].every(v=>Number.isInteger(v)&&v>=0&&v<=5)&&r.slice(2).every(num)))delete e.plantEcology;
       if(!rows('butterflies',4,r=>(r.length===6||r.length===8)&&r.every(num)&&r[0]>=0&&r[0]<=w*8&&r[2]>0&&Number.isInteger(r[3])&&r[3]>=0&&r[3]<6&&r[4]>=.88&&r[4]<=1.12))delete e.butterflies;
       if(!rows('butterflyBrood',6,r=>r.length===7&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Number.isInteger(r[1])&&r[1]>=0&&['egg','larva','pupa'].includes(r[2])&&r.slice(3).every(num)))delete e.butterflyBrood;
+      if(!rows('spiderTraps',4,r=>r.length===4&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&typeof r[1]==='string'&&r[1].length<=120&&num(r[2])&&r[2]>=0&&r[2]<=13&&num(r[3])&&r[3]>=0&&r[3]<=6))delete e.spiderTraps;
       if(!rows('ladybugs',3,r=>r.length===3&&r.every(num)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Number.isInteger(r[1])&&r[1]>=0&&r[2]>=0))delete e.ladybugs;
     }
     if (!valid) delete p.eco;
