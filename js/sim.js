@@ -23,6 +23,121 @@ const colony = {};
 let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [], carcasses = [];
 let queen = null, nextId = 1, ecoFoes = [];
 const nestTraffic = new Uint16Array(NCELL);
+// Índice espacial de quatro vagas por célula, atualizado em intervalos curtos.
+const SLOT_W=GW*2,SLOT_H=GH*2,SLOT_N=SLOT_W*SLOT_H,SLOT_SIZE=CS/2;
+const slotCount=new Uint16Array(SLOT_N),slotReserved=new Uint16Array(SLOT_N);
+const slotX=new Float32Array(SLOT_N),slotY=new Float32Array(SLOT_N);
+let slotTouched=[],reserveTouched=[],crowdAt=0,foodSlots=new WeakMap();
+function positionSlot(x,y){
+  const sx=Math.floor(x/SLOT_SIZE),sy=Math.floor(y/SLOT_SIZE);
+  return sx>=0&&sx<SLOT_W&&sy>=0&&sy<SLOT_H?sy*SLOT_W+sx:-1;
+}
+function resetCrowding(){
+  slotCount.fill(0);slotReserved.fill(0);slotX.fill(0);slotY.fill(0);
+  slotTouched=[];reserveTouched=[];crowdAt=0;foodSlots=new WeakMap();
+}
+function reservePosition(x,y){
+  const k=positionSlot(x,y);if(k<0)return;
+  if(!slotReserved[k])reserveTouched.push(k);
+  slotReserved[k]++;
+}
+function refreshCrowding(){
+  if(colony.time<crowdAt)return;
+  crowdAt=colony.time+.10;
+  for(const k of slotTouched){slotCount[k]=0;slotX[k]=0;slotY[k]=0;}
+  for(const k of reserveTouched)slotReserved[k]=0;
+  slotTouched.length=0;reserveTouched.length=0;
+  for(const a of ants){
+    a.crowdSlot=-1;
+    if(a.dead||a.wings||['landing','climb','down','cut'].includes(a.state))continue;
+    const k=positionSlot(a.x,a.y);if(k<0)continue;
+    a.crowdSlot=k;a.crowdX=a.x;a.crowdY=a.y;
+    if(!slotCount[k])slotTouched.push(k);
+    slotCount[k]++;slotX[k]+=a.x;slotY[k]+=a.y;
+    if(a.wp)reservePosition(a.wx,a.wy);
+  }
+}
+function chooseLocalSlot(a,j,spread){
+  const x=cx(j)*CS+CS/2,y=cy(j)*CS+CS/2;
+  const start=(a.id+j)&3;let best=Infinity,px=x,py=y;
+  for(let n=0;n<4;n++){
+    const q=(start+n)&3,xx=x+(q&1?spread:-spread),yy=y+(q&2?spread:-spread);
+    const k=positionSlot(xx,yy);if(k<0)continue;
+    const score=slotCount[k]*2+slotReserved[k]*1.4+Math.hypot(xx-a.x,yy-a.y)*.025+n*.12;
+    if(score<best){best=score;px=xx;py=yy;}
+  }
+  reservePosition(px,py);a.wx=px;a.wy=py;
+}
+function localSeparation(a,dt){
+  if(a.dead||a.caste==='queen'||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
+  const ci=cellAt(a.x,a.y);
+  if(ci<0||ci>=NCELL||world.cell[ci]!==DUG||!world.walk[ci])return;
+  // Amostra nove subcélulas; nunca compara toda a população entre si.
+  if(colony.time>=(a.sepAt||0)){
+    a.sepAt=colony.time+.10+(a.id%5)*.012;
+    const k=positionSlot(a.x,a.y);if(k<0)return;
+    const sx=k%SLOT_W,sy=Math.floor(k/SLOT_W);let fx=0,fy=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const xx=sx+dx,yy=sy+dy;if(xx<0||xx>=SLOT_W||yy<0||yy>=SLOT_H)continue;
+      const q=yy*SLOT_W+xx,self=q===a.crowdSlot,n=slotCount[q]-Number(self);if(n<=0)continue;
+      const cell=Math.floor(yy/2)*GW+Math.floor(xx/2);
+      if(world.cell[cell]!==DUG||!world.walk[cell])continue;
+      if(cell!==ci&&cx(cell)!==cx(ci)&&cy(cell)!==cy(ci)&&isSolidT(world.cell[cy(ci)*GW+cx(cell)])&&isSolidT(world.cell[cy(cell)*GW+cx(ci)]))continue;
+      let vx=a.x-(slotX[q]-(self?a.crowdX:0))/n,vy=a.y-(slotY[q]-(self?a.crowdY:0))/n,d=Math.hypot(vx,vy);
+      if(d<.15){const angle=(a.id*2.399963)%TAU;vx=Math.cos(angle);vy=Math.sin(angle);d=1;}
+      const radius=5.5+a.s*.5;if(d>=radius)continue;
+      const strength=(1-d/radius)*Math.min(3,n);fx+=vx/d*strength;fy+=vy/d*strength;
+    }
+    if(a.moving&&a.wp){const dx=a.wx-a.x,dy=a.wy-a.y,d=Math.hypot(dx,dy);
+      if(d>.2){const ux=dx/d,uy=dy/d,dot=fx*ux+fy*uy;fx-=dot*ux*.85;fy-=dot*uy*.85;}}
+    const mag=Math.hypot(fx,fy),limit=mag>0?Math.min(1,1.6/mag):0;
+    a.sepX=fx*limit;a.sepY=fy*limit;
+  }
+  const cx0=cx(ci)*CS,cy0=cy(ci)*CS,x=a.x+(a.sepX||0)*dt*2.4,y=a.y+(a.sepY||0)*dt*2.4;
+  // Deslocamento sempre limitado à célula física, sem atravessar paredes.
+  if(x>cx0+.5&&x<cx0+CS-.5)a.x=x;
+  if(y>cy0+.5&&y<cy0+CS-.5)a.y=y;
+}
+function spreadRoomWork(a,dt,type){
+  const i=a.ci;if(world.cell[i]!==DUG||world.room[i]!==type){a.workSpread=null;return true;}
+  const key=a.job+':'+a.state+':'+type;
+  let w=a.workSpread;if(!w||w.key!==key)w=a.workSpread={key,until:colony.time+1.8,hops:0,wait:0};
+  if(colony.time>=w.until||w.hops>=3){a.workSpread=null;return true;}
+  if(w.wait>colony.time){a.moving=false;return false;}
+  const count=nestTraffic[i]||0;
+  if(count<=1&&w.hops){a.workSpread=null;return true;}
+  const x=cx(i),y=cy(i);let best=-1,bestScore=Infinity;
+  const wallsAt=j=>{let n=0;for(const d of [-1,1,-GW,GW])if(world.room[j+d]!==type||world.cell[j+d]!==DUG)n++;return n;};
+  for(const [dx,dy] of NB){
+    const nx=x+dx,ny=y+dy,j=i+dy*GW+dx;
+    if(nx<0||nx>=GW||ny<0||ny>=GH||world.cell[j]!==DUG||world.room[j]!==type||world.chamberAt[j]!==world.chamberAt[i]||!world.walk[j]||world.water[j]>.25)continue;
+    if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
+    const score=(nestTraffic[j]||0)*3+wallsAt(j)*.9+(j===w.prev?8:0)+Math.random()*.8;
+    if(score<bestScore){bestScore=score;best=j;}
+  }
+  if(best>=0&&(nestTraffic[best]<count||(!w.hops&&bestScore<count*3+wallsAt(i)*.9-.5))){
+    w.prev=i;w.hops++;setWp(a,best);stepMove(a,dt*.2,.85);return false;
+  }
+  if(count>3){w.wait=colony.time+rr(.12,.32);a.moving=false;return false;}
+  a.workSpread=null;return true;
+}
+// Vagas por recurso, com liberação automática quando o alvo muda ou a coleta termina.
+function foodSlot(a,item,limit){
+  let slots=foodSlots.get(item);if(!slots){slots=[];foodSlots.set(item,slots);}
+  const owns=b=>b&&!b.dead&&(b.leaf===item||b.carc===item||b.pile===item);
+  for(let k=0;k<slots.length;k++)if(!owns(slots[k]))slots[k]=null;
+  const existing=slots.indexOf(a);if(existing>=0&&existing<limit)return existing;
+  for(let k=0;k<limit;k++)if(!slots[k]){slots[k]=a;return k;}
+  return -1;
+}
+function approachFoodSlot(a,item,limit,dt){
+  const k=foodSlot(a,item,limit);if(k<0){a.moving=false;return false;}
+  if(a.foodApproach===item)return true;
+  a.foodApproach=item;
+  const j=a.ci,center=cx(j)*CS+CS/2;
+  a.nci=j;a.wp=true;a.wx=center+(k-(limit-1)/2)*Math.min(2.5,5/Math.max(1,limit-1));
+  a.wy=antFloorY(j);stepMove(a,dt*.2);return false;
+}
 const occ = new Int32Array(NCELL);  // id da última formiga em cada célula (encontros)
 const trail = new Float32Array(GW);  // feromônio de trilha na superfície
 
@@ -117,7 +232,7 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0); occ.fill(0); nestTraffic.fill(0); resetSwarm(); ecoFoes = []; patrolCache=null; exitCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
+  trail.fill(0); occ.fill(0); nestTraffic.fill(0); resetCrowding(); resetSwarm(); ecoFoes = []; patrolCache=null; exitCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
   if (typeof ECO !== 'undefined') ECO.reset();
 }
 
@@ -154,6 +269,7 @@ function setWp(a, j) {
   if (world.cell[j] === AIR && j + GW < NCELL && world.cell[j + GW] === AIR) side = isSolidT(world.cell[j - 1]) ? -2.5 : isSolidT(world.cell[j + 1]) ? 2.5 : 0;
   const inside=world.cell[j]===DUG, wide=inside&&world.cell[j-1]===DUG&&world.cell[j+1]===DUG&&world.cell[j-GW]===DUG&&world.cell[j+GW]===DUG;
   const spread=wide?CS*.31:inside?CS*.17:2;
+  if(inside&&a.caste!=='queen'&&a.caste!=='army'){chooseLocalSlot(a,j,wide?CS*.30:CS*.18);return;}
   a.wx = cx(j) * CS + CS / 2 + (side || rr(-spread,spread));
   a.wy = antFloorY(j) + rr(-spread*.85,spread*.85);
   if(inside){a.wx=clamp(a.wx,cx(j)*CS+1,cx(j)*CS+CS-1);a.wy=clamp(a.wy,cy(j)*CS+1,cy(j)*CS+CS-1);}
@@ -188,7 +304,7 @@ function follow(a, dt, field, mul = 1) {
     const inside=world.cell[j]===DUG&&a.caste!=='army';
     const turn=inside?Math.abs(angDiff(a.h,Math.atan2(dy,dx)))*.12:0;
     const risk=inside&&!a.alarmT&&!a.carry&&swarmDangerUntil[j]>colony.time?brainOf(a).caution*.75:0;
-    const score=v+turn+risk+(inside?Math.min(5,nestTraffic[j])*.20+Math.random()*.8:Math.random()*.25);
+    const score=v+turn+risk+(inside?Math.min(8,nestTraffic[j])*.36+Math.random()*.65:Math.random()*.25);
     if(score<best){best=score;pickJ=j;}
   }
   if (pickJ < 0) return 2;
@@ -738,6 +854,8 @@ function forageAI(a, dt) {
     const r=valid?(a.carc?(cf?follow(a,dt,cf):2):travelToSurface(a,dt,a.tx)):2;
     if(r===2){a.failedFood=a.pile||a.carc||a.plant;a.failedUntil=colony.time+4;releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.state='out';a.wp=false;return;}
     if (r===1) {
+      const resource=a.carc||a.pile||a.leaf;
+      if(resource&&!approachFoodSlot(a,resource,a.leaf&&!a.carc&&!a.pile?2:3,dt))return;
       if (a.carc) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
@@ -756,7 +874,8 @@ function forageAI(a, dt) {
     a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * a.spd * 0.8 / len, 0, 1);
     const mx = base.x + (lw.x - base.x) * 0.15;
     const u = a.pt;
-    const px = u < 0.5 ? lerp(base.x, mx, u * 2) : lerp(mx, lw.x, (u - 0.5) * 2);
+    const lane=foodSlot(a,L,2),offset=(lane===1?1:-1)*1.8*Math.sin(Math.PI*u*.5);
+    const px = (u < 0.5 ? lerp(base.x, mx, u * 2) : lerp(mx, lw.x, (u - 0.5) * 2))+offset;
     const py = lerp(base.y - 2, lw.y, u);
     const ang = Math.atan2(py - a.y, px - a.x);
     if (Math.hypot(px - a.x, py - a.y) > 0.05) a.h += angDiff(a.h, ang) * Math.min(1, dt * 10);
@@ -789,6 +908,7 @@ function forageAI(a, dt) {
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
       if (r===1) {
+        if(world.room[a.ci]===ROOM_GARDEN&&!spreadRoomWork(a,dt,ROOM_GARDEN))return;
         // Parte da carga inicia o cultivo assim que chega; o restante é processado pelas jardineiras.
         if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG)growFungus(a.carry==='morsel'?.9:.55,a.ci);
         if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG){
@@ -812,7 +932,7 @@ function recordEcoAchievement(key,amount=1){
   if(!colony.stats)ECO.ensureStats();
   colony.stats[key]=(Number(colony.stats[key])||0)+amount;
 }
-function dropCarc(a) { if (a.carc) a.carc.claims = Math.max(0, a.carc.claims - 1); a.carc = null; }
+function dropCarc(a) { if (a.carc) a.carc.claims = Math.max(0, a.carc.claims - 1); a.carc = null; a.foodApproach=null; }
 // um inseto chega ao fim da vida perto do ninho (raro, de leve)
 function spawnCarcass() {
   const e = world.entrances[0] ?? (GW >> 1);
@@ -840,7 +960,7 @@ function placeOnSurface(a) {
   const x = clamp(Math.round((a.x - CS / 2) / CS), 1, GW - 2);
   a.ci = surfCell(x); a.y = antFloorY(a.ci); a.wp = false;
 }
-function releaseClaim(a) { if (a.leaf) a.leaf.claim = Math.max(0, a.leaf.claim - 1); a.leaf = null; }
+function releaseClaim(a) { if (a.leaf) a.leaf.claim = Math.max(0, a.leaf.claim - 1); a.leaf = null; a.foodApproach=null; }
 function startScoutWalk(a){
   const b=brainOf(a),x=a.ci%GW,dir=x<4?1:x>GW-5?-1:Math.random()<.5?1:-1;
   let tx=clamp(x+dir*Math.round(rr(20,45)+b.curiosity*35),1,GW-2);
@@ -1027,7 +1147,7 @@ function gardenAI(a, dt) {
     if (a.carry === 'waste') { a.state = 'trash'; return; }
     if (!validChamber(a.dest) || a.dest.type !== ROOM_GARDEN) a.dest = bestChamber(ROOM_GARDEN, a, gardenLoad, 0.35);
     const r = follow(a, dt, a.dest ? a.dest.field : f2); a.state = 'go';
-    if (r === 1) { a.state = 'tend'; a.t = rr(2.5, 4.5); }
+    if (r === 1) { if(!spreadRoomWork(a,dt,ROOM_GARDEN))return; a.state = 'tend'; a.t = rr(2.5, 4.5); }
     else if (r === 2) a.dest = null;
   } else if (st === 'tend') {
     if(world.room[a.ci]!==ROOM_GARDEN||world.cell[a.ci]!==DUG){a.state='go';a.dest=null;return;}
@@ -1049,6 +1169,7 @@ function gardenAI(a, dt) {
     const r = follow(a, dt, f);
     if (r === 1) {
       if (useRoom) {
+        if(!spreadRoomWork(a,dt,ROOM_TRASH))return;
         const free = a.bin.cells.filter(i => world.junk[i] < 4);
         if (free.length) { const i = pick(free); world.junk[i]++; colony.trash++; recordEcoAchievement('wasteDelivered'); a.carry = null; a.state = 'go'; a.bin = null; }
         else { a.bin = null; }
@@ -1133,6 +1254,7 @@ function nurseAI(a, dt) {
     if (f[a.ci] === UNREACH) f = world.fields.out;
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
+      if(r===1&&!a.task.rescue&&world.room[a.ci]===ROOM_NURSERY&&!spreadRoomWork(a,dt,ROOM_NURSERY))return;
       if (b&&!b.dead) {
         // espalha a cria pelas células secas da câmara de destino
         const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
@@ -1146,7 +1268,7 @@ function nurseAI(a, dt) {
     }
   } else if (st === 'getFood') {
     const r = follow(a, dt, f2,1.15);
-    if (r === 1) { if (takeFungus(0.12, a.ci)) { a.carry = 'fungus'; a.state = 'feed'; } else { a.state = 'decide'; clearFeed(a); } }
+    if (r === 1) { if(!spreadRoomWork(a,dt,ROOM_GARDEN))return; if (takeFungus(0.12, a.ci)) { a.carry = 'fungus'; a.state = 'feed'; } else { a.state = 'decide'; clearFeed(a); } }
     else if (r === 2) { a.state = 'decide'; clearFeed(a); }
   } else if (st === 'feed') {
     const b = a.task && a.task.b;
@@ -1741,7 +1863,8 @@ function simStep(dt) {
   colony.alarm = Math.max(0, colony.alarm - dt);
   updateRestVisits();
   nestTraffic.fill(0);for(const a of ants)if(!a.dead&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
-  for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
+  refreshCrowding();
+  for (const a of ants) { a.chew = false; updateAnt(a, dt); localSeparation(a,dt); if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
   updateBirds(dt);
