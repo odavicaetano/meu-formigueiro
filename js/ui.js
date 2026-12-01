@@ -2037,6 +2037,8 @@ function installModalClose(sheet){
   if(b){const parent=b.parentElement;b.remove();if(parent.classList.contains('actions')&&!parent.children.length)parent.remove();}
   else{b=document.createElement('button');b.id='mClose';}
   b.type='button';b.className='cozy-close';b.innerHTML=cozyCloseSVG;b.setAttribute('aria-label','Fechar');b.title='Fechar';b.onclick=closeModal;
+  const plantHead=sheet.querySelector('.plant-ecology-head');
+  if(plantHead){plantHead.append(b);return;}
   const h=sheet.querySelector('.restore-heading,.achievement-heading,h2');
   const row=document.createElement('div');row.className='cozy-modal-head';
   if(h){h.before(row);row.append(h,b);}else{row.append(b);sheet.prepend(row);}
