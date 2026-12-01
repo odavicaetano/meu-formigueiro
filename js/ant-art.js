@@ -515,7 +515,9 @@ function antThumb(canvas, a) {
   g.fillStyle = '#f0e2c2'; g.beginPath(); g.arc(canvas.width / 2, canvas.height / 2, canvas.width / 2, 0, TAU); g.fill();
   const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
   const sc = (canvas.width / 20) / (a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.25 : 1);
-  drawAnt(g, canvas.width / 2 + 2 * sc, canvas.height / 2 + 1 * sc, 0, sc, performance.now() / 120, true, a.carry, type, performance.now() / 1000, { leafCol: a.leafCol, morselPart:a.morselPart });
+  const sleep=!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
+  const moving=!sleep&&!!(a.moving||a.turning)&&!S.paused;
+  drawAnt(g, canvas.width / 2 + 2 * sc, canvas.height / 2 + 1 * sc, 0, sc, a.gait||0, moving, null, type, sleep?0:S.t, {sleep});
 }
 
 // mistura duas cores hex (usado nos tons sazonais)
