@@ -220,7 +220,7 @@ function saveGame() {
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
-      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci]),
+      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a)]),
       brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
@@ -277,9 +277,10 @@ function loadGame(str) {
     const tc = world.stats.trashCells; let left = Math.min(colony.trash, tc.length * 4);
     for (let k = 0; left > 0 && tc.length; k++) { const i = tc[k % tc.length]; if (world.junk[i] < 4) { world.junk[i]++; left--; } if (k > tc.length * 5) break; }
   }
-  for (const [caste, job, age, life, name, ci] of data.ants) {
+  for (const [caste, job, age, life, name, ci, brain] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
+    restoreBrain(a,brain,off,mapI);
     if (caste === 'queen') queen = a;
   }
   for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
@@ -1764,10 +1765,14 @@ function showInspect(a) {
   const cast = a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'min' ? 'Operária mínima' : 'Operária média';
   const job = JOBS[a.job] || JOBS.idle;
   const carry = { morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
+  const brain=brainOf(a),profile=brainProfile(a);
+  const state=a.restVisit?.arrived?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Buscando alimento':'Ativa';
+  const known=brain.food>=0&&brain.foodUntil>colony.time;
+  const individual=a.caste==='queen'?'':`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}</small>`;
   const days = (a.age / DAY).toFixed(1);
   const depth = depthCm(cy(a.ci));
   if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="cozy-close" id="inspClose" aria-label="Fechar" title="Fechar">${cozyCloseSVG}</button>`; el.dataset.id = a.id; $('inspClose').onclick = ()=>{audioInit();sfx('menuWood');hideInspect();}; }
-  el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}`;
+  el.querySelector('.txt').innerHTML = `<b>${a.name}</b>${cast}${a.caste === 'queen' ? '' : ' · ' + job.name}<br>${carry ? carry[0].toUpperCase() + carry.slice(1) : job.verb}<br>${a.caste === 'queen' ? 'Vive muitos anos' : days + ' dias de vida'} · ${depth ? depth + ' cm de profundidade' : 'na superfície'}${individual}`;
   antThumb(el.querySelector('canvas'), a);
 }
 function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = ''; S.follow = null; }
