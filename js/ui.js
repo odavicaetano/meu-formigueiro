@@ -35,7 +35,7 @@ const ICON = {
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<path d="M4 12v8h16v-8M12 3v12M8 11l4 4 4-4"/><path d="M4 8h3M17 8h3"/>',
-  diary: '<path d="M5 3h13a2 2 0 0 1 2 2v14H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M7 3v13M4 17a2 2 0 0 1 2-2h14M7 19v2h13"/><path d="M11 3v7l2.5-1.8L16 10V3M10 12h7"/>',
+  diary: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 3.5v17M12.5 3.5v7.5l2-1.5 2 1.5V3.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   antHead: '<path d="M12 8c-4 0-6.5 2.7-6.5 6.2 0 3.8 3 6.3 6.5 6.3s6.5-2.5 6.5-6.3C18.5 10.7 16 8 12 8Z"/><path d="M8.5 8.8 6 4.5 3.5 3M15.5 8.8 18 4.5 20.5 3M9 19.8l-2 2M15 19.8l2 2"/><circle cx="9.2" cy="13.3" r=".85" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.3" r=".85" fill="currentColor" stroke="none"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/>',
