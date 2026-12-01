@@ -1240,6 +1240,37 @@ const ROOM_MENU_ICONS={
   4:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'
 };
 // ---------- HUD ----------
+const HUD_STAT_LABELS={day:'Dia da colônia',season:'Estação do ano',pop:'População',fungus:'Jardim de fungos',leaves:'Reserva de folhas',moist:'Umidade do ninho',brood:'Cria'};
+function hudStatInfo(id){
+  const gc=world.stats.gardenCells.length,f=fungusTotal(),pct=gc?Math.round(f/gc*100):0;
+  const m=colony.moist,si=ECO.seasonInfo(),n=ants.length;
+  const info=(icon,value,status,tone,meaning,tip,extra='')=>({icon,value,status,tone,meaning,tip,extra});
+  switch(id){
+    case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Mostra quantos dias se passaram desde a fundação da colônia. O ciclo de luz influencia o ambiente.','Observe o ritmo da colônia. Você pode acelerar ou pausar o tempo nos controles do jogo.');
+    case 'season':return info('season',si.season.name,'Ciclo natural','neutral',si.season.desc,'Observe a umidade, as chuvas e a disponibilidade de folhas durante cada estação.','Próxima estação: '+si.next.name+' em cerca de '+Math.max(1,Math.ceil(si.daysLeft))+' dia(s).');
+    case 'pop':return info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','Número de formigas da colônia, incluindo rainha, operárias e soldados. Não existe uma quantidade ideal fixa.','Mantenha alimento disponível, câmaras acessíveis e proteja as formigas de predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias');
+    case 'fungus':{
+      const hungry=colony.starveT>0,low=gc&&f<1.5;
+      return info('fungus',gc?(f>0&&pct===0?'Menos de 1%':pct+'%'):'Sem jardim',hungry?'Falta de alimento':!gc?'Jardim necessário':low?'Reserva baixa':pct>=80?'Jardim bem abastecido':pct>=40?'Reserva moderada':'Jardim pouco preenchido',hungry||low?'warn':!gc||pct<40?'care':pct>=80?'good':'neutral','Percentual da capacidade dos jardins ocupado por fungo. O fungo é o alimento da colônia; 100% significa jardim cheio, não uma doença.',!gc?'Use Câmara para criar um jardim de fungos conectado aos túneis.':hungry||low||pct<40?'Ofereça folhas na superfície, mantenha o jardim acessível e cuide da umidade. Evite áreas alagadas.':'Continue oferecendo folhas e mantenha a umidade equilibrada. Amplie o jardim se faltar capacidade.',gc?f.toFixed(1).replace('.',',')+' de '+gc+' unidades de fungo · '+ants.filter(a=>a.job==='garden'&&!a.dead).length+' jardineiras':'Nenhum jardim escavado disponível.');
+    }
+    case 'leaves':return info('leaf',String(colony.leaves),colony.leaves===0?'Sem reserva':'Folhas disponíveis',colony.leaves===0?'care':'good','Quantidade de folhas já recolhidas que as jardineiras podem transformar em fungo. Não representa todas as folhas das plantas da superfície.',colony.leaves===0?'Use Folhas na superfície ou deixe as coletoras buscarem vegetação. Verifique se há um caminho até o jardim.':'Deixe as jardineiras processarem a reserva. Plante mudas para oferecer novas fontes de folhas.');
+    case 'moist':{
+      const dry=m<22,wet=m>95,caution=m>92;
+      return info('drop',Math.round(m)+'%',dry?'Solo muito seco':wet?'Solo encharcado':caution?'Umidade elevada':'Sem alerta de umidade',dry||wet?'warn':caution?'care':'good','Umidade geral do solo, não a quantidade de água dentro de cada túnel. O fungo precisa de umidade, mas água acumulada nas câmaras pode prejudicar fungos e crias.',dry?'Use Regar na superfície aos poucos e observe o indicador.':wet||caution?'Evite regar por enquanto. Aguarde a secagem natural e, se houver água nos túneis, crie câmaras mais altas ou um poço de escoamento.':'Não é preciso regar agora. Observe a umidade durante mudanças de estação.','Abaixo de 22%: solo seco. Acima de 95%: alerta de excesso.');
+    }
+    case 'brood':{
+      const total=brood.length,has=world.stats.nurseryCells.length>0;
+      return info('egg',String(total),!has?'Sem berçário':total?'Novas gerações':'Sem crias no momento',!has?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As crias crescem e dão origem a novas formigas. A falta de alimento ou água acumulada pode prejudicá-las.',!has?'Construa um berçário acessível e seco. As babás cuidarão das crias.':'Mantenha o berçário seco e conectado ao jardim de fungos, para facilitar o cuidado das babás.',brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas');
+    }
+  }
+}
+function openHudStat(id){
+  const data=hudStatInfo(id);if(!data)return;
+  audioInit();sfx('uiDrop');closeQuickMenu();resetHandTaps();
+  if(S.mode==='play'&&!S.paused){S.paused=true;S.modalPaused=true;}
+  const icon=data.icon==='season'?seasonSvg(ECO.seasonInfo().season.id):statSvg(data.icon);
+  openModal(`<div class="hud-stat-guide"><div class="restore-heading stat-guide-heading"><span class="stat-guide-icon">${icon}</span><div><h2>${HUD_STAT_LABELS[id]}</h2><p class="small-note">Entenda sua colônia</p></div></div><div class="stat-guide-value ${data.tone}"><div><small>Valor atual</small><strong>${esc(data.value)}</strong></div><span>${esc(data.status)}</span></div><div class="stat-guide-section"><h3>O que significa?</h3><p>${esc(data.meaning)}</p></div><div class="stat-guide-section"><h3>${mi('ant')} O que fazer?</h3><p>${esc(data.tip)}</p></div>${data.extra?`<p class="stat-guide-note">${esc(data.extra)}</p>`:''}</div>`);
+}
 function buildHUD() {
   const nav = $('tools');
   for(const side of ['left','right']){const b=$('eventEdge-'+side);b.onclick=()=>focusEnvironmentalEvent(b);}
@@ -1265,6 +1296,13 @@ function buildHUD() {
   const statIcons = ['sun', 'season', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statIcons[k] === 'season' ? '' : statSvg(statIcons[k]); });
   const statsBar = document.querySelector('.stats');
+  for(const el of statsBar.querySelectorAll('[data-stat]')){
+    const id=el.dataset.stat;
+    el.setAttribute('aria-haspopup','dialog');
+    el.setAttribute('aria-label',HUD_STAT_LABELS[id]+': ver explicação');
+    el.onclick=()=>openHudStat(id);
+    el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openHudStat(id);}};
+  }
   statsBar.addEventListener('scroll', statsFade, { passive: true });
   addEventListener('resize', statsFade);
   $('btnPause').innerHTML = svg('pause');
@@ -1466,6 +1504,11 @@ function updateHUD() {
   $('vBrood').textContent = brood.length;
   $('stFungus').classList.toggle('warn', (gc && f < 1.5) || colony.starveT > 0);
   $('stMoist').classList.toggle('warn', colony.moist < 22 || colony.moist > 95);
+  for(const el of document.querySelectorAll('.stats [data-stat]')){
+    const value=el.querySelector('b')?.textContent||'';
+    const label=HUD_STAT_LABELS[el.dataset.stat]+': '+value+'. Ver explicação.';
+    if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
+  }
   updateGoals();
   updateDiaryMilestones();
   if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
