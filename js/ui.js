@@ -577,34 +577,42 @@ function isThreatEvent(m){
   if(!m||m.food)return false;
   return ['pit','spider','swarm','bird','fly','branch','invader'].includes(m.item?.kind)||['pit','spider','bird','fly','branch','invader'].includes(m.icon)||(m.item?.kind==='worm'&&m.item.inGallery);
 }
-// Mira única em pixels de tela: quatro traços, sem anel nem contorno permanente.
-function paintThreatReticle(g,x,y,elapsed,alpha=1){
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const r=reduce?15:15+2*Math.sin(elapsed*8)*Math.exp(-elapsed*.65);
-  g.save();g.globalAlpha=alpha;g.strokeStyle='#a43d32';g.lineWidth=2;g.lineCap='round';
+// Reutiliza a mira original das formigas-de-correição para todas as ameaças.
+function paintThreatReticle(g,x,y,t,alpha=1){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)t=0;
+  g.save();g.globalAlpha*=alpha;
+  const pr=10+Math.sin(t*10)*2;
+  g.strokeStyle='rgba(220,40,30,0.9)';g.lineWidth=1.6;
+  g.beginPath();g.arc(x,y,pr,0,TAU);g.stroke();
   g.beginPath();
   for(let k=0;k<4;k++){
-    const dx=Math.cos(k*Math.PI/2),dy=Math.sin(k*Math.PI/2);
-    g.moveTo(x+dx*(r-5),y+dy*(r-5));g.lineTo(x+dx*(r+2),y+dy*(r+2));
+    const a=k*Math.PI/2+t;
+    g.moveTo(x+Math.cos(a)*(pr-3),y+Math.sin(a)*(pr-3));
+    g.lineTo(x+Math.cos(a)*(pr+4),y+Math.sin(a)*(pr+4));
   }
-  g.stroke();g.fillStyle='#a43d32';g.beginPath();g.arc(x,y,1.5,0,TAU);g.fill();g.restore();
+  g.stroke();g.restore();
 }
 function markThreat(item,x,y){
   S.threatTarget={item,x,y,at:performance.now()};
 }
 function drawThreatReticle(){
-  const now=performance.now(),f=S.eventFocus,d=S.threatTarget;
+  const now=performance.now(),f=S.eventFocus,d=S.threatTarget,t=S.t,sc=scale();
+  ctx.save();ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
+  // Mesmo comportamento anterior: as invasoras marcadas mantêm a mira durante o chamado.
+  const marked=new Set();
+  for(const v of invaders)if(v.marked>0&&!v.dead&&!v.gone){paintThreatReticle(ctx,v.x,v.y-2,t);marked.add(v);}
   let m=null,elapsed=0;
   if(d){
     elapsed=(now-d.at)/1000;
-    if(elapsed>=2.1){S.threatTarget=null;}
-    else {m=eventMarkerFor(d.item)||{x:d.x,y:d.y};}
+    if(elapsed>=2.1)S.threatTarget=null;
+    else if(!marked.has(d.item))m=eventMarkerFor(d.item)||{x:d.x,y:d.y};
   }
-  if(!m&&f?.threat&&f.start&&f.marker){m=f.marker;elapsed=(now-f.start)/1000;}
-  if(!m)return;
-  const p=toScreen(m.x,m.y);if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;
-  const alpha=Math.min(1,Math.max(0,(2.1-elapsed)*3));
-  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);paintThreatReticle(ctx,p.x,p.y,elapsed,alpha);ctx.restore();
+  if(!m&&f?.threat&&f.start&&f.marker&&!marked.has(f.item)){m=f.marker;elapsed=(now-f.start)/1000;}
+  if(m){
+    const p=toScreen(m.x,m.y);
+    if(p.x>=0&&p.x<=SW&&p.y>=0&&p.y<=SH)paintThreatReticle(ctx,m.x,m.y,t,Math.min(1,Math.max(0,(2.1-elapsed)*3)));
+  }
+  ctx.restore();
 }
 function navigateToEvent(m,prioritize=false){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
