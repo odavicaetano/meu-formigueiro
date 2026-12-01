@@ -404,7 +404,7 @@ GOALS.push(
   ec('eco_rescue_ants','Ninguém fica para trás','Resiliência e defesa','Resgate 5 formigas isoladas por desmoronamentos',5,metric('rescued'),'formigas','reconstrucao'),
   ec('eco_drought','Depois da seca','Resiliência e defesa','Atravesse um período de seca com fungo vivo ao final',1,metric('droughtSurvived'),'seca','seca'),
   ec('eco_aphid_control','Equilíbrio natural','Ecossistema','Controle uma infestação com ajuda de joaninhas',1,metric('aphidControlled'),'infestação','controlebiologico'),
-  ec('eco_ladybugs','Guardiãs do jardim','Ecossistema','Tenha três joaninhas visitantes ao mesmo tempo',3,metric('ladyPeak'),'joaninhas'),
+  ec('eco_ladybugs','Guardiãs do jardim','Ecossistema','Tenha três joaninhas visitantes ao mesmo tempo',3,metric('ladyPeak'),'joaninhas','controlebiologico'),
   ec('eco_biodiversity','Jardim biodiverso','Ecossistema','Mantenha três tipos de plantas com folhas saudáveis',3,()=>new Set(plants.filter(p=>p.grow>=.65&&p.leaves.length&&p.leaves.reduce((n,L)=>n+L.hp,0)/p.leaves.length>=.75&&!(p.aphids||[]).some(n=>n>0)).map(p=>p.kind)).size,'tipos'),
   ec('eco_aphid5','Sem pesticidas','Ecossistema','Supere cinco infestações por controle biológico',5,metric('aphidControlled'),'infestações'),
   ec('eco_plant5','Mãos verdes','Ecossistema','Plante 5 mudas usando a ferramenta Plantar',5,metric('plantsPlanted'),'mudas'),
