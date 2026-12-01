@@ -1120,9 +1120,6 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
   #menu .who>button.chip{font-size:clamp(10px,2.8vw,12px);padding:4px 7px}
 }
 #roomPicker button[data-room="0"]{border-top-color:#b9956a}
-#event-focus-glyph{position:fixed;z-index:9;width:30px;height:30px;display:grid;place-items:center;transform:translate(-50%,-50%);pointer-events:none;color:#ffe3a0;filter:drop-shadow(0 1px 1px rgba(74,48,15,.7)) drop-shadow(0 0 5px rgba(255,210,91,.55))}
-#event-focus-glyph svg{width:26px;height:26px;stroke-width:1.9}
-#event-focus-glyph[hidden],#modal:not([hidden])~#event-focus-glyph{display:none!important}
 
 /* Notificações ambientais: símbolos leves, sem competir com as conquistas. */
 #toast .msg:not(.achievement):not(.discovery){animation:cozy-toast-in .32s cubic-bezier(.2,.8,.3,1) both}
