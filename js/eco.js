@@ -346,7 +346,7 @@ const ECO = (() => {
     }else if(h.engaged){
       h.held=false;h.escapeLeft-=tick;
       if(h.escapeLeft<=0){fleeHopper(h,true);return;}
-    }
+    }else h.held=false;
   }
   function hopperAntAI(a,dt){
     const G=a.hopperGrip;if(!G)return false;
@@ -396,12 +396,14 @@ const ECO = (() => {
         const u=clamp(P.t/(P.duration||1.15),0,1),q=u*u*(3-2*u);
         h.x=lerp(P.x,P.tx,q);h.y=lerp(P.y,P.ty,q)-Math.sin(Math.PI*u)*Math.min(14,Math.max(6,Math.abs(P.ty-P.y)*.24));
         h.vy=(P.ty-P.y)/(P.duration||1.15)-Math.cos(Math.PI*u)*20;
-        if(u>=1){P.mode='eat';P.t=0;h.feeding=true;h.biteT=.45;h.bites=0;
+        if(u>=1){P.mode='eat';P.t=0;h.feeding=true;h.biteT=.45;h.bites=0;h.gripWait=0;
           if(!h.warned){h.warned=true;toast('Um '+h.kind+' está comendo as folhas. Toque nele para chamar as defensoras.','alert',5,h);log('um '+h.kind+' disputou folhas com a colônia');}
         }
       }else if(P.mode==='eat'){
         const F=h.food;
         if(!F||!plants.includes(F.p)||F.L.hp<.24){hopperDescend(h);return;}
+        // Dá às operárias que já começaram a subir uma chance limitada de alcançar o inseto.
+        if(ants.some(a=>!a.dead&&a.hopperGrip?.hopper===h)&&(h.gripWait=(h.gripWait||0)+dt)<4.5)return;
         h.biteT-=dt;
         if(h.biteT<=0){
           h.biteT=rr(.7,1.1);h.bites++;
