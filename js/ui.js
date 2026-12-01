@@ -414,7 +414,7 @@ function render(dt) {
   drawPlanOutline(V);
   // fungo
   drawFungus(V, t);
-  drawRoomStuff(t);
+  drawRoomStuff(t,V);
   ECO.drawUnder(ctx, V, t);
   // água
   if (world.wet || colony.rain > 0.02) { ctx.globalAlpha = 0.9; low(ART.waterC); } ctx.globalAlpha = 1;
@@ -490,6 +490,7 @@ const eventSeen=new WeakMap();
 let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
+  if(colony.raid){const m=eventMarkerFor(colony.raid,[]);if(m)list.push({...m,label:'Formigas-de-correição'});}
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
     list.push({item:c,x:c.x*CS+CS/2,y:world.top[c.x]*CS-4-(c.drop||0),label:(c.kind==='grilo'?'Grilo':c.kind==='borboleta'?'Borboleta':'Gafanhoto')+(c.state==='rest'?' (alimento)':''),icon:c.kind,priority:2,food:true});
   }
@@ -560,8 +561,9 @@ function refreshEventEdges(){
     const b=$('eventEdge-'+side),c=chosen[side];b.hidden=!c;
     if(!c){b._marker=null;continue;}
     b._marker=c.m;
-    // O centro real da bolinha, e não o centro da tela, determina a direção.
-    const rect=b.getBoundingClientRect(), bx=rect.left+rect.width/2,by=rect.top+rect.height/2;
+    // Evita forçar recálculo de layout a cada quadro; posição só muda ao redimensionar.
+    const now=performance.now();if(!b._edgeRect||now>b._edgeRectAt){b._edgeRect=b.getBoundingClientRect();b._edgeRectAt=now+250;}
+    const rect=b._edgeRect, bx=rect.left+rect.width/2,by=rect.top+rect.height/2;
     const angle=Math.atan2(c.p.y-by,c.p.x-bx)*180/Math.PI;
     b.style.setProperty('--event-angle',angle+'deg');
     const glyph=EVENT_GLYPHS[c.m.item?.kind]?c.m.item.kind:c.m.icon;
@@ -611,8 +613,15 @@ function drawHandPulse(){
 }
 // Usa a identidade do objeto, nunca o texto do aviso ou outro animal parecido.
 function eventMarkerFor(item,list=eventMarkersNow){
-  const found=list.find(m=>m.item===item);if(found)return found;
   if(!item)return null;
+  if(item===colony.raid||item.raidEvent){
+    const v=invaders.find(a=>!a.dead&&!a.gone&&a.state==='in')||invaders.find(a=>!a.dead&&!a.gone);
+    if(v)return {item,x:v.x,y:v.y-2,icon:'invader',priority:4};
+    if(item===colony.raid){const i=surfCell(item.side);return {item,x:cx(i)*CS+CS/2,y:antFloorY(i),icon:'invader',priority:4};}
+  }
+  if(item.eventCell!=null){const i=item.eventCell;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
+  if(item.kind==='worm'&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
+  const found=list.find(m=>m.item===item);if(found)return found;
   if(item.restVisit?.arrived&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
   if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-12,icon:'bird'};
@@ -669,7 +678,7 @@ function drawThreatReticle(){
 function navigateToEvent(m,prioritize=false){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
   closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
-  S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m)};
+  S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   if(prioritize&&m.food&&carcasses.includes(m.item))prioritizeFood(m.item);
   audioInit();sfx('uiDrop');return true;
 }
@@ -746,7 +755,9 @@ function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * a.s;                       // pixels de tela por unidade da formiga
   const ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
   const gait = antVisualGait(a);
-  let f = ((Math.floor(gait / TAU * 8) % 8) + 8) % 8;
+  const distant=px<2.3&&ants.length>700;
+  let f = ((Math.floor(gait / TAU * (distant?4:8)) % (distant?4:8)) + (distant?4:8)) % (distant?4:8);
+  if(distant)f*=2;
   if (!a.moving) f += 8;
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu);
   const k = px / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k, fl = Math.cos(a.h) < 0 ? -1 : 1;
@@ -772,11 +783,11 @@ function drawFungus(V, t) {
     const f = world.fungus[i]; if (f < 0.04) continue;
     const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
     if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
-    const s = 7 + f * 13 + Math.sin(t * 0.8 + i) * 0.4;
+    const s = 7 + f * 13 + (ants.length<800&&!S.lowFx?Math.sin(t * 0.8 + i) * 0.4:0);
     ctx.drawImage(ART.fungus[i % 6], x - s / 2, y - s * 0.55, s, s);
   }
 }
-function drawRoomStuff(t) {
+function drawRoomStuff(t,V) {
   // folhas esperando no jardim
   const g = world.stats.gardenCells;
   if (g.length && colony.leaves > 0) {
@@ -789,6 +800,7 @@ function drawRoomStuff(t) {
   }
   for (const i of world.stats.trashCells.concat(world.stats.looseTrashCells||[])) {
     const n = world.junk[i]; if (!n) continue;
+    const x0=cx(i)*CS,y0=cy(i)*CS;if(x0<V.x0-CS||x0>V.x1||y0<V.y0-CS||y0>V.y1)continue;
     for (let k = 0; k < n * 2; k++) {
       const x = cx(i) * CS + CS / 2 + (hash1(i * 7 + k * 5) - 0.5) * 8, y = antFloorY(i) + 1.5 - Math.floor(k / 2) * 1.6;
       ctx.fillStyle = (i + k) % 3 ? '#8b8063' : '#a1946f'; ellipse(ctx, x, y, 1.9, 1.3); ctx.fill();
@@ -2431,7 +2443,7 @@ function frame(now) {
     clampCam();
     render(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
-    updateToolCharges();
+    if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
     S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
   }
