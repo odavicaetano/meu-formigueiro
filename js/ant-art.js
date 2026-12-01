@@ -361,35 +361,52 @@ function drawBird(g,b,t){
   g.restore();g.restore();g.restore();
 }
 
+// Paletas inspiradas em borboletas tropicais, sem exigir espécies exatas.
+const BUTTERFLY_COLORS=Object.freeze([
+  ['#d98a35','#f0bf63','#493a2c','#fff0b9'],
+  ['#4b8ab0','#83c5db','#273c50','#d1e9e9'],
+  ['#e2c75b','#f5e8ac','#74653b','#fff2c8'],
+  ['#b776a0','#d8aed2','#543e62','#f2d9eb'],
+  ['#e6dfc9','#fff9e8','#6c5744','#dbc09a'],
+  ['#b45438','#e19962','#56342b','#f9d9a0']
+]);
+function butterflyPalette(i){return BUTTERFLY_COLORS[Math.max(0,Math.min(BUTTERFLY_COLORS.length-1,Math.floor(Number(i)||0)))];}
+// Mesmo desenho vivo e morto: as duas asas se abrem e fecham no eixo do corpo.
+function drawButterflyBody(g,palette,openness,t,alive){
+  const [base,light,edge,spot]=butterflyPalette(palette);
+  const w=clamp(openness,.10,1);
+  for(const side of [-1,1]){
+    g.save();g.scale(side*w,1);
+    g.rotate(-.11*(1-w));
+    g.fillStyle=edge;g.beginPath();g.moveTo(.55,-1.4);g.bezierCurveTo(1.4,-5.5,6.3,-8.9,9.4,-7.2);g.bezierCurveTo(12.2,-5.1,9.5,-.3,5.3,.6);g.bezierCurveTo(8.4,2.8,5.7,6.1,2.9,4.2);g.quadraticCurveTo(.7,2.8,.55,-1.4);g.fill();
+    g.fillStyle=base;g.beginPath();g.moveTo(.9,-1.4);g.bezierCurveTo(2.5,-5.6,6.1,-8,9,-6.6);g.bezierCurveTo(11.1,-4.8,8.7,-1,4.5,.05);g.quadraticCurveTo(2.5,-.15,.9,-1.4);g.fill();
+    g.fillStyle=base;g.beginPath();g.moveTo(1.0,.1);g.quadraticCurveTo(6.4,.1,6.1,3.1);g.quadraticCurveTo(4.3,5.5,2.2,2.7);g.closePath();g.fill();
+    g.fillStyle=light;g.beginPath();g.moveTo(1.2,-1.6);g.quadraticCurveTo(4.8,-6.8,8.0,-6.2);g.quadraticCurveTo(6.6,-3.1,1.2,-1.6);g.fill();
+    faunaOval(g,light,3.9,2.0,1.7,.85,.35);
+    g.strokeStyle=edge;g.globalAlpha*=.62;g.lineWidth=.25;g.beginPath();
+    for(let k=0;k<4;k++){g.moveTo(1,-1.2);g.quadraticCurveTo(4.1,-2.5,4.5+k*1.35,-7.0+k*1.4);}
+    g.moveTo(1.1,.2);g.quadraticCurveTo(3.1,1.1,5.8,3);g.stroke();g.globalAlpha/=.62;
+    faunaOval(g,edge,7.8,-4.8,1.1,.95,-.4);faunaOval(g,spot,7.8,-4.8,.44,.39);
+    for(let k=0;k<3;k++)faunaOval(g,spot,9.05-k*.8,-6.25+k*1.0,.29,.34);
+    faunaOval(g,edge,4.7,3.15,.62,.52);faunaOval(g,spot,4.7,3.15,.22,.2);
+    g.restore();
+  }
+  faunaOval(g,edge,0,-.3,.78,3.5);faunaOval(g,'#544337',0,-2.6,.86,1.5);faunaOval(g,'#352a23',0,-4.0,.73,.75);
+  g.strokeStyle=edge;g.lineWidth=.3;g.lineCap='round';g.beginPath();
+  for(const side of [-1,1]){const wig=alive?Math.sin(t*5+side)*.26:0;g.moveTo(side*.3,-4.4);g.quadraticCurveTo(side*1.0,-5.9,side*(1.9+wig),-6.8);for(let k=0;k<3;k++){g.moveTo(side*.4,-2+k*.8);g.lineTo(side*1.1,-1.5+k*.8);}}g.stroke();
+}
+
 // inseto caído (sem exagero): gafanhoto de lado ou borboleta com asas abertas
 function drawCarcass(g, c, t) {
   const bx = c.x * CS + CS / 2, gy = world.top[c.x] * CS;
   const a = c.state === 'fading' ? Math.max(0, c.fade) : 1;
   g.save(); g.globalAlpha = a;
-  if (c.kind === 'borboleta') {
-    const sway = c.state === 'falling' ? Math.sin(c.t * 3 + c.seed) * 10 : 0;
-    const flap = c.state === 'falling' ? 0.4 + Math.sin(c.t * 7) * 0.35 : 0.05;
-    g.translate(bx + sway, gy - 1.5*carcassDrawScale(c) - c.drop);
-    g.rotate(c.state === 'falling' ? Math.sin(c.t * 2) * 0.3 : -0.08);
-    const s=carcassDrawScale(c);g.scale(s,s);
-    g.fillStyle = 'rgba(40,20,5,.12)'; if (c.state !== 'falling') { ellipse(g, 0, 2, 9, 1.4); g.fill(); }
-    for (const s of [-1, 1]) {
-      g.save(); g.scale(s, 1); g.rotate(-0.25 - flap);
-      // Asas com bordas, nervuras e manchas; movimento cessa ao tocar o chão.
-      g.fillStyle='#63452e';g.beginPath();g.moveTo(.5,-1);g.bezierCurveTo(2,-8,8,-9,10,-5);g.bezierCurveTo(11,-1,6,0,2,0);g.closePath();g.fill();
-      g.fillStyle=c.col||'#c99a5c';g.beginPath();g.moveTo(1,-1);g.bezierCurveTo(3,-7.6,8,-8,9.5,-4.8);g.quadraticCurveTo(9.8,-1.6,1,-1);g.fill();
-      faunaOval(g,'#90683f',4,.45,3.7,2.45,.3);
-      faunaOval(g,'#c49b5e',3.9,.15,3.05,1.85,.3);
-      g.strokeStyle='rgba(92,55,28,.60)';g.lineWidth=.25;g.beginPath();
-      for(let k=0;k<4;k++){g.moveTo(.8,-.6);g.quadraticCurveTo(4,-2.2,5.4+k*1.05,-6.6+k*1.1);}
-      g.moveTo(.9,-.3);g.quadraticCurveTo(3.1,1,6.5,1.3);g.stroke();
-      faunaOval(g,'rgba(70,45,25,.65)',8.1,-5.2,1.15,.85,-.4);
-      faunaOval(g,'rgba(255,245,220,.72)',8.05,-5.3,.43,.32);
-      faunaOval(g,'rgba(255,235,185,.60)',4.6,-4.4,.8,.45,-.5);
-      g.restore();
-    }
-    faunaOval(g,'#4a3a2c',0,-1,.9,3.6);faunaOval(g,'#66503b',0,-3.2,1,1.25);faunaOval(g,'#32291f',0,-4.15,.7,.7);
-    g.strokeStyle = '#4a3a2c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(0, -4.4); g.lineTo(-1.6, -7); g.moveTo(0, -4.4); g.lineTo(1.6, -7); g.stroke();
+  if(c.kind==='borboleta'){
+    const falling=c.state==='falling',s=carcassDrawScale(c),phase=c.t*2.4+c.seed;
+    const sway=falling?Math.sin(phase)*7*Math.min(1,c.drop/14):0;
+    g.translate(bx+sway,gy-2*s-c.drop);g.rotate(falling?Math.sin(phase*.7)*.35:-.08);g.scale(s,s);
+    if(!falling)faunaOval(g,'rgba(40,20,5,.12)',0,2,8,1.4);
+    drawButterflyBody(g,c.palette??0,falling?.66+.28*Math.sin(phase*1.7):.85,t,false);
   } else {
     const s=carcassDrawScale(c);
     g.translate(bx, gy - 2.2*s - c.drop * (c.state === 'falling' ? 1 : 0));
