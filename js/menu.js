@@ -133,7 +133,7 @@ const MENU = (() => {
     warmOwner=owner;
     const work=(async()=>{
       if(CLOUD.enabled&&CLOUD.loggedIn)await SLOTS.refresh();
-      if(accountKey()!==owner||S.mode!=='menu')return;
+      if(accountKey()!==owner||S.mode!=='menu'||busyNow||el().querySelector('.editing,.settings-open'))return;
       render();
       warmAt=Date.now();
     })().catch(()=>{});
@@ -142,7 +142,7 @@ const MENU = (() => {
     return work;
   }
   async function show() {
-    render();
+    if(warmOwner!==accountKey()||!warmAt)render();
     $('menu').classList.add('menu-on');
     if(CLOUD.enabled&&CLOUD.loggedIn){
       const owner=accountKey();
