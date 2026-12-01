@@ -143,7 +143,7 @@ const ECO = (() => {
       w.pts.unshift([ox+(w.x-ox)*p,oy+(w.y-oy)*p]);
     }
     w.trailRem=(rem+moved)%spacing;
-    if(!w.bodySamples){w.bodySamples=Math.round(rr(38,88));w.bodyWidth=rr(.82,1.42);}
+    if(!w.bodySamples){w.bodySamples=Math.round(rr(44,96));w.bodyWidth=rr(.95,1.55);}
     while(w.pts.length>w.bodySamples)w.pts.pop();
   }
   function updateWorm(w,dt){
@@ -265,7 +265,7 @@ const ECO = (() => {
   function jump(h) { if (!h.leaving && Math.random() < 0.3) h.dir = -h.dir; h.air = true; h.vy = -rr(70, 130); h.vx = h.dir * rr(40, 95); }
   function drawHopper(g,h,t){
     const cric=h.kind==='grilo',size=hopperDrawScale(h.kind);
-    const body=cric?'#554331':'#84934b',dark=cric?'#32281f':'#536236',light=cric?'#8b7051':'#b0b96e';
+    const body=cric?'#554331':'#84934b',dark=cric?'#32281f':'#536236',light=cric?'#8b7051':'#b0b96e',wing=cric?'#705b44':'#95a55a';
     const crouch=h.air?0:1-clamp(h.jumpT/.32,0,1);
     const kick=h.air?clamp((h.vy+115)/170,0,1):0;
     const extension=h.air?Math.sin(Math.PI*(.2+.8*kick)):0;
@@ -274,21 +274,24 @@ const ECO = (() => {
     if(!h.air)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,7,1);
     g.translate(0,crouch*.65);g.rotate(tilt);
     // Pernas saltatórias: fêmur robusto, tíbia e tarso articulados.
-    for(const side of [-1,1]){
-      const delta=side*.45,hipX=-1,hipY=-.65+delta;
-      const kneeX=-4.6-extension*1.4,kneeY=-3.9+crouch*.9+kick*2.0+delta;
-      const footX=-7.9-extension*2.8,footY=2.0-crouch*.65+(h.air?kick*.6:0);
-      g.strokeStyle=side<0?dark:body;g.lineWidth=1.25;g.lineCap='round';g.lineJoin='round';
+    const hindLeg=side=>{
+      const delta=side*.45,hipX=-.75,hipY=-.65+delta;
+      const kneeX=-4.1-extension*1.5,kneeY=-4.6+crouch*.9+kick*2.0+delta;
+      const footX=-9.2-extension*2.6,footY=2.0-crouch*.65+(h.air?kick*.6:0);
+      g.strokeStyle=dark;g.lineWidth=1.55;g.lineCap='round';g.lineJoin='round';
       g.beginPath();g.moveTo(hipX,hipY);g.lineTo(kneeX,kneeY);g.stroke();
+      g.strokeStyle=side<0?body:light;g.lineWidth=.85;g.beginPath();g.moveTo(hipX,hipY-.12);g.lineTo(kneeX,kneeY-.12);g.stroke();
       g.strokeStyle=dark;g.lineWidth=.55;g.beginPath();g.moveTo(kneeX,kneeY);g.lineTo(footX,footY);g.lineTo(footX+1.2,footY);g.stroke();
       g.strokeStyle=light;g.lineWidth=.22;g.beginPath();for(let k=1;k<4;k++){const u=k/4,x=lerp(kneeX,footX,u),y=lerp(kneeY,footY,u);g.moveTo(x,y);g.lineTo(x-.55,y-.65);}g.stroke();
-    }
-    // Abdômen, segmentos, asas dobradas e pronoto.
-    faunaOval(g,dark,-1,-1.4,6,2.3,-.06);
-    faunaOval(g,body,-1,-1.6,5.75,2.1,-.06);
+    };
+    hindLeg(-1);
+    // Abdômen alongado e afilado, asas dobradas e pronoto.
+    g.fillStyle=dark;g.beginPath();g.moveTo(3,-2.6);g.bezierCurveTo(-1,-4.2,-7.4,-3.6,-9.0,-1.4);g.quadraticCurveTo(-7.7,1.4,-1,1.25);g.quadraticCurveTo(3,1,3,-2.6);g.fill();
+    faunaOval(g,body,-2.0,-1.55,6.35,2.15,-.06);
     g.strokeStyle=dark;g.lineWidth=.20;g.beginPath();
-    for(let k=0;k<5;k++){const x=-6+k*1.2;g.moveTo(x,-2.7);g.quadraticCurveTo(x+.65,-1.4,x,.35);}g.stroke();
-    faunaOval(g,light,-1.7,-2.5,4.9,.8,-.12);
+    for(let k=0;k<6;k++){const x=-7.1+k*1.35;g.moveTo(x,-2.7);g.quadraticCurveTo(x+.65,-1.4,x,.35);}g.stroke();
+    g.fillStyle=wing;g.beginPath();g.moveTo(2.3,-2.3);g.quadraticCurveTo(-2.0,-4.05,-8.8,-2.3);g.quadraticCurveTo(-5.0,-.6,1.6,-1.6);g.closePath();g.fill();
+    faunaOval(g,light,-2.4,-2.7,4.7,.44,-.06);
     g.strokeStyle=dark;g.lineWidth=.24;g.beginPath();g.moveTo(-6.1,-2);g.quadraticCurveTo(-.9,-3.1,3,-2.3);g.stroke();
     faunaOval(g,body,2.9,-1.7,2.0,2.25,-.12);
     faunaOval(g,light,2.65,-2.6,1.2,.6,-.1);
@@ -296,6 +299,9 @@ const ECO = (() => {
     faunaOval(g,body,5.0,-2.05,1.85,1.72);
     faunaOval(g,'#201c16',5.95,-2.5,.63,.62);
     faunaOval(g,'rgba(255,255,230,.55)',5.82,-2.69,.17,.17);
+    // A perna traseira próxima fica à frente do abdômen e não desaparece atrás dele.
+    hindLeg(1);
+    if(cric){g.strokeStyle=dark;g.lineWidth=.28;g.beginPath();g.moveTo(-8.5,-1.45);g.lineTo(-10.5,-2.25);g.moveTo(-8.45,-.8);g.lineTo(-10.4,-.2);g.stroke();}
     // Quatro pernas anteriores, com deslocamento curto durante o salto.
     g.strokeStyle=dark;g.lineWidth=.44;g.beginPath();
     for(let k=0;k<4;k++){
@@ -357,7 +363,7 @@ const ECO = (() => {
       for(let k=0;k<8;k++){const a=k*TAU/8;g.moveTo(cxw,cyw);g.lineTo(cxw+Math.cos(a)*11*s.web,cyw+Math.sin(a)*9*s.web);}g.stroke();
       g.beginPath();for(let j=2.5;j<11*s.web;j+=2.3){for(let k=0;k<=8;k++){const a=k*TAU/8,rad=j*(1+.045*Math.sin(k*5+s.col));const x=cxw+Math.cos(a)*rad,y=cyw+Math.sin(a)*rad*.8;if(k===0)g.moveTo(x,y);else g.lineTo(x,y);}}g.stroke();g.restore();
     }
-    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_MM.spider*FAUNA_UNIT/6.5;
+    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider;
     const active=s.state==='leave'||s.state==='build'||s.marked>0;
     const phase=t*(s.state==='leave'?19:8),amp=active?1:.13;
     g.save();g.translate(sx,sy);g.scale(size,size);
@@ -556,7 +562,7 @@ const ECO = (() => {
   }
   function drawLadybug(g,l,t){
     const L=l.p.leaves[l.li];if(!L||L.hp<.2||!plants.includes(l.p))return;
-    const pos=leafWorld(l.p,L),phase=t*1.4+l.li,wob=Math.sin(phase)*1.6,size=FAUNA_MM.ladybug*FAUNA_UNIT/4.3;
+    const pos=leafWorld(l.p,L),phase=t*1.4+l.li,wob=Math.sin(phase)*1.6,size=FAUNA_VISUAL.ladybug;
     g.save();g.translate(pos.x+wob,pos.y-1.4*size);g.scale(size,size);
     // A joaninha percorre a folha, gira discretamente e move as seis pernas.
     g.rotate(.12*Math.sin(phase+.7));
@@ -915,11 +921,11 @@ const ECO = (() => {
   }
   function entityAt(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
-    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_MM.spider*FAUNA_UNIT/6.5) return s; }
+    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider) return s; }
     for (const b of branches) if (branchHit(b, x, y, r)) return b;
     for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
     for (const s of swarms) if (Math.abs(s.x - x) < r + 24 && Math.abs(groundAt(s.col) - 14 - y) < r + 16) return s;
-    for (const h of hoppers) {const s=hopperDrawScale(h.kind);if(((h.x-x)/(8*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
+    for (const h of hoppers) {const s=hopperDrawScale(h.kind);if(((h.x-x)/(11*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
     return null;
   }
   function rallyFoe(f) {
@@ -1069,7 +1075,7 @@ const ECO = (() => {
       g.fillStyle = `rgba(110,125,85,${0.25 + 0.5 * v / 255})`;
       for (let k = 0; k < 4; k++) { ellipse(g, x + (hash1(i * 7 + k) - 0.5) * 8, y - 2 + (hash1(i * 3 + k) - 0.5) * 6, 1.2, 1); g.fill(); }
     }
-    for (const w of worms) if (w.x > V.x0 - 105 && w.x < V.x1 + 105 && w.y > V.y0 - 105 && w.y < V.y1 + 105) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
+    for (const w of worms) if (w.x > V.x0 - 112 && w.x < V.x1 + 112 && w.y > V.y0 - 112 && w.y < V.y1 + 112) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
   }
   function drawSurface(g, V, t) {
     for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawFocusedObject(g,p,layer=>drawPit(layer,p, t));
@@ -1146,7 +1152,7 @@ const ECO = (() => {
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
       for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:h.kind==='grilo'?'Grilo':'Gafanhoto',icon:h.kind,priority:1});
-      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4*FAUNA_MM.ladybug*FAUNA_UNIT/4.3,label:'Joaninha',icon:'ladybug',priority:1});}}
+      for(const l of ladybugs){const L=l.p.leaves[l.li];if(L&&L.hp>=.2&&plants.includes(l.p)){const pos=leafWorld(l.p,L);marks.push({item:l,x:pos.x+Math.sin(S.t*1.4+l.li)*1.6,y:pos.y-1.4*FAUNA_VISUAL.ladybug,label:'Joaninha',icon:'ladybug',priority:1});}}
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
