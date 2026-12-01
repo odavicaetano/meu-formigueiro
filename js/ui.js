@@ -447,9 +447,12 @@ function render(dt) {
   flushArt();
   const sc = scale(), V = visibleRect();
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
+  // Continuação visual do solo além dos limites simulados, sem células extras.
+  if(V.x0<0||V.x1>WW||V.y1>WH){ctx.fillStyle='#392419';if(V.x0<0)ctx.fillRect(V.x0,world.top[0]*CS,-V.x0,Math.max(0,V.y1-world.top[0]*CS));if(V.x1>WW)ctx.fillRect(WW,world.top[GW-1]*CS,V.x1-WW,Math.max(0,V.y1-world.top[GW-1]*CS));if(V.y1>WH)ctx.fillRect(V.x0,WH,V.x1-V.x0,V.y1-WH);}
   // solo + túneis
   const sx = clamp(V.x0, 0, WW), sy = clamp(V.y0, 0, WH), sw = clamp(V.x1, 0, WW) - sx, sh = clamp(V.y1, 0, WH) - sy;
   if (sw > 0 && sh > 0) ctx.drawImage(ART.comp, sx, sy, sw, sh, sx, sy, sw, sh);
+  if(V.x0<0)ctx.drawImage(ART.comp,0,0,1,WH,V.x0,0,-V.x0,WH);if(V.x1>WW)ctx.drawImage(ART.comp,WW-1,0,1,WH,WW,0,V.x1-WW,WH);
   // salas e plano (baixa resolução ampliada = manchas suaves)
   const lx = clamp(Math.floor(V.x0 / CS) - 2, 0, GW), ly = clamp(Math.floor(V.y0 / CS) - 2, 0, GH);
   const lw = clamp(Math.ceil(V.x1 / CS) + 2, 0, GW) - lx, lh = clamp(Math.ceil(V.y1 / CS) + 2, 0, GH) - ly;
