@@ -234,6 +234,7 @@ function saveGame() {
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
 function loadGame(str) {
+  ensureGameArt();
   let data; try { data = JSON.parse(str); } catch (e) { return false; }
   if (!data || data.v !== 4) return false;
   clearAchievementToasts();
@@ -2548,6 +2549,7 @@ function enterPlay() {
   setGoalPanel('closed'); updateGoals(); previewGoals();
 }
 function startColony(kind) {
+  ensureGameArt();
   newGame(kind);
   S.loaded = true;
   enterPlay();
@@ -2653,7 +2655,6 @@ function boot() {
   resetColony();
   MENU.init();
   SLOTS.onStatus(refreshAccountBtn);
-  if (CLOUD.enabled && CLOUD.loggedIn) SLOTS.refresh();
   const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
 }
