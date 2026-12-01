@@ -21,6 +21,7 @@ function carcassDrawScale(c){
 function birdDrawScale(b){return b.kind==='sabia'?FAUNA_VISUAL.sabia:FAUNA_VISUAL.bird;}
 function birdBeakOffset(b){return 17.5*birdDrawScale(b);}
 const ANT_PAL = {
+  bitu: { body:[91,47,32],dark:[45,23,16],light:[159,100,67],leg:[71,39,26] },
   worker: { body: [134, 60, 28], dark: [74, 30, 12], light: [214, 128, 70], leg: [96, 44, 20] },
   soldier: { body: [120, 50, 22], dark: [62, 24, 10], light: [200, 112, 60], leg: [86, 38, 18] },
   queen: { body: [112, 50, 24], dark: [56, 22, 10], light: [206, 122, 66], leg: [84, 38, 18] },
@@ -61,7 +62,7 @@ function drawLegs(g, gait, moving, pal, far, spread, lw, longLeg) {
 function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   const sleeping=!!opts?.sleep;if(sleeping){moving=false;gait=0;t=0;}
   const pal = ANT_PAL[type === 'alate' ? 'queen' : type] || ANT_PAL.worker;
-  const army = type === 'army', queen = type === 'queen' || type === 'alate', soldier = type === 'soldier';
+  const army = type === 'army', queen = type === 'queen' || type === 'alate', soldier = type === 'soldier', male=type==='bitu';
   g.save();
   g.translate(x, y);
   g.rotate(h);
@@ -72,36 +73,37 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   // Sem sombra projetada: as formigas percorrem túneis, paredes e superfície.
   drawLegs(g, gait, moving, pal, true, spread, lw, longLeg);
   // asas (rainha alada)
-  if (type === 'alate' || (opts && opts.wings)) {
+  if (type === 'alate' || male || (opts && opts.wings)) {
     const flap = opts && opts.flying ? Math.sin(t * 40) * 0.7 : 0.15;
     g.fillStyle = 'rgba(235,240,245,0.45)'; g.strokeStyle = 'rgba(120,110,100,0.5)'; g.lineWidth = 0.3;
     g.save(); g.translate(1, -2.2); g.rotate(-0.25 - flap);
-    ellipse(g, -6, -1.5, 8.5, 2.4, -0.1); g.fill(); g.stroke();
+    ellipse(g, -6, -1.5, male?7.8:8.5, male?1.85:2.4, -0.1); g.fill(); g.stroke();
     g.rotate(0.3); ellipse(g, -5, -0.5, 6.5, 1.8, 0); g.fill(); g.stroke();
     g.restore();
   }
   g.translate(0, bob);
   // gáster
   if (queen) bodyPart(g, -6.4, -1.3, 5.2, 3.5, -0.08, pal);
+  else if (male) bodyPart(g,-5,-.9,3.1,1.65,-.12,pal);
   else if (army) bodyPart(g, -4.2, -0.6, 2.3, 1.6, -0.15, pal);
   else bodyPart(g, -4.6, -0.9, 2.7, 2.15, -0.12, pal);
   // pecíolo e pós-pecíolo
   bodyPart(g, queen ? -1.8 : -2.35, -0.9, 0.85, 0.8, 0, pal, 0);
   bodyPart(g, queen ? -0.9 : -1.45, -0.8, 0.72, 0.7, 0, pal, 0);
   // mesossomo
-  bodyPart(g, 1.0, -1.0, queen ? 2.8 : 2.2, queen ? 1.7 : 1.25, -0.12, pal);
+  bodyPart(g, 1.0, -1.0, queen ? 2.8 : male?2.6:2.2, queen ? 1.7 : male?1.9:1.25, -0.12, pal);
   if (!army) { // espinhos característicos de Atta
     g.strokeStyle = rgb(pal.dark); g.lineWidth = 0.42; g.lineCap = 'round';
     g.beginPath(); g.moveTo(0.1, -1.9); g.lineTo(-0.5, -3.1); g.moveTo(1.5, -2.1); g.lineTo(1.4, -3.1); g.moveTo(2.6, -1.8); g.lineTo(3.1, -2.6); g.stroke();
   }
   // cabeça
-  const hs = soldier ? 1.55 : queen ? 1.2 : 1;
+  const hs = soldier ? 1.55 : queen ? 1.2 : male?.78:1;
   const hx = 4.3 + (hs - 1) * 1.7, hy = -1.3 - (hs - 1) * 0.7;
   g.save();g.translate(hx,hy);g.rotate(sleeping?.06:(opts?.headOffset||0));g.translate(-hx,-hy);
   bodyPart(g, hx, hy, 2.1 * hs, 1.85 * hs, 0.15, pal);
   if (!army) { g.fillStyle = rgb(pal.dark, 0.5); ellipse(g, hx + 0.2 * hs, hy - 1.5 * hs, 0.9 * hs, 0.45 * hs, 0.2); g.fill(); }
   // olho
-  drawAntEye(g,hx+.6*hs,hy-.2*hs,hs,sleeping);
+  drawAntEye(g,hx+.6*hs,hy-.2*hs,male?hs*1.65:hs,sleeping);
   // mandíbulas
   const chew = !sleeping&&opts?.chew ? Math.sin(t * 22) * 0.35 : 0;
   g.fillStyle = rgb(pal.dark);
@@ -514,7 +516,7 @@ const antPortraitLayouts=new Map();
 function antPortraitLayout(type){
   if(antPortraitLayouts.has(type))return antPortraitLayouts.get(type);
   // Mede uma vez a silhueta completa de cada casta, incluindo antenas e extremos das passadas.
-  const c=makeCanvas(192,192),g=c.getContext('2d',{willReadFrequently:true}),origin=96,scale=6;
+  const c=makeCanvas(192,192),g=c.getContext('2d',{willReadFrequently:true}),origin=96,scale=5;
   for(let i=0;i<8;i++)drawAnt(g,origin,origin,0,scale,i*TAU/8,true,null,type,i*.17,{});
   drawAnt(g,origin,origin,0,scale,0,false,null,type,0,{sleep:true});
   const d=g.getImageData(0,0,c.width,c.height).data;
@@ -528,7 +530,7 @@ function antThumb(canvas,a){
   const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,canvas.width,canvas.height);
   const cx=canvas.width/2,cy=canvas.height/2;
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(cx,cy,Math.min(cx,cy),0,TAU);g.fill();
-  const type=a.caste==='sol'?'soldier':a.caste==='queen'?'queen':'worker',layout=antPortraitLayout(type);
+  const type=a.caste==='sol'?'soldier':a.caste==='queen'?'queen':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker',layout=antPortraitLayout(type);
   const sc=Math.min(cx,cy)*.88/layout.r;
   const sleep=!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
   const moving=!sleep&&!!(a.moving||a.turning)&&!S.paused;
