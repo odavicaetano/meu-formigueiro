@@ -447,13 +447,23 @@ const ECO = (() => {
     s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
     s.y = groundAt(s.col) - 6 - s.web * 8;
     if (s.state === 'build') { s.web = Math.min(1, s.web + dt / 12); if (s.web >= 1) s.state = 'lurk'; }
-    if (s.state === 'lurk' && Math.random() < dt * 0.6) {
-      const prey = ants.find(a => a.caste !== 'queen' && a.caste !== 'sol' && onSurface(a) && Math.abs(colOf(a.x) - s.col) <= 2 && a.state !== 'climb');
-      if (prey && !ants.some(o => o !== prey && onSurface(o) && Math.abs(o.x - prey.x) < 30) && Math.random() < 0.2) {
-        prey.dead = true; prey.cause = 'aranha'; s.captures++;
-        addFx('alarm', prey.x, prey.y);
-        if (s.captures === 1) toast('A aranha capturou uma formiga isolada. Toque nela para mobilizar as defensoras.', 'alert',0,s);
+    s.huntT=Math.max(0,(s.huntT||0)-dt);
+    if(s.strike){
+      const st=s.strike;st.t+=dt;
+      if(!st.done&&st.t>=.48){
+        st.done=true;
+        const prey=st.prey;
+        if(s.marked<=0&&!prey.dead&&onSurface(prey)&&Math.hypot(prey.x-st.x,prey.y-st.y)<16&&!ants.some(o=>o!==prey&&!o.dead&&onSurface(o)&&Math.abs(o.x-prey.x)<22)){
+          prey.dead=true;prey.cause='aranha';s.captures++;addFx('alarm',prey.x,prey.y);
+          if(s.captures===1)toast('A aranha capturou uma formiga isolada. Toque nela para chamar as defensoras.','alert',5,s);
+        }
       }
+      if(st.t>=1.25){s.strike=null;s.huntT=rr(8,15);}
+    }else if(s.state==='lurk'&&s.marked<=0&&s.huntT<=0){
+      s.huntT=rr(2,4);
+      const [sx,sy]=spiderPos(s);
+      const prey=ants.find(a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&onSurface(a)&&Math.hypot(a.x-sx,a.y-sy)<42&&a.state!=='climb');
+      if(prey&&!ants.some(o=>o!==prey&&!o.dead&&onSurface(o)&&Math.abs(o.x-prey.x)<22)&&Math.random()<.55)s.strike={prey,x:prey.x,y:prey.y,t:0,done:false};
     }
     if (s.hp < s.max * 0.45) { s.state = 'leave'; s.dir = s.x < nestCol() * CS ? -1 : 1; colony.stats.repelled++; log('as defensoras afastaram uma aranha'); toast('A aranha foi afastada pelas defensoras!', 'good'); }
     else if (s.captures >= 3 || s.life <= 0) { s.state = 'leave'; s.dir = Math.random() < 0.5 ? -1 : 1; }
@@ -472,10 +482,10 @@ const ECO = (() => {
       g.beginPath();for(let j=2.5;j<11*s.web;j+=2.3){for(let k=0;k<=8;k++){const a=k*TAU/8,rad=j*(1+.045*Math.sin(k*5+s.col));const x=cxw+Math.cos(a)*rad,y=cyw+Math.sin(a)*rad*.8;if(k===0)g.moveTo(x,y);else g.lineTo(x,y);}}g.stroke();g.restore();
     }
     const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider;
-    const active=s.state==='leave'||s.state==='build'||s.marked>0;
-    const phase=t*(s.state==='leave'?19:8),amp=active?1:.13;
+    const active=s.state==='leave'||s.state==='build'||s.marked>0||!!s.strike;
+    const phase=t*(s.state==='leave'||s.strike?19:8),amp=active?1:.13;
     g.save();g.translate(sx,sy);g.scale(size,size);
-    if(s.state==='leave'){g.rotate(Math.PI/2);if(s.dir<0)g.rotate(Math.PI);}
+    if(s.state==='leave'){g.rotate(Math.PI/2);if(s.dir<0)g.rotate(Math.PI);}else if(s.strike){const dx=s.strike.x-(s.plantX*CS+4+s.col*CS+4)/2,dy=s.strike.y-(gy-12);g.rotate(Math.atan2(dy,dx)+Math.PI/2);}
     // Oito pernas ligadas ao cefalotórax, com passada alternada.
     g.lineCap='round';g.lineJoin='round';
     for(const side of [-1,1])for(let k=0;k<4;k++){
@@ -1020,7 +1030,7 @@ const ECO = (() => {
   //  INTERAÇÃO (prioridade sobre a ferramenta selecionada)
   // =====================================================================
   function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
-  function spiderPos(s) { const gy = groundAt(s.col); return s.state === 'leave' ? [s.x, s.y] : [(s.plantX * CS + 4 + s.col * CS + 4) / 2, gy - 12 + (s.fight || 0) * 9]; }
+  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const gy=groundAt(s.col),x=(s.plantX*CS+4+s.col*CS+4)/2,y=gy-12+(s.fight||0)*9;if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
   function branchHit(b, x, y, r) {
     if (b.state !== 'rest' || !b.cells.length) return false;
     let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
