@@ -678,7 +678,7 @@ const ECO = (() => {
     const p=pick(options),ls=p.leaves.map((L,i)=>!L.petal&&L.hp>.55?i:-1).filter(i=>i>=0);
     if(!ls.length)return false;
     p.aphids=p.leaves.map(()=>0);p.aphids[pick(ls)]=4;p.aphidBirth=rr(12,22);p.aphidEaten=0;
-    toast('Pulgões apareceram em uma planta. Toque no aviso para localizá-la.','alert',5,p);
+    toast('Pulgões apareceram em uma planta. Localize-a e toque nela para atrair joaninhas.','alert',5,p);
     log('pulgões colonizaram uma planta');unlockFact('pulgoes',false);return true;
   }
   function plantAt(w,r){
