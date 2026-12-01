@@ -215,7 +215,7 @@ const ECO = (() => {
     }
     if (h.leaving && h.life <= 0) h.gone = true;
   }
-  function jump(h) { h.air = true; h.vy = -rr(70, 130); h.vx = h.dir * rr(40, 95); if (!h.leaving && Math.random() < 0.3) h.dir = -h.dir; }
+  function jump(h) { if (!h.leaving && Math.random() < 0.3) h.dir = -h.dir; h.air = true; h.vy = -rr(70, 130); h.vx = h.dir * rr(40, 95); }
   function drawHopper(g, h, t) {
     const cric = h.kind === 'grilo';
     const body = cric ? '#4b3a2c' : '#7f8a48', light = cric ? '#6b5642' : '#9aa35c', leg = cric ? '#3d2f24' : '#6a7438';
@@ -741,7 +741,7 @@ const ECO = (() => {
       let have = busy.get(T) || 0;
       if (have >= want) continue;
       const f = kind === 'weed' ? T.field : targetField(T);
-      const cands = ants.filter(a => !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
+      const cands = ants.filter(a => !a.playerCall && !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
         && (kind === 'weed' ? (a.job === 'garden' || a.job === 'nurse' || a.job === 'idle') : a.caste !== 'sol' || kind === 'clear'));
       cands.sort((p, q) => f[p.ci] - f[q.ci]);
       for (const a of cands) { if (have >= want) break; a.chore = { kind, target: T, st: 'go', t: 0 }; have++; }
@@ -825,6 +825,10 @@ const ECO = (() => {
     else if (e.kind === 'branch') { if (!e.called) { e.called = true; choreT=0; sfx('click'); } }
     else if (e.kind === 'pit') { e.known = true; if (!e.called) { e.called = true; choreT=0; sfx('click'); unlockFact('formigaleao',false); } }
     else if (e.kind === 'swarm') { e.life = Math.min(e.life, 1.2); sfx('scare'); }
+    else if(e.kind==='gafanhoto'||e.kind==='grilo'){
+      if(!e.air&&!e.gone){jump(e);e.jumpT=rr(2,5);sfx('uiDrop');}else sfx('click');
+      investigateSurface(colOf(e.x),e);
+    }
     else { investigateSurface(colOf(e.x),e);sfx('click'); }
     return true;
   }
