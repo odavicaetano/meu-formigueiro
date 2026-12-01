@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Meu Formigueiro",
+  "short_name": "Formigueiro",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2dc9b",
+  "theme_color": "#f2dc9b",
+  "icons": [
+    {
+      "src": "./app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
