@@ -543,10 +543,10 @@ const ECO = (() => {
     if (!cand.length) return false;
     const p = pick(cand), col = clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4);
     if (isHoleCol(col)) return false;
-    spiders.push({ kind: 'spider', col, plantX: p.x, x: col * CS + 4, y: groundAt(col) - 12, hp: large?26:5, max: large?26:5, large, state: large?'lurk':'build', web: 0, captures: 0, life: DAY * rr(0.8, 1.4), t: 0, marked: 0, dir: Math.random() < 0.5 ? -1 : 1, ci: surfCell(col), dmg: large?1.5:0.5 });
+    spiders.push({ kind: 'spider', col, plantX: p.x, x: col * CS + 4, y: groundAt(col) - 12, hp: large?36:9, max: large?36:9, large, state: 'build', web: 0, captures: 0, life: DAY * rr(0.8, 1.4), t: 0, marked: 0, dir: Math.random() < 0.5 ? -1 : 1, ci: surfCell(col), dmg: large?1.5:0.5 });
     unlockFact('aranha');if(large)unlockFact('aranhalobo');
-    toast(large?'Uma aranha-lobo apareceu perto da trilha. É uma caçadora resistente: toque nela para reunir defensoras.':'Uma pequena aranha montou teia perto de uma planta. Formigas sozinhas por ali correm perigo: toque nela para chamar as defensoras.', 'alert',0,spiders[spiders.length-1]);
-    log(large?'uma aranha-lobo apareceu perto da trilha':'uma aranha montou teia perto da trilha');
+    toast(large?'Uma aranha-de-teia-dourada apareceu perto da trilha. Ela construirá uma teia grande: toque nela para reunir defensoras.':'Uma aranha está construindo uma teia perto de uma planta. Formigas sozinhas por ali correm perigo: toque nela para chamar as defensoras.', 'alert',0,spiders[spiders.length-1]);
+    log(large?'uma aranha-de-teia-dourada apareceu perto da trilha':'uma aranha montou teia perto da trilha');
     return true;
   }
   function updateSpider(s, dt) {
@@ -556,45 +556,48 @@ const ECO = (() => {
       s.exitT=(s.exitT||0)+dt;if(s.exitT>8)s.gone=true;
       return;
     }
-    if(s.large&&!s.strike&&s.marked<=0){s.roamAt=(s.roamAt||0)-dt;if(s.roamAt<=0){s.roamAt=rr(5,10);s.dir=Math.random()<.5?-1:1;}s.roamX=clamp((s.roamX??s.x)+s.dir*dt*5,CS*3,WW-CS*4);s.x=s.roamX;s.col=colOf(s.roamX);}
     s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
     s.y = groundAt(s.col) - 6 - s.web * 8;
-    if (s.state === 'build') { s.web = Math.min(1, s.web + dt / 12); if (s.web >= 1) s.state = 'lurk'; }
+    if (s.state === 'build') { s.web = Math.min(1, s.web + dt / (s.large?22:12)); if (s.web >= 1) s.state = 'lurk'; }
     s.huntT=Math.max(0,(s.huntT||0)-dt);
     if(s.strike){
       const st=s.strike;st.t+=dt;
       if(!st.done&&st.t>=.48){
         st.done=true;
         const prey=st.prey;
-        if(s.marked<=0&&!prey.dead&&onSurface(prey)&&Math.hypot(prey.x-st.x,prey.y-st.y)<16&&!ants.some(o=>o!==prey&&!o.dead&&onSurface(o)&&Math.abs(o.x-prey.x)<22)){
+        if(!prey.dead&&onSurface(prey)&&Math.hypot(prey.x-st.x,prey.y-st.y)<(s.large?24:16)){
+          const guards=ants.filter(o=>o!==prey&&!o.dead&&!o.reserveHidden&&o.caste==='sol'&&onSurface(o)&&Math.abs(o.x-prey.x)<22).length;
+          const risk=(s.large?.85:.56)/(1+guards*.22);
+          if(Math.random()<risk){
           prey.dead=true;prey.cause='aranha';s.captures++;addFx('alarm',prey.x,prey.y);
-          if(s.captures===1)toast('A aranha capturou uma formiga isolada. Toque nela para chamar as defensoras.','alert',5,s);
+          toast('A aranha capturou uma formiga. '+s.captures+' baixa(s) nesta teia.','alert',5,s);log('uma formiga foi capturada pela aranha');
+          }
         }
       }
-      if(st.t>=1.25){s.strike=null;s.huntT=rr(8,15);}
-    }else if(s.state==='lurk'&&s.marked<=0&&s.huntT<=0){
+      if(st.t>=1.25){s.strike=null;s.huntT=s.large?rr(4,8):rr(7,12);}
+    }else if(s.state==='lurk'&&s.huntT<=0){
       s.huntT=rr(2,4);
       const [sx,sy]=spiderPos(s);
       const prey=ants.find(a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&onSurface(a)&&Math.hypot(a.x-sx,a.y-sy)<(s.large?64:42)&&a.state!=='climb');
-      if(prey&&!ants.some(o=>o!==prey&&!o.dead&&onSurface(o)&&Math.abs(o.x-prey.x)<22)&&Math.random()<.55)s.strike={prey,x:prey.x,y:prey.y,t:0,done:false};
+      if(prey&&Math.random()<(s.large?.8:.55))s.strike={prey,x:prey.x,y:prey.y,t:0,done:false};
     }
-    if (s.hp < s.max * 0.45) { s.state = 'leave'; s.dir = s.x < nestCol() * CS ? -1 : 1; colony.stats.repelled++; log('as defensoras afastaram uma aranha'); toast('A aranha foi afastada pelas defensoras!', 'good'); }
+    if (s.hp < s.max * (s.large?.22:.30)) { s.state = 'leave'; s.dir = s.x < nestCol() * CS ? -1 : 1; colony.stats.repelled++; log('as defensoras afastaram uma aranha'); toast('A aranha foi afastada pelas defensoras!', 'good'); }
     else if (s.captures >= (s.large?5:3) || s.life <= 0) { s.state = 'leave'; s.dir = Math.random() < 0.5 ? -1 : 1; }
   }
   function drawSpider(g,s,t){
     const gy=groundAt(s.col),px=s.plantX*CS+4,top=gy-26;
-    const cxw=(px+s.col*CS+4)/2,cyw=gy-12;
+    const cxw=(px+s.col*CS+4)/2,cyw=gy-(s.large?21:12),radius=s.large?27:16,vertical=s.large?20:12;
     if(s.web>.02){
-      g.save();g.globalAlpha=.52*s.web;g.strokeStyle='#f1eee5';g.lineWidth=.42;
+      g.save();g.globalAlpha=.72*s.web;g.strokeStyle=s.large?'#e6c98a':'#f1eee5';g.lineWidth=s.large?.65:.52;
       // Fios radiais e espiral irregular, ancorados à planta e ao solo.
       g.beginPath();g.moveTo(cxw,cyw);g.lineTo(px,top);
       g.moveTo(cxw,cyw);g.lineTo(px,gy-6);
       g.moveTo(cxw,cyw);g.lineTo(s.col*CS+4+(s.col>s.plantX?8:-8),gy);
       g.moveTo(cxw,cyw);g.lineTo(s.col*CS+4,gy);
-      for(let k=0;k<8;k++){const a=k*TAU/8;g.moveTo(cxw,cyw);g.lineTo(cxw+Math.cos(a)*11*s.web,cyw+Math.sin(a)*9*s.web);}g.stroke();
-      g.beginPath();for(let j=2.5;j<11*s.web;j+=2.3){for(let k=0;k<=8;k++){const a=k*TAU/8,rad=j*(1+.045*Math.sin(k*5+s.col));const x=cxw+Math.cos(a)*rad,y=cyw+Math.sin(a)*rad*.8;if(k===0)g.moveTo(x,y);else g.lineTo(x,y);}}g.stroke();g.restore();
+      for(let k=0;k<12;k++){const a=k*TAU/12;g.moveTo(cxw,cyw);g.lineTo(cxw+Math.cos(a)*radius*s.web,cyw+Math.sin(a)*vertical*s.web);}g.stroke();
+      g.beginPath();for(let j=3;j<=radius*s.web;j+=s.large?3.3:2.6){for(let k=0;k<=12;k++){const a=k*TAU/12,rad=j*(1+.045*Math.sin(k*5+s.col));const x=cxw+Math.cos(a)*rad,y=cyw+Math.sin(a)*rad*vertical/radius;if(k===0)g.moveTo(x,y);else g.lineTo(x,y);}}g.stroke();g.restore();
     }
-    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider*(s.large?2.5:1);
+    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider*(s.large?3.2:1.45);
     const active=s.large||s.state==='leave'||s.state==='build'||s.marked>0||!!s.strike;
     const phase=t*(s.state==='leave'||s.strike?19:8),amp=active?1:.13;
     g.save();g.globalAlpha*=clamp((8-(s.exitT||0))/2,0,1);g.translate(sx,sy);g.scale(size,size);
@@ -1461,7 +1464,7 @@ const ECO = (() => {
   //  INTERAÇÃO (prioridade sobre a ferramenta selecionada)
   // =====================================================================
   function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
-  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const gy=groundAt(s.col),x=s.large?(s.roamX??s.x):(s.plantX*CS+4+s.col*CS+4)/2,y=s.large?gy-5:gy-12+(s.fight||0)*9;if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
+  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const gy=groundAt(s.col),x=(s.plantX*CS+4+s.col*CS+4)/2,y=gy-(s.large?21:12)+(s.fight||0)*(s.large?17:9);if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
   function branchHit(b, x, y, r) {
     if (b.state !== 'rest' || !b.cells.length) return false;
     let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
@@ -1470,7 +1473,7 @@ const ECO = (() => {
   }
   function entityAt(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
-    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?2.5:1)) return s; }
+    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.2:1.45)) return s; }
     for (const b of branches) if (branchHit(b, x, y, r)) return b;
     for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
     for (const s of swarms) if (Math.abs(s.x - x) < r + 24 && Math.abs(groundAt(s.col) - 14 - y) < r + 16) return s;
@@ -1600,6 +1603,7 @@ const ECO = (() => {
   }
 
   // ---------- multiplicadores usados pela simulação ----------
+  const webSlow=a=>{if(!onSurface(a))return 1;for(const s of spiders){if(s.state==='leave'||s.web<.35)continue;const x=(s.plantX+s.col)*CS*.5+4,gy=groundAt(s.col),r=(s.large?27:16)*s.web;if(Math.abs(a.x-x)<r&&Math.abs(a.y-gy)<12)return s.large?.46:.70;}return 1;};
   const growthMult = p => {
     const c = C || climate();
     let m = c.growth;
@@ -1689,7 +1693,7 @@ const ECO = (() => {
     try {
       worms = (d.worms || []).map(([x, y, h, hp, state, life,dug=0,blocked=0]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(5.5, 8), pts: [], life, hp: Math.max(1,hp), max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true,dug:clamp(Number(dug)||0,0,30),blocked:clamp(Number(blocked)||0,0,3) }));
       hoppers = (d.hoppers || []).map(([kind, x, life,hp,meals,leaving]) => ({ kind, x: x + off * CS, y: groundAt(colOf(x+off*CS))-1, vx: 0, vy: 0, air: false, dir: x+off*CS<WW/2?-1:1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: !!leaving, foodT:rr(2,5),meals:clamp(Number(meals)||0,0,3),hp:clamp(Number(hp)||(kind==='gafanhoto'?7:5.5),.1,kind==='gafanhoto'?7:5.5),max:kind==='gafanhoto'?7:5.5,marked:0,dmg:0 }));
-      spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life,large=0,x]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: Number.isFinite(x)?x+off*CS:(col+off)*CS+4, y: 0, hp, max: large?26:5, large:!!large,state: large||web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: large?1.5:0.5 }));
+      spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life,large=0,x]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: Number.isFinite(x)?x+off*CS:(col+off)*CS+4, y: 0, hp:Math.max(.1,Math.min(large?36:9,hp)), max: large?36:9, large:!!large,state: web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: large?1.5:0.5 }));
       branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
         const b = { kind: 'branch', x0: x0 + off, len, hp, max, state: 'rest', fy: 0, ang: 0, cells: cells.map(mapI), blocks: !!blocks, field: null, fv: -1, auto: !!auto, called: !!called, t: 20, seed: Math.random() * 10, life, n0: n0 || cells.length };
         b.ry = restTop(b) * CS;
@@ -1734,14 +1738,14 @@ const ECO = (() => {
 
   return {
     seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes,
-    choreAI, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
+    choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI,
     eventMarkers:()=>{
       const marks=branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>{
         const cols=b.cells.map(cx);
         return {item:b,x:(Math.min(...cols)+Math.max(...cols)+1)*CS/2,y:(b.ry??restTop(b)*CS)-5,label:'Galho',icon:'branch',priority:b.blocks?4:2};
       });
-      for(const s of spiders)if(s.state!=='leave'){const [x,y]=spiderPos(s);marks.push({item:s,x,y,label:s.large?'Aranha-lobo':'Aranha',icon:'spider',priority:s.large?4:3});}
+      for(const s of spiders)if(s.state!=='leave'){const [x,y]=spiderPos(s);marks.push({item:s,x,y,label:s.large?'Aranha-de-teia-dourada':'Aranha',icon:'spider',priority:s.large?4:3});}
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(s.life>1.2)marks.push({item:s,x:s.x,y:groundAt(s.col)-14,label:'Moscas',icon:'fly',priority:2});
@@ -1768,7 +1772,7 @@ function addCarcass(col, kind, defeated=false) {
 }
 // velocidade das formigas afetada pelo ambiente
 function ecoSpeed(a) {
-  let m = 1;
+  let m = ECO.webSlow(a);
   if (colony.windPow > 0.5 && (a.carry === 'leaf' || a.carry === 'petal') && world.cell[a.ci] === AIR) m *= 1 - (colony.windPow - 0.5) * 0.8;
   if (colony.stormSoon && a.job === 'forage') m *= 1.3;
   return m;
