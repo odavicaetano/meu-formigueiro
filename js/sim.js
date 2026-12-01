@@ -27,6 +27,7 @@ const trail = new Float32Array(GW);  // feromônio de trilha na superfície
 function resetColony() {
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
+    lifeBalanceVersion:2,
     time: DAY * 0.3, moist: 62, leaves: 0, waste: 0, trash: 0, reserve: 0,
     rain: 0, rainTarget: 0, rainLeft: 0, nextRain: DAY * 1.6, nextRaid: DAY * 4.2, nextBird: DAY * 1.2,
     raid: null, starveT: 0, born: 0, deaths: 0, lostBrood: 0, revoadas: 0, raidsWon: 0, birdsScared: 0,
@@ -1275,7 +1276,7 @@ function updateBrood(dt) {
       if (b.t > T.pupa && ants.length < cap) { b.dead = true; emerge(b); }
     }
   }
-  brood = brood.filter(b => !b.dead);
+  if(brood.some(b=>b.dead))brood=brood.filter(b=>!b.dead);
 }
 function emerge(b) {
   const counts=populationIndex(),{workers,sol,mins}=counts;
@@ -1518,7 +1519,7 @@ function simStep(dt) {
     dropCarc(a);
     if (a === queen) onQueenDeath();
   }
-  if (before) ants = ants.filter(a => !a.dead);
+  if (before&&ants.some(a=>a.dead)) ants = ants.filter(a => !a.dead);
   invaders = invaders.filter(v => !v.dead);
   recoverColony(dt);
   // crias órfãs de carregadoras mortas
