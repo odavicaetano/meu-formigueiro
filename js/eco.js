@@ -549,44 +549,73 @@ const ECO = (() => {
     log(large?'uma aranha-de-teia-dourada apareceu perto da trilha':'uma aranha montou teia perto da trilha');
     return true;
   }
+  function webGeometry(s){
+    const gy=groundAt(s.col);
+    return {x:(s.plantX+s.col)*CS*.5+4,gy,y:gy-(s.large?23:14),rx:s.large?32:19,ry:s.large?25:16};
+  }
+  function freeSpiderPrey(s,rec,rescued=false){
+    const a=rec.ant;if(a?.webTrap===s){a.webTrap=null;a.webSafeUntil=colony.time+12;a.wp=false;}
+    if(rescued&&!a.dead){addFx('sparkle',a.x,a.y,1.2);log('uma formiga foi libertada da teia');toast('Uma formiga foi resgatada da teia!','good',4,s);}
+  }
+  function releaseSpiderWeb(s){for(const rec of s.traps||[])freeSpiderPrey(s,rec,false);s.traps=[];s.strike=null;}
+  function spiderTrapStep(s,dt){
+    if(!s.traps)s.traps=[];
+    // Reata vítimas de saves após a população adulta ser carregada.
+    if(s.savedTraps){
+      for(const row of s.savedTraps){const a=ants.find(a=>!a.dead&&a.name===row[0]&&a.caste!=='queen'&&!a.reserveHidden&&!a.webTrap);
+        if(!a||!onSurface(a))continue;
+        a.webTrap=s;a.wp=false;
+        s.traps.push({ant:a,left:clamp(Number(row[1])||1,1,s.large?13:10),rescue:clamp(Number(row[2])||0,0,6)});
+      }s.savedTraps=null;
+    }
+    const g=webGeometry(s);
+    for(let i=s.traps.length-1;i>=0;i--){
+      const rec=s.traps[i],a=rec.ant;
+      if(!a||a.dead||!ants.includes(a)||!onSurface(a)){freeSpiderPrey(s,rec);s.traps.splice(i,1);continue;}
+      const help=ants.filter(o=>o!==a&&!o.dead&&!o.reserveHidden&&!o.webTrap&&o.caste!=='queen'&&!o.carry&&onSurface(o)&&Math.hypot(o.x-a.x,o.y-a.y)<(s.large?23:17));
+      const guards=help.filter(o=>o.caste==='sol').length,workers=help.length-guards;
+      rec.rescue=Math.max(0,rec.rescue+dt*(Math.min(3,guards)*.9+Math.min(4,workers)*.38-(help.length?0:.18)));
+      if(rec.rescue>=(s.large?5.2:2.8)){freeSpiderPrey(s,rec,true);s.traps.splice(i,1);continue;}
+      rec.left-=dt;
+      if(rec.left<=1.2&&!s.strike)s.strike={prey:a,x:a.x,y:a.y,t:0,done:false};
+      if(rec.left<=0){a.dead=true;a.cause='aranha';s.captures++;addFx('alarm',a.x,a.y);freeSpiderPrey(s,rec);s.traps.splice(i,1);
+        log('uma formiga não foi resgatada da teia');toast('Uma formiga foi capturada pela aranha. '+s.captures+' baixa(s) nesta teia.','alert',5,s);}
+    }
+    if(s.web<.65||s.traps.length>=(s.large?2:1)||s.hp<=0)return;
+    s.trapCheck=(s.trapCheck||0)-dt;if(s.trapCheck>0)return;s.trapCheck=.6;
+    const prey=ants.filter(a=>!a.dead&&!a.reserveHidden&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&a.caste!=='queen'&&onSurface(a)&&!['climb','down','cut','landing'].includes(a.state)&&(a.webSafeUntil||0)<=colony.time&&Math.abs(a.x-g.x)<g.rx*s.web&&Math.abs(a.y-groundAt(colOf(a.x)))<9);
+    if(!prey.length)return;
+    // Não captura todas as formigas que passam: risco aumenta na teia grande.
+    const a=pick(prey),prob=(s.large?.38:.23)*(a.caste==='sol'?.55:1);
+    if(Math.random()>=prob)return;
+    if(a.hitchRider)detachHitch(a.hitchRider);
+    a.webTrap=s;a.wp=false;a.moving=false;a.turning=false;a.lastStepAt=-Infinity;
+    s.traps.push({ant:a,left:s.large?13:10,rescue:0});
+    addFx('alarm',a.x,a.y);toast('Uma formiga ficou presa na teia! Toque na aranha para chamar as defensoras.','alert',5,s);
+  }
   function updateSpider(s, dt) {
     s.t += dt; s.life -= dt;
     if (s.state === 'leave') {
+      releaseSpiderWeb(s);
       s.x += s.dir * 34 * dt; s.y = groundAt(colOf(s.x)) - 2; s.web = Math.max(0, s.web - dt * 0.3);
       s.exitT=(s.exitT||0)+dt;if(s.exitT>8)s.gone=true;
       return;
     }
     s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
     s.y = groundAt(s.col) - 6 - s.web * 8;
-    if (s.state === 'build') { s.web = Math.min(1, s.web + dt / (s.large?22:12)); if (s.web >= 1) s.state = 'lurk'; }
-    s.huntT=Math.max(0,(s.huntT||0)-dt);
-    if(s.strike){
-      const st=s.strike;st.t+=dt;
-      if(!st.done&&st.t>=.48){
-        st.done=true;
-        const prey=st.prey;
-        if(!prey.dead&&onSurface(prey)&&Math.hypot(prey.x-st.x,prey.y-st.y)<(s.large?24:16)){
-          const guards=ants.filter(o=>o!==prey&&!o.dead&&!o.reserveHidden&&o.caste==='sol'&&onSurface(o)&&Math.abs(o.x-prey.x)<22).length;
-          const risk=(s.large?.85:.56)/(1+guards*.22);
-          if(Math.random()<risk){
-          prey.dead=true;prey.cause='aranha';s.captures++;addFx('alarm',prey.x,prey.y);
-          toast('A aranha capturou uma formiga. '+s.captures+' baixa(s) nesta teia.','alert',5,s);log('uma formiga foi capturada pela aranha');
-          }
-        }
-      }
-      if(st.t>=1.25){s.strike=null;s.huntT=s.large?rr(4,8):rr(7,12);}
-    }else if(s.state==='lurk'&&s.huntT<=0){
-      s.huntT=rr(2,4);
-      const [sx,sy]=spiderPos(s);
-      const prey=ants.find(a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&onSurface(a)&&Math.hypot(a.x-sx,a.y-sy)<(s.large?64:42)&&a.state!=='climb');
-      if(prey&&Math.random()<(s.large?.8:.55))s.strike={prey,x:prey.x,y:prey.y,t:0,done:false};
+    if(s.hp<s.max*(s.large?.22:.30)||s.captures>=(s.large?5:3)||s.life<=0){
+      const repelled=s.hp<s.max*(s.large?.22:.30);
+      const [x,y]=spiderPos(s);s.x=x;s.y=y;s.state='leave';s.dir=x<nestCol()*CS?-1:1;
+      if(repelled){colony.stats.repelled++;log('as defensoras afastaram uma aranha');toast('A aranha foi afastada pelas defensoras!','good');}
+      for(const rec of s.traps||[])freeSpiderPrey(s,rec,repelled);s.traps=[];s.strike=null;return;
     }
-    if (s.hp < s.max * (s.large?.22:.30)) { s.state = 'leave'; s.dir = s.x < nestCol() * CS ? -1 : 1; colony.stats.repelled++; log('as defensoras afastaram uma aranha'); toast('A aranha foi afastada pelas defensoras!', 'good'); }
-    else if (s.captures >= (s.large?5:3) || s.life <= 0) { s.state = 'leave'; s.dir = Math.random() < 0.5 ? -1 : 1; }
+    if(s.state==='build'){s.web=Math.min(1,s.web+dt/(s.large?22:12));if(s.web>=1)s.state='lurk';}
+    if(s.strike){s.strike.t+=dt;if(s.strike.t>=1.25)s.strike=null;}
+    spiderTrapStep(s,dt);
   }
   function drawSpider(g,s,t){
-    const gy=groundAt(s.col),px=s.plantX*CS+4,top=gy-(s.large?48:30);
-    const cxw=(px+s.col*CS+4)/2,cyw=gy-(s.large?21:12),radius=s.large?27:16,vertical=s.large?20:12;
+    const geom=webGeometry(s),gy=geom.gy,px=s.plantX*CS+4,top=gy-(s.large?53:34);
+    const cxw=geom.x,cyw=geom.y,radius=geom.rx,vertical=geom.ry;
     if(s.web>.02){
       g.save();g.globalAlpha=.72*s.web;g.strokeStyle=s.large?'#e6c98a':'#f1eee5';g.lineWidth=s.large?.65:.52;
       // Fios radiais e espiral irregular, ancorados à planta e ao solo.
@@ -597,7 +626,10 @@ const ECO = (() => {
       for(let k=0;k<12;k++){const a=k*TAU/12;g.moveTo(cxw,cyw);g.lineTo(cxw+Math.cos(a)*radius*s.web,cyw+Math.sin(a)*vertical*s.web);}g.stroke();
       g.beginPath();for(let j=3;j<=radius*s.web;j+=s.large?3.3:2.6){for(let k=0;k<=12;k++){const a=k*TAU/12,rad=j*(1+.045*Math.sin(k*5+s.col));const x=cxw+Math.cos(a)*rad,y=cyw+Math.sin(a)*rad*vertical/radius;if(k===0)g.moveTo(x,y);else g.lineTo(x,y);}}g.stroke();g.restore();
     }
-    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider*(s.large?3.2:1.45);
+    for(const rec of s.traps||[]){const a=rec.ant;if(!a||a.dead)continue;g.save();g.translate(a.x,a.y-2);g.strokeStyle=s.large?'#e8d19b':'#eee9dc';g.globalAlpha=.8;g.lineWidth=.55;
+      for(let j=0;j<4;j++){g.beginPath();g.moveTo(-7,-4+j*2);g.quadraticCurveTo(0,3-j*1.3,7,3-j*2);g.stroke();}
+      g.beginPath();g.moveTo(0,-2);g.lineTo(cxw-a.x,cyw-a.y+2);g.stroke();g.restore();}
+    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider*(s.large?3.35:1.6);
     const active=s.large||s.state==='leave'||s.state==='build'||s.marked>0||!!s.strike;
     const phase=t*(s.state==='leave'||s.strike?19:8),amp=active?1:.13;
     g.save();g.globalAlpha*=clamp((8-(s.exitT||0))/2,0,1);g.translate(sx,sy);g.scale(size,size);
@@ -1465,7 +1497,7 @@ const ECO = (() => {
   //  INTERAÇÃO (prioridade sobre a ferramenta selecionada)
   // =====================================================================
   function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
-  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const gy=groundAt(s.col),x=(s.plantX*CS+4+s.col*CS+4)/2,y=gy-(s.large?21:12)+(s.fight||0)*(s.large?17:9);if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
+  function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const geom=webGeometry(s),x=geom.x,y=geom.y+(s.fight||0)*(s.large?19:11);if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
   function branchHit(b, x, y, r) {
     if (b.state !== 'rest' || !b.cells.length) return false;
     let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
@@ -1474,7 +1506,7 @@ const ECO = (() => {
   }
   function entityAt(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
-    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.2:1.45)) return s; }
+    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.35:1.6)) return s; }
     for (const b of branches) if (branchHit(b, x, y, r)) return b;
     for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
     for (const s of swarms) if (Math.abs(s.x - x) < r + 24 && Math.abs(groundAt(s.col) - 14 - y) < r + 16) return s;
@@ -1604,7 +1636,7 @@ const ECO = (() => {
   }
 
   // ---------- multiplicadores usados pela simulação ----------
-  const webSlow=a=>{if(!onSurface(a))return 1;for(const s of spiders){if(s.state==='leave'||s.web<.35)continue;const x=(s.plantX+s.col)*CS*.5+4,gy=groundAt(s.col),r=(s.large?27:16)*s.web;if(Math.abs(a.x-x)<r&&Math.abs(a.y-gy)<12)return s.large?.46:.70;}return 1;};
+  const webSlow=a=>{if(!onSurface(a))return 1;for(const s of spiders){if(s.state==='leave'||s.web<.35)continue;const g=webGeometry(s),x=g.x,gy=g.gy,r=g.rx*s.web;if(Math.abs(a.x-x)<r&&Math.abs(a.y-gy)<12)return s.large?.46:.70;}return 1;};
   const growthMult = p => {
     const c = C || climate();
     let m = c.growth;
@@ -1674,6 +1706,7 @@ const ECO = (() => {
       worms: worms.filter(w => w.state !== 'gone').map(w => [Math.round(w.x), Math.round(w.y), +w.h.toFixed(2), w.hp, w.state, Math.round(w.life),w.dug||0,w.blocked||0]),
       hoppers: hoppers.filter(h=>!h.gone).map(h => [h.kind, Math.round(h.x), Math.round(h.life),h.hp??h.max??5.5,h.meals||0,h.leaving?1:0]),
       spiders: spiders.filter(s => s.state !== 'leave').map(s => [s.col, s.plantX, +s.hp.toFixed(1), +s.web.toFixed(2), s.captures, Math.round(s.life),s.large?1:0,Math.round(s.roamX??s.x)]),
+      spiderTraps:spiders.filter(s=>s.state!=='leave').flatMap(s=>(s.traps||[]).filter(r=>r.ant&&!r.ant.dead).map(r=>[s.col,r.ant.name,Math.max(0,r.left),Math.max(0,r.rescue)])),
       branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
       swarms: swarms.map(s => [Math.round(s.x), Math.round(s.life)]),
@@ -1695,6 +1728,7 @@ const ECO = (() => {
       worms = (d.worms || []).map(([x, y, h, hp, state, life,dug=0,blocked=0]) => ({ kind: 'worm', x: x + off * CS, y, h, spd: rr(5.5, 8), pts: [], life, hp: Math.max(1,hp), max: 14, state, tgt: null, paintD: 0, alpha: 1, marked: 0, ci: cellAt(x + off * CS, y), dmg: 0, seen: true,dug:clamp(Number(dug)||0,0,30),blocked:clamp(Number(blocked)||0,0,3) }));
       hoppers = (d.hoppers || []).map(([kind, x, life,hp,meals,leaving]) => ({ kind, x: x + off * CS, y: groundAt(colOf(x+off*CS))-1, vx: 0, vy: 0, air: false, dir: x+off*CS<WW/2?-1:1, jumpT: rr(1, 4), life, t: 0, chirpT: rr(2, 6), leaving: !!leaving, foodT:rr(2,5),meals:clamp(Number(meals)||0,0,3),hp:clamp(Number(hp)||(kind==='gafanhoto'?7:5.5),.1,kind==='gafanhoto'?7:5.5),max:kind==='gafanhoto'?7:5.5,marked:0,dmg:0 }));
       spiders = (d.spiders || []).map(([col, plantX, hp, web, captures, life,large=0,x]) => ({ kind: 'spider', col: col + off, plantX: plantX + off, x: Number.isFinite(x)?x+off*CS:(col+off)*CS+4, y: 0, hp:Math.max(.1,Math.min(large?36:9,hp)), max: large?36:9, large:!!large,state: web >= 1 ? 'lurk' : 'build', web, captures, life, t: 0, marked: 0, dir: 1, ci: 0, dmg: large?1.5:0.5 }));
+      for(const s of spiders)s.savedTraps=(Array.isArray(d.spiderTraps)?d.spiderTraps:[]).filter(r=>Array.isArray(r)&&r[0]+off===s.col&&typeof r[1]==='string'&&Number.isFinite(r[2])&&Number.isFinite(r[3])).slice(0,s.large?2:1).map(r=>r.slice(1));
       branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
         const b = { kind: 'branch', x0: x0 + off, len, hp, max, state: 'rest', fy: 0, ang: 0, cells: cells.map(mapI), blocks: !!blocks, field: null, fv: -1, auto: !!auto, called: !!called, t: 20, seed: Math.random() * 10, life, n0: n0 || cells.length };
         b.ry = restTop(b) * CS;
