@@ -217,7 +217,7 @@ function rebuildFields() {
 }
 // câmaras = grupos conectados de células escavadas do mesmo tipo; cada uma ganha seu próprio campo
 const chamberFieldPool = [];
-const MAX_CHAMBERS = 48;
+const MAX_CHAMBERS = 96; // mais câmaras independentes para colônias maduras
 function rebuildChambers() {
   const at = world.chamberAt, room = world.room, cell = world.cell;
   at.fill(-1);
