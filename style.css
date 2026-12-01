@@ -1401,3 +1401,20 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #sheet .task-row.task-suggested{padding:10px 8px;margin:4px 0;background:rgba(207,169,101,.12);border:1px solid #c6a475;border-radius:11px}
 #sheet .task-row .dots button.task-next{outline:2px solid var(--accent);outline-offset:-2px;background:#f6e8d1;color:var(--accent-dark);font-weight:800}
 @media(max-width:360px){#sheet .task-row.task-suggested{padding:8px 5px}#sheet .task-row .dots{gap:3px}#sheet .task-row .dots button{width:27px}}
+
+/* Inspeção ecológica: um painel curto com a mesma linguagem visual do ninho. */
+#sheet .plant-ecology{display:flex;flex-direction:column;gap:10px}
+#sheet .plant-ecology-head{display:flex;align-items:center;gap:11px;padding-right:36px;margin-bottom:4px}
+#sheet .plant-ecology-head h2{margin:0;font-size:20px}
+#sheet .plant-ecology-head p{margin:3px 0 0}
+#sheet .plant-ecology-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;background:#e3e9d3;color:#657c48;border:1px solid #c4cea8;border-radius:12px}
+#sheet .plant-ecology-icon svg{width:26px;height:26px}
+#sheet .plant-ecology-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--ink)}
+#sheet .plant-ecology progress{width:100%;height:7px;border:0;border-radius:8px;overflow:hidden;background:#d9cdb6;accent-color:#829954}
+#sheet .plant-ecology progress::-webkit-progress-bar{background:#d9cdb6;border-radius:8px}
+#sheet .plant-ecology progress::-webkit-progress-value{background:#829954;border-radius:8px}
+#sheet .plant-ecology progress::-moz-progress-bar{background:#829954;border-radius:8px}
+#sheet .plant-attract{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:43px;padding:8px 12px;margin-top:4px;border:1px solid #a6b38b;border-radius:12px;background:#e0e6cd;color:#4d6536;font-weight:700;font-size:13px;box-shadow:none}
+#sheet .plant-attract svg{width:21px;height:21px;flex:none}
+#sheet .plant-attract:disabled{opacity:.65;cursor:default}
+#sheet .plant-ecology>.small-note{margin:0;line-height:1.4}
