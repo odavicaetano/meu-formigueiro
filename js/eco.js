@@ -752,7 +752,7 @@ const ECO = (() => {
         const L=p.leaves[i],n=p.aphids[i]||0;if(!n)continue;
         if(L.hp<.12||L.petal){p.aphids[i]=0;continue;}
         // Fração pequena de seiva; plantas não morrem de uma infestação.
-        L.hp=Math.max(.24,L.hp-n*.00038*dt);if(L.regrow===undefined)L.regrow=0;
+        L.hp=Math.max(Math.min(.24,L.hp),L.hp-n*.00038*dt);if(L.regrow===undefined)L.regrow=0;
         if(colony.rain>.65&&Math.random()<dt*.025)p.aphids[i]=Math.max(0,n-1);
       }
       if(!aphidCount(p)){finishAphids(p);continue;}
@@ -782,7 +782,7 @@ const ECO = (() => {
     if(l.state==='fly'){
       l.flight+=dt;const u=clamp(l.flight/l.flightDur,0,1),v=u*u*(3-2*u);
       l.dir=q.x>=l.x?1:-1;l.x=lerp(l.fromX,q.x,v);l.y=lerp(l.fromY,q.y,v)-Math.sin(u*Math.PI)*22;
-      if(u>=1){l.state='walk';l.biteT=1;l.idleT=0;if(aphidCount(l.p)>0){toast('Uma joaninha encontrou os pulgões.','',4,l);unlockFact('controlebiologico',false);}}
+      if(u>=1){l.state='walk';l.biteT=1;l.idleT=0;if(aphidCount(l.p)>0&&l.notifiedPlant!==l.p){l.notifiedPlant=l.p;toast('Uma joaninha encontrou os pulgões.','',4,l,'ladybug');unlockFact('controlebiologico',false);}}
       return;
     }
     const n=l.p.aphids?.[l.li]||0;
@@ -1394,7 +1394,7 @@ const ECO = (() => {
       p.aphidBirth=clamp(Number(birth)||15,0,30);p.aphidEaten=clamp(Number(eaten)||0,0,1000);p.attractUntil=Number(until)||0;p.attractCooldown=Number(cd)||0;p.attractCheck=Number(check)||0;p.aphidSafeUntil=Number(safe)||0;p.ladyT=clamp(Number(lady)||0,0,DAY);
     }
     for(const row of (Array.isArray(d?.ladybugs)?d.ladybugs:[]).slice(0,3)){
-      if(!Array.isArray(row))continue;const [x,li,life]=row,p=plants.find(p=>p.x===x+off),q=ladyPoint(p,li);if(!q||!(life>0))continue;
+      if(!Array.isArray(row))continue;const [x,li,life]=row,p=plants.find(p=>p.x===x+off),q=ladyPoint(p,li);if(!q||!Number.isFinite(life)||!(life>0))continue;
       ladybugs.push({kind:'ladybug',p,li,x:q.x,y:q.y,t:0,life:Math.min(DAY*2,life),biteT:1,state:'walk',dir:1});
     }
   }
