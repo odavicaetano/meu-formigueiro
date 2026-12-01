@@ -287,6 +287,7 @@ function loadGame(str) {
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
+  ECO.loadPlantEcology(data.eco,off);
   piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: k===2?'semente':'fruta' } : { x: x + off, n }));
   carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
@@ -562,7 +563,7 @@ const EVENT_GLYPHS={
   spider:'<ellipse cx="12" cy="14" rx="3.8" ry="5"/><circle cx="12" cy="7.5" r="2"/><path d="m9 10-4-5-2 2m12 3 4-5 2 2M8 13l-5-2m13 2 5-2M8 16l-5 3m13-3 5 3M10 18l-3 4m7-4 3 4"/>',
   pit:'<path d="M3 6h18L12 20 3 6zM7 10h10M9 14h6"/>',
   worm:'<path d="M3 17c0-5 3-9 6-9 5 0 3 8 7 8 3 0 5-4 5-8" stroke-width="3"/><path d="m7 9 2 2m5 3 2-1"/>',
-  ladybug:'<circle cx="12" cy="13" r="7"/><path d="M12 6V20M9 6V4h6v2M6 10l-3-2m3 7-3 2m15-7 3-2m-3 7 3 2"/><circle cx="9" cy="11" r=".8"/><circle cx="15" cy="11" r=".8"/><circle cx="9" cy="16" r=".8"/><circle cx="15" cy="16" r=".8"/>',
+  ladybug:'<path d="M5.1 12.2C5.1 7.6 8 5.5 12 5.5s6.9 2.1 6.9 6.7v2.3c0 4.3-3.1 6.5-6.9 6.5s-6.9-2.2-6.9-6.5Z M12 6v15M9 5.6C9 2.4 15 2.4 15 5.6M5.5 10 3 8m2 6H2.5m3.2 3.4L3.5 20M18.5 10 21 8m-2 6h2.5m-3.2 3.4 2.2 2.6"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="10.7" r="1.25"/><circle cx="15.5" cy="10.7" r="1.25"/><circle cx="8.4" cy="15.6" r="1.25"/><circle cx="15.6" cy="15.6" r="1.25"/><circle cx="12" cy="7.9" r=".9"/></g>',
   fly:'<ellipse cx="12" cy="14" rx="2.4" ry="5"/><circle cx="12" cy="7" r="2"/><path d="M10 11C3 4 1 10 5 14l5 2m4-5c7-7 9-1 5 3l-5 2M10 18l-4 3m8-3 4 3"/>',
   leaf:'<path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l12-12"/>',
   fruit:'<path d="M12 7c-5-3-9 0-8 5 1 6 5 9 8 6 3 3 7 0 8-6 1-5-3-8-8-5ZM12 7c0-3 2-5 5-5"/>'
@@ -705,7 +706,7 @@ function drawThreatReticle(){
 }
 function navigateToEvent(m,prioritize=false){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
-  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();if(m.plant)selectTool('hand');S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.plant?Math.max(cam.z,1.8):m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   if(prioritize&&m.food&&(carcasses.includes(m.item)||piles.includes(m.item)))prioritizeFood(m.item);
   // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
@@ -1089,6 +1090,9 @@ function registerHandTap(w,now,sc){
 function onTap(w) {
   if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
   if (S.tool !== 'hand') return;
+  // Plantas infestadas ganham inspeção contextual, sem uma ferramenta nova.
+  const plant=ECO.plantAt(w,Math.min(10,12/scale()));
+  if(plant&&ECO.attractionInfo(plant).count>0){resetHandTaps();hideInspect();openPlantEcology(plant);return;}
   // selecionar formiga
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
@@ -1100,6 +1104,25 @@ function onTap(w) {
   else {const i=cellAt(w.x,w.y),r=world.room[i];if(r&&world.cell[i]===DUG)toast(`<b>${ROOMS[r].name}</b> · ${ROOMS[r].tip}`);}
 }
 // Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
+function openPlantEcology(p){
+  if(!plants.includes(p))return;
+  const d=ECO.attractionInfo(p),names={arbusto:'Arbusto',muda:'Muda',flor:'Planta florida',arvore:'Árvore',capim:'Capim'};
+  const title=names[p.kind]||'Planta',busy=d.cooldown>0;
+  const status=d.count?'Infestação de pulgões':'Planta saudável';
+  const note=d.active?'Ambiente preparado. As joaninhas podem visitar a planta naturalmente.':busy?'A planta precisa de um intervalo antes de uma nova preparação.':'Favoreça uma visita natural, sem convocar insetos instantaneamente.';
+  if(!S.paused){S.paused=true;S.modalPaused=true;}
+  openModal(`<div class="plant-ecology"><div class="plant-ecology-head"><span class="plant-ecology-icon">${eventGlyph('leaf')}</span><div><h2>${esc(title)}</h2><p class="small-note">${status}</p></div></div>
+    <div class="plant-ecology-row"><span>Saúde das folhas</span><b>${d.health}%</b></div>
+    <progress aria-label="Saúde das folhas" max="100" value="${d.health}"></progress>
+    <div class="plant-ecology-row"><span>Pulgões</span><b>${d.count}</b></div>
+    <div class="plant-ecology-row"><span>Joaninhas visitantes</span><b>${d.visitors}</b></div>
+    <button class="plant-attract" id="plantAttract" ${!d.count||busy?'disabled':''}>${eventGlyph('ladybug')}<span>${d.active?'Aguardando visita':busy?'Atração em recarga':'Atrair joaninhas'}</span></button>
+    <p class="small-note">${esc(note)}${busy&&!d.active?' Disponível em '+Math.ceil(d.cooldown)+' s de jogo.':''}</p></div>
+    <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`,()=>{
+      $('plantAttract').onclick=()=>{if(ECO.attractLadybugs(p)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');openPlantEcology(p);}};
+      $('mClose').onclick=closeModal;
+    });
+}
 function pulseTool(id, cls) {
   const b = $('tool-' + id); if (!b) return;
   b.classList.remove(cls); void b.offsetWidth; b.classList.add(cls);
@@ -1918,6 +1941,7 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
 }
 function eventToastIcon(kind,iconKey){
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
+  if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';
   const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
   return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
