@@ -306,11 +306,11 @@ function reproductiveAt(sex,i,name=null){
   a.feedAt=colony.time+rr(5,15);a.h=rr(-Math.PI,Math.PI);a.wings=true;
   reproductives.push(a);return a;
 }
-function reproductiveReady(){return reproductives.length>0&&!colony.reproFlight&&reproductives.every(a=>a.state==='ready')&&reproductives.some(a=>a.sex==='M')&&reproductives.some(a=>a.sex==='F')&&exitOptions().length>0;}
+function reproductiveReady(){return reproductives.length>0&&!colony.reproFlight&&reproductives.every(a=>a.state==='ready')&&reproductives.some(a=>a.sex==='M')&&reproductives.some(a=>a.sex==='F')&&exitOptions().length>0&&reproductives.every(a=>world.fields.out[a.ci]!==UNREACH);}
 function reproductiveStep(dt){
   if(!colony.reproFlight&&!colony.founding&&ants.length>=120&&colony.goalsDone.includes('pop120')&&colony.time>=(colony.revoadaT||0)&&colony.time>=(colony.reproNext||0)&&!reproductives.length&&exitOptions().length){
-    const cells=world.stats.nurseryCells?.filter(i=>world.walk[i]&&world.water[i]<.3)||[];
-    const home=cells.length?cells:world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.3);
+    const cells=world.stats.nurseryCells?.filter(i=>world.walk[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH)||[];
+    const home=cells.length?cells:world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH);
     if(home.length&&fungusTotal()>2&&colony.starveT<=0){
       const n=Math.min(18,Math.max(4,Math.floor(ants.length/100)));
       for(let i=0;i<n;i++)reproductiveAt(i%3===0?'F':'M',home[i%home.length]);
@@ -325,6 +325,7 @@ function reproductiveStep(dt){
       a.h=-Math.PI/2+Math.sin(a.flightT*3+a.id)*.25;
       if(a.flightT>=6){a.departed=true;a.gone=true;}continue;
     }
+    if(a.age>a.life){a.gone=true;a.cause='velhice';continue;}
     ensureWalkable(a);if(a.wp&&!world.walk[a.nci])a.wp=false;
     const b=brainOf(a);
     if(colony.time>=a.feedAt){
@@ -366,7 +367,7 @@ function loadReproductives(rows,mapI,off){
   for(const row of rows.slice(0,18)){
     if(!Array.isArray(row)||!['M','F'].includes(row[0])||!Number.isInteger(row[2]))continue;
     const i=mapI(row[2]);if(i<0||i>=NCELL||!world.walk[i])continue;
-    const key=antNameKey(row[1]),name=key&&!usedAntNames.has(key)?row[1]:nextAntName(row[0]==='M');
+    const key=typeof row[1]==='string'&&row[1].length<=120?antNameKey(row[1]):'',name=key&&!usedAntNames.has(key)?row[1]:nextAntName(row[0]==='M');
     usedAntNames.add(antNameKey(name));const a=reproductiveAt(row[0],i,name);
     a.age=clamp(Number(row[3])||0,0,DAY*8);a.readyAt=Number.isFinite(row[4])?row[4]:colony.time+DAY*.25;
     a.state=['maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
