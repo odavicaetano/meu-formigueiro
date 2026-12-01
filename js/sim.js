@@ -233,7 +233,7 @@ function jobDemand() {
     forage: colony.rain > 0.3 ? 0.05 : 1,
     dig: st.plan > 0 && world.fields.dig ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
     garden: st.gardenCells.length ? (0.45 + Math.min(1.4, colony.leaves / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
-    nurse: nest ? Math.min(1.3, 0.1 + brood.length / 8) : 0,
+    nurse: nest ? Math.min(2.2, .12 + brood.length / 10 + brood.filter(b=>!b.dead&&b.type==='larva'&&b.hunger>.55).length*.065) : 0,
   };
 }
 function assignJobs() {
@@ -253,10 +253,17 @@ function assignJobs() {
     let left=n-Object.values(target).reduce((a,b)=>a+b,0);
     ranks.sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact)));
     for(const {k} of ranks)if(left>0&&want[k]>0){target[k]++;left--;}
-    if(n>=2)for(const k of ['forage','garden']){
+    if(n>=2)for(const k of ['forage','garden',...(brood.length&&n>=3?['nurse']:[])]){
       if(!dem[k]||!(w[k]>0)||target[k]>0)continue;
       const donor=Object.keys(target).filter(j=>j!==k&&target[j]>1).sort((a,b)=>target[b]-target[a])[0];
       if(donor){target[donor]--;target[k]++;}
+    }
+    if(brood.length&&w.nurse>0&&dem.nurse>0&&n>=4){
+      const minimum=Math.min(Math.ceil(n*.36),Math.max(1,Math.ceil(brood.length/4)));
+      while(target.nurse<minimum){
+        const donor=['forage','garden','dig'].filter(k=>target[k]>(want[k]>0?1:0)).sort((a,b)=>target[b]-target[a])[0];
+        if(!donor)break;target[donor]--;target.nurse++;
+      }
     }
   }
   // castas preferem tarefas
@@ -264,7 +271,7 @@ function assignJobs() {
   let changes = Math.max(2, (n * 0.12) | 0);
   for (const a of workers) {
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.playerCall || a.carry || a.chore || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
     if (!over) continue;
     for (const k of pref(a)) {
@@ -348,24 +355,38 @@ function dropCarry(a, dt) {
   if (r === 1 || r === 2) { if (a.carry === 'leaf' || a.carry === 'petal') colony.leaves++; a.carry = null; }
 }
 
+function broodCapacity(){
+  const dry=world.chambers.filter(c=>c.type===ROOM_NURSERY&&(!queen||c.field[queen.ci]!==UNREACH)).reduce((n,c)=>n+c.cells.filter(i=>world.walk[i]&&world.water[i]<.3).length,0);
+  const nurses=ants.filter(a=>!a.dead&&a.job==='nurse').length;
+  const space=Math.floor(6+dry*1.5+world.stats.royalCells.length*.25),care=Math.floor(6+nurses*3+ants.length*.30);
+  return {dry,nurses,space,care,cap:Math.max(3,Math.min(space,care))};
+}
 function queenAI(a, dt) {
-  const f = world.fields.r1;
-  if (colony.founding && colony.foundStep < 2) return foundingQueen(a, dt);
-  if (f[a.ci] !== UNREACH && f[a.ci] > 0) { follow(a, dt, f, 1); return; }
-  wander(a, dt * 0.5, ROOM_ROYAL);
-  // postura
-  colony.layT -= dt;
-  const nurses = ants.filter(n => n.job === 'nurse').length;
-  const cap = Math.min(6 + world.stats.nurseryCells.length * 1.2 + world.stats.royalCells.length * 0.3, 5 + nurses * 2.5 + ants.length * 0.25);
-  const food = fungusTotal();
-  if (colony.layT <= 0) {
-    const rate = colony.founding ? 7 : food > 2 ? 3.2 : food > 0.6 ? 6 : 14;
-    colony.layT = rate * rr(0.8, 1.3);
-    if (brood.length < cap && ants.length + brood.length < MAX_ANTS && (food > 0.25 || colony.reserve > 0)) {
-      brood.push(newBrood('egg', a.ci));
-      if (colony.reserve > 0) colony.reserve -= 1;
-    }
+  const f=world.fields.r1;
+  if(colony.founding&&colony.foundStep<2)return foundingQueen(a,dt);
+  colony.layT-=dt;
+  if(f[a.ci]!==UNREACH&&f[a.ci]>0){follow(a,dt,f,1);return;}
+  wander(a,dt*.5,ROOM_ROYAL);
+  if(colony.layT>0)return;
+  const {cap}=broodCapacity(),food=fungusTotal(),healthy=food>Math.max(2,ants.length*.035)&&colony.moist>=22&&colony.moist<=95;
+  const rate=colony.founding?7:healthy?2.35:food>2?3.2:food>.6?5.5:12;
+  colony.layT=rate*rr(.85,1.15);
+  if(brood.length<cap&&ants.length+brood.length<MAX_ANTS&&(food>.25||colony.reserve>0)){
+    brood.push(newBrood('egg',a.ci));
+    if(colony.reserve>0)colony.reserve=Math.max(0,colony.reserve-1);
   }
+}
+function broodGrowthNotice(){
+  if(colony.founding||ants.length<5||colony.time<(colony.broodNoticeT||0))return;
+  const c=broodCapacity(),f=fungusTotal(),n=brood.length;
+  let msg='';
+  if(ants.length+brood.length>=MAX_ANTS)msg='Sua colônia atingiu o limite de população do jogo. As próximas crias reporão as perdas.';
+  else if(!c.dry)msg='As crias precisam de um berçário seco e conectado aos túneis para crescer melhor.';
+  else if(n>=c.space*.82)msg='O berçário está ficando cheio. Amplie-o ou construa outro para acolher mais crias.';
+  else if(f<Math.max(.6,ants.length*.012))msg='A reprodução precisa de alimento. Ofereça folhas e mantenha o jardim de fungos abastecido.';
+  else if(n>=c.care*.85||brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length>Math.max(3,n*.25))msg='As babás estão ocupadas. Aumente a prioridade do cuidado das crias na divisão de tarefas.';
+  if(msg){toast(msg,'',6);colony.broodNoticeT=colony.time+DAY*.85;}
+  else colony.broodNoticeT=colony.time+15;
 }
 function foundingQueen(a, dt) {
   // a içá cava sozinha o primeiro canal e a câmara
@@ -739,11 +760,11 @@ function nurseAI(a, dt) {
   if (st === 'start' || st === 'decide') {
     a.task = null;
     // 1) alimentar larvas com fome
-    const starving = brood.find(b => b.type === 'larva' && b.hunger > 0.9 && !b.feedClaim && !b.carried);
+    const starving = brood.find(b=>!b.dead&&b.type==='larva'&&b.hunger>.85&&!b.feedClaim&&!b.carried&&!b.claim&&world.walk[b.ci]&&travelField(b.ci)?.[a.ci]!==UNREACH);
     if (starving && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { starving.feedClaim = a.id; a.task = { b: starving }; a.state = 'getFood'; return; }
     // 2) ovos fora do berçário -> levar
     if (hasN && f3[a.ci] !== UNREACH) {
-      const loose = brood.find(b => !b.carried && !b.claim && world.room[b.ci] !== ROOM_NURSERY);
+      const loose = brood.find(b=>!b.dead&&!b.carried&&!b.claim&&!b.feedClaim&&world.room[b.ci]!==ROOM_NURSERY&&world.walk[b.ci]&&travelField(b.ci)?.[a.ci]!==UNREACH);
       if (loose) { loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
       // equilibra: tira cria do berçário mais cheio e leva para o mais vazio
       const ns = chambersOf(ROOM_NURSERY, a);
@@ -759,13 +780,13 @@ function nurseAI(a, dt) {
     const wet = brood.find(b => !b.carried && !b.claim && world.water[b.ci] > 0.3);
     if (wet) { wet.claim = a.id; a.task = { b: wet, rescue: true }; a.state = 'fetch'; return; }
     // 3) alimentar larvas famintas
-    const hungry = brood.find(b => b.type === 'larva' && b.hunger > 0.5 && !b.feedClaim);
+    const hungry = brood.find(b=>!b.dead&&b.type==='larva'&&(b.hunger>.45||(b.fed<2&&b.t>16&&b.hunger>.18))&&!b.feedClaim&&!b.carried&&!b.claim&&world.walk[b.ci]&&travelField(b.ci)?.[a.ci]!==UNREACH);
     if (hungry && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { hungry.feedClaim = a.id; a.task = { b: hungry }; a.state = 'getFood'; return; }
-    a.state = 'rest'; a.t = rr(2, 4);
+    a.state = 'rest'; a.t = rr(.8, 2.2);
   } else if (st === 'fetch') {
     const b = a.task && a.task.b;
-    if (!b || !brood.includes(b)) { a.state = 'decide'; return; }
-    const r = follow(a, dt, fieldOfCell(b.ci));
+    if (!b || !brood.includes(b)||b.carried||b.claim!==a.id) { clearTask(a);a.state = 'decide'; return; }
+    const r = follow(a, dt, fieldOfCell(b.ci),1.15);
     if (r === 1 || near(a, b.x, b.y, 10)) {
       a.task.fromUnassigned=world.room[b.ci]===ROOM_NONE;
       b.carried = true; a.carry = b.type; a.state = 'bring';
@@ -791,13 +812,13 @@ function nurseAI(a, dt) {
       a.carry = null; a.state = 'decide';
     }
   } else if (st === 'getFood') {
-    const r = follow(a, dt, f2);
+    const r = follow(a, dt, f2,1.15);
     if (r === 1) { if (takeFungus(0.12, a.ci)) { a.carry = 'fungus'; a.state = 'feed'; } else { a.state = 'decide'; clearFeed(a); } }
     else if (r === 2) { a.state = 'decide'; clearFeed(a); }
   } else if (st === 'feed') {
     const b = a.task && a.task.b;
-    if (!b || !brood.includes(b)) { a.carry = null; a.state = 'decide'; return; }
-    const r = follow(a, dt, fieldOfCell(b.ci));
+    if (!b || !brood.includes(b)||b.type!=='larva'||b.carried) { clearFeed(a);a.carry = null; a.state = 'decide'; return; }
+    const r = follow(a, dt, fieldOfCell(b.ci),1.15);
     if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; recordEcoAchievement('larvaFeeds'); b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
     else if (r === 2) { a.carry = null; clearFeed(a); a.state = 'decide'; }
   } else if (st === 'rest') {
@@ -1110,7 +1131,7 @@ function consumeFood(dt) {
 
 // ---------- cria ----------
 function updateBrood(dt) {
-  const T = { egg: 26, larva: 30, pupa: 24 };
+  const T = { egg: 24, larva: 30, pupa: 24 };
   const cap = MAX_ANTS;
   for (const b of brood) {
     if (b.carried) continue;
@@ -1119,7 +1140,7 @@ function updateBrood(dt) {
     if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; ECO.ensureStats(); colony.stats.deathsBy['alagamento'] = (colony.stats.deathsBy['alagamento'] || 0) + 1; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
     if (b.type === 'egg') { b.t += dt * speed; if (b.t > T.egg) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
-      b.hunger = Math.min(2, b.hunger + dt / 30);
+      b.hunger = Math.min(2, b.hunger + dt / 46);
       if (colony.founding && colony.reserve > 0 && b.hunger > 0.5) { b.hunger = 0; b.fed++; colony.reserve -= 0.6; }
       if (b.hunger < 1.2) b.t += dt * speed;
       if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
@@ -1308,6 +1329,7 @@ function simStep(dt) {
   updateBirds(dt);
   updateBrood(dt);
   consumeFood(dt);
+  broodGrowthNotice();
   // Progresso em tempo de simulação; pausa e recarga não contam tempo real.
   const st=colony.stats,gc=world.stats.gardenCells;
   if(gc.length>=8&&fungusTotal()>=gc.length*.5){st.gardenStable=(st.gardenStable||0)+dt;st.gardenStableBest=Math.max(st.gardenStableBest||0,st.gardenStable);}
@@ -1320,6 +1342,7 @@ function simStep(dt) {
       const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
     }
     if (a.leaf) releaseClaim(a);
+    clearTask(a);
     dropCarc(a);
     if (a === queen) onQueenDeath();
   }
