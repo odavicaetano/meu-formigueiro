@@ -264,7 +264,7 @@ function assignJobs() {
   let changes = Math.max(2, (n * 0.12) | 0);
   for (const a of workers) {
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.carry || a.chore || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.playerCall || a.carry || a.chore || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = a.job === 'idle' || (cnt[a.job] || 0) > (target[a.job] || 0) + 0;
     if (!over) continue;
     for (const k of pref(a)) {
@@ -276,12 +276,51 @@ function assignJobs() {
 }
 
 // ---------- atualização das formigas ----------
+// Chamado temporário do jogador: segue as rotas reais, sem cavar nem atravessar paredes.
+function callAntsAt(wx,wy,preferred=null){
+  if(world.fieldsDirty)rebuildFields();
+  const col=clamp(Math.floor(wx/CS),1,GW-2),surface=wy<world.top[col]*CS;
+  let i=surface?surfCell(col):cellAt(wx,wy);
+  if(i<0||i>=NCELL||!world.walk[i]){
+    let best=-1,dist=Infinity;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      const x=col+dx,y=Math.floor(wy/CS)+dy;
+      if(x<1||x>=GW-1||y<1||y>=GH-1)continue;
+      const j=idx(x,y),d=Math.hypot(dx,dy);
+      if(world.walk[j]&&d<dist){best=j;dist=d;}
+    }
+    i=best;
+  }
+  const field=travelField(i);if(!field)return null;
+  const eligible=a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.carc&&!a.pile&&!(a.alarmT>0)&&!(a.fearT>0)&&!['climb','cut','down','nibble','dig'].includes(a.state)&&field[a.ci]!==UNREACH;
+  const options=ants.filter(eligible).sort((a,b)=>Number(b===preferred)-Number(a===preferred)||Number(!!b.playerCall)-Number(!!a.playerCall)||field[a.ci]-field[b.ci]);
+  if(!options.length)return null;
+  const count=Math.min(3,Math.max(1,Math.floor((ants.length-1)/12)),options.length);
+  for(const a of ants)if(a.playerCall)a.playerCall=null;
+  for(const a of options.slice(0,count)){
+    a.playerCall={cell:i,until:colony.time+Math.max(12,field[a.ci]*CS/Math.max(9,a.spd)*2+8),stay:rr(1.2,2.4)};
+    a.wp=false;a.pause=0;
+  }
+  return {x:cx(i)*CS+CS/2,y:antFloorY(i),count};
+}
+function updatePlayerCall(a,dt){
+  const c=a.playerCall;
+  if(!c)return false;
+  if(a.carry||a.chore||a.task||a.alarmT>0||a.fearT>0||colony.time>c.until){a.playerCall=null;a.wp=false;return false;}
+  const f=travelField(c.cell);
+  if(!f||f[a.ci]===UNREACH){a.playerCall=null;a.wp=false;return false;}
+  const result=follow(a,dt,f,1.25);
+  if(result===2){a.playerCall=null;a.wp=false;return false;}
+  if(result===1){a.moving=false;a.tap=true;c.stay-=dt;if(c.stay<=0){a.playerCall=null;a.wp=false;}}
+  return true;
+}
 function updateAnt(a, dt) {
   a.age += dt; a.moving = false; a.tap = false;
   ensureWalkable(a);
   if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
   if (a.fearT > 0) a.fearT -= dt;
   if (a.chore && choreAI(a, dt)) return;
+  if(updatePlayerCall(a,dt))return;
   switch (a.job) {
     case 'queen': return queenAI(a, dt);
     case 'forage': return forageAI(a, dt);
@@ -545,7 +584,7 @@ function prioritizeFood(item){
   let assigned=ants.filter(a=>!a.dead&&a.job==='forage'&&(a.pile===item||a.carc===item)&&['walk','nibble'].includes(a.state)).length;
   if(assigned>=capacity)return true;
   const f=travelField(surfCell(item.x));if(!f)return true;
-  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.carry&&!a.chore&&!a.task&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore','walk'].includes(a.state)&&a.pile!==item&&a.carc!==item&&f[a.ci]!==UNREACH);
+  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore','walk'].includes(a.state)&&a.pile!==item&&a.carc!==item&&f[a.ci]!==UNREACH);
   candidates.sort((a,b)=>f[a.ci]-f[b.ci]);
   for(const a of candidates){if(assigned>=capacity)break;if(colony.rain>.35)break;if(chooseForage(a,item)){a.wp=false;a.exitCol=null;assigned++;}}
   return true;
@@ -553,7 +592,7 @@ function prioritizeFood(item){
 // Observação de insetos vivos: uma exploradora visita a região, sem atacar.
 function investigateSurface(x,target=null){
   const tx=clamp(Math.round(x),1,GW-2),f=travelField(surfCell(tx));if(!f)return false;
-  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore'].includes(a.state)&&f[a.ci]!==UNREACH);
+  const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore'].includes(a.state)&&f[a.ci]!==UNREACH);
   if(!candidates.length||colony.rain>.35)return false;
   candidates.sort((a,b)=>f[a.ci]-f[b.ci]);const a=candidates[0];
   a.tx=tx;a.state='explore';a.wp=false;a.exitCol=null;a.investigateTarget=target;a.investigateUntil=colony.time+Math.max(60,f[a.ci]*CS/12+20);return true;
