@@ -448,8 +448,14 @@ function render(dt) {
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
+    if(a.hitchHost)continue;
     if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});
     else drawAntFast(a, type, sc, a.leafCol);
+  }
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
+  for(const h of ants){const a=h.hitchRider;if(!a||a.dead||h.dead||h.x<V.x0||h.x>V.x1||h.y<V.y0||h.y>V.y1)continue;
+    const q=antDrawScale(h,'worker'),dir=Math.cos(h.h)<0?-1:1;
+    drawAnt(ctx,h.x+Math.cos(h.h)*7*q,h.y-8*q,h.h,a.s*.85,a.gait,false,null,'worker',t+a.id,{tap:true});
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
@@ -1911,13 +1917,13 @@ function showInspect(a) {
   const now = performance.now();
   if (now - S.inspectT < 200 && el.dataset.id == a.id) { antThumb(el.querySelector('canvas'), a); return; }
   S.inspectT = now;
-  const cast = a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'min' ? 'Operária mínima' : 'Operária média';
+  const cast = a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'min' ? 'Operária mínima' : a.job==='forage'?'Forrageira':'Operária média';
   const job = JOBS[a.job] || JOBS.idle;
   const carry = { seed:'carregando uma semente para o formigueiro', morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
   const brain=brainOf(a),profile=brainProfile(a);
-  const state=a.restVisit?.arrived||brain.microRestUntil>colony.time?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
+  const state=a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.restVisit?.arrived||brain.microRestUntil>colony.time?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const known=brain.food>=0&&brain.foodUntil>colony.time;
-  const individual=a.caste==='queen'?`<br><small class="ant-brain-profile">${colony.founding?'Fundação':'Colônia estabelecida'} · Nutrição ${Math.round(colony.royalNutrition??85)}% · Higiene ${Math.round(colony.royalHygiene??90)}%<br>Corte real: ${ants.filter(w=>w.royalVisit&&!w.dead).length} operária(s)</small>`:`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}</small>`;
+  const individual=a.caste==='queen'?`<br><small class="ant-brain-profile">${colony.founding?'Fundação':'Colônia estabelecida'} · Nutrição ${Math.round(colony.royalNutrition??85)}% · Higiene ${Math.round(colony.royalHygiene??90)}%<br>Corte real: ${ants.filter(w=>w.royalVisit&&!w.dead).length} operária(s)</small>`:`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}<br>Energia ${Math.round(brain.energy*100)}% · Nutrição ${Math.round((1-brain.hunger)*100)}%<br>Hidratação ${Math.round((brain.hydration??.85)*100)}% · Higiene ${Math.round((brain.hygiene??.9)*100)}%</small>`;
   const days = (a.age / DAY).toFixed(1);
   const depth = depthCm(cy(a.ci));
   if (el.dataset.id != a.id) { el.innerHTML = `<canvas width="108" height="108"></canvas><div class="txt"></div><button class="cozy-close" id="inspClose" aria-label="Fechar" title="Fechar">${cozyCloseSVG}</button>`; el.dataset.id = a.id; $('inspClose').onclick = ()=>{audioInit();sfx('menuWood');hideInspect();}; }
