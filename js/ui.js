@@ -262,7 +262,7 @@ function loadGame(str) {
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
   Object.assign(colony, data.colony); colony.raid = null;
-  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null]);
+  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0]);
   colony.lifeBalanceVersion=2;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
   if (data.junk) {
@@ -489,7 +489,7 @@ function render(dt) {
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
       const h=climbing?a.h:(facing<0?Math.PI:0)+Math.atan2(Math.sin(a.h)*.28,Math.abs(facing))*(facing<0?-1:1);
-      drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),antVisualGait(a),a.moving,a.carry,type,t+a.id,{surfaceSide:climbing?a.surfaceSide:null,turnScale:climbing?1:Math.max(.28,Math.abs(facing)),headOffset:a.headOffset,leafCol:a.leafCol,chew:a.chew,sleep:!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)});
+      drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),antVisualGait(a),antLegsActive(a),a.carry,type,t+a.id,{surfaceSide:climbing?a.surfaceSide:null,turnScale:climbing?1:Math.max(.28,Math.abs(facing)),headOffset:a.headOffset,leafCol:a.leafCol,chew:a.chew,sleep:!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)});
     }else drawAntFast(a, type, sc, a.leafCol);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
@@ -808,6 +808,7 @@ function screenOverlay() {
 const antCache = new Map();
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
+function antLegsActive(a){return !S.paused&&!a.hitchHost&&!a.restVisit?.arrived&&!(a.brain?.microRestUntil>colony.time)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
 function antVisualGait(a) {
   const now = S.t;
   let pose = antVisualGaits.get(a);
@@ -838,7 +839,7 @@ function drawAntFast(a, type, sc, leafCol) {
   const distant=px<2.3&&ants.length>700;
   let f = ((Math.floor(gait / TAU * (distant?4:8)) % (distant?4:8)) + (distant?4:8)) % (distant?4:8);
   if(distant)f*=2;
-  const active=a.moving||a.turning;
+  const active=antLegsActive(a);
   const phase=active?f:8;
   if (!active) f += 8;
   const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
@@ -877,15 +878,15 @@ function drawRoomStuff(t,V) {
   const g=world.stats.gardenCells,batches=colony.leafCulture||[];
   const drawSubstrate=(i,k,amount,ready)=>{
     if(!Number.isInteger(i)||world.room[i]!==ROOM_GARDEN||world.cell[i]!==DUG)return;
-    const x=cx(i)*CS+CS/2+(hash1(k*13+i)-.5)*2,y=cy(i)*CS+CS/2-1;
+    const x=cx(i)*CS+CS/2+(hash1(k*13+i)-.5)*2,y=cy(i)*CS+CS/2-2.5-Math.min(5,(world.fungus[i]||0)*4);
     if(x<V.x0-8||x>V.x1+8||y<V.y0-8||y>V.y1+8)return;
-    const size=clamp(amount/2.4,.32,1);
+    const size=.72+.48*clamp(amount/2.4,0,1);
     ctx.save();ctx.translate(x,y);
     for(let j=0;j<3;j++){
-      ctx.save();ctx.translate((j-1)*1.6,-j*.65);ctx.rotate(-.8+hash1(k*7+j)*1.6);
-      ctx.scale(size,size);ctx.strokeStyle='#465d27';ctx.lineWidth=.45;ctx.fillStyle=ready?'#78983e':['#84ac43','#a0bd58','#6e963b'][j];
-      leafShape(ctx,5.4,2.1,0);ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(.5,0);ctx.lineTo(4.6,0);ctx.strokeStyle='#d4e8a3';ctx.lineWidth=.35;ctx.stroke();ctx.restore();
+      ctx.save();ctx.translate((j-1)*2.4-2,-j*1.15);ctx.rotate(-.8+hash1(k*7+j)*1.6);
+      ctx.scale(size,size);ctx.strokeStyle='#35481b';ctx.lineWidth=.65;ctx.fillStyle=ready?'#8fa64e':['#78a73a','#acd35e','#6b9e32'][j];
+      leafShape(ctx,7.4,3.1,0);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(.5,0);ctx.lineTo(6.4,0);ctx.strokeStyle='#e1efb1';ctx.lineWidth=.5;ctx.stroke();ctx.restore();
     }
     ctx.restore();
   };
