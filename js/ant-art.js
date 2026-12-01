@@ -50,8 +50,7 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   g.scale(s, s);
   const bob = moving ? Math.sin(gait * 2) * 0.12 : 0;
   const lw = army ? 0.55 : 0.62, spread = army ? 1.25 : 1, longLeg = army ? 1.15 : 1;
-  // sombra suave
-  g.fillStyle = 'rgba(20,10,4,0.18)'; ellipse(g, 0, 3.2, 6.5 + (queen ? 3 : 0), 0.9); g.fill();
+  // Sem sombra projetada: as formigas percorrem túneis, paredes e superfície.
   drawLegs(g, gait, moving, pal, true, spread, lw, longLeg);
   // asas (rainha alada)
   if (type === 'alate' || (opts && opts.wings)) {
