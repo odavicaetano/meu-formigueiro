@@ -9,13 +9,43 @@ const SLOTS = (() => {
   const owner = () => (CLOUD.enabled && CLOUD.loggedIn ? CLOUD.userId : GUEST);
   const key = (o, s) => `mf-espaco-${o}-${s}`;
   let current = null;       // espaço em jogo
-  let cloudMeta = {};       // slot -> {name, day, ants, t}
+  let cloudMeta = {}, metaOwner = null;       // slot -> {name, day, ants, t}
   let pushTimer = null, pushing = false, pending = false, lastPushT = 0, status = 'ok';
   const listeners = [];
 
   function readLocal(o, s) { try { return JSON.parse(localStorage.getItem(key(o, s))); } catch (e) { return null; } }
   function writeLocal(o, s, rec) { try { localStorage.setItem(key(o, s), JSON.stringify(rec)); } catch (e) { } }
-  function dropLocal(o, s) { localStorage.removeItem(key(o, s)); }
+  const renameKey=(o,s)=>key(o,s)+'-pending-name';
+  function pendingName(o,s){try{return JSON.parse(localStorage.getItem(renameKey(o,s)));}catch{return null;}}
+  function metadata(o=owner()){if(metaOwner!==o){cloudMeta={};metaOwner=o;}return cloudMeta;}
+  function resolvedName(o,s,L,C){return pendingName(o,s)?.name||C?.name||L?.name||'Formigueiro '+s;}
+  function updateLocalName(o,s,name){
+    const L=readLocal(o,s);if(L&&L.name!==name){L.name=name;writeLocal(o,s,L);}
+  }
+  const nameRequests=new Map();
+  async function syncName(o,s){
+    if(o===GUEST||o!==owner())return false;
+    const k=renameKey(o,s);
+    if(nameRequests.has(k))return nameRequests.get(k);
+    const work=(async()=>{
+      while(o===owner()){
+        const p=pendingName(o,s);if(!p)return true;
+        try{
+          if(!await CLOUD.renameSlot(s,p.name)){setStatus('offline');return false;}
+          if(o!==owner())return false;
+          const latest=pendingName(o,s);
+          if(latest?.id!==p.id)continue;
+          localStorage.removeItem(k);
+          const C=metadata(o)[s];if(C)C.name=p.name;
+          updateLocalName(o,s,p.name);
+        }catch(e){if(o===owner())setStatus('offline');return false;}
+      }
+      return false;
+    })();
+    nameRequests.set(k,work);
+    try{return await work;}finally{nameRequests.delete(k);}
+  }
+  function dropLocal(o, s) { localStorage.removeItem(key(o, s));localStorage.removeItem(renameKey(o,s)); }
   function setStatus(st) { status = st; listeners.forEach(f => f(st)); }
   function metaOf(str) {
     try { const p = JSON.parse(str); return { day: Math.floor((p.colony.time || 0) / 180) + 1, ants: p.ants.length }; } catch (e) { return { day: 1, ants: 0 }; }
@@ -32,44 +62,48 @@ const SLOTS = (() => {
   }
 
   async function refresh() {
-    cloudMeta = {};
-    if (!(CLOUD.enabled && CLOUD.loggedIn)) return;
-    try { for (const m of await CLOUD.listSlots()) cloudMeta[m.slot] = m; setStatus('ok'); }
-    catch (e) { setStatus('offline'); }
+    const o=owner();metadata(o);
+    if(o===GUEST)return;
+    try {
+      const rows=await CLOUD.listSlots();if(o!==owner())return;
+      cloudMeta={};for(const m of rows){cloudMeta[m.slot]=m;updateLocalName(o,m.slot,resolvedName(o,m.slot,readLocal(o,m.slot),m));}
+      setStatus('ok');
+    }catch(e){if(o===owner())setStatus('offline');}
   }
   function list() {
-    const o = owner(), out = [];
+    const o = owner(), out = [];metadata(o);
     for (let s = 1; s <= N; s++) {
       const L = readLocal(o, s), C = cloudMeta[s];
       const best = C && (!L || C.t > L.t) ? C : L;
-      out.push(best ? { slot: s, name: best.name, day: best.day, ants: best.ants, t: best.t, cloud: !!C } : { slot: s, empty: true });
+      out.push(best ? { slot: s, name: resolvedName(o,s,L,C), day: best.day, ants: best.ants, t: best.t, cloud: !!C } : { slot: s, empty: true });
     }
     return out;
   }
   async function load(s) {
-    const o = owner(); let L = readLocal(o, s); const C = cloudMeta[s];
+    const o = owner(); let L = readLocal(o, s); const C = metadata(o)[s];
     if (C && (!L || C.t > L.t) && CLOUD.loggedIn) {
       const r = await CLOUD.loadSlot(s);
-      if (r) { L = { name: r.name, t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); }
+      if(o!==owner())throw Error('A conta mudou.');if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); }
     }
+    if(L)updateLocalName(o,s,resolvedName(o,s,L,metadata(o)[s]));
     current = s;
     return L ? L.data : null;
   }
   async function peek(s) {
-    const o = owner(); let L = readLocal(o, s); const C = cloudMeta[s];
+    const o = owner(); let L = readLocal(o, s); const C = metadata(o)[s];
     if (C && (!L || C.t > L.t) && CLOUD.loggedIn) {
-      try { const r = await CLOUD.loadSlot(s); if (r) { L = { name: r.name, t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); } } catch (e) { }
+      try { const r = await CLOUD.loadSlot(s); if(o!==owner())return null;if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); } } catch (e) { }
     }
     return L && L.data ? { str: L.data, t: L.t } : null;
   }
   function begin(s, name) { current = s; const o = owner(); const L = readLocal(o, s) || {}; writeLocal(o, s, { ...L, name: name || L.name || `Formigueiro ${s}`, t: Date.now() }); }
-  function nameOf(s = current) { const L = readLocal(owner(), s); return (L && L.name) || (cloudMeta[s] && cloudMeta[s].name) || `Formigueiro ${s}`; }
+  function nameOf(s = current) { const o=owner();return resolvedName(o,s,readLocal(o,s),metadata(o)[s]); }
 
   // grava agora no aparelho e agenda o envio para a nuvem
   function save(str) {
     if (!current) return;
     const o = owner(), L = readLocal(o, current) || {};
-    writeLocal(o, current, { name: L.name || `Formigueiro ${current}`, t: Date.now(), ...metaOf(str), data: str, dirty: true });
+    writeLocal(o, current, { name: resolvedName(o,current,L,metadata(o)[current]), t: Date.now(), ...metaOf(str), data: str, dirty: true });
     schedulePush();
   }
   function schedulePush(delay = 1500) {
@@ -81,27 +115,33 @@ const SLOTS = (() => {
   }
   async function pushNow(keepalive = false) {
     if (!(CLOUD.enabled && CLOUD.loggedIn) || !current || pushing) return;
-    const o = owner(), L = readLocal(o, current);
-    if (!L || !L.data || !L.dirty) { pending = false; return; }
+    const o = owner(), slot=current,L = readLocal(o, slot);metadata(o);
+    if (!L || !L.data || !L.dirty) { pending = false; if(pendingName(o,slot))await syncName(o,slot);return; }
     pushing = true; pending = false; lastPushT = Date.now(); setStatus('saving');
     try {
-      await CLOUD.saveSlot(current, L.name, L.data, { day: L.day, ants: L.ants }, L.t, keepalive);
-      const now = readLocal(o, current);
-      if (now && now.t === L.t) { now.dirty = false; writeLocal(o, current, now); }
-      cloudMeta[current] = { slot: current, name: L.name, day: L.day, ants: L.ants, t: L.t };
-      setStatus('ok');
+      const remoteName=await CLOUD.saveSlot(slot,resolvedName(o,slot,L,cloudMeta[slot]),L.data,{day:L.day,ants:L.ants},L.t,keepalive);
+      if(o===owner()){
+        const now=readLocal(o,slot),name=remoteName??L.name;
+        cloudMeta[slot]={slot,name,day:L.day,ants:L.ants,t:L.t};
+        if(now&&now.t===L.t){now.dirty=false;now.name=resolvedName(o,slot,now,cloudMeta[slot]);writeLocal(o,slot,now);}
+        setStatus('ok');if(pendingName(o,slot)&&!await syncName(o,slot))pending=true;
+      }
     } catch (e) { setStatus('offline'); pending = true; }
     pushing = false;
     if (pending) schedulePush(5000);
   }
   async function rename(s, name) {
     name = String(name || '').trim().slice(0, 24) || `Formigueiro ${s}`;
-    const o = owner(), L = readLocal(o, s);
-    if (L) { L.name = name; writeLocal(o, s, L); }
-    if (cloudMeta[s]) { cloudMeta[s].name = name; await CLOUD.renameSlot(s, name); }
+    const o=owner(),L=readLocal(o,s);metadata(o);
+    if(o!==GUEST)localStorage.setItem(renameKey(o,s),JSON.stringify({name,id:Date.now()+'-'+Math.random()}));
+    if(L){L.name=name;writeLocal(o,s,L);}
+    if(o===GUEST)return true;
+    const ok=await syncName(o,s);
+    if(!ok)scheduleNameRetry();
+    return ok;
   }
   async function remove(s) {
-    dropLocal(owner(), s);
+    metadata();dropLocal(owner(), s);
     if (cloudMeta[s]) { await CLOUD.deleteSlot(s); delete cloudMeta[s]; }
     if (current === s) current = null;
   }
@@ -120,13 +160,36 @@ const SLOTS = (() => {
   // envia espaços que ficaram pendentes (ex.: jogou sem internet)
   async function flushDirty() {
     if (!(CLOUD.enabled && CLOUD.loggedIn)) return;
-    const o = owner();
-    for (let s = 1; s <= N; s++) {
-      const L = readLocal(o, s); if (!L || !L.dirty || !L.data) continue;
-      const C = cloudMeta[s]; if (C && C.t > L.t) continue;
-      try { await CLOUD.saveSlot(s, L.name, L.data, { day: L.day, ants: L.ants }, L.t); L.dirty = false; writeLocal(o, s, L); cloudMeta[s] = { slot: s, name: L.name, day: L.day, ants: L.ants, t: L.t }; } catch (e) { }
+    const o=owner();metadata(o);
+    for(let slot=1;slot<=N;slot++){
+      if(o!==owner())return;
+      const L=readLocal(o,slot),C=cloudMeta[slot];
+      if(L?.dirty&&L.data&&(!C||C.t<=L.t)){
+        try{
+          const name=await CLOUD.saveSlot(slot,resolvedName(o,slot,L,C),L.data,{day:L.day,ants:L.ants},L.t);
+          if(o!==owner())return;
+          cloudMeta[slot]={slot,name:name??L.name,day:L.day,ants:L.ants,t:L.t};
+          const now=readLocal(o,slot);
+          if(now&&now.t===L.t){now.dirty=false;now.name=resolvedName(o,slot,now,cloudMeta[slot]);writeLocal(o,slot,now);}
+        }catch(e){setStatus('offline');}
+      }
+      if(pendingName(o,slot))await syncName(o,slot);
     }
+    if(Array.from({length:N},(_,i)=>pendingName(o,i+1)).some(Boolean))scheduleNameRetry();
   }
+  let nameRetry=null;
+  function scheduleNameRetry(){
+    clearTimeout(nameRetry);
+    if(owner()===GUEST)return;
+    nameRetry=setTimeout(async()=>{
+      const o=owner();if(o===GUEST)return;
+      await refresh();
+      if(o!==owner())return;
+      for(let slot=1;slot<=N;slot++)if(pendingName(o,slot))await syncName(o,slot);
+      if(Array.from({length:N},(_,i)=>pendingName(o,i+1)).some(Boolean))scheduleNameRetry();
+    },15000);
+  }
+  if(typeof addEventListener==='function')addEventListener('online',()=>{refresh().then(flushDirty);});
   // Backups portáteis: somente dados do jogo, sem credenciais da conta.
   async function exportBackup(s, fresh) {
     const o = owner();
@@ -236,7 +299,8 @@ const SLOTS = (() => {
     if(active) { clearTimeout(pushTimer); pending=false; }
     if (o!==GUEST) {
       try {
-        await CLOUD.saveSlot(s,record.name,record.data,{day:record.day,ants:record.ants},record.t);
+        const remoteName=await CLOUD.saveSlot(s,record.name,record.data,{day:record.day,ants:record.ants},record.t);
+        record.name=remoteName??record.name;
         record.dirty=false; writeLocal(o,s,record); cloudMeta[s]={slot:s,name:record.name,day:record.day,ants:record.ants,t:record.t};
       } catch { setStatus('offline'); }
     }
@@ -247,6 +311,6 @@ const SLOTS = (() => {
     N, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, importBackup,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },
-    get hasPending() { return pending || pushing; },
+    get hasPending() { return pending || pushing || Array.from({length:N},(_,i)=>pendingName(owner(),i+1)).some(Boolean); },
   };
 })();
