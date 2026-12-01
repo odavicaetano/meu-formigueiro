@@ -1404,7 +1404,9 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 
 /* Inspeção ecológica: um painel curto com a mesma linguagem visual do ninho. */
 #sheet .plant-ecology{display:flex;flex-direction:column;gap:10px}
-#sheet .plant-ecology-head{display:flex;align-items:center;gap:11px;padding-right:36px;margin-bottom:4px}
+#sheet .plant-ecology-head{display:grid;grid-template-columns:42px minmax(0,1fr) 36px;align-items:center;gap:11px;padding-right:0;margin-bottom:4px}
+#sheet .plant-ecology-head>div{min-width:0}
+#sheet .plant-ecology-head>.cozy-close{justify-self:end;align-self:center}
 #sheet .plant-ecology-head h2{margin:0;font-size:20px}
 #sheet .plant-ecology-head p{margin:3px 0 0}
 #sheet .plant-ecology-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;background:#e3e9d3;color:#657c48;border:1px solid #c4cea8;border-radius:12px}
