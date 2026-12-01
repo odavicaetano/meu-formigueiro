@@ -209,7 +209,7 @@ function showHowPage(i) {
   $('hNext').textContent = howPage === HOW_PAGES.length - 1 ? 'Vamos jogar!' : 'Próximo →';
   const body = sh.querySelector('.howto-body'); body.classList.remove('in'); void body.offsetWidth; body.classList.add('in');
 }
-function closeHow() { cancelAnimationFrame(howRAF); $('sheet').classList.remove('wide'); closeModal(); }
+function closeHow() { cancelAnimationFrame(howRAF); closeModal(); }
 addEventListener('keydown', e => {
   if ($('modal').hidden || !$('sheet').querySelector('.howto')) return;
   if (e.key === 'ArrowRight') showHowPage(howPage + 1);
