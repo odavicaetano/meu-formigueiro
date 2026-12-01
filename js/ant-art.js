@@ -159,7 +159,7 @@ function drawCargo(g, carry, x, y, t, opts) {
       faunaOval(g,'#493629',2.2,0,2.6,1.8,-.12);
       faunaOval(g,color,2.15,-.2,2.4,1.55,-.12);
       g.strokeStyle='#564536';g.lineWidth=.32;g.beginPath();
-      if(part==='head'){faunaOval(g,'#27221c',3.4,-.65,.55,.55);g.moveTo(4,-.8);g.lineTo(5.4,-2.1);}
+      if(part==='head'){faunaOval(g,'#27221c',3.4,-.65,.55,.55);g.beginPath();g.moveTo(4,-.8);g.lineTo(5.4,-2.1);}
       else for(let k=0;k<3;k++){const x=.9+k*1.1;g.moveTo(x,-1.35);g.quadraticCurveTo(x+.5,0,x,1.35);}
       g.stroke();faunaOval(g,'rgba(255,240,200,.24)',1.6,-.8,1.0,.45);
     }
@@ -417,7 +417,7 @@ function carcassPieces(c){
   const n=Math.max(1,Math.round(c.max||1));
   if(c.kind==='borboleta'&&n===7)return [
     {type:'wing',box:[-16,-16,10,16]},{type:'wing',box:[6,-16,10,16]},
-    {type:'wing',box:[-6,-16,5,15]},{type:'wing',box:[1,-16,5,15]},
+    {type:'wing',box:[-6,-16,5,16]},{type:'wing',box:[1,-16,5,16]},
     {type:'wing',box:[-16,0,15,10]},{type:'wing',box:[1,0,15,10]},
     {type:'body',box:[-1,-16,2,26]}
   ];
