@@ -9,6 +9,33 @@ const NAMES = ['Ana', 'Bia', 'Cacau', 'Duda', 'Iara', 'Jaci', 'Lua', 'Mel', 'Nin
   'Pitanga', 'Caju', 'Amora', 'Juçara', 'Ipê', 'Jandaia', 'Moema', 'Potira', 'Araci', 'Yara', 'Jurema', 'Iracema', 'Cecília', 'Clarice', 'Rita', 'Gal',
   'Elis', 'Marisa', 'Bebel', 'Dalva', 'Guta', 'Lia', 'Nanda', 'Teca', 'Cora', 'Dora', 'Fafá', 'Kika', 'Lili', 'Maju', 'Nara', 'Quitéria', 'Sol', 'Vivi'];
 
+// Identidade persistente por colônia. O contador nunca retrocede quando uma operária morre.
+const ANT_NAME_SUFFIX=['Aurora','Brisa','Canela','Serena','Estrela','Flor','Luz','Coral','Jade','Âmbar','Pérola','Safira','Íris','Acácia','Magnólia','Dália','Violeta','Azaleia','Camélia','Mimosa','Lavanda','Verbena','Alecrim','Hortelã','Sálvia','Erva-doce','Baunilha','Avelã','Castanha','Pimenta','Cereja','Ameixa','Framboesa','Romã','Manga','Graviola','Maracujá','Goiaba','Tamarindo','Carambola','Araçá','Ingá','Pequi','Buriti','Bromélia','Orquídea','Jasmim','Marfim','Neblina','Chuva','Orvalho','Primavera','Alvorada','Cascata','Maré','Serra','Vereda','Cerrado','Mata','Lagoa','Nuvem','Céu','Terra','Areia'];
+const usedAntNames=new Set();
+const antNameKey=v=>String(v||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
+function nextAntName(){
+  let name,key;
+  do{
+    const n=Number.isSafeInteger(colony.nameSerial)&&colony.nameSerial>=0?colony.nameSerial:0;
+    colony.nameSerial=n+1;
+    const first=NAMES[n%NAMES.length];
+    const group=Math.floor(n/NAMES.length);
+    name=group===0?first:first+' '+ANT_NAME_SUFFIX[(group-1)%ANT_NAME_SUFFIX.length];
+    const generation=Math.floor(Math.max(0,group-1)/ANT_NAME_SUFFIX.length);
+    if(generation>0)name+=' '+ANT_NAME_SUFFIX[(generation-1)%ANT_NAME_SUFFIX.length];
+    if(generation>ANT_NAME_SUFFIX.length)name+=' '+Math.floor((generation-1)/ANT_NAME_SUFFIX.length+1);
+    key=antNameKey(name);
+  }while(usedAntNames.has(key));
+  usedAntNames.add(key);return name;
+}
+function restoreAntNames(legacy){
+  usedAntNames.clear();
+  // Preserva a primeira ocorrência de cada nome, sem roubar nomes de outras operárias.
+  for(const a of ants){const k=antNameKey(a.name);if(k)usedAntNames.add(k);}
+  if(legacy)colony.nameSerial=NAMES.length; // não reutiliza os nomes simples dos saves antigos
+  const seen=new Set();
+  for(const a of ants){const k=antNameKey(a.name);if(!k||seen.has(k))a.name=nextAntName();seen.add(antNameKey(a.name));}
+}
 const JOBS = {
   forage: { name: 'Cortadeira', verb: 'Coletando folhas' },
   dig: { name: 'Escavadeira', verb: 'Cavando túneis' },
@@ -230,9 +257,10 @@ function patrolMemoryScore(a,p){
   return Math.min(18,Math.max(0,colony.time-last)/7)*(0.5+b.curiosity)-repeat-Math.max(0,swarmDangerUntil[p.i]-colony.time)*b.caution*.8;
 }
 function resetColony() {
+  usedAntNames.clear();
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
-    lifeBalanceVersion:2,
+    lifeBalanceVersion:2,nameSerial:0,
     time: DAY * 0.3, moist: 62, leaves: 0, leafCulture: [], waste: 0, trash: 0, reserve: 0,
     rain: 0, rainTarget: 0, rainLeft: 0, nextRain: DAY * 1.6, nextRaid: DAY * 4.2, nextBird: DAY * 1.2,
     raid: null, starveT: 0, born: 0, deaths: 0, lostBrood: 0, revoadas: 0, raidsWon: 0, birdsScared: 0,
@@ -247,23 +275,23 @@ function resetColony() {
 }
 
 // ---------- criação ----------
-function newAnt(caste, x, y) {
+function newAnt(caste, x, y, named=caste==='queen') {
   const s = { min: 0.95, med: 1.25, sol: 1.7, queen: 2.2 }[caste];
   const a = {
     id: nextId++, caste, s, job: caste === 'sol' ? 'guard' : caste === 'queen' ? 'queen' : 'idle',
     x, y, h: rr(-3, 3), ci: cellAt(x, y), nci: 0, wx: x, wy: y, wp: false,
     state: 'start', t: 0, carry: null, gait: rr(0, 6), moving: false, hp: { min: 2, med: 2.5, sol: 7, queen: 40 }[caste],
-    age: 0, life: DAY * rr(18, 26) * (caste === 'sol' ? 1.4 : 1), name: pick(NAMES),
+    age: 0, life: DAY * rr(18, 26) * (caste === 'sol' ? 1.4 : 1), name: named?nextAntName():'Correição '+(nextId-1),
     spd: ({ min: 17, med: 24, sol: 18, queen: 9 }[caste]) * rr(0.9, 1.12),
     pause: 0, target: -1, tx: 0, plant: null, leaf: null, leafCol: null, pt: 0, alarmT: 0,
   };
   a.brain=makeBrain();
   if(caste==='min'||caste==='med')a.s*=.94+brainTrait(a.brain.seed,417)*.12;
-  if (caste === 'queen') { a.name = 'Rainha'; a.life = DAY * 9999; }
+  if (caste === 'queen') { a.life = DAY * 9999; }
   return a;
 }
-function spawnAntAtCell(caste, i) {
-  const a = newAnt(caste, cx(i) * CS + CS / 2, cy(i) * CS + CS / 2);
+function spawnAntAtCell(caste, i, restoring=false) {
+  const a = newAnt(caste, cx(i) * CS + CS / 2, cy(i) * CS + CS / 2,!restoring);
   a.ci = i; a.y = antFloorY(i); ants.push(a); return a;
 }
 
