@@ -18,7 +18,7 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 const ICON = {
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
   dig: '<path class="f2" d="M2.5 21.5c1.5-2.6 4-3.6 7-3.6"/><path class="f" d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8z"/><path d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8zM8.2 15.8 18.5 5.5M16 3l5 5"/><circle class="dot" cx="15" cy="19" r="1"/><circle class="dot" cx="19" cy="15.5" r=".8"/>',
-  room: '<path class="f2" d="M3 4h18v16H3z"/><path d="M3 4h18v16H3z"/><path class="f" d="M10 4v6H8a4 4 0 0 0 0 8h8a4 4 0 0 0 0-8h-2V4"/><path d="M10 4v6H8a4 4 0 0 0 0 8h8a4 4 0 0 0 0-8h-2V4"/>',
+  room: '<path d="M5 21 16 10M4 19l2 2 12-12-2-2L4 19Z"/><path class="f" d="M3 6c4-4 10-4 14 0s5 9 3 14c-1-5-3-8-6-11S8 5 3 6Z"/><path d="M3 6c4-4 10-4 14 0s5 9 3 14c-1-5-3-8-6-11S8 5 3 6Z"/>',
   fill: '<path class="f2" d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7z"/><path d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7zM12 2.5v8M8.8 7.5 12 10.7l3.2-3.2"/><circle class="dot" cx="8" cy="18" r=".9"/><circle class="dot" cx="14.5" cy="17.5" r=".9"/><circle class="dot" cx="11.5" cy="19.5" r=".7"/>',
   leaf: '<path class="f" d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11Z"/><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l4.5-4.5M8.5 16.5C12 13 15.5 9 18 6.5M11 14l-.5-3.2M13.6 11.3l3 .4M12.3 12.7l-.3-.1"/>',
   water: '<path class="f" d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path class="drop" d="M8.6 17.5l-1 2.4M12.6 17.5l-1 2.4M16.6 17.5l-1 2.4"/>',
@@ -51,6 +51,9 @@ const STAT_ICON = {
 };
 // ícones pequenos de traço para botões e textos (sem emojis)
 const MINI_ICON = {
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1a7.5 7.5 0 0 1 15 0v1"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  logout: '<path d="M10 4H5v16h5M10 12h11m-4-4 4 4-4 4"/>',
   archive: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
   disk: '<path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
   folderOpen: '<path d="M3 19V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2M3 19l3-8h15a1 1 0 0 1 .9 1.4L19 19H3Z"/>',
@@ -71,12 +74,12 @@ const mi = (k, cls = 'mi') => `<svg class="${cls}" viewBox="0 0 24 24" fill="non
 const statSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${STAT_ICON[k]}</svg>`;
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
-const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Restaura a terra, fecha túneis e cancela escavações planejadas com as mesmas proteções de Aterrar.'};
+const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Remove a função da câmara sem fechar a escavação. O conteúdo é realocado quando houver espaço.'};
 const roomChoice=()=>ROOMS[S.roomType]||NATURAL_ROOM;
 const TOOLS = [
   { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la. Toque em um local livre para chamar operárias próximas.' },
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
-  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para restaurar o solo.' },
+  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
   { id: 'sep' },
   { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
@@ -633,7 +636,7 @@ function drawPlanOutline(V) {
   ctx.globalAlpha = 1;
 }
 function drawFungus(V, t) {
-  const cells = world.stats.gardenCells;
+  const cells = world.stats.gardenCells.concat(world.stats.looseFungusCells||[]);
   for (const i of cells) {
     const f = world.fungus[i]; if (f < 0.04) continue;
     const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
@@ -653,7 +656,7 @@ function drawRoomStuff(t) {
       ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 6, 2.4, 0.5); ctx.fill(); ctx.restore();
     }
   }
-  for (const i of world.stats.trashCells) {
+  for (const i of world.stats.trashCells.concat(world.stats.looseTrashCells||[])) {
     const n = world.junk[i]; if (!n) continue;
     for (let k = 0; k < n * 2; k++) {
       const x = cx(i) * CS + CS / 2 + (hash1(i * 7 + k * 5) - 0.5) * 8, y = antFloorY(i) + 1.5 - Math.floor(k / 2) * 1.6;
@@ -960,7 +963,7 @@ function paintAt(wx, wy, ptype = 'mouse') {
       const x=gx+dx,y=gy+dy;
       if(x>=1&&x<GW-1&&y>=1&&y<GH-2)cells.push(idx(x,y));
     }
-    fillSafely(cells,wx,wy);return;
+    if(S.tool==='room')clearRoomRole(cells);else fillSafely(cells,wx,wy);return;
   }
   let changed = false;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -977,6 +980,74 @@ function paintAt(wx, wy, ptype = 'mouse') {
     }
   }
   if (changed) { world.planDirty = world.roomsDirty = world.fieldsDirty = true; sfx('paint'); }
+}
+// Terra natural altera exclusivamente a função pintada, nunca a geometria.
+function clearRoomRole(cells){
+  const removed=new Set(cells.filter(i=>world.room[i]!==ROOM_NONE));
+  if(!removed.size)return false;
+  const sources=[...removed].filter(i=>world.cell[i]===DUG);
+  const destinations=[[],[],[],[],[]];
+  for(let i=0;i<NCELL;i++){
+    const r=world.room[i];
+    if(r&&!removed.has(i)&&world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.4)destinations[r].push(i);
+  }
+  const result=relocateRoomContents(sources,destinations);
+  // Apenas as células sob o pincel perdem sua função; o resto da câmara fica intacto.
+  for(const i of removed)world.room[i]=ROOM_NONE;
+  world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;
+  sfx('paint');saveSoon();
+  if(result.fungus)toast('O fungo foi transferido para outro jardim.','good',4);
+  if(result.waste)toast('O lixo foi movido para outra lixeira.','good',4);
+  if(result.brood)toast('A cria foi transferida para outro berçário.','good',4);
+  if(result.pending)toast('Área desativada. O conteúdo restante foi preservado no túnel até haver espaço compatível.','',5);
+  else if(!result.fungus&&!result.waste&&!result.brood)toast('Esta área voltou a ser uma câmara escavada comum.','good',3);
+  return true;
+}
+// Transferências limitadas pela capacidade real. Sobras continuam nas células
+// escavadas e no save, mesmo quando elas não têm mais uma função.
+function relocateRoomContents(sources,destinations){
+  const result={fungus:0,waste:0,brood:0,pending:false};
+  const sourceSet=new Set(sources),gardens=destinations[ROOM_GARDEN],bins=destinations[ROOM_TRASH],nurseries=destinations[ROOM_NURSERY];
+  const distance=(a,b)=>(cx(a)-cx(b))**2+(cy(a)-cy(b))**2;
+  const ordered=(i,arr)=>arr.slice().sort((a,b)=>distance(i,a)-distance(i,b));
+  for(const i of sources){
+    let amount=world.fungus[i],infection=world.infect[i];
+    if(amount>0||infection){
+      for(const j of ordered(i,gardens)){
+        if(j===i)continue;
+        const part=Math.min(amount,Math.max(0,1-world.fungus[j]));
+        if(part>0){world.fungus[j]+=part;amount-=part;result.fungus+=part;if(infection)world.infect[j]=Math.max(world.infect[j],infection);}
+        if(amount<=1e-7){if(infection)world.infect[j]=Math.max(world.infect[j],infection);infection=0;break;}
+      }
+      world.fungus[i]=Math.max(0,amount);world.infect[i]=infection;
+      if(amount>0||infection)result.pending=true;
+    }
+    let n=world.junk[i];
+    if(n){
+      for(const j of ordered(i,bins)){
+        if(j===i)continue;
+        const part=Math.min(n,Math.max(0,4-world.junk[j]));
+        world.junk[j]+=part;n-=part;result.waste+=part;if(!n)break;
+      }
+      world.junk[i]=n;if(n)result.pending=true;
+    }
+  }
+  const load=new Map();
+  for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
+  for(const b of brood){
+    if(b.dead||b.carried||!sourceSet.has(b.ci)||![ROOM_NURSERY,ROOM_ROYAL,ROOM_NONE].includes(world.room[b.ci]))continue;
+    let best=-1,score=Infinity;
+    for(const j of nurseries){
+      if(sourceSet.has(j))continue;
+      const d=(load.get(j)||0)*100000+distance(b.ci,j);
+      if(d<score){score=d;best=j;}
+    }
+    if(best<0){result.pending=true;continue;}
+    b.ci=best;b.x=cx(best)*CS+CS/2+(b.ox||0);b.y=antFloorY(best)+(b.oy||0);
+    load.set(best,(load.get(best)||0)+1);result.brood++;
+    for(const a of ants)if(a.task?.b===b)a.wp=false;
+  }
+  return result;
 }
 // Planeja destinos antes de modificar o terreno, sem sacrificar habitantes.
 function fillSafely(cells,wx,wy){
@@ -1132,7 +1203,7 @@ function buildHUD() {
     b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; };
     rp.append(b);
   }
-  const note = document.createElement('p'); note.textContent = 'Pinte para criar câmaras. Terra natural restaura o solo e cancela planos de escavação.'; rp.append(note);
+  const note = document.createElement('p'); note.textContent = 'Pinte para criar câmaras. Terra natural remove a função e mantém os túneis abertos.'; rp.append(note);
   const statIcons = ['sun', 'season', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statIcons[k] === 'season' ? '' : statSvg(statIcons[k]); });
   const statsBar = document.querySelector('.stats');
@@ -1749,8 +1820,8 @@ function refreshAccountBtn() {
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function formMsg(text, kind = 'alert') { const m = $('accMsg'); if (m) { m.className = 'form-msg ' + kind; m.textContent = text; } }
 async function busy(btn, fn) {
-  const old = btn.textContent; btn.disabled = true; btn.textContent = 'Aguarde…';
-  try { await fn(); } catch (e) { formMsg(e.message || String(e)); } finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = old; } }
+  const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Aguarde…';
+  try { await fn(); } catch (e) { formMsg(e.message || String(e)); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }
 }
 // troca de jogador: salva o jogo atual e volta ao menu com os formigueiros de quem entrou
 async function afterAccountChange(msg) {
@@ -1829,17 +1900,16 @@ function openAccount(tab) {
   });
 }
 function openAccountInfo() {
-  openModal(`<h2>@${esc(CLOUD.user)}</h2>
-    <p>Tudo o que você faz no jogo é salvo na hora neste aparelho e enviado para a nuvem em poucos segundos.</p>
-    <label class="field">E-mail para recuperar a senha <span class="opt">(guardado criptografado)</span><input id="fEmail" type="email" placeholder="carregando…"></label>
+  openModal(`<div class="account-info"><h2>${mi('user')}<span>@${esc(CLOUD.user)}</span></h2>
+    <p class="account-sync">Seu progresso é salvo neste aparelho e sincronizado com a nuvem em poucos segundos.</p>
+    <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span><span class="opt">Guardado criptografado</span><input id="fEmail" type="email" placeholder="carregando…"></label>
     <p class="form-msg" id="accMsg"></p>
-    <div class="actions"><button id="fSaveEmail">Salvar e-mail</button><button id="fOut">Sair da conta</button></div>
-    <details class="danger-zone"><summary>Excluir conta</summary>
+    <div class="actions account-actions"><button id="fSaveEmail">${mi('disk')}<span>Salvar e-mail</span></button><button id="fOut">${mi('logout')}<span>Sair da conta</span></button></div>
+    <details class="danger-zone"><summary>${mi('trash')}<span>Excluir conta</span></summary>
       <p>Apaga sua conta e os seus formigueiros da nuvem para sempre. Para confirmar, digite <b>${esc(CLOUD.user)}</b>:</p>
       <input id="fConfirm" autocapitalize="none" spellcheck="false">
-      <div class="actions"><button class="danger-btn" id="fDelete">Excluir minha conta</button></div>
-    </details>
-    <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, async () => {
+      <div class="actions"><button class="danger-btn" id="fDelete">${mi('trash')}<span>Excluir minha conta</span></button></div>
+    </details></div>`, async () => {
     $('mClose').onclick = closeModal;
     $('fOut').onclick = () => busy($('fOut'), async () => {
       if (S.mode === 'play') saveGame();
