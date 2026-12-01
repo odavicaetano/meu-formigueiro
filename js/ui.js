@@ -34,7 +34,7 @@ const ICON = {
   objectives: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
-  saves: '<path d="M4 12v8h16v-8M12 3v12M8 11l4 4 4-4"/><path d="M4 8h3M17 8h3"/>',
+  saves: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
   diary: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 3.5v17M12.5 3.5v7.5l2-1.5 2 1.5V3.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   antHead: '<path d="M12 8c-4 0-6.5 2.7-6.5 6.2 0 3.8 3 6.3 6.5 6.3s6.5-2.5 6.5-6.3C18.5 10.7 16 8 12 8Z"/><path d="M8.5 8.8 6 4.5 3.5 3M15.5 8.8 18 4.5 20.5 3M9 19.8l-2 2M15 19.8l2 2"/><circle cx="9.2" cy="13.3" r=".85" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.3" r=".85" fill="currentColor" stroke="none"/>',
@@ -51,10 +51,13 @@ const STAT_ICON = {
 };
 // ícones pequenos de traço para botões e textos (sem emojis)
 const MINI_ICON = {
+  archive: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
+  disk: '<path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
+  folderOpen: '<path d="M3 19V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2M3 19l3-8h15a1 1 0 0 1 .9 1.4L19 19H3Z"/>',
   cloud: '<path d="M7 17h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 10.7a3.2 3.2 0 0 0 0 6.3z"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   download: '<path d="M12 3v12M8 11l4 4 4-4M4 15v5h16v-5"/>',
-  import: '<path d="M12 15V3M8 7l4-4 4 4M4 15v5h16v-5"/>',
+  import: '<path d="M3 19V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2M3 19l3-8h15a1 1 0 0 1 .9 1.4L19 19H3Z"/>',
   ant: '<g fill="currentColor" stroke="none"><ellipse cx="6" cy="13.2" rx="4.1" ry="3.3" transform="rotate(-18 6 13.2)"/><ellipse cx="11.4" cy="12" rx="2.25" ry="2.05"/><ellipse cx="17" cy="10.8" rx="3.25" ry="3" transform="rotate(-12 17 10.8)"/></g><path d="M9.8 11.2 6.8 6.1 4.7 5.4M11.4 10.6 10.5 5.9 12.2 4.3M12.7 11.1 15 6.8 15.7 4.8M9.8 13.2 7.9 17.1 5.1 18.7M11.4 13.5 11.7 18.2 10.8 20.2M13 12.8 16 16.4 19.1 17.2M18.4 8.5 19.4 4.4 21.9 3M19.8 10.3 22.1 7.6 23 7.4" stroke-width="1.45"/>',
   pencil: '<path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
   trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9 7V4.5h6V7"/>',
@@ -1457,8 +1460,24 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
   if(e.target.matches('#sheet #sTrail,#sheet #sLow,#sheet #restoreConfirm')){audioInit();sfx('uiDrop');}
 },true);
-let modalCloseTimer=null;
+let modalCloseTimer=null,backupNameObserver=null;
+function releaseBackupNames(){if(backupNameObserver){backupNameObserver.disconnect();backupNameObserver=null;}}
+function watchBackupNames(){
+  releaseBackupNames();
+  const grid=$('sheet').querySelector('.backup-slots');if(!grid)return;
+  const update=()=>grid.querySelectorAll('.backup-slot-name').forEach(el=>{
+    el.classList.remove('scroll-name');el.style.removeProperty('--name-distance');el.style.removeProperty('--name-duration');
+    const inner=el.firstElementChild;if(!inner||inner.scrollHeight<=el.clientHeight+1)return;
+    el.classList.add('scroll-name');
+    const distance=Math.max(0,inner.scrollWidth-el.clientWidth);
+    if(distance<2){el.classList.remove('scroll-name');return;}
+    el.style.setProperty('--name-distance',(-distance)+'px');el.style.setProperty('--name-duration',Math.max(5,3+distance/22)+'s');
+  });
+  update();
+  if(typeof ResizeObserver==='function'){let last=grid.clientWidth;backupNameObserver=new ResizeObserver(()=>{if(grid.clientWidth!==last){last=grid.clientWidth;update();}});backupNameObserver.observe(grid);}
+}
 function openModal(html, onReady) {
+  releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
@@ -1473,7 +1492,7 @@ function closeModal(){
   audioInit();sfx('menuWood');
   modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
   const finish=()=>{
-    modal.hidden=true;modal.classList.remove('cozy-closing');sheet.inert=false;modalCloseTimer=null;
+    releaseBackupNames();modal.hidden=true;modal.classList.remove('cozy-closing');sheet.inert=false;modalCloseTimer=null;
     if(S.mode==='play'&&S.modalPaused){S.paused=false;S.modalPaused=false;}
   };
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();
@@ -1501,7 +1520,7 @@ function openSlotImport(slot, autoPick = false) {
   if(!info) return;
   const replacing=!info.empty;
   openModal(`<div class="restore-dialog">
-    <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
+    <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
     ${replacing?`<div class="restore-warning"><strong>Substituição do progresso</strong><p>Se você importar o save, os dados atuais deste formigueiro serão substituídos pelo progresso do arquivo. Exporte uma cópia antes, caso queira preservar a versão atual.</p></div><button class="restore-export" id="restoreExport">${mi('download')} Exportar uma cópia do save atual</button>`:'<p>Escolha um backup do Meu Formigueiro para continuar sua colônia neste espaço.</p>'}
     <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo de backup">
     <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Importar save</b><small>Selecionar um backup neste aparelho</small></span></button>
@@ -1563,7 +1582,7 @@ function openSlotImport(slot, autoPick = false) {
         else MENU.render();
         S.restoreBusy=false;
         if($('restoreMsg')===msg){
-          openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('nest')}</span><div><h2>${replacing?'Save restaurado':'Save importado'}</h2><p class="small-note">${esc(result.name)}</p></div></div><p>${result.pending?'Progresso salvo neste aparelho. A sincronização com a nuvem está pendente.':'O formigueiro está pronto para continuar de onde o backup foi feito.'}</p><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>`,()=>{$('mClose').onclick=closeModal;});
+          openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('disk')}</span><div><h2>${replacing?'Save restaurado':'Save importado'}</h2><p class="small-note">${esc(result.name)}</p></div></div><p>${result.pending?'Progresso salvo neste aparelho. A sincronização com a nuvem está pendente.':'O formigueiro está pronto para continuar de onde o backup foi feito.'}</p><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>`,()=>{$('mClose').onclick=closeModal;});
         }
       }catch(e){
         if(playing && previous && !committed){try{loadGame(previous);S.follow=null;hideInspect();}catch{}}
@@ -1578,7 +1597,7 @@ function openSaveTransfer() {
   const playing = S.mode === 'play';
   if(playing){
     if(!S.paused){S.paused=true;S.modalPaused=true;}
-    openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>Saves</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
+    openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Saves</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
       <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
       <p class="small-note">O arquivo contém apenas o progresso do jogo, sem os dados da sua conta.</p>
       <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
@@ -1600,9 +1619,9 @@ function openSaveTransfer() {
   let selected=occupied.find(s=>s.slot===SLOTS.current)?.slot||occupied[0]?.slot||list[0]?.slot||1;
   const statusText=info=>info.empty?'Disponível':'Ocupado';
   openModal(`<div class="restore-dialog backup-home">
-    <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>Saves</h2><p class="small-note">Importar e exportar backups</p></div></div>
+    <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Saves</h2><p class="small-note">Importar e exportar backups</p></div></div>
     <p class="small-note">Selecione um espaço para importar ou exportar o progresso do seu formigueiro.</p>
-    <div class="backup-slots" role="group" aria-label="Escolha o espaço">${list.map(info=>`<button type="button" class="backup-slot ${info.empty?'available':'occupied'}" data-backup-slot="${info.slot}" aria-pressed="${info.slot===selected}" aria-label="Espaço ${info.slot}, ${statusText(info)}${info.empty?'':', '+esc(info.name)}"><span class="backup-slot-number">Espaço ${info.slot}</span><span class="backup-slot-symbol">${mi(info.empty?'import':'nest')}</span><span class="backup-slot-state"><i></i>${statusText(info)}</span><small>${info.empty?'Vazio':esc(info.name)}</small></button>`).join('')}</div>
+    <div class="backup-slots" role="group" aria-label="Escolha o espaço">${list.map(info=>`<button type="button" class="backup-slot ${info.empty?'available':'occupied'}" data-backup-slot="${info.slot}" aria-pressed="${info.slot===selected}" aria-label="Espaço ${info.slot}, ${statusText(info)}${info.empty?'':', '+esc(info.name)}"><span class="backup-slot-number">Espaço ${info.slot}</span><span class="backup-slot-symbol">${mi(info.empty?'folderOpen':'disk')}</span><span class="backup-slot-state"><i></i>${statusText(info)}</span><small class="backup-slot-name" title="${info.empty?'Vazio':esc(info.name)}"><span>${info.empty?'Vazio':esc(info.name)}</span></small></button>`).join('')}</div>
     <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia neste aparelho.</small></span></button>
     <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Selecionar um backup neste aparelho.</small></span></button>
     <p id="backupSlotNote" class="small-note" aria-live="polite"></p>
@@ -1627,7 +1646,7 @@ function openSaveTransfer() {
       }catch(e){say(e.message||'Não foi possível exportar o save.');}finally{exporting=false;if($('saveTransferMsg')===msg)refresh();}
     };
     imp.onclick=()=>{if(!exporting)openSlotImport(selected,true);};
-    refresh();
+    refresh();watchBackupNames();
   });
 }
 
