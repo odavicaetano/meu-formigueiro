@@ -2112,14 +2112,14 @@ function openAccount(tab) {
   if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
   if (CLOUD.loggedIn && !tab) return openAccountInfo();
   tab = tab || 'login';
-  const tabs = `<div class="tabs"><button data-t="login" class="${tab === 'login' ? 'on' : ''}">${mi('login')}<span>Entrar</span></button><button data-t="signup" class="${tab === 'signup' ? 'on' : ''}">${accountUserAnt()}<span>Criar conta</span></button></div>`;
   let body = '';
   if (tab === 'login') body = `
     <label class="field"><span class="account-field-title">${accountUserAnt(true)} Usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="current-password"></label>
+    <div class="row-actions auth-forgot"><button type="button" class="link" id="fForgot">${mi('key')}<span>Esqueci minha senha</span></button></div>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">${mi('login')}<span>Entrar</span></button></div>
-    <div class="row-actions"><button class="link" id="fForgot">${mi('key')}<span>Esqueci minha senha</span></button></div>`;
+    <div class="auth-alternative"><span>Primeira vez por aqui?</span><button type="button" data-t="signup">${accountUserAnt()}<span>Criar conta</span></button></div>`;
   else if (tab === 'signup') body = `
     <label class="field"><span class="account-field-title">${accountUserAnt(true)} Escolha um usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="um @ sem espaços (letras, números, . _ -)"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
@@ -2127,7 +2127,8 @@ function openAccount(tab) {
     <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span> <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="seu e-mail"></label>
     <p class="small-note">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Os formigueiros que você jogou sem conta neste aparelho vão junto para a conta nova.</p>
     <p class="form-msg" id="accMsg"></p>
-    <div class="actions"><button class="primary" id="fGo">${accountUserAnt()}<span>Criar conta</span></button></div>`;
+    <div class="actions"><button class="primary" id="fGo">${accountUserAnt()}<span>Criar conta</span></button></div>
+    <div class="auth-alternative"><span>Já tem uma conta?</span><button type="button" data-t="login">${mi('back')}<span>Voltar para entrar</span></button></div>`;
   else body = `
     <p class="account-sync">Digite seu usuário. Se houver um e-mail cadastrado, enviamos um código de 6 números.</p>
     <label class="field"><span class="account-field-title">${accountUserAnt(true)} Usuário</span><input id="fUser" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
@@ -2137,16 +2138,16 @@ function openAccount(tab) {
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">${mi('key')}<span>Trocar senha</span></button></div>
     <div class="row-actions"><button class="link" id="fBack">${mi('back')}<span>Voltar para entrar</span></button></div>`;
-  openModal(`<div class="account-info cloud-account"><h2>${mi(tab==='forgot'?'key':'cloud')}<span>${tab === 'forgot' ? 'Recuperar senha' : 'Salvar na nuvem'}</span></h2>
-    ${tab==='forgot'?'':'<p class="account-sync">Seus 3 formigueiros guardados na sua conta, em qualquer aparelho. Só usuário e senha.</p>'}
-    ${tab === 'forgot' ? '' : tabs}${body}</div>`, () => {
+  openModal(`<div class="account-info cloud-account"><h2>${mi(tab==='forgot'?'key':'cloud')}<span>${tab === 'forgot' ? 'Recuperar senha' : tab === 'signup' ? 'Criar conta' : 'Salvar na nuvem'}</span></h2>
+    ${tab==='forgot'?'':'<p class="account-sync">Guarde seus 3 formigueiros na nuvem e continue jogando em qualquer aparelho.</p>'}
+    ${body}</div>`, () => {
     $('mClose').onclick = closeModal;
-    for (const b of $('sheet').querySelectorAll('.tabs button')) b.onclick = () => openAccount(b.dataset.t);
+    for (const b of $('sheet').querySelectorAll('button[data-t]')) b.onclick = () => { const user=$('fUser').value; openAccount(b.dataset.t); $('fUser').value=user; };
     const go = $('fGo');
     for (const i of $('sheet').querySelectorAll('input')) i.onkeydown = e => { if (e.key === 'Enter') go.click(); };
     const userIn = $('fUser'); userIn.oninput = () => { const v = userIn.value.replace(/\s+/g, '').toLowerCase(); if (v !== userIn.value) userIn.value = v; };
     if (tab === 'login') {
-      $('fForgot').onclick = () => openAccount('forgot');
+      $('fForgot').onclick = () => {const user=$('fUser').value;openAccount('forgot');$('fUser').value=user;};
       go.onclick = () => busy(go, async () => {
         if (S.mode === 'play') saveGame();
         await SLOTS.pushNow();
@@ -2165,7 +2166,7 @@ function openAccount(tab) {
         else { toast(`Conta <b>@${esc(CLOUD.user)}</b> criada!${n ? ` ${n} formigueiro(s) foram para a nuvem.` : ''}`, 'good', 5); MENU.show(); }
       });
     } else {
-      $('fBack').onclick = () => openAccount('login');
+      $('fBack').onclick = () => {const user=$('fUser').value;openAccount('login');$('fUser').value=user;};
       $('fSend').onclick = () => busy($('fSend'), async () => { await CLOUD.requestReset($('fUser').value); formMsg('Se essa conta tiver e-mail cadastrado, o código chega em instantes (veja também o spam).', 'good'); });
       go.onclick = () => busy(go, async () => {
         await CLOUD.confirmReset($('fUser').value, $('fCode').value, $('fPass').value);
