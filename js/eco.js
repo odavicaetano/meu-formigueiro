@@ -381,7 +381,7 @@ const ECO = (() => {
       if(!h.perch&&!h.air&&Math.random()<.5&&carcasses.length<3){addCarcass(colOf(h.x),h.kind);h.gone=true;return;}
       fleeHopper(h);
     }
-    if(h.leaving&&h.life<=0){h.gone=true;return;}
+    if(h.leaving&&h.life<=0){h.exitFade=(h.exitFade||0)+dt;if(h.exitFade>=1.2)h.gone=true;return;}
     hopperDefense(h,dt);
     if(h.gone)return;
     if(h.held&&!h.leaving&&!h.air&&!h.perch){h.y=groundAt(colOf(h.x))-1;return;}
@@ -445,7 +445,7 @@ const ECO = (() => {
     }
     const left=CS*1.5,right=WW-CS*1.5;
     if(h.x<left||h.x>right){
-      if(h.leaving){h.gone=true;return;}
+      if(h.leaving){h.life=0;h.x=clamp(h.x,left,right);return;}
       const side=h.x<left?1:-1;h.x=clamp(h.x,left,right);h.dir=side;if(h.air)h.vx=side*Math.abs(h.vx);
     }
     if(h.kind==='grilo'){
@@ -470,7 +470,7 @@ const ECO = (() => {
     const kick=flying?clamp((h.vy+115)/170,0,1):0;
     const extension=rising?Math.sin(Math.PI*u):h.air?Math.sin(Math.PI*(.2+.8*kick)):0;
     const tilt=falling?.18*Math.sin(h.t*15)+.25:flying?clamp(h.vy/340,-.40,.36):0;
-    g.save();g.translate(h.x,h.y-2.5*size);if(h.dir<0)g.scale(-1,1);g.scale(size,size);
+    g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);if(h.dir<0)g.scale(-1,1);g.scale(size,size);
     if(!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,7,1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
     // Pernas saltatórias: fêmur robusto, tíbia e tarso articulados.
@@ -537,7 +537,7 @@ const ECO = (() => {
     s.t += dt; s.life -= dt;
     if (s.state === 'leave') {
       s.x += s.dir * 34 * dt; s.y = groundAt(colOf(s.x)) - 2; s.web = Math.max(0, s.web - dt * 0.3);
-      if (Math.abs(s.x - s.col * CS) > 420) s.gone = true;
+      s.exitT=(s.exitT||0)+dt;if(s.exitT>8)s.gone=true;
       return;
     }
     s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
@@ -580,7 +580,7 @@ const ECO = (() => {
     const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider;
     const active=s.state==='leave'||s.state==='build'||s.marked>0||!!s.strike;
     const phase=t*(s.state==='leave'||s.strike?19:8),amp=active?1:.13;
-    g.save();g.translate(sx,sy);g.scale(size,size);
+    g.save();g.globalAlpha*=clamp((8-(s.exitT||0))/2,0,1);g.translate(sx,sy);g.scale(size,size);
     if(s.state==='leave'){g.rotate(Math.PI/2);if(s.dir<0)g.rotate(Math.PI);}else if(s.strike){const dx=s.strike.x-(s.plantX*CS+4+s.col*CS+4)/2,dy=s.strike.y-(gy-12);g.rotate(Math.atan2(dy,dx)+Math.PI/2);}
     // Oito pernas ligadas ao cefalotórax, com passada alternada.
     g.lineCap='round';g.lineJoin='round';
@@ -1120,7 +1120,7 @@ const ECO = (() => {
     }
     return true;
   }
-  const flyingDebris=[];
+  const flyingDebris=[];const puddles=[];
   function detachPlantLeaf(p,L,pow){
     const q=leafWorld(p,L);if(flyingDebris.length<60)flyingDebris.push({x:q.x,y:q.y,vx:rr(45,100)*pow,vy:rr(-75,-25),a:L.a,spin:rr(-3,3),life:4,max:4,col:L.col,len:L.len*p.grow,w:L.wid*p.grow});
     L.hp=0;L.regrow=rr(DAY*.4,DAY*.8);
@@ -1504,6 +1504,14 @@ const ECO = (() => {
   //  PASSO PRINCIPAL
   // =====================================================================
   function step(dt) {
+    if(colony.rain>.65&&colony.time>(colony.puddleAt||0)){
+      colony.puddleAt=colony.time+18;
+      if(puddles.length<4){const x=freeSurfaceCol(8,70,2);if(x>=0&&!puddles.some(p=>Math.abs(p.x-x)<8)){puddles.push({x,life:DAY*.5});log('a chuva formou uma poça na superfície');}}
+    }
+    for(let i=puddles.length-1;i>=0;i--){const p=puddles[i];p.life-=dt*(colony.rain>.3?.15:1);if(p.life<=0)puddles.splice(i,1);}
+    if(colony.time>(colony.vegBalanceAt||0)){colony.vegBalanceAt=colony.time+DAY;
+      if(plants.length>plantCapacity()+3){const p=plants.find(p=>!p.planted&&p.grow>.65&&p.leaves.every(l=>!l.claim));if(p){uprootPlant(p,.3);log('uma planta antiga deixou espaço para novas mudas');}}
+    }
     for(let i=flyingDebris.length-1;i>=0;i--){const d=flyingDebris[i];d.life-=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=dt*12;d.a+=d.spin*dt;if(d.life<=0||d.x>WW+200||d.x< -200)flyingDebris.splice(i,1);}
     ensureStats();
     C = climate();
@@ -1588,7 +1596,7 @@ const ECO = (() => {
   const rainPower = () => { const c = C || climate(); return Math.random() < c.storm ? 1 : rr(0.55, 0.85); };
   const fungusTemp = () => { const t = (C || climate()).temp; return clamp(1 - Math.abs(t - 25) / 16, 0.4, 1); };
   const fireflyBoost = () => { const c = C || climate(); return clamp((1 - c.winter) * (colony.moist > 50 ? 1.5 : 1) * (colony.rain > 0.2 ? 0.3 : 1), 0.2, 1.6); };
-  const trailPenalty = (x0, x1) => { for (const p of pits) if (p.known && p.col > Math.min(x0, x1) && p.col < Math.max(x0, x1)) return 0.35; return 1; };
+  const trailPenalty = (x0, x1) => { for(const p of puddles)if(p.x>Math.min(x0,x1)&&p.x<Math.max(x0,x1))return .65; for (const p of pits) if (p.known && p.col > Math.min(x0, x1) && p.col < Math.max(x0, x1)) return 0.35; return 1; };
   const foes = () => {
     const out = [];
     for (const w of worms) if (w.inGallery && w.state === 'roam' && w.alpha > 0.3) out.push(w);
@@ -1610,6 +1618,7 @@ const ECO = (() => {
     for (const w of worms) if (w.x > V.x0 - 112 && w.x < V.x1 + 112 && w.y > V.y0 - 112 && w.y < V.y1 + 112) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
   }
   function drawSurface(g, V, t) {
+    for(const p of puddles){const x=p.x*CS+4,y=groundAt(p.x)-1;if(x<V.x0-30||x>V.x1+30)continue;g.save();g.globalAlpha*=Math.min(.65,p.life/15);g.fillStyle='#719caa';ellipse(g,x,y,19,2.8);g.fill();g.strokeStyle='#bcd8dc';g.lineWidth=.6;ellipse(g,x,y,13,1.4);g.stroke();g.restore();}
     for(const d of flyingDebris){if(d.x<V.x0-100||d.x>V.x1+100||d.y<V.y0-120||d.y>V.y1+120)continue;
       g.save();g.globalAlpha*=clamp(d.life/1.5,0,1);g.translate(d.x,d.y);g.rotate(d.a);
       if(d.plant){const b=plantBase(d.plant);g.translate(-b.x,-b.y);drawPlant(g,d.plant,t,0);}
@@ -1652,7 +1661,7 @@ const ECO = (() => {
     };
   }
   function reset() {
-    flyingDebris.length=0;worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = []; butterflies = []; butterflyBrood = [];
+    flyingDebris.length=0;puddles.length=0;worms = []; hoppers = []; spiders = []; branches = []; pits = []; swarms = []; ladybugs = []; butterflies = []; butterflyBrood = [];
     C = null; checkT = 0; choreT = 0; slowT = 0;
   }
   // d pode faltar (saves antigos); off/mapI convertem coordenadas de mundos menores
