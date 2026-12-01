@@ -2122,12 +2122,15 @@ function openAccount(tab) {
   if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
   if (CLOUD.loggedIn && !tab) return openAccountInfo();
   tab = tab || 'login';
+  const switching=CLOUD.loggedIn&&tab==='login';
+  const title=tab==='forgot'?'Recuperar senha':tab==='signup'?'Criar conta':switching?'Trocar de conta':'Entrar na sua conta';
+  const subtitle=tab==='forgot'?'Recupere o acesso ao seu formigueiro.':tab==='signup'?'Crie seu espaço e leve seus formigueiros com você.':switching?'Entre com outro usuário para acessar os formigueiros dele.':'Continue seus formigueiros em qualquer aparelho.';
   let body = '';
   if (tab === 'login') body = `
     <label class="field"><span class="account-field-title">${accountUserAnt(true)} Usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="current-password"></label>
     <div class="row-actions auth-forgot"><button type="button" class="link" id="fForgot">${mi('key')}<span>Esqueci minha senha</span></button></div>
-    <p class="form-msg" id="accMsg"></p>
+    <p class="form-msg" id="accMsg" aria-live="polite"></p>
     <div class="actions"><button class="primary" id="fGo">${mi('login')}<span>Entrar</span></button></div>
     <div class="auth-alternative"><span>Primeira vez por aqui?</span><button type="button" data-t="signup">${accountUserAnt()}<span>Criar conta</span></button></div>`;
   else if (tab === 'signup') body = `
@@ -2136,7 +2139,7 @@ function openAccount(tab) {
     <label class="field"><span class="account-field-title">${mi('lock')} Repita a senha</span><input id="fPass2" type="password" autocomplete="new-password"></label>
     <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span> <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="seu e-mail"></label>
     <p class="small-note">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Os formigueiros que você jogou sem conta neste aparelho vão junto para a conta nova.</p>
-    <p class="form-msg" id="accMsg"></p>
+    <p class="form-msg" id="accMsg" aria-live="polite"></p>
     <div class="actions"><button class="primary" id="fGo">${accountUserAnt()}<span>Criar conta</span></button></div>
     <div class="auth-alternative"><span>Já tem uma conta?</span><button type="button" data-t="login">${mi('back')}<span>Voltar para entrar</span></button></div>`;
   else body = `
@@ -2145,12 +2148,13 @@ function openAccount(tab) {
     <div class="actions"><button id="fSend">${mi('send')}<span>Enviar código</span></button></div>
     <label class="field"><span class="account-field-title">${mi('code')} Código recebido</span><input id="fCode" inputmode="numeric" maxlength="6"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Nova senha</span><input id="fPass" type="password" autocomplete="new-password"></label>
-    <p class="form-msg" id="accMsg"></p>
+    <p class="form-msg" id="accMsg" aria-live="polite"></p>
     <div class="actions"><button class="primary" id="fGo">${mi('key')}<span>Trocar senha</span></button></div>
     <div class="row-actions"><button class="link" id="fBack">${mi('back')}<span>Voltar para entrar</span></button></div>`;
-  openModal(`<div class="account-info cloud-account"><h2>${mi(tab==='forgot'?'key':'cloud')}<span>${tab === 'forgot' ? 'Recuperar senha' : tab === 'signup' ? 'Criar conta' : 'Salvar na nuvem'}</span></h2>
-    ${tab==='forgot'?'':'<p class="account-sync">Guarde seus 3 formigueiros na nuvem e continue jogando em qualquer aparelho.</p>'}
-    ${body}</div>`, () => {
+  openModal(`<div class="account-info cloud-account account-v2">
+    <header class="account-heading"><div class="account-heading-icon">${tab==='forgot'?mi('key'):accountUserAnt()}</div><div><span class="account-kicker">Meu Formigueiro</span><h2>${title}</h2><p class="account-sync">${subtitle}</p></div></header>
+    ${switching?`<div class="account-context"><span class="account-context-icon">${mi('cloud')}</span><div><small>Conta atual</small><strong>@${esc(CLOUD.user)}</strong><span>O progresso é mantido nesta conta.</span></div></div>`:tab==='login'? `<div class="account-context"><span class="account-context-icon">${mi('cloud')}</span><div><strong>Seus 3 espaços, sempre com você</strong><span>Sincronize o progresso entre seus dispositivos.</span></div></div>`:''}
+    <section class="account-form-panel" aria-label="${title}">${body}</section></div>`, () => {
     $('mClose').onclick = closeModal;
     for (const b of $('sheet').querySelectorAll('button[data-t]')) b.onclick = () => { const user=$('fUser').value; openAccount(b.dataset.t); $('fUser').value=user; };
     const go = $('fGo');
@@ -2189,17 +2193,24 @@ function openAccount(tab) {
   });
 }
 function openAccountInfo() {
-  openModal(`<div class="account-info"><h2><canvas class="account-ant" width="96" height="64" aria-hidden="true"></canvas><span>@${esc(CLOUD.user)}</span></h2>
-    <p class="account-sync">Seu progresso é salvo neste aparelho e sincronizado com a nuvem em poucos segundos.</p>
-    <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span><input id="fEmail" type="email" placeholder="carregando…"></label>
-    <p class="form-msg" id="accMsg"></p>
-    <div class="actions account-actions"><button id="fSaveEmail">${mi('disk')}<span>Salvar e-mail</span></button><button id="fOut">${mi('logout')}<span>Sair da conta</span></button></div>
+  const st=SLOTS.status,offline=st==='offline',saving=st==='saving';
+  const syncTitle=offline?'Sem conexão':saving?'Sincronizando…':'Nuvem conectada';
+  const syncText=offline?'O progresso permanece salvo neste aparelho.':saving?'Seu progresso está sendo enviado.':'Seu progresso é salvo no aparelho e sincronizado com a nuvem.';
+  openModal(`<div class="account-info account-v2"><header class="account-heading"><div class="account-heading-icon"><canvas class="account-ant" width="96" height="64" aria-hidden="true"></canvas></div><div><span class="account-kicker">Perfil do jogador</span><h2>Minha conta</h2><p class="account-user-name">@${esc(CLOUD.user)}</p></div></header>
+    <div class="account-context ${offline?'is-offline':''}"><span class="account-context-icon">${mi('cloud')}</span><div><strong>${syncTitle}</strong><span>${syncText}</span></div><span class="account-status-dot ${saving?'is-saving':''}" aria-hidden="true"></span></div>
+    <section class="account-form-panel" aria-label="Recuperação de conta"><div class="account-section-title">${mi('mail')}<div><strong>Recuperação da conta</strong><span>Um e-mail ajuda a recuperar o acesso se você esquecer sua senha.</span></div></div>
+    <label class="field"><span class="account-field-title">E-mail de recuperação</span><input id="fEmail" type="email" autocomplete="email" placeholder="carregando…"></label>
+    <p class="form-msg" id="accMsg" aria-live="polite"></p>
+    <div class="actions"><button class="primary" id="fSaveEmail">${mi('disk')}<span>Salvar e-mail</span></button></div></section>
+    <section class="account-form-panel account-session" aria-label="Sessão"><div class="account-section-title">${mi('lock')}<div><strong>Sua sessão</strong><span>Gerencie o acesso neste aparelho.</span></div></div>
+    <div class="actions account-actions"><button id="fSwitch">${mi('login')}<span>Trocar de conta</span></button><button id="fOut">${mi('logout')}<span>Sair da conta</span></button></div></section>
     <details class="danger-zone"><summary>${mi('trash')}<span>Excluir conta</span></summary>
       <p>Apaga sua conta e os seus formigueiros da nuvem para sempre. Para confirmar, digite <b>${esc(CLOUD.user)}</b>:</p>
       <input id="fConfirm" autocapitalize="none" spellcheck="false">
       <div class="actions"><button class="danger-btn" id="fDelete">${mi('trash')}<span>Excluir minha conta</span></button></div>
     </details></div>`, async () => {
     $('mClose').onclick = closeModal;
+    $('fSwitch').onclick = () => openAccount('login');
     $('fOut').onclick = () => busy($('fOut'), async () => {
       if (S.mode === 'play') saveGame();
       await SLOTS.pushNow();
