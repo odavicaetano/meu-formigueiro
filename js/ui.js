@@ -262,7 +262,8 @@ function loadGame(str) {
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
   Object.assign(colony, data.colony); colony.raid = null;
-  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0]);
+  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0,typeof b[4]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[4])?b[4]:'#6f9a3c',Number.isFinite(b[5])?clamp(b[5],.7,2):1.15,['leaf','petal','seed','morsel'].includes(b[6])?b[6]:'leaf',Number.isFinite(b[7])?clamp(b[7],0,1):hash1(b[0]),['head','leg','wing','body'].includes(b[8])?b[8]:null]);
+  colony.leafStockArt=(Array.isArray(colony.leafStockArt)?colony.leafStockArt:[]).filter(b=>Array.isArray(b)&&typeof b[0]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[0])).slice(0,Math.min(128,Math.max(0,colony.leaves||0)));
   colony.lifeBalanceVersion=2;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
   if (data.junk) {
@@ -834,7 +835,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
-  if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
+  if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
   antCache.set(key, c);
   return c;
 }
@@ -875,30 +876,33 @@ function drawFungus(V, t) {
     const f = world.fungus[i]; if (f < 0.04) continue;
     const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
     if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
-    const s = 7 + f * 13 + (ants.length<800&&!S.lowFx?Math.sin(t * 0.8 + i) * 0.4:0);
-    ctx.drawImage(ART.fungus[i % 6], x - s / 2, y - s * 0.55, s, s);
+    const s=(7+f*13)*(.91+hash1(i*71)*.22),w=s*(.86+hash1(i*107)*.25),h=s*(.82+hash1(i*137)*.24);
+    const n=ART.fungus.length,k=Math.floor(hash1(i*293+7)*n)%n;
+    ctx.drawImage(ART.fungus[k],x-w*.5+(hash1(i*13)-.5)*2,y-h*.55+(hash1(i*31)-.5)*2,w,h);
   }
 }
 function drawRoomStuff(t,V) {
   // Substrato verde visível sobre o fungo, no ponto real de entrega.
   const g=world.stats.gardenCells,batches=colony.leafCulture||[];
-  const drawSubstrate=(i,k,amount,ready)=>{
+  const drawSubstrate=(i,k,amount,ready,art)=>{
     if(!Number.isInteger(i)||world.room[i]!==ROOM_GARDEN||world.cell[i]!==DUG)return;
-    const x=cx(i)*CS+CS/2+(hash1(k*13+i)-.5)*2,y=cy(i)*CS+CS/2-2.5-Math.min(5,(world.fungus[i]||0)*4);
-    if(x<V.x0-8||x>V.x1+8||y<V.y0-8||y>V.y1+8)return;
-    const size=.95+.55*clamp(amount/2.4,0,1);
-    ctx.save();ctx.translate(x,y);
-    for(let j=0;j<3;j++){
-      ctx.save();ctx.translate((j-1)*3.3-3,-j*1.55);ctx.rotate(-.8+hash1(k*7+j)*1.6);
-      ctx.scale(size,size);ctx.strokeStyle='#2b4118';ctx.lineWidth=.8;ctx.fillStyle=ready?'#85a83d':['#6da52c','#b4df60','#548b24'][j];
-      leafShape(ctx,8.5,3.5,0);ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(.5,0);ctx.lineTo(6.4,0);ctx.strokeStyle='#e1efb1';ctx.lineWidth=.5;ctx.stroke();ctx.restore();
-    }
+    const seed=Number.isFinite(art?.[3])?art[3]:hash1(k+i*13),kind=art?.[2]||'leaf';
+    const x=cx(i)*CS+CS/2+(seed-.5)*3,y=cy(i)*CS+CS/2-2.2-Math.min(3,(world.fungus[i]||0)*3);
+    if(x<V.x0-16||x>V.x1+16||y<V.y0-16||y>V.y1+16)return;
+    const original=Number.isFinite(art?.[1])?clamp(art[1],.7,2):1.15;
+    const remain=clamp(amount/2.4,.02,1),size=original*Math.sqrt(remain);
+    const col=typeof art?.[0]==='string'?art[0]:'#6f9a3c';
+    ctx.save();ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
+    // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
+    if(kind==='leaf'||kind==='petal'){
+      ctx.translate(-5.25,0);drawLeafFragment(ctx,kind==='petal'?'#e98aa0':col);
+      if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+k)-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
+    }else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
   };
   if(g.length){
-    for(let k=0;k<batches.length;k++){const b=batches[k],i=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length];drawSubstrate(i,k,b[1],b[0]<=colony.time);}
-    const n=Math.min(Math.floor(colony.leaves||0),26);for(let k=0;k<n;k++)drawSubstrate(g[(k*7)%g.length],k+64,2.4,false);
+    for(let k=0;k<batches.length;k++){const b=batches[k],i=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length];drawSubstrate(i,k,b[1],b[0]<=colony.time,b.slice(4,9));}
+    const n=Math.min(Math.floor(colony.leaves||0),26);for(let k=0;k<n;k++)drawSubstrate(g[(k*7)%g.length],k+64,2.4,false,colony.leafStockArt?.[k]);
   }
   for (const i of world.stats.trashCells.concat(world.stats.looseTrashCells||[])) {
     const n = world.junk[i]; if (!n) continue;
