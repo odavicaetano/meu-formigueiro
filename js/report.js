@@ -67,7 +67,7 @@ function openReport() {
   const pill = (label, val) => `<div class="rp-pill"><b>${val}</b><span>${label}</span></div>`;
   const nf = n => Math.round(n).toLocaleString('pt-BR');
   const logRows = colony.log.slice(-14).reverse().map(([d, txt]) => `<li><span>Dia ${d}</span>${esc(txt.charAt(0).toUpperCase() + txt.slice(1))}.</li>`).join('');
-  const found = colony.found.length, totalF = Object.keys(FACTS).length;
+  const {n:found,total:totalF}=diaryProgress();
   openModal(`<div class="report">
     <header class="rp-head">
       <div><h2>Relatório da colônia</h2><p>${esc(SLOTS.nameOf())} · dia ${day} · ${snap.year}º ano</p></div>
