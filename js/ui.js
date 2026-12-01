@@ -1354,8 +1354,8 @@ function positionHudStat(){
   return true;
 }
 function hudStatMotion(open){
-  const p=$('hudStatPanel'),r=hudStatAnchor?.getBoundingClientRect(),q=p.getBoundingClientRect();
-  hudStatAnim?.cancel();
+  const p=$('hudStatPanel'),r=hudStatAnchor?.getBoundingClientRect();
+  hudStatAnim?.cancel();const q=p.getBoundingClientRect();
   if(!r||!q.width||!q.height||matchMedia('(prefers-reduced-motion: reduce)').matches||!p.animate){if(!open)p.hidden=true;return;}
   const start='translate('+((r.left+r.width/2)-(q.left+q.width/2))+'px,'+((r.top+r.height/2)-(q.top+q.height/2))+'px) scale('+Math.min(.95,r.width/q.width)+','+Math.min(.95,r.height/q.height)+')';
   const frames=open?[{transform:start,opacity:0},{transform:'scale(1.025,1.018)',opacity:1,offset:.68},{transform:'scale(.995)',opacity:1,offset:.86},{transform:'none',opacity:1}]:[{transform:'none',opacity:1},{transform:'scale(1.008)',opacity:1,offset:.17},{transform:start,opacity:0}];
