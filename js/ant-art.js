@@ -297,7 +297,7 @@ function birdWing(g,thrush,angle,spread,far){
   g.restore();
 }
 function drawBird(g,b,t){
-  const thrush=b.kind==='sabia',flying=['fly','leave','pass'].includes(b.state),size=birdDrawScale(b);
+  const thrush=b.kind==='sabia',flying=['fly','leave','pass','seedRise'].includes(b.state),size=birdDrawScale(b);
   const phase=t*(thrush?16:20)+Math.sin(t*2.2)*.35;
   const flap=flying?Math.sin(phase):0;
   const glide=flying?(.78+.22*Math.sin(t*2.1)):0;
