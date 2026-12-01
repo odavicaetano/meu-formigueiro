@@ -221,6 +221,7 @@ function saveGame() {
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h]),
+      reproductives:saveReproductives(),
       brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
@@ -289,6 +290,7 @@ function loadGame(str) {
     if (caste === 'queen') queen = a;
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
+  loadReproductives(data.reproductives,mapI,off);
   for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
@@ -499,6 +501,15 @@ function render(dt) {
     const q=antDrawScale(h,'worker'),dir=Math.cos(h.h)<0?-1:1;
     drawAnt(ctx,h.x+Math.cos(h.h)*7*q,h.y-8*q,h.h,a.s*.85,a.gait,false,null,'worker',t+a.id,{tap:true});
   }
+  for(const a of reproductives){
+    if(a.x<V.x0-35||a.x>V.x1+35||a.y<V.y0-35||a.y>V.y1+35)continue;
+    const flying=a.state==='flying',type=a.sex==='M'?'bitu':'alate';
+    ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
+    ctx.save();if(flying)ctx.globalAlpha=clamp((6-a.flightT)/1.5,0,1);
+    const h=flying?a.h:Math.cos(a.h)<0?Math.PI:0;
+    drawAnt(ctx,a.x,a.y,h,a.s,antVisualGait(a),antLegsActive(a),null,type,t+a.id,{wings:true,flying});
+    ctx.restore();
+  }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
 
@@ -523,7 +534,7 @@ function render(dt) {
     ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
-  if (S.follow && ants.includes(S.follow)) {
+  if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) {
     const a = S.follow; ctx.strokeStyle = 'rgba(255,240,190,0.85)'; ctx.lineWidth = 1.2 / sc * 1.5; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * antDrawScale(a,a.caste==='queen'?'queen':a.caste==='sol'?'soldier':'worker') + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
@@ -1174,8 +1185,9 @@ function onTap(w) {
   // selecionar formiga
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
+  for(const a of reproductives){if(a.state==='flying')continue;const d=(a.x-w.x)**2+(a.y-w.y)**2;if(d<bd){bd=d;best=a;}}
   if (best) { resetHandTaps(); S.follow = best; showInspect(best); if (best.caste === 'queen') unlockFact('rainha'); return; }
-  const preferred=S.follow;hideInspect(!!preferred);
+  const preferred=ants.includes(S.follow)?S.follow:null;hideInspect(!!S.follow);
   if(!registerHandTap(w,performance.now(),scale()))return;
   const called=callAntsAt(w.x,w.y,preferred);
   if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
@@ -1924,7 +1936,7 @@ function updateHUD() {
   refreshHudStat();
   updateGoals();
   updateDiaryMilestones();
-  if (S.follow) { if (!ants.includes(S.follow)) { const lost=S.follow;hideInspect(); toast(`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
+  if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
 // a barra de indicadores rola na horizontal; o esmaecido só aparece onde há mais conteúdo
 function statsFade() {
@@ -1953,7 +1965,7 @@ function updateGoals() {
   const progress = done.length + '/' + GOALS.length;
   if ($('goalsProgress').textContent !== progress) $('goalsProgress').textContent = progress;
   if(completed) previewGoals();
-  $('btnRevoada').hidden = !colony.goalsDone.includes('pop120') || colony.revoadaT > colony.time;
+  $('btnRevoada').hidden = !reproductiveReady();
 }
 // As conquistas usam os marcos já persistidos no save, sem duplicar a progressão.
 const ACHIEVEMENT_TITLES = {
@@ -1988,19 +2000,20 @@ const inspectIcons={
   nutrition:'<path d="M12 7c-3-3-9-1-9 5 0 5 3 9 6 9 1 0 2-1 3-1s2 1 3 1c3 0 6-4 6-9 0-6-6-8-9-5Z"/><path d="M12 7c0-3 2-5 5-5"/>',
   hygiene:'<path d="M12 3c0 5-3 8-8 9 5 1 8 4 8 9 1-5 4-8 9-9-5-1-8-4-9-9Z" fill="currentColor" stroke="none"/><path d="M20 2v5M17.5 4.5h5"/>',
   sleep:'<path d="M3 4h8L3 12h8M14 14h7l-7 7h7"/>',
+  wings:'<path d="M12 10C5 1 1 5 4 11l6 4M12 10c7-9 11-5 8 1l-6 4M12 9v11M9 6l3 3 3-3"/>',
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'
 };
 const inspectIcon=k=>inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):statSvg(k);
 let inspectCloseTimer=null;
 const inspectMetrics=[['energy','Energia'],['nutrition','Nutrição'],['drop','Hidratação'],['hygiene','Higiene']];
 function showInspect(a) {
-  const el=$('inspect'),now=performance.now(),fresh=el.hidden||el.classList.contains('inspect-exit')||el.dataset.id!==String(a.id),royal=a.caste==='queen';
+  const el=$('inspect'),now=performance.now(),fresh=el.hidden||el.classList.contains('inspect-exit')||el.dataset.id!==String(a.id),royal=a.caste==='queen',repro=a.caste==='bitu'||a.caste==='ica',male=a.caste==='bitu';
   if(fresh){
     clearTimeout(inspectCloseTimer);inspectCloseTimer=null;el.classList.remove('inspect-exit');el.inert=false;
     el.classList.toggle('inspect-royal',royal);
-    const roleIcon=royal?'crown':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
+    const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
     el.innerHTML=`<div class="inspect-portrait"><canvas width="160" height="160" aria-hidden="true"></canvas><span class="inspect-emblem" aria-hidden="true">${inspectIcon(roleIcon)}</span></div>
-      <div class="inspect-main"><div class="inspect-title"><b data-i="name"></b><span class="inspect-title-icon">${inspectIcon(royal?'crown':'ant')}</span></div>
+      <div class="inspect-main"><div class="inspect-title"><b data-i="name"></b><span class="inspect-title-icon">${inspectIcon(royal?'crown':repro?'wings':'ant')}</span></div>
       <div class="inspect-line inspect-role"><span data-i="roleIcon">${inspectIcon(roleIcon)}</span><span data-i="role"></span></div>
       <div class="inspect-action" data-i="action"></div>
       <div class="inspect-meta"><span class="inspect-line">${inspectIcon('time')}<span data-i="age"></span></span><span class="inspect-line">${inspectIcon('dig')}<span data-i="depth"></span></span></div>
@@ -2013,19 +2026,19 @@ function showInspect(a) {
   }
   if(!fresh&&now-S.inspectT<200){antThumb(el.querySelector('canvas'),a);return;}
   S.inspectT=now;
-  const cast=royal?'Rainha':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
+  const cast=royal?'Rainha':male?'Bitu':repro?'Içá':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
   const job=JOBS[a.job]||JOBS.idle,brain=brainOf(a),sleeping=antSleeping(a);
   const carry={seed:'Carregando uma semente',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
   const state=sleeping?'Dormindo':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
-  const roleIcon=royal?'crown':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
+  const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
   const actionIcon=sleeping?'sleep':roleIcon;
   const put=(key,value)=>{const node=el.querySelector('[data-i="'+key+'"]');if(node.textContent!==value)node.textContent=value;};
-  put('name',String(a.name||cast));put('role',cast+(royal?'':' · '+job.name));
+  put('name',String(a.name||cast));put('role',cast+(repro?(male?' · Macho alado':' · Fêmea alada'):royal?'':' · '+job.name));
   put('age',(a.age/DAY).toFixed(1).replace('.',',')+' dias de vida');const depth=depthCm(cy(a.ci));put('depth',depth?depth+' cm de profundidade':'Na superfície');
-  put('profile',royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
-  put('state',royal?(a.royalActivity||'Em repouso'):state);
+  put('profile',repro?'Reprodutivo alado':royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
+  put('state',repro?(a.state==='maturing'?'Em preparação':a.state==='ready'?'Pronto para a revoada':a.state==='departing'?'Indo à superfície':'Em voo'):royal?(a.royalActivity||'Em repouso'):state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=sleeping?'Descansando':carry||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=repro?(a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?'Descansando':carry||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
@@ -2136,14 +2149,12 @@ function unlockFact(id, announce = true) {
   if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 6,null,null,id);
 }
 function revoada() {
-  if(S.mode!=='play'||!colony.goalsDone.includes('pop120')||colony.revoadaT>colony.time)return;
+  if(S.mode!=='play'||!releaseReproductives())return;
   $('btnRevoada').hidden=true;
-  const ent = world.entrances.length ? world.entrances : [GW >> 1];
-  for (let k = 0; k < 36; k++) { const x = pick(ent); addFx('alate', x * CS + rr(-10, 10), world.top[x] * CS - rr(0, 20)); fx[fx.length - 1].r = rr(0, 6); }
   colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
   unlockFact('revoada', true);
   sfx('goal');
-  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial!</strong><span>Içás e bitus voam para fundar novas colônias.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
+  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial!</strong><span>Içás e bitus seguem para a superfície para o voo nupcial.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
 }
 
 // ---------- modais ----------
@@ -2748,7 +2759,7 @@ function frame(now) {
       }
     }
     updateZoom(dtR);
-    if (S.follow && ants.includes(S.follow)) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
+    if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     else if(S.eventCamera){
       const p=S.eventCamera,live=S.eventFocus&&eventMarkerFor(S.eventFocus.item);
