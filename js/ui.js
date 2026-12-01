@@ -413,6 +413,12 @@ function render(dt) {
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
 
+  // Pequenos Zzz apenas sobre as formigas que de fato chegaram para descansar.
+  if(sc>=.65){ctx.save();ctx.textAlign='center';ctx.font='bold 8px Georgia, serif';
+    for(const a of ants)if(a.restVisit?.arrived&&!a.dead&&a.x>=V.x0&&a.x<=V.x1&&a.y>=V.y0&&a.y<=V.y1){
+      const phase=(t*.55+a.id*.13)%1,focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
+      ctx.globalAlpha=Math.min(1,.36+Math.sin(phase*Math.PI)*.40+focus*.3);ctx.fillStyle='#f5e7c8';ctx.fillText('Zz',a.x+5,a.y-9-phase*5);
+    }ctx.restore();}
   if (colony.rallyT > 0) for (const a of ants) if (a.caste === 'sol' && a.alarmT > 0 && a.x > V.x0 && a.x < V.x1) {
     ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
   }
@@ -581,6 +587,7 @@ function drawHandPulse(){
 function eventMarkerFor(item,list=eventMarkersNow){
   const found=list.find(m=>m.item===item);if(found)return found;
   if(!item)return null;
+  if(item.restVisit?.arrived&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
   if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-12,icon:'bird'};
   if(plants.includes(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-20,icon:'leaf'};
@@ -1738,6 +1745,7 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null) {
   pumpToasts();
 }
 function eventToastIcon(kind,iconKey){
+  if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';
   const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
   return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
@@ -1783,6 +1791,8 @@ function unlockFact(id, announce = true) {
   if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 4.5);
 }
 function revoada() {
+  if(S.mode!=='play'||!colony.goalsDone.includes('pop120')||colony.revoadaT>colony.time)return;
+  $('btnRevoada').hidden=true;
   const ent = world.entrances.length ? world.entrances : [GW >> 1];
   for (let k = 0; k < 36; k++) { const x = pick(ent); addFx('alate', x * CS + rr(-10, 10), world.top[x] * CS - rr(0, 20)); fx[fx.length - 1].r = rr(0, 6); }
   colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
