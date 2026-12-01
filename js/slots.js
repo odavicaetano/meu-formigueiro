@@ -209,7 +209,7 @@ const SLOTS = (() => {
     if (c.stats != null) {
       if (!plain(c.stats)) delete c.stats;
       else {
-        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since'];
+        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since','leafDelivered','petalDelivered','morselDelivered','farDelivered','edgeLeft','edgeRight','larvaFeeds','broodRescued','wasteDelivered','infectionRecovered','droughtSurvived','gardenStable','gardenStableBest','aphidsEaten','aphidControlled','ladyPeak'];
         for (const k of keys) if (num(c.stats[k]) && c.stats[k] >= 0) s[k] = c.stats[k];
         s.deathsBy = {};
         if (plain(c.stats.deathsBy)) for (const [k, v] of Object.entries(c.stats.deathsBy)) if (/^[a-zà-ú-]{1,20}$/i.test(k) && num(v) && v >= 0) s.deathsBy[k] = v;
@@ -231,6 +231,11 @@ const SLOTS = (() => {
       && rows('branches', 4, r => num(r[0]) && num(r[1]) && num(r[2]) && num(r[3]) && cellsOk(r[4]) && r.slice(5).every(num))
       && rows('pits', 2, r => r.every(num))
       && rows('swarms', 2, r => r.every(num));
+    // Novos dados opcionais: remove apenas o bloco inválido, não o ecossistema inteiro.
+    if(plain(e)){
+      if(!rows('plantEcology',40,r=>r.length===9&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Array.isArray(r[1])&&r[1].length<=500&&r[1].every(v=>Number.isInteger(v)&&v>=0&&v<=5)&&r.slice(2).every(num)))delete e.plantEcology;
+      if(!rows('ladybugs',3,r=>r.length===3&&r.every(num)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Number.isInteger(r[1])&&r[1]>=0&&r[2]>=0))delete e.ladybugs;
+    }
     if (!valid) delete p.eco;
   }
   function parseBackup(raw) {
