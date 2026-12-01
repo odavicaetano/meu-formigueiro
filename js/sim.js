@@ -22,6 +22,7 @@ const JOBS = {
 const colony = {};
 let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [], carcasses = [];
 let queen = null, nextId = 1, ecoFoes = [];
+const nestTraffic = new Uint16Array(NCELL);
 const occ = new Int32Array(NCELL);  // id da última formiga em cada célula (encontros)
 const trail = new Float32Array(GW);  // feromônio de trilha na superfície
 
@@ -72,8 +73,11 @@ function setWp(a, j) {
   a.nci = j; a.wp = true;
   let side = 0;
   if (world.cell[j] === AIR && j + GW < NCELL && world.cell[j + GW] === AIR) side = isSolidT(world.cell[j - 1]) ? -2.5 : isSolidT(world.cell[j + 1]) ? 2.5 : 0;
-  a.wx = cx(j) * CS + CS / 2 + (side || rr(-2, 2));
-  a.wy = antFloorY(j) + rr(-0.8, 0.8);
+  const inside=world.cell[j]===DUG, wide=inside&&world.cell[j-1]===DUG&&world.cell[j+1]===DUG&&world.cell[j-GW]===DUG&&world.cell[j+GW]===DUG;
+  const spread=wide?CS*.31:inside?CS*.17:2;
+  a.wx = cx(j) * CS + CS / 2 + (side || rr(-spread,spread));
+  a.wy = antFloorY(j) + rr(-spread*.85,spread*.85);
+  if(inside){a.wx=clamp(a.wx,cx(j)*CS+1,cx(j)*CS+CS-1);a.wy=clamp(a.wy,cy(j)*CS+1,cy(j)*CS+CS-1);}
 }
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
 function stepMove(a, dt, mul = 1) {
@@ -91,7 +95,7 @@ function follow(a, dt, field, mul = 1) {
   const here = field[a.ci];
   if (here === 0) return 1;
   if (here === UNREACH) return 2;
-  let best = here, n = 0, pickJ = -1;
+  let best = Infinity, pickJ = -1;
   const i = a.ci, x = i % GW, walk = world.walk;
   for (let k = 0; k < 8; k++) {
     const dx = NB[k][0], dy = NB[k][1], nx = x + dx;
@@ -99,8 +103,13 @@ function follow(a, dt, field, mul = 1) {
     const j = i + dy * GW + dx; if (j < 0 || j >= NCELL || !walk[j]) continue;
     if (dx && dy && isSolidT(world.cell[i + dx]) && isSolidT(world.cell[i + dy * GW])) continue;
     const v = field[j];
-    if (v < best) { best = v; n = 1; pickJ = j; }
-    else if (v === best && v < here) { n++; if (Math.random() * n < 1) pickJ = j; }
+    if(v>=here)continue;
+    // Mantém progresso garantido; em caminhos equivalentes prefere continuidade,
+    // pequenas variações individuais e células menos congestionadas.
+    const inside=world.cell[j]===DUG&&a.caste!=='army';
+    const turn=inside?Math.abs(angDiff(a.h,Math.atan2(dy,dx)))*.12:0;
+    const score=v+turn+(inside?Math.min(5,nestTraffic[j])*.20+Math.random()*.8:Math.random()*.25);
+    if(score<best){best=score;pickJ=j;}
   }
   if (pickJ < 0) return 2;
   setWp(a, pickJ); stepMove(a, dt * 0.2, mul);
@@ -240,10 +249,10 @@ function patrolTargets(a){
 }
 function patrolNest(a,dt){
   if(a.patrolPauseUntil>colony.time){a.moving=false;return;}
-  const options=patrolTargets(a);
-  if(!options.length){wander(a,dt);return;}
   let dest=a.patrolCell;
   if(dest==null||world.cell[dest]!==DUG||!world.walk[dest]||world.water[dest]>=.25||!sameWalkRegion(a.ci,dest)||a.patrolUntil<=colony.time){
+    const options=patrolTargets(a);
+    if(!options.length){wander(a,dt);return;}
     const load=populationIndex().patrolLoad;
     const x=cx(a.ci),y=cy(a.ci);
     let best=null,bestScore=-Infinity;
@@ -267,17 +276,22 @@ function patrolNest(a,dt){
 function wander(a, dt, roomId) {
   if (a.wp) { if (stepMove(a, dt, 0.45)) onCellEnter(a); return; }
   if (a.pause > 0) { a.pause -= dt; a.moving = false; return; }
-  if (Math.random() < 0.35) { a.pause = rr(0.4, 1.8); return; }
+  if (Math.random() < 0.14) { a.pause = rr(0.3, 1.1); return; }
   const i = a.ci, x = i % GW, opts = [];
   for (let k = 0; k < 8; k++) {
     const nx = x + NB[k][0]; if (nx < 1 || nx >= GW - 1) continue;
     const j = i + NB[k][1] * GW + NB[k][0];
     if (j < 0 || j >= NCELL || !world.walk[j]) continue;
+    if (NB[k][0]&&NB[k][1]&&isSolidT(world.cell[i+NB[k][0]])&&isSolidT(world.cell[i+NB[k][1]*GW]))continue;
     if (roomId && world.room[j] !== roomId && world.room[i] === roomId) continue;
     if (world.cell[j] === AIR && world.cell[i] !== AIR) continue;
     opts.push(j);
   }
-  if (opts.length) setWp(a, pick(opts));
+  if(opts.length){
+    let best=-Infinity,dest=opts[0];
+    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=Math.random()*1.8-Math.abs(angDiff(a.h,angle))*.36-Math.min(6,nestTraffic[j])*.26-(j===a.wanderPrev?1.8:0);if(score>best){best=score;dest=j;}}
+    a.wanderPrev=i;setWp(a,dest);
+  }
 }
 function onCellEnter(a) {
   const prev = occ[a.ci];
@@ -516,7 +530,23 @@ function queenAI(a, dt) {
   if(colony.founding&&colony.foundStep<2)return foundingQueen(a,dt);
   colony.layT-=dt;
   if(f[a.ci]!==UNREACH&&f[a.ci]>0){follow(a,dt,f,1);return;}
-  wander(a,dt*.5,ROOM_ROYAL);
+  // Centro seguro da câmara real: evita a rainha ficar nas bordas/entrada.
+  if(world.room[a.ci]===ROOM_ROYAL){
+    if(a.royalVer!==world.fieldsVer||a.royalCenter==null||world.water[a.royalCenter]>.3){
+      a.royalVer=world.fieldsVer;
+      const room=world.chambers[world.chamberAt[a.ci]], cells=room?.cells||world.stats.royalCells;
+      let sx=0,sy=0,n=0;for(const i of cells){sx+=cx(i);sy+=cy(i);n++;}
+      let best=a.ci,cost=Infinity;
+      for(const i of cells){if(!world.walk[i]||world.water[i]>.3)continue;let walls=0;for(const d of [-1,1,-GW,GW])if(world.room[i+d]!==ROOM_ROYAL||world.cell[i+d]!==DUG)walls++;
+        const c=(cx(i)-sx/Math.max(1,n))**2+(cy(i)-sy/Math.max(1,n))**2+walls*12;
+        if(c<cost){best=i;cost=c;}}
+      a.royalCenter=best;a.wp=false;
+    }
+    const center=a.royalCenter, distance=Math.abs(cx(center)-cx(a.ci))+Math.abs(cy(center)-cy(a.ci));
+    if(distance>1){const route=travelField(center);if(route&&route[a.ci]!==UNREACH)follow(a,dt,route,.8);}
+    else if(a.wp){if(stepMove(a,dt,.35))onCellEnter(a);}
+    else if(Math.random()<dt*.7){const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.water[i]<.25&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);if(opts.length)setWp(a,pick(opts));}
+  }else wander(a,dt*.5,ROOM_ROYAL);
   if(colony.layT>0)return;
   const {cap}=broodCapacity(),food=fungusTotal(),pop=ants.length;
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
@@ -1152,7 +1182,7 @@ function startRaid() {
   const side = Math.random() < 0.5 ? 1 : GW - 2;
   colony.raid = { toSpawn: n, side, t: 0, total: n, stolen: 0, killed: 0 };
   ECO.log('formigas-de-correição atacaram o ninho');
-  toast('Formigas-de-correição atacam! Toque nelas para ajudar os soldados.', 'alert', 6);
+  toast('Formigas-de-correição atacam! Toque nelas para ajudar os soldados.', 'alert', 6,colony.raid,'invader');
   unlockFact('correicao');
   sfx('alarm');
 }
@@ -1618,6 +1648,7 @@ function simStep(dt) {
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);
   updateRestVisits();
+  nestTraffic.fill(0);for(const a of ants)if(!a.dead&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
   for (const a of ants) { a.chew = false; updateAnt(a, dt); a.age += 0; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
