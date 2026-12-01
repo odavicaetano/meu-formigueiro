@@ -209,7 +209,7 @@ const SLOTS = (() => {
     if (c.stats != null) {
       if (!plain(c.stats)) delete c.stats;
       else {
-        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since','leafDelivered','petalDelivered','morselDelivered','farDelivered','edgeLeft','edgeRight','larvaFeeds','broodRescued','wasteDelivered','infectionRecovered','droughtSurvived','gardenStable','gardenStableBest','aphidsEaten','aphidControlled','ladyPeak','hopperRepelled','hopperFalls','hopperDefeated','fragmentDelivered','seedDelivered','ladyAttractions','butterflyColors','butterflyCycles'];
+        const s = {}, keys = ['repelled','raids','plantsPlanted','events','obstacles','recoveries','rescued','generations','sprouts','broodLost','peakPop','genBase','since','leafDelivered','petalDelivered','morselDelivered','farDelivered','edgeLeft','edgeRight','larvaFeeds','broodRescued','wasteDelivered','infectionRecovered','droughtSurvived','gardenStable','gardenStableBest','aphidsEaten','aphidControlled','ladyPeak','hopperRepelled','hopperFalls','hopperDefeated','fragmentDelivered','seedDelivered','ladyAttractions','butterflyColors','butterflyCycles','butterflyHatches','butterflyPupae','butterflyBorn','butterflyPollination','royalEggs','royalCareVisits','royalRescues','leafHitchhikes','sentinelVisits','sapDrinks','leafProcessed','restVisits','offlineAttackLosses','offlineAttacks'];
         for (const k of keys) if (num(c.stats[k]) && c.stats[k] >= 0) s[k] = c.stats[k];
         s.deathsBy = {};
         if (plain(c.stats.deathsBy)) for (const [k, v] of Object.entries(c.stats.deathsBy)) if (/^[a-zà-ú-]{1,20}$/i.test(k) && num(v) && v >= 0) s.deathsBy[k] = v;
@@ -234,7 +234,8 @@ const SLOTS = (() => {
     // Novos dados opcionais: remove apenas o bloco inválido, não o ecossistema inteiro.
     if(plain(e)){
       if(!rows('plantEcology',40,r=>r.length===9&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Array.isArray(r[1])&&r[1].length<=500&&r[1].every(v=>Number.isInteger(v)&&v>=0&&v<=5)&&r.slice(2).every(num)))delete e.plantEcology;
-      if(!rows('butterflies',3,r=>r.length===6&&r.every(num)&&r[0]>=0&&r[0]<=w*8&&r[2]>0&&Number.isInteger(r[3])&&r[3]>=0&&r[3]<6&&r[4]>=.88&&r[4]<=1.12))delete e.butterflies;
+      if(!rows('butterflies',4,r=>(r.length===6||r.length===8)&&r.every(num)&&r[0]>=0&&r[0]<=w*8&&r[2]>0&&Number.isInteger(r[3])&&r[3]>=0&&r[3]<6&&r[4]>=.88&&r[4]<=1.12))delete e.butterflies;
+      if(!rows('butterflyBrood',6,r=>r.length===7&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Number.isInteger(r[1])&&r[1]>=0&&['egg','larva','pupa'].includes(r[2])&&r.slice(3).every(num)))delete e.butterflyBrood;
       if(!rows('ladybugs',3,r=>r.length===3&&r.every(num)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<w&&Number.isInteger(r[1])&&r[1]>=0&&r[2]>=0))delete e.ladybugs;
     }
     if (!valid) delete p.eco;
@@ -281,6 +282,9 @@ const SLOTS = (() => {
     // Nunca importar campos que possam alterar o protótipo ou inserir credenciais.
     delete p.colony.__proto__; delete p.colony.constructor; delete p.colony.prototype;
     p.colony.raid=null;
+    if(!finite(p.offlineSince))delete p.offlineSince;else p.offlineSince=Date.now(); // restauração manual não pune o tempo de armazenamento do backup
+    if(!p.raidState||!['total','toSpawn','side'].every(k=>finite(p.raidState[k])))delete p.raidState;
+    if(!Array.isArray(p.invaders)||p.invaders.length>200||!p.invaders.every(r=>Array.isArray(r)&&validCell(r[0])&&finite(r[1])&&['in','flee'].includes(r[2])))delete p.invaders;
     const name=String(wrapped ? obj.name || 'Formigueiro importado' : 'Formigueiro importado').trim().slice(0,24)||'Formigueiro importado';
     return {name,str:JSON.stringify(p),...metaOf(JSON.stringify(p))};
   }
