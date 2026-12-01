@@ -3,7 +3,7 @@
 //  SIMULAÇÃO: colônia, formigas, cria, fungo, eventos
 // ============================================================
 const DAY = 180; // segundos de jogo por dia
-function plantCapacity(){return Math.min(100,28+Math.floor(ants.length/120));}
+function plantCapacity(){return Math.min(48,24+Math.floor(Math.sqrt(ants.length)*.25));}
 const MAX_ANTS = 10000; // limite técnico de adultas, não de adultas + crias
 const NAMES = ['Ana', 'Bia', 'Cacau', 'Duda', 'Iara', 'Jaci', 'Lua', 'Mel', 'Nina', 'Pipoca', 'Rosa', 'Tainá', 'Uiara', 'Zuzu', 'Açaí', 'Jabuticaba',
   'Pitanga', 'Caju', 'Amora', 'Juçara', 'Ipê', 'Jandaia', 'Moema', 'Potira', 'Araci', 'Yara', 'Jurema', 'Iracema', 'Cecília', 'Clarice', 'Rita', 'Gal',
@@ -289,7 +289,7 @@ function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
 function stepMove(a, dt, mul = 1) {
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
   const v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt;
-  a.moving = d>.01;
+  a.moving = d>.01;if(!a.moving)a.headOffset=0;
   if(d>.01){
     const want=Math.atan2(dy,dx),err=angDiff(a.h,want);
     a.headOffset=clamp(err,-.45,.45);
@@ -736,7 +736,7 @@ function updateAnt(a, dt) {
     else{a.age+=dt;a.x=h.x;a.y=h.y;a.ci=h.ci;a.h=h.h;a.moving=false;a.tap=true;return;}
   }
   thinkAnt(a);
-  a.age += dt; a.moving = false; a.tap = false;
+  a.age += dt; a.moving = false; a.tap = false;a.headOffset=(a.headOffset||0)*Math.exp(-dt*8);
   if(a.hopperGrip&&ECO.hopperAntAI(a,dt))return;
   ensureWalkable(a);
   if(a.restVisit&&!restEligible(a))endRest(a);
@@ -1651,7 +1651,7 @@ function updateBirds(dt) {
         b.dropped = true; sfx('bird');
         const f = addFx('dropping', b.x, b.y - 8*birdDrawScale(b), 12); f.gy = world.top[b.sx] * CS - 1; f.sx = b.sx; f.vy = 0;
       }
-      if (Math.abs(b.x - b.tx) > 1100 && b.dropped) b.gone = true;
+      if(b.dropped)b.alpha=clamp((1100-Math.abs(b.x-b.tx))/350,0,1);if (Math.abs(b.x - b.tx) > 1100 && b.dropped) b.gone = true;
       continue;
     }
     if (b.state === 'fly') {
@@ -1681,7 +1681,7 @@ function updateBirds(dt) {
       }
     } else if (b.state === 'leave') {
       b.x += b.dir * 240 * dt; b.y -= 200 * dt;
-      if (b.y < -400) b.gone = true;
+      b.alpha=clamp((b.y+400)/220,0,1);if (b.y < -400) b.gone = true;
     }
   }
   birds = birds.filter(b => !b.gone);
@@ -1919,7 +1919,7 @@ function updateEvents(dt) {
   // plantas rebrotam e mudas crescem
   for (const p of plants) {
     if (colony.rain > 0.4) p.wetT = Math.max(p.wetT || 0, DAY * 0.3);
-    const boost = ((p.wetT || 0) > 0 ? 3 : 1) * ECO.growthMult(p);
+    const boost = ((p.wetT || 0) > 0 ? 1.6 : 1) * ECO.growthMult(p)*Math.min(1,plantCapacity()/Math.max(1,plants.length));
     if (p.bloomT > 0) p.bloomT -= dt;
     if (p.ladyT > 0) p.ladyT -= dt;
     if (p.wetT > 0) p.wetT -= dt;
