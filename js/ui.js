@@ -1427,6 +1427,10 @@ function toast(html, kind = '', secs = 0) {
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement'); if(k<0)break; toastQ.splice(k, 1); }
   pumpToasts();
 }
+function eventToastIcon(kind){
+  const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
+  return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
+}
 function pumpToasts() {
   const box = $('toast');
   while (box.querySelectorAll('.msg:not(.out)').length < 2 && toastQ.length) {
@@ -1434,8 +1438,8 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
-    const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.html; m.dataset.html = q.html;
-    if(q.kind==='achievement'||q.kind==='discovery')m.setAttribute('role','status');
+    const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind)+'<div class="event-toast-copy">'+q.html+'</div></div>'; m.dataset.html = q.html;
+    m.setAttribute('role','status');
     box.append(m);
     if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
     setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
