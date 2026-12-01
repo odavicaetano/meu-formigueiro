@@ -509,7 +509,7 @@ function spawnCarcass() {
     const max = kind === 'gafanhoto' ? 10 : 7;
     carcasses.push({ x, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'falling', drop: kind === 'borboleta' ? rr(160, 220) : 26, t: 0, seed: Math.random() * 10 });
     unlockFact('restos',false);
-    toast(kind==='borboleta'?'Uma borboleta chegou ao fim da vida e caiu no terreno.':'Um gafanhoto caiu no terreno e pode servir de alimento.','',5);
+    toast(kind==='borboleta'?'Uma borboleta chegou ao fim da vida e caiu no terreno.':'Um gafanhoto caiu no terreno e pode servir de alimento.','',5,carcasses[carcasses.length-1]);
     return true;
   }
   return false;
@@ -985,7 +985,7 @@ function spawnBird() {
   if (foragers.length < 3) return;
   const tgt = pick(foragers), dir = Math.random() < 0.5 ? 1 : -1;
   birds.push({ x: tgt.x - dir * 500, y: -120, dir, state: 'fly', tx: tgt.x - dir * 18, t: 0, pecks: 0 });
-  toast('Um bem-te-vi está caçando formigas! Toque nele para espantar.', 'alert', 5);
+  toast('Um bem-te-vi está caçando formigas! Toque nele para espantar.', 'alert', 5,birds[birds.length-1]);
   sfx('bird');
   unlockFact('passaro');
 }
@@ -1166,7 +1166,7 @@ function updateFx(dt) {
       if (f.y >= f.gy) {
         f.y = f.gy; f.landed = true; f.t = 0; f.life = 25; sfx('drop');
         (colony.sprouts = colony.sprouts || []).push({ x: f.sx, at: colony.time + 4 });
-        toast('Um sabiá passou e deixou cair uma sementinha no seu terreno. Fique de olho!');
+        toast('Um sabiá passou e deixou cair uma sementinha no seu terreno. Fique de olho!','',0,f);
       }
     }
   }
@@ -1224,8 +1224,8 @@ function updateEvents(dt) {
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
         ECO.ensureStats(); colony.stats.sprouts++;
-        if (s.src === 'vento') { toast('Uma semente trazida pelo vento germinou: nasceu uma muda espontânea!', 'good'); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
-        else { toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good'); unlockFact('ornitocoria'); ECO.log('a sementinha do sabiá germinou'); }
+        if (s.src === 'vento') { toast('Uma semente trazida pelo vento germinou: nasceu uma muda espontânea!', 'good',0,plants[plants.length-1]); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
+        else { toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good',0,plants[plants.length-1]); unlockFact('ornitocoria'); ECO.log('a sementinha do sabiá germinou'); }
       }
     }
     colony.sprouts = colony.sprouts.filter(s => !s.done);
