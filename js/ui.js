@@ -447,7 +447,7 @@ function render(dt) {
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
-    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,wings:a.wings,flying:a.state==='landing'});
+    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});
     else drawAntFast(a, type, sc, a.leafCol);
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
@@ -771,8 +771,8 @@ function antVisualGait(a) {
   return pose.phase;
 }
 const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
-function antSprite(type, frame, carry, leafCol, ppu) {
-  const key = type + '|' + frame + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu;
+function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
+  const key = type + '|' + frame + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'');
   let c = antCache.get(key);
   if (c) {antCache.delete(key);antCache.set(key,c);return c;}
   // Evita recriar de uma só vez centenas de sprites ao cruzar um nível de zoom.
@@ -781,7 +781,7 @@ function antSprite(type, frame, carry, leafCol, ppu) {
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
-  drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol });
+  drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
   antCache.set(key, c);
   return c;
 }
@@ -793,7 +793,7 @@ function drawAntFast(a, type, sc, leafCol) {
   let f = ((Math.floor(gait / TAU * (distant?4:8)) % (distant?4:8)) + (distant?4:8)) % (distant?4:8);
   if(distant)f*=2;
   if (!a.moving) f += 8;
-  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu);
+  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null);
   const k = px / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k, fl = Math.cos(a.h) < 0 ? -1 : 1;
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
