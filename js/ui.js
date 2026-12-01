@@ -1766,7 +1766,7 @@ function showInspect(a) {
   const job = JOBS[a.job] || JOBS.idle;
   const carry = { morsel: 'levando um pedacinho de inseto para adubar o fungo', leaf: 'carregando um pedaço de folha', petal: 'carregando uma pétala', soil: 'levando terra para fora', fungus: 'levando fungo para uma larva', waste: 'levando lixo', egg: 'carregando um ovo', larva: 'carregando uma larva', pupa: 'carregando uma pupa' }[a.carry];
   const brain=brainOf(a),profile=brainProfile(a);
-  const state=a.restVisit?.arrived?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Buscando alimento':'Ativa';
+  const state=a.restVisit?.arrived||brain.microRestUntil>colony.time?'Descansando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const known=brain.food>=0&&brain.foodUntil>colony.time;
   const individual=a.caste==='queen'?'':`<br><small class="ant-brain-profile">${profile} · ${state}${known?' · conhece uma fonte de alimento':''}</small>`;
   const days = (a.age / DAY).toFixed(1);
