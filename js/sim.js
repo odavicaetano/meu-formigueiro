@@ -917,7 +917,8 @@ function forageAI(a, dt) {
         if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG){
           if(a.carry==='leaf'||a.carry==='petal')recordEcoAchievement('leafDelivered');
           if(a.carry==='petal')recordEcoAchievement('petalDelivered');
-          if(a.carry==='morsel')recordEcoAchievement('morselDelivered');
+          if(a.carry==='morsel'){recordEcoAchievement('morselDelivered');recordEcoAchievement('fragmentDelivered');unlockFact('reciclagem_fragmentos',false);}
+          if(a.carry==='seed'){recordEcoAchievement('seedDelivered');unlockFact('sementes_sabia',false);}
           if(a.lastFood&&Number.isFinite(a.tx)){
             const x=a.tx, exits=world.entrances;
             if(exits.length&&exits.every(e=>Math.abs(e-x)>=60))recordEcoAchievement('farDelivered');
