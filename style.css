@@ -1394,3 +1394,13 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #hud #brushSeg>button{min-height:36px;padding:6px 12px}
 #tools .earth-tools button svg{display:block;flex-shrink:0}
 @media(max-width:700px){#hud #toolOpts #roomPicker{width:min(260px,calc(100vw - 24px))}}
+
+/* Sugestão contextual de prioridade, sem alterar as escolhas do jogador. */
+#sheet .task-guidance{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:8px 0 12px;background:#f3e8d2;border:1px solid #d4bd95;border-radius:12px;color:var(--ink)}
+#sheet .task-guidance-icon{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:9px;background:rgba(164,92,56,.1);color:var(--accent)}
+#sheet .task-guidance-icon svg{width:19px;height:19px}
+#sheet .task-guidance strong{font-size:13px}
+#sheet .task-guidance p{font-size:12px;line-height:1.4;margin:3px 0 0}
+#sheet .task-row.task-suggested{padding:10px 8px;margin:4px 0;background:rgba(207,169,101,.12);border:1px solid #c6a475;border-radius:11px}
+#sheet .task-row .dots button.task-next{outline:2px solid var(--accent);outline-offset:-2px;background:#f6e8d1;color:var(--accent-dark);font-weight:800}
+@media(max-width:360px){#sheet .task-row.task-suggested{padding:8px 5px}#sheet .task-row .dots{gap:3px}#sheet .task-row .dots button{width:27px}}
