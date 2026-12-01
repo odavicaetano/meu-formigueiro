@@ -35,7 +35,7 @@ const ICON = {
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<path d="M4 12v8h16v-8M12 3v12M8 11l4 4 4-4"/><path d="M4 8h3M17 8h3"/>',
-  diary: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
+  diary: '<path d="M5 3h13a2 2 0 0 1 2 2v14H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M7 3v13M4 17a2 2 0 0 1 2-2h14M7 19v2h13"/><path d="M11 3v7l2.5-1.8L16 10V3M10 12h7"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   antHead: '<path d="M12 8c-4 0-6.5 2.7-6.5 6.2 0 3.8 3 6.3 6.5 6.3s6.5-2.5 6.5-6.3C18.5 10.7 16 8 12 8Z"/><path d="M8.5 8.8 6 4.5 3.5 3M15.5 8.8 18 4.5 20.5 3M9 19.8l-2 2M15 19.8l2 2"/><circle cx="9.2" cy="13.3" r=".85" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.3" r=".85" fill="currentColor" stroke="none"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/>',
@@ -1101,7 +1101,7 @@ function buildHUD() {
     b.dataset.room = r;
     b.innerHTML = `<span class="room-menu-icon" style="--room-color:${rgb(R.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ROOM_MENU_ICONS[r]}</svg></span><span>${R.name}</span>`;
     b.title = R.tip;
-    b.onclick = () => { S.roomType = r; refreshTools(); rp.hidden = true; };
+    b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; };
     rp.append(b);
   }
   const note = document.createElement('p'); note.textContent = 'Pinte sobre túneis ou sobre a terra: as operárias cavam a câmara.'; rp.append(note);
@@ -1258,9 +1258,9 @@ function buildQuickMenu() {
     else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'saves') openSaveTransfer(); else if (q === 'home') goMenu();
   };
 }
-function toggleQuickMenu() { $('quickMenu').hidden ? openQuickMenu() : closeQuickMenu(); }
+function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }
 function openQuickMenu() {
-  refreshAccountBtn();
+  audioInit();sfx('uiDrop');refreshAccountBtn();
   const m = $('quickMenu'); m.hidden = false; m.inert=false; requestAnimationFrame(() => {if($('btnMenu').getAttribute('aria-expanded')==='true')m.classList.add('open');});
   $('btnMenu').setAttribute('aria-expanded', 'true'); $('btnMenu').classList.add('on');
   const first = m.querySelector('[data-q]'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
@@ -1289,7 +1289,7 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.goals-wrap')) setGoalPanel('closed');
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); } });
-function togglePause() { S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
+function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
 function updateHUD() {
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
   $('vDay').textContent = Math.floor(colony.time / DAY) + 1;
@@ -1449,6 +1449,14 @@ function installModalClose(sheet){
   const row=document.createElement('div');row.className='cozy-modal-head';
   if(h){h.before(row);row.append(h,b);}else{row.append(b);sheet.prepend(row);}
 }
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#sheet button[data-backup-slot],#sheet #currentExport,#sheet #currentImport,#sheet #restoreChoose,#sheet #restoreApply,#sheet #restoreExport,#sheet .tabs button,#sheet #fForgot,#sheet #fBack,#sheet #fGo,#sheet #fSend,#sheet #fSaveEmail,#sheet #fOut,#sheet #mHow,#sheet #mCfg,#sheet #mAcc,#sheet summary,#fsn-linha button[type="submit"],#fsn-formatos button,#fsn-download,#fsn-share');
+  if(!b||b.disabled||b.closest('[inert]'))return;
+  audioInit();sfx(b.matches('summary')?'uiPaper':'uiDrop');
+},true);
+document.addEventListener('change',e=>{
+  if(e.target.matches('#sheet #sTrail,#sheet #sLow,#sheet #restoreConfirm')){audioInit();sfx('uiDrop');}
+},true);
 let modalCloseTimer=null;
 function openModal(html, onReady) {
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
@@ -1588,25 +1596,38 @@ function openSaveTransfer() {
       }catch(e){msg.textContent=e.message||'Não foi possível exportar.';msg.className='form-msg alert';}finally{b.disabled=false;}};
     });return;
   }
-  const list=SLOTS.list(),occupied=list.filter(s=>!s.empty),empty=list.filter(s=>s.empty);
+  const list=SLOTS.list(),occupied=list.filter(s=>!s.empty);
+  let selected=occupied.find(s=>s.slot===SLOTS.current)?.slot||occupied[0]?.slot||list[0]?.slot||1;
+  const statusText=info=>info.empty?'Disponível':'Ocupado';
   openModal(`<div class="restore-dialog backup-home">
     <div class="restore-heading"><span class="restore-icon">${mi('import')}</span><div><h2>Saves</h2><p class="small-note">Importar e exportar backups</p></div></div>
-    <p class="small-note">Guarde uma cópia do seu formigueiro. O arquivo contém apenas o progresso do jogo, sem os dados da sua conta.</p>
-    ${occupied.length?`<label class="field">Formigueiro<select id="saveExportSlot">${occupied.map(s=>`<option value="${s.slot}" ${s.slot===SLOTS.current?'selected':''}>${esc(s.name)} · Dia ${s.day||1}</option>`).join('')}</select></label><button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia neste aparelho.</small></span></button>`:'<button class="restore-picker" id="currentExport" disabled>'+mi('download')+'<span><b>Exportar save</b><small>Nenhum save disponível.</small></span></button>'}
-    ${empty.length?`<label class="field">Espaço de destino<select id="saveImportSlot">${empty.map(s=>`<option value="${s.slot}">Espaço ${s.slot} (vazio)</option>`).join('')}</select></label><button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Selecionar um backup neste aparelho.</small></span></button>`:'<button class="restore-picker" id="currentImport" disabled>'+mi('import')+'<span><b>Importar save</b><small>Nenhum espaço vazio disponível.</small></span></button><p class="small-note">Você pode restaurar um espaço ocupado pelas configurações do próprio save.</p>'}
+    <p class="small-note">Selecione um espaço para importar ou exportar o progresso do seu formigueiro.</p>
+    <div class="backup-slots" role="group" aria-label="Escolha o espaço">${list.map(info=>`<button type="button" class="backup-slot ${info.empty?'available':'occupied'}" data-backup-slot="${info.slot}" aria-pressed="${info.slot===selected}" aria-label="Espaço ${info.slot}, ${statusText(info)}${info.empty?'':', '+esc(info.name)}"><span class="backup-slot-number">Espaço ${info.slot}</span><span class="backup-slot-symbol">${mi(info.empty?'import':'nest')}</span><span class="backup-slot-state"><i></i>${statusText(info)}</span><small>${info.empty?'Vazio':esc(info.name)}</small></button>`).join('')}</div>
+    <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia neste aparelho.</small></span></button>
+    <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Selecionar um backup neste aparelho.</small></span></button>
+    <p id="backupSlotNote" class="small-note" aria-live="polite"></p>
     <p class="form-msg" id="saveTransferMsg" role="status"></p></div>`,()=>{
-    const msg=$('saveTransferMsg'),b=$('currentExport'),imp=$('currentImport');
+    const msg=$('saveTransferMsg'),b=$('currentExport'),imp=$('currentImport'),cards=Array.from($('sheet').querySelectorAll('[data-backup-slot]'));
+    let exporting=false;
     const say=(text,ok=false)=>{msg.textContent=text;msg.className='form-msg '+(ok?'good':'alert');};
-    if(occupied.length)b.onclick=async()=>{
-      b.disabled=true;
+    const refresh=()=>{
+      const info=list.find(s=>s.slot===selected);
+      cards.forEach(card=>{card.setAttribute('aria-pressed',String(+card.dataset.backupSlot===selected));card.disabled=exporting;});
+      b.disabled=exporting||!info||info.empty;imp.disabled=exporting||!info;
+      $('backupSlotNote').textContent=info&&!info.empty?'Espaço ocupado: para importar, será necessário confirmar a substituição.':'Espaço disponível para receber um backup.';
+    };
+    cards.forEach(card=>card.onclick=()=>{if(exporting)return;selected=+card.dataset.backupSlot;say('');refresh();});
+    b.onclick=async()=>{
+      if(exporting||b.disabled)return;exporting=true;refresh();const slot=selected;
       try{
-        const backup=await SLOTS.exportBackup(+$('saveExportSlot').value,null);
+        const backup=await SLOTS.exportBackup(slot,null);
         const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
         const a=document.createElement('a');a.href=url;a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say('Backup preparado para download.',true);
-      }catch(e){say(e.message||'Não foi possível exportar o save.');}finally{b.disabled=false;}
+      }catch(e){say(e.message||'Não foi possível exportar o save.');}finally{exporting=false;if($('saveTransferMsg')===msg)refresh();}
     };
-    if(empty.length)imp.onclick=()=>openSlotImport(+$('saveImportSlot').value,true);
+    imp.onclick=()=>{if(!exporting)openSlotImport(selected,true);};
+    refresh();
   });
 }
 
