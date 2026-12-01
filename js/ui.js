@@ -284,10 +284,11 @@ function loadGame(str) {
   }
   for (const [caste, job, age, life, name, ci, brain,hp,heading] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
-    const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
+    const a = spawnAntAtCell(caste, c,true); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
     restoreBrain(a,brain,off,mapI);if(Number.isFinite(hp)&&hp>0)a.hp=Math.min(a.hp,hp);if(Number.isFinite(heading))a.h=heading;
     if (caste === 'queen') queen = a;
   }
+  restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
   for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
