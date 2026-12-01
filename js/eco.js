@@ -840,31 +840,36 @@ const ECO = (() => {
   }
 
   // ---------- borboletas: visitantes pacíficas ----------
-  function butterflyFlower(b){
+  function butterflyFlower(b,purpose){
     const opts=[];
     for(const p of plants){
-      if(p.grow<.45||Math.abs(p.x*CS+4-b.x)>CS*65)continue;
+      if(p.grow<.35||Math.abs(p.x*CS+4-b.x)>CS*65)continue;
       for(let i=0;i<p.leaves.length;i++){
         const L=p.leaves[i];if(L.hp<.4)continue;
-        const q=leafWorld(p,L);opts.push({p,i,w:L.petal?5:1,score:Math.abs(q.x-b.x)+Math.random()*80-(L.petal?60:0)});
+        if(purpose==='nectar'&&!L.petal||purpose==='eggs'&&(L.petal||p.grow<.5||butterflyBrood.some(e=>e.p===p&&!e.gone)))continue;
+        const q=leafWorld(p,L),d=Math.hypot(q.x-b.x,q.y-b.y);
+        const repeat=b.lastPlant===p&&b.lastLeaf===i?180:0;
+        opts.push({p,i,score:d+Math.random()*95+repeat});
       }
     }
-    opts.sort((a,b)=>a.score-b.score);
-    return opts[0]||null;
+    opts.sort((a,b)=>a.score-b.score);return opts[0]||null;
   }
   function butterflyDestination(b,rest=false){
-    b.target=butterflyFlower(b);
-    if(b.target&&(rest||Math.random()<.7)){
+    const canLay=colony.time>=(b.layAt||0)&&butterflyBrood.length<6;
+    const purpose=rest?'shelter':canLay&&Math.random()<.45?'eggs':Math.random()<.65?'nectar':'rest';
+    b.purpose=purpose;b.target=butterflyFlower(b,purpose);
+    if(!b.target&&purpose!=='rest'&&purpose!=='shelter'){b.purpose='rest';b.target=butterflyFlower(b,'rest');}
+    if(b.target&&(rest||Math.random()<.78)){
       const q=leafWorld(b.target.p,b.target.p.leaves[b.target.i]);
-      b.tx=clamp(q.x,CS*2,WW-CS*2);b.ty=q.y-3;
-      b.land=true;
+      b.tx=clamp(q.x,CS*2,WW-CS*2);b.ty=q.y-3;b.land=true;
     }else{
-      b.target=null;b.land=false;
-      b.tx=clamp(b.x+rr(-110,110),CS*2,WW-CS*2);
-      b.ty=groundAt(colOf(b.tx))-rr(22,65);
+      b.target=null;b.land=rest;b.purpose=rest?'shelter':'explore';
+      const dir=Math.random()<.5?-1:1;
+      b.tx=clamp(b.x+dir*rr(45,150),CS*2,WW-CS*2);
+      if(Math.abs(b.tx-b.x)<20)b.tx=clamp(b.x-dir*90,CS*2,WW-CS*2);
+      b.ty=groundAt(colOf(b.tx))-(rest?3:rr(25,76));
     }
-    if(rest&&!b.target){b.land=true;b.ty=groundAt(colOf(b.tx))-3;}
-    b.tripT=0;
+    b.tripT=0;b.activity=rest?'Buscando abrigo':b.purpose==='nectar'?'Procurando flores':b.purpose==='eggs'?'Procurando local para pôr ovos':'Explorando o jardim';
   }
   function spawnButterfly(){
     if(butterflies.length>=3||dayFactor()<.48||colony.rain>.25||colony.founding)return false;
@@ -884,31 +889,40 @@ const ECO = (() => {
   function updateButterfly(b,dt){
     b.t+=dt;b.life-=dt;
     if(b.life<=0){butterflyDeath(b);return;}
-    if(b.state==='emerge'){b.emergeT-=dt;if(b.emergeT<=0){b.state='fly';butterflyDestination(b);}return;}
+    if(b.state==='emerge'){b.activity='Expandindo as asas';b.emergeT-=dt;if(b.emergeT<=0){b.state='fly';butterflyDestination(b);}return;}
     const quiet=dayFactor()<.38||colony.rain>.35;
     if(b.state==='rest'){
       if(b.target&&plants.includes(b.target.p)&&b.target.p.leaves[b.target.i]?.hp>.2){
         const q=leafWorld(b.target.p,b.target.p.leaves[b.target.i]);b.x=q.x;b.y=q.y-3;
       }else if(b.target){b.target=null;b.y=groundAt(colOf(b.x))-3;}
-      if(!quiet&&b.target) butterflyReproduce(b);
-      b.restT-=dt;
-      if(b.restT<=0&&!quiet){b.state='fly';butterflyDestination(b);b.vx=0;b.vy=-5;}
+      if(quiet)b.activity=colony.rain>.35?'Abrigada da chuva':'Descansando à noite';
+      else{
+        const leaf=b.target?.p.leaves[b.target.i];
+        b.activity=leaf?.petal?'Alimentando-se de néctar':b.purpose==='eggs'?'Examinando a folha':'Descansando';
+        b.perchT=(b.perchT||0)+dt;
+        if(b.laidHere)b.activity='Depositando ovo';
+        if(b.perchT>=2&&b.target&&!b.perchAction){b.perchAction=true;butterflyReproduce(b);}
+        b.restT-=dt;
+        if(b.restT<=0){b.lastPlant=b.target?.p;b.lastLeaf=b.target?.i;b.state='fly';b.laidHere=false;butterflyDestination(b);b.vx=0;b.vy=-5;}
+      }
       return;
     }
-    if(b.target&&(!plants.includes(b.target.p)||!(b.target.p.leaves[b.target.i]?.hp>.2)))butterflyDestination(b,quiet);
-    if(quiet&&!b.land)butterflyDestination(b,true);
-    b.tripT+=dt;
+    if(!Number.isFinite(b.tx)||!Number.isFinite(b.ty)||b.target&&(!plants.includes(b.target.p)||!(b.target.p.leaves[b.target.i]?.hp>.2)))butterflyDestination(b,quiet);
+    if(quiet&&b.purpose!=='shelter')butterflyDestination(b,true);
+    if(!quiet&&b.purpose==='shelter')butterflyDestination(b);
+    b.tripT=(b.tripT||0)+dt;
     if(b.target){const q=leafWorld(b.target.p,b.target.p.leaves[b.target.i]);b.tx=q.x;b.ty=q.y-3;}
     const dx=b.tx-b.x,dy=b.ty-b.y,d=Math.hypot(dx,dy);
-    if(d<3){
-      if(b.land){b.state='rest';b.restT=rr(5,12);b.x=b.tx;b.y=b.ty;b.vx=b.vy=0;return;}
-      butterflyDestination(b,quiet);
-    }else if(b.tripT>16){butterflyDestination(b,quiet);}
-    const speed=quiet?18:27,slow=Math.min(1,Math.max(.18,d/16)),angle=Math.atan2(dy,dx);
-    const sway=Math.sin(b.t*2.7+b.phase)*4;
+    if(d<4){
+      if(b.land){b.state='rest';b.restT=rr(3.5,7.5);b.perchT=0;b.perchAction=false;b.laidHere=false;b.x=b.tx;b.y=b.ty;b.vx=b.vy=0;return;}
+      butterflyDestination(b,quiet);return;
+    }
+    if(b.tripT>18){butterflyDestination(b,quiet);return;}
+    const speed=quiet?20:33,slow=Math.min(1,Math.max(.32,d/14)),angle=Math.atan2(dy,dx);
+    const sway=Math.sin(b.t*3+b.phase)*Math.min(5,d*.18);
     const vx=Math.cos(angle)*speed*slow-Math.sin(angle)*sway,vy=Math.sin(angle)*speed*slow+Math.cos(angle)*sway;
-    b.vx=lerp(b.vx,vx,Math.min(1,dt*4));b.vy=lerp(b.vy,vy,Math.min(1,dt*4));
-    b.x=clamp(b.x+b.vx*dt,CS*2,WW-CS*2);b.y=Math.min(b.y+b.vy*dt,groundAt(colOf(b.x))-2);
+    b.vx=lerp(b.vx||0,vx,Math.min(1,dt*5));b.vy=lerp(b.vy||0,vy,Math.min(1,dt*5));
+    b.x=clamp(b.x+b.vx*dt,CS*2,WW-CS*2);b.y=clamp(b.y+b.vy*dt,groundAt(colOf(b.x))-170,groundAt(colOf(b.x))-2);
     if(Math.abs(b.vx)>3)b.dir=b.vx>0?1:-1;
   }
   function drawButterfly(g,b,t){
@@ -916,7 +930,7 @@ const ECO = (() => {
     // Oclusão das asas no batimento, sem rotação brusca do corpo.
     const open=b.state==='emerge'?clamp(1-b.emergeT/12,.08,1):fly?.16+.84*Math.abs(Math.sin(phase)):.15+.72*Math.pow(.5+.5*Math.sin(b.t*.95+b.phase),5);
     g.save();g.translate(b.x,b.y);g.rotate(fly?clamp(b.vx/90,-.30,.30):b.dir*.15);
-    const scale=FAUNA_VISUAL.borboleta*b.scale;g.scale(scale,scale);
+    const scale=FAUNA_VISUAL.borboleta*b.scale*1.12;g.scale(scale,scale);
     drawButterflyBody(g,b.palette,open,t,true);g.restore();
   }
 
@@ -932,9 +946,9 @@ const ECO = (() => {
         if(col>=0)colony.sprouts.push({x:col,at:colony.time+rr(15,30),readyAt:colony.time+6,src:'vento'});
       }
     }
-    if(L.petal||butterflyBrood.length>=6||colony.time<(b.layAt||0))return;
-    b.layAt=colony.time+DAY*rr(4,6);
-    if(Math.random()>.65*(C||climate()).insects||butterflyBrood.some(e=>e.p===p))return;
+    if(L.petal||b.purpose!=='eggs'||butterflyBrood.length>=6||colony.time<(b.layAt||0))return;
+    if(Math.random()>.85*(C||climate()).insects||butterflyBrood.some(e=>e.p===p)){b.layAt=colony.time+15;return;}
+    b.layAt=colony.time+DAY*rr(3,5);b.laidHere=true;
     const q=leafWorld(p,L);
     const e={kind:'borboleta',p,i,x:q.x,y:q.y,stage:'egg',left:DAY*rr(1,2),palette:b.palette,phase:rr(0,TAU),age:0};
     butterflyBrood.push(e);unlockFact('borboleta_ovo',false);toast('Uma borboleta depositou um ovo em uma folha.','',5,e);saveSoon();
@@ -1686,6 +1700,55 @@ const ECO = (() => {
     return out;
   };
 
+  // Modo lupa: consulta pura; não chama hit(), não altera marcação ou comportamento.
+  function observeAt(w,tol){
+    let best=null,bd=Infinity;
+    const offer=(obj,x,y,rx,ry=rx)=>{if(!obj||obj.gone)return;const d=Math.hypot((w.x-x)/(rx+tol),(w.y-y)/(ry+tol));if(d<=1&&d<bd){best=obj;bd=d;}};
+    for(const b of butterflies)offer(b,b.x,b.y,10*FAUNA_VISUAL.borboleta,9*FAUNA_VISUAL.borboleta);
+    for(const e of butterflyBrood)offer(e,e.x,e.y,4);
+    for(const l of ladybugs)offer(l,l.x,l.y,5*FAUNA_VISUAL.ladybug);
+    for(const s of spiders){const [x,y]=spiderPos(s);offer(s,x,y,7*FAUNA_VISUAL.spider*(s.large?3.35:1.6));}
+    for(const h of hoppers)offer(h,h.x,h.y-2.5*hopperDrawScale(h.kind),11*hopperDrawScale(h.kind),5*hopperDrawScale(h.kind));
+    for(const s of swarms)offer(s,s.x,swarmY(s),28,13);
+    for(const p of pits)offer(p,p.col*CS+4,groundAt(p.col)-4,10,6);
+    for(const w0 of worms){if(w0.state==='gone'||w0.alpha<.3)continue;offer(w0,w0.x,w0.y,4);for(const p of w0.pts||[])offer(w0,p[0],p[1],3);}
+    for(const b of branches)if(branchHit(b,w.x,w.y,tol))offer(b,w.x,w.y,1);
+    if(best)return best;
+    for(const p of plants){const base=plantBase(p);offer(p,base.x,base.y-4,5,9);for(const L of p.leaves){if(L.hp<.15)continue;const q=leafWorld(p,L);offer(p,q.x,q.y,Math.min(12,L.len*p.grow*.6),5);}}
+    return best;
+  }
+  function observeInfo(a){
+    if(!a||a.gone)return null;
+    const metric=(n,v,c='energy')=>[n,v,c],hp=()=>metric('Saúde',a.hp/Math.max(1,a.max)*100,'hygiene');
+    const d=(title,icon,role,action,desc,detail,metrics=[],extra={})=>({title,icon,role,action,desc,detail,metrics,art:'eco',subject:a,...extra});
+    if(butterflies.includes(a))return d('Borboleta','borboleta','Polinizadora · adulta',a.activity||(a.state==='emerge'?'Expandindo as asas':a.state==='rest'?'Descansando':'Voando'),'Visita flores, alimenta-se de néctar e pode depositar ovos nas folhas.','Vida restante estimada: '+Math.max(0,(a.life/DAY)).toFixed(1).replace('.',',')+' dias de jogo',[]);
+    if(butterflyBrood.includes(a))return d(({egg:'Ovo de borboleta',larva:'Lagarta',pupa:'Crisálida'})[a.stage],'borboleta','Ciclo da borboleta',a.stage==='egg'?'Incubação':a.stage==='larva'?'Alimentando-se da folha':'Metamorfose','Cada fase depende de uma planta viva que ofereça abrigo e alimento.',Math.ceil(Math.max(0,a.left))+' s de jogo para a próxima fase',[]);
+    if(ladybugs.includes(a))return d('Joaninha','ladybug','Predadora de pulgões',a.state==='fly'?'Voando':a.state==='leave'?'Indo embora':a.eating?'Comendo pulgões':'Explorando folhas','Ajuda a controlar pulgões nas plantas.','Vida restante: '+Math.ceil(Math.max(0,a.life))+' s de jogo',[]);
+    if(spiders.includes(a))return d(a.large?'Aranha-de-teia-dourada':'Aranha','spider','Predadora',a.state==='leave'?'Recuando':a.state==='build'?'Construindo teia':a.strike?'Atacando':a.traps?.length?'Capturando presas':'À espera de presas','A teia pode prender formigas e exigir resgate.','Capturas: '+a.captures+' · Presas na teia: '+(a.traps?.length||0),[hp(),metric('Teia construída',a.web*100,'nutrition')]);
+    if(hoppers.includes(a))return d(a.kind==='grilo'?'Grilo':'Gafanhoto',a.kind,'Herbívoro',a.leaving?'Fugindo':a.engaged?'Sob ataque':a.feeding?'Comendo folhas':a.air?'Saltando':a.perch?'Sobre a vegetação':'Explorando','Alimenta-se de plantas e tenta fugir das defensoras.','Refeições: '+(a.meals||0),[hp()]);
+    if(worms.includes(a))return d('Minhoca','worm','Organismo do solo',a.state==='leave'?'Afastando-se':a.inGallery?'Atravessando galeria':'Escavando','Abre caminhos no solo e pode deslocar terra para dentro de túneis.','Células abertas: '+(a.dug||0)+' · Obstruções: '+(a.blocked||0),[hp()]);
+    if(swarms.includes(a))return d('Moscas parasitoides','fly','Visitantes da trilha',a.leaving?'Dispersando':a.called>0?'Evitando defensoras':'Procurando cortadeiras','Voam sobre as trilhas e podem atacar cortadeiras isoladas.','Ataques: '+(a.attacks||0),[metric('Dispersão',(a.pressure||0)/8*100,'energy')]);
+    if(pits.includes(a))return d('Formiga-leão','pit','Predadora subterrânea',a.fill>=1?'Armadilha aterrada':'Aguardando presas','Constrói um funil de areia onde pequenos insetos podem cair.','Capturas: '+a.captures,[metric('Aterramento',a.fill*100,'nutrition')]);
+    if(branches.includes(a))return d('Galho caído','branch','Obstáculo natural',a.blocks?'Bloqueando passagem':'Em decomposição','Pode obstruir saídas e requer trabalho das operárias.','Estrutura orgânica',[metric('Restante',a.hp/a.max*100,'energy')]);
+    if(plants.includes(a)){const info=attractionInfo(a),leaves=a.leaves.filter(l=>!l.petal&&l.hp>.15).length,flowers=a.leaves.filter(l=>l.petal&&l.hp>.15).length;return d(({arbusto:'Arbusto',muda:'Muda',flor:'Planta florida',arvore:'Árvore',capim:'Capim'})[a.kind]||'Planta','leaf','Vegetação',info.count?'Com pulgões':a.grow<.95?'Crescendo':flowers?'Em floração':'Saudável','Fornece material vegetal e abrigo para visitantes.','Folhas: '+leaves+' · Flores: '+flowers+' · Pulgões: '+info.count,[metric('Saúde',info.health,'hygiene'),metric('Crescimento',a.grow*100,'nutrition')],info.count?{plant:a}:{});}
+    return null;
+  }
+  function observePortrait(g,a,t){
+    // Retratos são desenhados com os vetores do próprio jogo; nenhuma imagem externa.
+    g.save();g.beginPath();g.arc(80,80,76,0,TAU);g.clip();
+    if(butterflies.includes(a)){g.translate(80,80);g.scale(5,5);drawButterflyBody(g,a.palette,.86,t,true);}
+    else if(butterflyBrood.includes(a)){g.translate(80,72);g.scale(a.stage==='larva'?7:12,a.stage==='larva'?7:12);drawButterflyBrood(g,{...a,x:0,y:0});}
+    else if(ladybugs.includes(a)){g.translate(80,80);g.scale(7/FAUNA_VISUAL.ladybug,7/FAUNA_VISUAL.ladybug);drawLadybug(g,{...a,x:0,y:0,state:'walk',dir:1},t);}
+    else if(hoppers.includes(a)){const k=5.8/hopperDrawScale(a.kind);g.translate(80,87);g.scale(k,k);drawHopper(g,{...a,x:0,y:0,dir:1,air:false,perch:null,exitFade:0,jumpT:1},t);}
+    else if(spiders.includes(a)){const k=7/(FAUNA_VISUAL.spider*(a.large?3.35:1.6));g.translate(80,72);g.scale(k,k);drawSpider(g,{...a,state:'leave',x:0,y:0,web:0,traps:[],strike:null,exitT:0,dir:1},t);}
+    else if(plants.includes(a)){const p=plantBase(a);g.translate(80,126);g.scale(2.0,2.0);g.translate(-p.x,-p.y);drawPlant(g,a,t,0);}
+    else if(worms.includes(a)){g.translate(80,68);g.scale(2.7,2.7);drawWorm(g,{...a,x:19,y:0,alpha:1,inGallery:true,pts:Array.from({length:32},(_,i)=>[19-i*1.3,Math.sin(i*.22)*3]),bodyWidth:1.3});}
+    else if(swarms.includes(a)){g.translate(80,80);g.scale(8,8);faunaOval(g,'#413830',-1,0,3,2);faunaOval(g,'#28231e',2,0,2,1.8);faunaOval(g,'#a05d43',3,-.4,1,.9);faunaOval(g,'rgba(230,239,237,.86)',-1,-3,5,1.8,-.5);faunaOval(g,'rgba(230,239,237,.8)',-1,3,5,1.8,.5);}
+    else if(pits.includes(a)){g.fillStyle='#b18b64';ellipse(g,80,80,48,27);g.fill();g.fillStyle='#69472f';ellipse(g,80,85,22,13);g.fill();}
+    else {g.strokeStyle='#80583a';g.lineWidth=14;g.lineCap='round';g.beginPath();g.moveTo(35,111);g.lineTo(125,49);g.stroke();}
+    g.restore();
+  }
+
   // ---------- desenho ----------
   function drawUnder(g, V, t) {
     // contaminação do jardim: pontinhos cinza-esverdeados sobre o fungo
@@ -1798,7 +1861,7 @@ const ECO = (() => {
   }
 
   return {
-    seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes,
+    seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI,
     eventMarkers:()=>{
