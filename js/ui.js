@@ -480,10 +480,12 @@ function render(dt) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost)continue;
-    if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});
-    else if(['climb','down','cut'].includes(a.state)||sc>1.3&&(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)){
+    if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
+    else if(['climb','down','cut'].includes(a.state)||sc>1.3&&(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||Math.abs(a.headOffset||0)>.09)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
-      drawAnt(ctx,a.x,a.y,a.h,antDrawScale(a,type),antVisualGait(a),a.moving,a.carry,type,t+a.id,{surfaceSide:a.surfaceSide,leafCol:a.leafCol,chew:a.chew,sleep:!a.moving});
+      const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
+      const h=climbing?a.h:(facing<0?Math.PI:0)+Math.atan2(Math.sin(a.h)*.28,Math.abs(facing))*(facing<0?-1:1);
+      drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),antVisualGait(a),a.moving,a.carry,type,t+a.id,{surfaceSide:climbing?a.surfaceSide:null,turnScale:climbing?1:Math.max(.28,Math.abs(facing)),headOffset:a.headOffset,leafCol:a.leafCol,chew:a.chew,sleep:!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)});
     }else drawAntFast(a, type, sc, a.leafCol);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
