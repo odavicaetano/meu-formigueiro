@@ -194,8 +194,8 @@ const SLOTS = (() => {
     }
     const validCell = i => Number.isInteger(i) && i>=0 && i<n;
     const finite = x => typeof x==='number' && Number.isFinite(x);
-    if (!Array.isArray(p.ants)||p.ants.length>320||!p.ants.every(a=>Array.isArray(a)&&['min','med','sol','queen'].includes(a[0])&&['forage','dig','garden','nurse','guard','queen','idle'].includes(a[1])&&finite(a[2])&&finite(a[3])&&typeof a[4]==='string'&&validCell(a[5]))) fail();
-    if (!Array.isArray(p.brood)||p.brood.length>320||!p.brood.every(b=>Array.isArray(b)&&['egg','larva','pupa'].includes(b[0])&&validCell(b[1])&&finite(b[2])&&finite(b[3]))) fail();
+    if (!Array.isArray(p.ants)||p.ants.length>MAX_ANTS||!p.ants.every(a=>Array.isArray(a)&&['min','med','sol','queen'].includes(a[0])&&['forage','dig','garden','nurse','guard','queen','idle'].includes(a[1])&&finite(a[2])&&finite(a[3])&&typeof a[4]==='string'&&validCell(a[5]))) fail();
+    if (!Array.isArray(p.brood)||p.brood.length>MAX_ANTS||!p.brood.every(b=>Array.isArray(b)&&['egg','larva','pupa'].includes(b[0])&&validCell(b[1])&&finite(b[2])&&finite(b[3]))) fail();
     if (!Array.isArray(p.plants)||p.plants.length>100||!p.plants.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&['arbusto','flor','capim','muda'].includes(a[1])&&finite(a[2])&&finite(a[3])&&Array.isArray(a[4])&&a[4].every(finite))) fail();
     if (p.treasure!=null && (!Array.isArray(p.treasure)||!p.treasure.every(validCell))) fail();
     if (p.piles!=null && (!Array.isArray(p.piles)||!p.piles.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&a[0]>=0&&a[0]<w&&finite(a[1])))) fail();
