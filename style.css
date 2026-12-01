@@ -1136,3 +1136,37 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 @keyframes cozy-toast-in{from{opacity:0;transform:translateY(7px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:700px){.event-toast{gap:7px}.event-toast-icon{width:25px;height:25px;flex-basis:25px}.event-toast-icon svg{width:19px;height:19px}.event-toast-copy{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){#toast .msg:not(.achievement):not(.discovery),#toast .msg:not(.achievement):not(.discovery).out{animation:none}}
+
+/* Barra de conta: botões compactos, texto dentro da borda e respiro central. */
+#menu .main-menu>.who{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+#menu .who>button.link,#menu .who>button.chip{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:0;min-height:34px;border-radius:12px;padding:7px 11px;line-height:1.2;font-size:13px;white-space:nowrap}
+#menu .who-name{flex:1 1 0;min-width:0}
+@media(max-width:700px){
+ #menu .main-menu>.who{padding:5px 7px;gap:5px}
+ #menu .who-ant{width:40px;height:30px;flex-basis:40px}
+ #menu .who>button.link,#menu .who>button.chip{font-size:clamp(10px,2.65vw,12px);padding:6px 7px;min-height:30px;border-radius:10px}
+ #menu .who-name{font-size:clamp(11px,3.2vw,15px)}
+}
+@media(max-width:340px){
+ #menu .who-ant{width:32px;flex-basis:32px}
+ #menu .main-menu>.who{gap:4px;padding-inline:5px}
+ #menu .who>button.link,#menu .who>button.chip{padding-inline:5px}
+}
+/* Conta: hierarquia compacta e ícones coerentes com o restante dos menus. */
+#sheet .account-info{display:flex;flex-direction:column;gap:10px}
+#sheet .account-info .cozy-modal-head{margin:0}
+#sheet .account-info h2{display:flex;align-items:center;gap:8px;font-size:clamp(19px,5vw,24px)}
+#sheet .account-info h2>span{overflow-wrap:anywhere}
+#sheet .account-info h2>.mi{width:22px;height:22px;flex:none;stroke-width:1.7}
+#sheet .account-info .account-sync{margin:0;font-size:13.5px;line-height:1.4}
+#sheet .account-info label.field{margin:2px 0;gap:4px}
+.account-field-title{display:flex;align-items:center;gap:7px;font-weight:700}
+#sheet .account-info .field .mi,#sheet .account-info button .mi,#sheet .account-info summary .mi{width:17px;height:17px;flex:none;stroke-width:1.7}
+#sheet .account-info .form-msg:empty{display:none}
+#sheet .account-info .form-msg{margin:0}
+#sheet .account-info .actions{margin:2px 0 0;gap:8px}
+#sheet .account-info .actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:9px 7px;min-height:40px;border-radius:12px;font-size:13px;line-height:1.2}
+#sheet .account-info .danger-zone{margin:2px 0 0;padding-top:10px}
+#sheet .account-info .danger-zone summary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:32px;border-radius:10px;padding:5px 10px;box-sizing:border-box}
+#sheet .account-info .danger-zone p{margin:9px 0}
+@media(max-width:360px){#sheet .account-info .actions button{font-size:12px;gap:4px;padding-inline:5px}}
