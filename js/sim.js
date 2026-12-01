@@ -891,7 +891,7 @@ function forageAI(a, dt) {
     if (Math.random() < dt * 3) sfx('cut');
     if (a.t <= 0) {
       const c = a.carc;
-      if (c && c.amount > 0 && carcasses.includes(c)) { c.amount--; a.carry = 'morsel'; a.leafCol = c.col; }
+      if (c && c.amount > 0 && carcasses.includes(c)) { a.morselPart=carcassNextPiece(c);a.leafCol=carcassCargoColor(c);c.amount--; a.carry = 'morsel'; }
       dropCarc(a); a.state = a.carry ? 'home' : 'out';
     }
   } else if (st === 'cut') {
