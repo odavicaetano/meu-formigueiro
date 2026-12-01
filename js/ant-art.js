@@ -271,48 +271,87 @@ function drawPlant(g, p, t, wind) {
 }
 
 // ---------- pássaro (bem-te-vi) ----------
-function drawBird(g, b, t) {
-  g.save(); g.translate(b.x, b.y); if (b.dir < 0) g.scale(-1, 1);
-  const s = birdDrawScale(b); g.scale(s, s);
-  const flying = b.state === 'fly' || b.state === 'leave' || b.state === 'pass';
-  if (b.kind === 'sabia') return drawSabia(g, b, t, flying);
-  const peck = b.state === 'peck' ? Math.max(0, Math.sin(b.t * 9)) : 0;
-  if (!flying) { g.fillStyle = 'rgba(20,10,0,0.2)'; ellipse(g, 0, 2, 11, 2); g.fill(); }
-  if (!flying) { g.strokeStyle = '#3c3026'; g.lineWidth = 1; g.beginPath(); g.moveTo(-1, -4); g.lineTo(-2, 1); g.moveTo(2, -4); g.lineTo(3, 1); g.stroke(); }
-  g.rotate(peck * 0.6);
-  // cauda
-  g.fillStyle = '#5e4a32'; g.beginPath(); g.moveTo(-8, -9); g.lineTo(-19, -6 + (flying ? 0 : 3)); g.lineTo(-17, -3); g.closePath(); g.fill();
-  // corpo
-  g.fillStyle = '#6d5638'; ellipse(g, -1, -10, 10, 6, -0.15); g.fill();
-  g.fillStyle = '#f2cc3c'; ellipse(g, 1, -7.5, 8, 4.6, -0.1); g.fill();
-  // asa
-  const flap = flying ? Math.sin(t * 22) * 0.9 : 0;
-  g.save(); g.translate(-2, -12); g.rotate(-0.2 + flap);
-  g.fillStyle = '#5a4630'; ellipse(g, -3, 0, 8, 3.6, -0.1); g.fill();
-  g.fillStyle = 'rgba(200,170,110,0.5)'; ellipse(g, -4, 0.8, 5, 1.2, -0.1); g.fill();
-  g.restore();
-  // cabeça com listras
-  g.fillStyle = '#2c2622'; ellipse(g, 8.5, -15, 4.8, 4.4); g.fill();
-  g.fillStyle = '#f7f2e6'; ellipse(g, 9, -15.5, 4.4, 1.1, -0.1); g.fill();
-  g.fillStyle = '#f7f2e6'; ellipse(g, 9.5, -12.5, 3, 1.6); g.fill();
-  g.fillStyle = '#111'; ellipse(g, 10.3, -15.1, 0.8, 0.8); g.fill();
-  g.fillStyle = '#2a2420'; g.beginPath(); g.moveTo(12.5, -15); g.lineTo(17.5, -13.6); g.lineTo(12.6, -12.8); g.closePath(); g.fill();
+// Pintura vetorial da fauna: poucos traços, sem texturas externas ou filtros.
+function faunaOval(g,col,x,y,rx,ry,rot=0){g.fillStyle=col;ellipse(g,x,y,rx,ry,rot);g.fill();}
+function faunaPoly(g,col,...p){g.fillStyle=col;g.beginPath();g.moveTo(p[0],p[1]);for(let k=2;k<p.length;k+=2)g.lineTo(p[k],p[k+1]);g.closePath();g.fill();}
+function birdWing(g,thrush,angle,spread,far){
+  g.save();g.translate(-2,-12);g.rotate(angle);
+  const base=thrush?'#796047':'#655037',dark=thrush?'#544735':'#43392b',light=thrush?'#a28a6c':'#a0885e';
+  const tip=-11-2*spread;
+  g.fillStyle=far?dark:base;g.beginPath();g.moveTo(2,-2);
+  g.bezierCurveTo(-1,-5,-7,-4,tip,-1);
+  g.quadraticCurveTo(tip-1,1,-10,3);
+  g.quadraticCurveTo(-5,5,1,2);g.quadraticCurveTo(3,0,2,-2);g.fill();
+  // Penas primárias sobrepostas, abertas durante a batida da asa.
+  for(let k=0;k<5;k++){
+    const x=-4-k*1.55,y=1.3+k*.18;
+    faunaOval(g,k%2?base:dark,x,y,4.2-.24*k,.72,-.13+spread*k*.055);
+  }
+  if(!far){
+    faunaOval(g,base,-3,-1.3,5.2,2.0,-.16);
+    g.strokeStyle=light;g.lineWidth=.28;g.lineCap='round';g.beginPath();
+    for(let k=0;k<4;k++){g.moveTo(-1.5-k*1.55,-1.7);g.quadraticCurveTo(-3.7-k*1.25,-.5,-4.4-k*1.45,.8);}
+    g.stroke();
+  }
   g.restore();
 }
-
-// sabiá-laranjeira em voo (passa e espalha sementes)
-function drawSabia(g, b, t, flying) {
-  const flap = Math.sin(t * 18) * 0.9;
-  g.fillStyle = '#7d6446'; g.beginPath(); g.moveTo(-8, -9); g.lineTo(-19, -7); g.lineTo(-17, -4); g.closePath(); g.fill();
-  g.fillStyle = '#8a6c4a'; ellipse(g, -1, -10, 10, 5.5, -0.1); g.fill();
-  g.fillStyle = '#d98a3d'; ellipse(g, 1, -7.5, 7.5, 4, -0.1); g.fill();
-  g.save(); g.translate(-2, -12); g.rotate(-0.25 + flap);
-  g.fillStyle = '#6e5639'; ellipse(g, -3, 0, 9, 3.4, -0.1); g.fill(); g.restore();
-  g.fillStyle = '#8a6c4a'; ellipse(g, 8, -14, 4.4, 4); g.fill();
-  g.fillStyle = '#f0e6d2'; ellipse(g, 8.6, -11.8, 2.4, 1.2); g.fill();
-  g.fillStyle = '#111'; ellipse(g, 9.6, -14.6, 0.75, 0.75); g.fill();
-  g.fillStyle = '#d8b04a'; g.beginPath(); g.moveTo(12, -14.3); g.lineTo(15.8, -13.4); g.lineTo(12, -12.6); g.closePath(); g.fill();
+function drawBird(g,b,t){
+  const thrush=b.kind==='sabia',flying=['fly','leave','pass'].includes(b.state),size=birdDrawScale(b);
+  const phase=t*(thrush?16:20)+Math.sin(t*2.2)*.35;
+  const flap=flying?Math.sin(phase):0;
+  const glide=flying?(.78+.22*Math.sin(t*2.1)):0;
+  // Cabeça desce no fim do ciclo de bicada, pernas permanecem apoiadas.
+  const peck=b.state==='peck'?Math.pow(Math.sin(Math.PI*clamp((b.t-.36)/.58,0,1)),2):0;
+  const breath=flying?Math.sin(phase)*.22:Math.sin(t*2.3)*.16;
+  const back=thrush?'#8b7154':'#796245',backDark=thrush?'#62513d':'#59462f';
+  const belly=thrush?'#cd8248':'#efc33a',bellyLight=thrush?'#e4a66d':'#f8dc69';
+  g.save();g.translate(b.x,b.y);if(b.dir<0)g.scale(-1,1);g.scale(size,size);
+  if(!flying)faunaOval(g,'rgba(30,20,10,.14)',0,1.4,10.6,1.25);
+  // Pernas, dedos e garras, dobradas no voo.
+  g.strokeStyle=thrush?'#786858':'#45382d';g.lineWidth=.72;g.lineCap='round';g.lineJoin='round';g.beginPath();
+  for(const side of [-1,1]){
+    const x=side*1.8,footX=x+(flying?-3:1.0),footY=flying?-4:0;
+    g.moveTo(x,-5);g.lineTo(x-1,-2.6);g.lineTo(footX,footY);
+    g.lineTo(footX+(flying?1.3:2.5),footY);
+    g.moveTo(footX,footY);g.lineTo(footX-1.6,footY+.15);
+  }g.stroke();
+  g.save();g.translate(0,breath);
+  // Cauda levemente aberta, compensando o voo e a inclinação da cabeça.
+  g.save();g.translate(-7,-9);g.rotate((flying?flap*.12:peck*-.12));
+  for(let k=0;k<4;k++)faunaPoly(g,k%2?back:backDark,-1,-1,-12+k*.6,1.0+k*.8,-10+k*.3,3.1+k*.65,1,1.4);
   g.restore();
+  if(flying)birdWing(g,thrush,-.25-flap*.85*glide,glide,true);
+  g.fillStyle=back;g.beginPath();g.moveTo(-10,-9);g.bezierCurveTo(-10,-15,0,-17,7,-13);
+  g.bezierCurveTo(11,-11,9,-4,2,-3.6);g.bezierCurveTo(-4,-3.2,-9,-5,-10,-9);g.fill();
+  faunaOval(g,belly,1.1,-7.4,7.8,4.25,-.08);
+  faunaOval(g,bellyLight,3,-8.4,4.8,2.5,-.25);
+  g.strokeStyle=thrush?'rgba(112,71,38,.25)':'rgba(166,115,29,.22)';g.lineWidth=.24;g.beginPath();
+  for(let k=0;k<4;k++){g.moveTo(1+k*1.3,-5.8);g.quadraticCurveTo(1.5+k*1.3,-5.0,2.3+k*1.3,-5.1);}g.stroke();
+  birdWing(g,thrush,flying?-.12+flap*1.1*glide:-.16,glide,false);
+  // Pescoço e cabeça articulados independentemente das asas.
+  g.save();g.translate(6.5+peck*2.1,-12+peck*5.5);g.rotate(peck*.78+(flying?-.06:Math.sin(t*1.2)*.045));
+  faunaOval(g,thrush?'#8d765c':'#e9e1cc',.4,.6,3.5,2.7,.15);
+  if(thrush){
+    faunaOval(g,'#80694e',1.8,-2.0,4.35,4.0,.06);
+    faunaOval(g,'#a18b6c',1.1,-3.55,2.8,1.4,-.13);
+    faunaOval(g,'#f1e5cf',2.1,.9,2.65,1.25,.1);
+    g.strokeStyle='#aa977f';g.lineWidth=.22;g.beginPath();
+    for(let k=0;k<4;k++){g.moveTo(.6+k*.9,.45);g.lineTo(.3+k*.9,1.25);}g.stroke();
+  }else{
+    // Coroa preta, supercílio branco e máscara escura do bem-te-vi.
+    faunaOval(g,'#292623',2.0,-2.6,4.7,4.3,.08);
+    faunaOval(g,'#f7f1e4',2.1,-3.9,4.1,1.0,.02);
+    faunaOval(g,'#f5efdf',2.8,.3,3.1,1.65,.08);
+    faunaOval(g,'#252322',2.6,-2.2,4.05,1.35,.02);
+  }
+  const blink=((t+(b.dir>0?.7:1.2))%5.7)<.085;
+  if(thrush)faunaOval(g,'#c7a66a',3.2,-2.6,.95,.95);
+  faunaOval(g,'#1b1714',3.2,-2.6,.71,blink?.11:.72);
+  if(!blink)faunaOval(g,'rgba(255,255,255,.66)',3.03,-2.84,.2,.2);
+  const beak=thrush?'#c69a50':'#34302b';
+  faunaPoly(g,beak,5.4,-3.1,11,-1.65,5.5,-.9);
+  faunaPoly(g,thrush?'#a27a3d':'#514b41',5.6,-1.8,11,-1.65,5.5,-.9);
+  g.restore();g.restore();g.restore();
 }
 
 // inseto caído (sem exagero): gafanhoto de lado ou borboleta com asas abertas
@@ -329,13 +368,20 @@ function drawCarcass(g, c, t) {
     g.fillStyle = 'rgba(40,20,5,.12)'; if (c.state !== 'falling') { ellipse(g, 0, 2, 9, 1.4); g.fill(); }
     for (const s of [-1, 1]) {
       g.save(); g.scale(s, 1); g.rotate(-0.25 - flap);
-      g.fillStyle = c.col; ellipse(g, 5, -3.5, 5.2, 3.4, -0.35); g.fill();
-      g.fillStyle = '#b98a50'; ellipse(g, 4, 0.5, 3.4, 2.2, 0.3); g.fill();
-      g.fillStyle = 'rgba(70,45,25,.55)'; ellipse(g, 8.4, -5.2, 1.6, 1.1, -0.4); g.fill();
-      g.fillStyle = 'rgba(255,245,220,.7)'; ellipse(g, 5.6, -4, 1, 0.7); g.fill();
+      // Asas com bordas, nervuras e manchas; movimento cessa ao tocar o chão.
+      g.fillStyle='#63452e';g.beginPath();g.moveTo(.5,-1);g.bezierCurveTo(2,-8,8,-9,10,-5);g.bezierCurveTo(11,-1,6,0,2,0);g.closePath();g.fill();
+      g.fillStyle=c.col||'#c99a5c';g.beginPath();g.moveTo(1,-1);g.bezierCurveTo(3,-7.6,8,-8,9.5,-4.8);g.quadraticCurveTo(9.8,-1.6,1,-1);g.fill();
+      faunaOval(g,'#90683f',4,.45,3.7,2.45,.3);
+      faunaOval(g,'#c49b5e',3.9,.15,3.05,1.85,.3);
+      g.strokeStyle='rgba(92,55,28,.60)';g.lineWidth=.25;g.beginPath();
+      for(let k=0;k<4;k++){g.moveTo(.8,-.6);g.quadraticCurveTo(4,-2.2,5.4+k*1.05,-6.6+k*1.1);}
+      g.moveTo(.9,-.3);g.quadraticCurveTo(3.1,1,6.5,1.3);g.stroke();
+      faunaOval(g,'rgba(70,45,25,.65)',8.1,-5.2,1.15,.85,-.4);
+      faunaOval(g,'rgba(255,245,220,.72)',8.05,-5.3,.43,.32);
+      faunaOval(g,'rgba(255,235,185,.60)',4.6,-4.4,.8,.45,-.5);
       g.restore();
     }
-    g.fillStyle = '#4a3a2c'; ellipse(g, 0, -1, 0.9, 3.6); g.fill();
+    faunaOval(g,'#4a3a2c',0,-1,.9,3.6);faunaOval(g,'#66503b',0,-3.2,1,1.25);faunaOval(g,'#32291f',0,-4.15,.7,.7);
     g.strokeStyle = '#4a3a2c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(0, -4.4); g.lineTo(-1.6, -7); g.moveTo(0, -4.4); g.lineTo(1.6, -7); g.stroke();
   } else {
     const s=carcassDrawScale(c);
@@ -344,10 +390,13 @@ function drawCarcass(g, c, t) {
     g.fillStyle = 'rgba(40,20,5,.14)'; ellipse(g, 0, 2, 10, 1.4); g.fill();
     const cr = c.kind === 'grilo';
     g.fillStyle = cr ? '#4b3a2c' : '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
-    g.fillStyle = cr ? '#6b5642' : '#96a058'; ellipse(g, -1.5, -2, 6, 1.1, -0.05); g.fill();
+    faunaOval(g,cr?'#6b5642':'#96a058',-1.5,-2,6,1.1,-.05);
+    g.strokeStyle=cr?'#382d24':'#626c38';g.lineWidth=.30;g.beginPath();
+    for(let k=0;k<6;k++){const x=-6.5+k*1.65;g.moveTo(x,-2.8);g.quadraticCurveTo(x+.55,-1.4,x,.65);}
+    g.stroke();faunaOval(g,cr?'#544333':'#798749',3.1,-1.9,2.2,2.4,-.12);
     g.fillStyle = cr ? '#3d2f24' : '#6f7a40'; ellipse(g, 6.8, -1.6, 2.4, 2.1); g.fill();
     g.fillStyle = '#2d2a20'; ellipse(g, 7.6, -2.2, 0.55, 0.55); g.fill();
-    g.strokeStyle = '#6a7438'; g.lineWidth = 1.1; g.lineCap = 'round';
+    g.strokeStyle = cr?'#3d2f24':'#6a7438'; g.lineWidth = 1.1; g.lineCap = 'round';
     g.beginPath(); g.moveTo(-1, 0); g.lineTo(-5.5, -4.5); g.lineTo(-9, 1.2); g.stroke();
     g.lineWidth = 0.6; g.beginPath(); g.moveTo(3, 0.6); g.lineTo(4.5, 2.2); g.moveTo(5, 0.5); g.lineTo(6.5, 2); g.moveTo(8.4, -3.2); g.quadraticCurveTo(11, -7, 13.5, -6.2); g.stroke();
   }
