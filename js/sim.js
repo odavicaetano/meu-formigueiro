@@ -11,15 +11,17 @@ const NAMES = ['Ana', 'Bia', 'Cacau', 'Duda', 'Iara', 'Jaci', 'Lua', 'Mel', 'Nin
 
 // Identidade persistente por colônia. O contador nunca retrocede quando uma operária morre.
 const ANT_NAME_SUFFIX=['Aurora','Brisa','Canela','Serena','Estrela','Flor','Luz','Coral','Jade','Âmbar','Pérola','Safira','Íris','Acácia','Magnólia','Dália','Violeta','Azaleia','Camélia','Mimosa','Lavanda','Verbena','Alecrim','Hortelã','Sálvia','Erva-doce','Baunilha','Avelã','Castanha','Pimenta','Cereja','Ameixa','Framboesa','Romã','Manga','Graviola','Maracujá','Goiaba','Tamarindo','Carambola','Araçá','Ingá','Pequi','Buriti','Bromélia','Orquídea','Jasmim','Marfim','Neblina','Chuva','Orvalho','Primavera','Alvorada','Cascata','Maré','Serra','Vereda','Cerrado','Mata','Lagoa','Nuvem','Céu','Terra','Areia'];
+const MALE_NAMES=['Bento','Caio','Davi','Elias','Felipe','Gael','Hugo','Ícaro','João','Léo','Miguel','Nicolas','Otávio','Pedro','Ravi','Samuel','Tomás','Vicente','Yuri','Zeca','Arthur','Bruno','Ciro','Daniel','Enzo','Heitor','Jorge','Lucas','Mateus','Noah','Raul','Theo'];
 const usedAntNames=new Set();
 const antNameKey=v=>String(v||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
-function nextAntName(){
+function nextAntName(male=false){
   let name,key;
   do{
-    const n=Number.isSafeInteger(colony.nameSerial)&&colony.nameSerial>=0?colony.nameSerial:0;
-    colony.nameSerial=n+1;
-    const first=NAMES[n%NAMES.length];
-    const group=Math.floor(n/NAMES.length);
+    const serial=male?'maleNameSerial':'nameSerial',pool=male?MALE_NAMES:NAMES;
+    const n=Number.isSafeInteger(colony[serial])&&colony[serial]>=0?colony[serial]:0;
+    colony[serial]=n+1;
+    const first=pool[n%pool.length];
+    const group=Math.floor(n/pool.length);
     name=group===0?first:first+' '+ANT_NAME_SUFFIX[(group-1)%ANT_NAME_SUFFIX.length];
     const generation=Math.floor(Math.max(0,group-1)/ANT_NAME_SUFFIX.length);
     if(generation>0)name+=' '+ANT_NAME_SUFFIX[(generation-1)%ANT_NAME_SUFFIX.length];
@@ -48,7 +50,7 @@ const JOBS = {
 
 const colony = {};
 let ants = [], brood = [], invaders = [], plants = [], piles = [], fx = [], birds = [], carcasses = [];
-let queen = null, nextId = 1, ecoFoes = [];
+let queen = null, nextId = 1, ecoFoes = [], reproductives=[];
 const nestTraffic = new Uint16Array(NCELL);
 // Índice espacial de quatro vagas por célula, atualizado em intervalos curtos.
 const SLOT_W=GW*2,SLOT_H=GH*2,SLOT_N=SLOT_W*SLOT_H,SLOT_SIZE=CS/2;
@@ -260,7 +262,7 @@ function resetColony() {
   usedAntNames.clear();
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
-    lifeBalanceVersion:2,nameSerial:0,
+    lifeBalanceVersion:2,nameSerial:0,maleNameSerial:0,reproNext:0,reproFlight:false,
     time: DAY * 0.3, moist: 62, leaves: 0, leafCulture: [], waste: 0, trash: 0, reserve: 0,
     rain: 0, rainTarget: 0, rainLeft: 0, nextRain: DAY * 1.6, nextRaid: DAY * 4.2, nextBird: DAY * 1.2,
     raid: null, starveT: 0, born: 0, deaths: 0, lostBrood: 0, revoadas: 0, raidsWon: 0, birdsScared: 0,
@@ -269,7 +271,7 @@ function resetColony() {
     found: [], goalsDone: [], treasures: 0, leafPileT: 0, plantT: 0, waterToolT: 0, alarm: 0,
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
-  ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
+  ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;reproductives=[];
   trail.fill(0); occ.fill(0); nestTraffic.fill(0); resetCrowding(); resetSwarm(); ecoFoes = []; patrolCache=null; exitCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
   if (typeof ECO !== 'undefined') ECO.reset();
 }
@@ -295,6 +297,83 @@ function spawnAntAtCell(caste, i, restoring=false) {
   a.ci = i; a.y = antFloorY(i); ants.push(a); return a;
 }
 
+// Reprodutivos não entram nas filas de trabalho nem na população de operárias.
+function reproductiveAt(sex,i,name=null){
+  const a=newAnt('med',cx(i)*CS+CS/2,antFloorY(i),false);
+  a.caste=sex==='M'?'bitu':'ica';a.sex=sex;a.s=sex==='M'?1.35:2.05;
+  a.name=name||nextAntName(sex==='M');a.job='reproductive';a.ci=i;a.y=antFloorY(i);
+  a.spd=sex==='M'?18:12;a.life=DAY*8;a.state='maturing';a.readyAt=colony.time+rr(DAY*.22,DAY*.42);
+  a.feedAt=colony.time+rr(5,15);a.h=rr(-Math.PI,Math.PI);a.wings=true;
+  reproductives.push(a);return a;
+}
+function reproductiveReady(){return reproductives.length>0&&!colony.reproFlight&&reproductives.every(a=>a.state==='ready')&&reproductives.some(a=>a.sex==='M')&&reproductives.some(a=>a.sex==='F')&&exitOptions().length>0;}
+function reproductiveStep(dt){
+  if(!colony.reproFlight&&!colony.founding&&ants.length>=120&&colony.goalsDone.includes('pop120')&&colony.time>=(colony.revoadaT||0)&&colony.time>=(colony.reproNext||0)&&!reproductives.length&&exitOptions().length){
+    const cells=world.stats.nurseryCells?.filter(i=>world.walk[i]&&world.water[i]<.3)||[];
+    const home=cells.length?cells:world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.3);
+    if(home.length&&fungusTotal()>2&&colony.starveT<=0){
+      const n=Math.min(18,Math.max(4,Math.floor(ants.length/100)));
+      for(let i=0;i<n;i++)reproductiveAt(i%3===0?'F':'M',home[i%home.length]);
+      colony.reproNext=colony.time+DAY;ECO.log('Uma geração de içás e bitus começou a se preparar para a revoada.');
+      toast('Içás e bitus estão se preparando para a próxima revoada.','good',5);saveSoon();
+    }else colony.reproNext=colony.time+20;
+  }
+  for(const a of reproductives){
+    a.age+=dt;a.moving=false;a.turning=false;
+    if(a.state==='flying'){
+      a.flightT+=dt;a.y-=dt*48;a.x+=Math.sin(a.flightT*3+a.id)*dt*26;
+      a.h=-Math.PI/2+Math.sin(a.flightT*3+a.id)*.25;
+      if(a.flightT>=6){a.departed=true;a.gone=true;}continue;
+    }
+    ensureWalkable(a);if(a.wp&&!world.walk[a.nci])a.wp=false;
+    const b=brainOf(a);
+    if(colony.time>=a.feedAt){
+      a.feedAt=colony.time+rr(14,22);
+      const fed=colony.starveT<=0&&takeFungus(.012,a.ci);
+      b.hunger=clamp(b.hunger+(fed?-.15:.12),0,1);
+      b.hydration=clamp((b.hydration??.85)+(colony.moist>35?.04:-.07),0,1);
+      b.energy=clamp(b.energy+(fed?.04:-.05),0,1);
+    }
+    if(a.state==='maturing'&&colony.time>=a.readyAt)a.state='ready';
+    if(a.state==='departing'){
+      if(reachExit(a,dt)===1){a.wp=false;a.state='flying';a.flightT=0;}
+      continue;
+    }
+    // Permanecem em câmaras; não recebem ordens de coleta, escavação ou combate.
+    if(a.wp||colony.time>=(a.strollAt||0)){
+      if(!a.wp){a.strollAt=colony.time+rr(2.5,6);a.pause=0;}
+      const room=world.room[a.ci];
+      if(world.cell[a.ci]===DUG&&room)wander(a,dt,room);
+    }
+    if(a.age>a.life){a.gone=true;a.cause='velhice';}
+  }
+  if(reproductives.some(a=>a.gone)){
+    reproductives=reproductives.filter(a=>!a.gone);
+    if(!reproductives.length&&colony.reproFlight){colony.reproFlight=false;saveSoon();}
+  }
+}
+function releaseReproductives(){
+  if(!reproductiveReady())return false;
+  colony.reproFlight=true;
+  for(const a of reproductives){a.state='departing';a.wp=false;a.exitCol=null;a.pause=0;}
+  return true;
+}
+function saveReproductives(){
+  return reproductives.map(a=>[a.sex,a.name,a.ci,a.age,a.readyAt,a.state,a.h,packBrain(a),a.x,a.y,a.flightT||0]);
+}
+function loadReproductives(rows,mapI,off){
+  if(!Array.isArray(rows))return;
+  for(const row of rows.slice(0,18)){
+    if(!Array.isArray(row)||!['M','F'].includes(row[0])||!Number.isInteger(row[2]))continue;
+    const i=mapI(row[2]);if(i<0||i>=NCELL||!world.walk[i])continue;
+    const key=antNameKey(row[1]),name=key&&!usedAntNames.has(key)?row[1]:nextAntName(row[0]==='M');
+    usedAntNames.add(antNameKey(name));const a=reproductiveAt(row[0],i,name);
+    a.age=clamp(Number(row[3])||0,0,DAY*8);a.readyAt=Number.isFinite(row[4])?row[4]:colony.time+DAY*.25;
+    a.state=['maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
+    if(a.state==='flying'){a.x=clamp((Number(row[8])||a.x)+off*CS,0,WW);a.y=clamp(Number(row[9])||a.y,-600,WH);a.flightT=clamp(Number(row[10])||0,0,6);}
+  }
+  colony.reproFlight=reproductives.some(a=>a.state==='departing'||a.state==='flying');
+}
 // ---------- movimento ----------
 function antFloorY(i) {
   const y = cy(i), c = world.cell[i];
@@ -2100,6 +2179,7 @@ function simStep(dt) {
   resolveCombat(dt);
   updateBirds(dt);
   updateBrood(dt);
+  reproductiveStep(dt);
   consumeFood(dt);
   broodGrowthNotice();
   // Progresso em tempo de simulação; pausa e recarga não contam tempo real.
