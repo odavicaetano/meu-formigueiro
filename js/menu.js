@@ -203,7 +203,7 @@ const MENU = (() => {
     if (act === 'saves') return openSaveTransfer();
     if (act === 'new') return newForm(slot);
     if (act === 'cancel') return render();
-    if (act === 'import') { render(); return openSlotImport(slot); }
+    if (act === 'import') { render(); return openSlotImport(slot,true); }
     if (act === 'rename') return renameForm(slot);
     if (act === 'delete') return deleteForm(slot);
     busyNow = true;
