@@ -332,7 +332,9 @@ function surfRow(x) { let r = world.top[x] - 1; while (r > 1 && world.block[r * 
 function surfCell(x) { x = clamp(x, 1, GW - 2); return surfRow(x) * GW + x; }
 function walkSurface(a, dt, tx, mul = 1) {
   if (a.wp) { if (!stepMove(a, dt, mul)) return false; onCellEnter(a); }
+  tx=clamp(Math.round(Number.isFinite(tx)?tx:cx(a.ci)),1,GW-2);
   const x = a.ci % GW, y = cy(a.ci);
+  if(x<1||x>GW-2){placeOnSurface(a);return false;}
   const g = surfRow(x);
   const nx = x === tx ? x : x + (tx > x ? 1 : -1), t2 = surfRow(nx);
   let next;
@@ -738,6 +740,11 @@ function updateAnt(a, dt) {
   thinkAnt(a);
   a.age += dt; a.moving = false; a.tap = false;a.headOffset=(a.headOffset||0)*Math.exp(-dt*8);
   if(a.hopperGrip&&ECO.hopperAntAI(a,dt))return;
+  if(!['climb','cut','down','landing'].includes(a.state)&&!a.wings&&!a.hopperGrip){
+    if(!Number.isFinite(a.x)||!Number.isFinite(a.y)){a.x=cx(a.ci)*CS+CS/2;a.y=antFloorY(a.ci);a.wp=false;}
+    if(a.x<CS||a.x>WW-CS||onSurface(a)&&Math.abs(a.y-antFloorY(a.ci))>CS*2){placeOnSurface(a);}
+    if(a.wp&&(!world.walk[a.nci]||!Number.isFinite(a.wx)||!Number.isFinite(a.wy)))a.wp=false;
+  }
   ensureWalkable(a);
   if(a.restVisit&&!restEligible(a))endRest(a);
   if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
@@ -1082,7 +1089,7 @@ function updateCarcasses(dt) {
 }
 function placeOnSurface(a) {
   const x = clamp(Math.round((a.x - CS / 2) / CS), 1, GW - 2);
-  a.ci = surfCell(x); a.y = antFloorY(a.ci); a.wp = false;
+  a.ci = surfCell(x); a.x=x*CS+CS/2; a.y = antFloorY(a.ci); a.wp = false;
 }
 function releaseClaim(a) { if (a.leaf) a.leaf.claim = Math.max(0, a.leaf.claim - 1); a.leaf = null; a.foodApproach=null; }
 function startScoutWalk(a){
@@ -1285,10 +1292,12 @@ function gardenAI(a, dt) {
     a.t -= dt; a.chew = Math.random() < 0.6;
     wander(a, dt * 0.6, ROOM_GARDEN);
     if (a.t <= 0) {
-      if(colony.leaves>0){
-        const made=growFungus(2.4,a.ci);
-        if(made>0.01){colony.leaves--;colony.waste+=.18;recordEcoAchievement('leafProcessed');unlockFact('processamento_folhas',false);}
-      }else if(fungusTotal()>0)growFungus(.025,a.ci);
+      if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
+      const batches=colony.leafCulture;
+      const ready=batches.findIndex(b=>b[0]<=colony.time);
+      if(ready>=0){const made=growFungus(.35,a.ci);if(made>.01){batches[ready][1]-=made;if(batches[ready][1]<=.05){batches.splice(ready,1);colony.waste+=.18;recordEcoAchievement('leafProcessed');unlockFact('processamento_folhas',false);}}}
+      else if(colony.leaves>0&&batches.length<32){colony.leaves--;batches.push([colony.time+rr(25,45),2.4]);}
+      else if(fungusTotal()>0)growFungus(.025,a.ci);
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
