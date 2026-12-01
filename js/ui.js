@@ -1100,7 +1100,7 @@ addEventListener('keydown', e => {
   if (k) selectTool(k);
   if (e.key === '+' || e.key === '=') zoomTo((S.zoomTarget || cam.z) * 1.25, SW / 2, SH / 2);
   if (e.key === '-') zoomTo((S.zoomTarget || cam.z) / 1.25, SW / 2, SH / 2);
-  if (e.key === 'Escape') { if (!$('quickMenu').hidden) return closeQuickMenu(); selectTool('hand'); hideInspect(); }
+  if (e.key === 'Escape') { if (!$('quickMenu').hidden) return closeQuickMenu(); selectTool('hand'); hideInspect(true); }
 });
 
 // Área de interação do bem-te-vi: cobre corpo, bico, cauda e a margem de toque.
@@ -1174,7 +1174,7 @@ function onTap(w) {
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
   if (best) { resetHandTaps(); S.follow = best; showInspect(best); if (best.caste === 'queen') unlockFact('rainha'); return; }
-  const preferred=S.follow;hideInspect();
+  const preferred=S.follow;hideInspect(!!preferred);
   if(!registerHandTap(w,performance.now(),scale()))return;
   const called=callAntsAt(w.x,w.y,preferred);
   if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
@@ -1923,7 +1923,7 @@ function updateHUD() {
   refreshHudStat();
   updateGoals();
   updateDiaryMilestones();
-  if (S.follow) { if (!ants.includes(S.follow)) { hideInspect(); toast(`${S.follow.name} morreu (${S.follow.cause || 'causa desconhecida'}).`); S.follow = null; } else showInspect(S.follow); }
+  if (S.follow) { if (!ants.includes(S.follow)) { const lost=S.follow;hideInspect(); toast(`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
 // a barra de indicadores rola na horizontal; o esmaecido só aparece onde há mais conteúdo
 function statsFade() {
@@ -1990,10 +1990,12 @@ const inspectIcons={
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'
 };
 const inspectIcon=k=>inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):statSvg(k);
+let inspectCloseTimer=null;
 const inspectMetrics=[['energy','Energia'],['nutrition','Nutrição'],['drop','Hidratação'],['hygiene','Higiene']];
 function showInspect(a) {
-  const el=$('inspect'),now=performance.now(),fresh=el.hidden||el.dataset.id!==String(a.id),royal=a.caste==='queen';
+  const el=$('inspect'),now=performance.now(),fresh=el.hidden||el.classList.contains('inspect-exit')||el.dataset.id!==String(a.id),royal=a.caste==='queen';
   if(fresh){
+    clearTimeout(inspectCloseTimer);inspectCloseTimer=null;el.classList.remove('inspect-exit');el.inert=false;
     el.classList.toggle('inspect-royal',royal);
     const roleIcon=royal?'crown':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
     el.innerHTML=`<div class="inspect-portrait"><canvas width="160" height="160" aria-hidden="true"></canvas><span class="inspect-emblem" aria-hidden="true">${inspectIcon(roleIcon)}</span></div>
@@ -2005,7 +2007,7 @@ function showInspect(a) {
       <div class="inspect-metrics">${inspectMetrics.map(([key,label])=>`<div class="inspect-meter meter-${key}"><div class="inspect-meter-label">${inspectIcon(key)}<span>${label}</span><b data-value="${key}">0%</b></div><div class="inspect-track" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-meter="${key}"><span></span></div></div>`).join('')}</div>
       <button class="cozy-close" id="inspClose" aria-label="Fechar ficha da formiga" title="Fechar">${cozyCloseSVG}</button>`;
     el.dataset.id=String(a.id);el.hidden=false;el.classList.remove('inspect-enter');void el.offsetWidth;el.classList.add('inspect-enter');
-    $('inspClose').onclick=()=>{audioInit();sfx('menuWood');hideInspect();};
+    $('inspClose').onclick=()=>hideInspect(true);
     audioInit();sfx('antWhistle');
   }
   if(!fresh&&now-S.inspectT<200){antThumb(el.querySelector('canvas'),a);return;}
@@ -2028,7 +2030,19 @@ function showInspect(a) {
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
   antThumb(el.querySelector('canvas'),a);
 }
-function hideInspect() { $('inspect').hidden = true; $('inspect').dataset.id = ''; S.follow = null; }
+function hideInspect(sound=false){
+  const el=$('inspect');S.follow=null;
+  if(el.hidden)return;
+  if(S.mode!=='play'){
+    clearTimeout(inspectCloseTimer);inspectCloseTimer=null;el.hidden=true;el.inert=false;el.dataset.id='';el.classList.remove('inspect-enter','inspect-exit');return;
+  }
+  if(el.classList.contains('inspect-exit'))return;
+  if(sound){audioInit();sfx('antWhistleClose');}
+  el.inert=true;el.classList.remove('inspect-enter');el.classList.add('inspect-exit');
+  const finish=()=>{if(!el.classList.contains('inspect-exit'))return;el.hidden=true;el.inert=false;el.dataset.id='';el.classList.remove('inspect-exit');inspectCloseTimer=null;};
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();
+  else inspectCloseTimer=setTimeout(finish,250);
+}
 
 // fila de avisos: no máximo 2 na tela; o tempo acompanha o tamanho do texto
 let toastQ = [];
@@ -2128,7 +2142,7 @@ function revoada() {
   colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
   unlockFact('revoada', true);
   sfx('goal');
-  toast(`Revoada nupcial! Içás e bitus voam para fundar novas colônias. (${colony.revoadas}ª revoada)`, 'good', 6);
+  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial!</strong><span>Içás e bitus voam para fundar novas colônias.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada</span> da colônia</small></div>`, 'good', 6);
 }
 
 // ---------- modais ----------
