@@ -1714,7 +1714,7 @@ function onGoal(g) {
   saveSoon();
   const freshFact=g.fact && FACTS[g.fact] && !colony.found.includes(g.fact);
   if (g.fact) unlockFact(g.fact,false);
-  toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5);
+  toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5,null,null,freshFact?g.fact:null);
   if(g.bonus!==false)piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }
 function showInspect(a) {
@@ -1739,15 +1739,15 @@ function clearAchievementToasts(){
   toastQ=toastQ.filter(q=>q.kind!=='achievement'&&q.kind!=='discovery');
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
-function toast(html, kind = '', secs = 0, target = null, iconKey = null) {
+function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null) {
   const box = $('toast');
   if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
-  const item = { html, kind, dur, target, iconKey, owner:target?colony:null, lastMarker:target?eventMarkerFor(target,environmentalMarkers()):null };
+  const item = { html, kind, dur, target, iconKey, factId, owner:target?colony:null, lastMarker:target?eventMarkerFor(target,environmentalMarkers()):null };
   if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
-  while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement'); if(k<0)break; toastQ.splice(k, 1); }
+  while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
   pumpToasts();
 }
 function eventToastIcon(kind,iconKey){
@@ -1765,7 +1765,23 @@ function pumpToasts() {
     const q=toastQ.splice(k,1)[0];
     const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div></div>'; m.dataset.html = q.html;
     m.setAttribute('role','status');
-    if(q.target&&q.owner===colony&&S.mode==='play'){
+    if(q.factId&&FACTS[q.factId]&&colony.found.includes(q.factId)&&S.mode==='play'){
+      const read=e=>{
+        e?.stopPropagation();
+        if(m.classList.contains('out')||S.mode!=='play'||!$('modal').hidden||!colony.found.includes(q.factId))return;
+        audioInit();sfx('uiDrop');
+        openDiscovery(q.factId);
+        m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},450);
+      };
+      m.classList.add('locatable','readable-discovery');
+      m.setAttribute('role','button');m.tabIndex=0;
+      m.setAttribute('aria-label','Ler descoberta: '+FACTS[q.factId].t);
+      m.title='Ler descoberta';
+      m.onclick=read;
+      m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();read(e);}};
+      const copy=m.querySelector('.achievement-copy');
+      if(copy)copy.insertAdjacentHTML('beforeend','<span class="discovery-read-hint">Toque para ler</span>');
+    }else if(q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
         const target=eventMarkerFor(q.target,environmentalMarkers())||q.lastMarker;
@@ -1794,7 +1810,7 @@ function updateDiaryMilestones() {
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
   colony.found.push(id);
-  if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 4.5);
+  if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 6,null,null,id);
 }
 function revoada() {
   if(S.mode!=='play'||!colony.goalsDone.includes('pop120')||colony.revoadaT>colony.time)return;
@@ -2043,15 +2059,34 @@ function openSaveTransfer() {
   });
 }
 
-function openDiary() {
+// Abre uma única página do diário a partir da notificação, sem procurar na lista.
+function openDiscovery(id){
+  const fact=FACTS[id];if(!fact||!colony.found.includes(id))return;
+  const cat=fact.cat||'Descobertas da colônia';
+  openModal(`<h2>Diário de descobertas</h2><div class="discovery-page">
+    <div class="discovery-page-heading"><span class="discovery-icon">${svg('diary')}</span><div><small>${esc(cat)} · Descoberta desbloqueada</small><h3>${esc(fact.t)}</h3></div></div>
+    <div class="discovery-page-text">${fact.d}</div>
+    <div class="actions"><button type="button" id="readFullDiary">${svg('diary')} Abrir diário completo</button><button class="primary" type="button" id="readDiscoveryDone">Continuar</button></div>
+  </div>`,()=>{
+    $('sheet').scrollTop=0;
+    $('readFullDiary').onclick=()=>{audioInit();sfx('uiPaper');openDiary(id);};
+    $('readDiscoveryDone').onclick=closeModal;
+  });
+}
+function openDiary(focusId=null) {
   const ids = Object.keys(FACTS);
   const found = new Set(colony.found), n = ids.filter(id => found.has(id)).length;
   const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
+  const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
   openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo.</p>
     <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
-    ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${group.some(id => found.has(id)) && cat === cats[0] ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary>${group.map(id => found.has(id) ? `<div class="fact"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</details>`; }).join('')}
+    ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary>${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</details>`; }).join('')}
     <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
-    <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { $('mClose').onclick = closeModal; });
+    <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { 
+      $('mClose').onclick = closeModal;
+      $('sheet').scrollTop=0;
+      if(focusCat){const entry=$('sheet').querySelector('.fact-focused');if(entry)requestAnimationFrame(()=>{if(entry.isConnected)entry.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});}
+    });
 }
 function openHow() {
   openModal(`<h2>Como jogar</h2>
