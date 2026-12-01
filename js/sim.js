@@ -26,6 +26,80 @@ const nestTraffic = new Uint16Array(NCELL);
 const occ = new Int32Array(NCELL);  // id da última formiga em cada célula (encontros)
 const trail = new Float32Array(GW);  // feromônio de trilha na superfície
 
+// Cognição individual leve: cada operária tem traços, memória e necessidades.
+const SWARM_JOBS=['forage','dig','garden','nurse','idle'];
+const swarmFood=new Int16Array(NCELL),swarmFoodUntil=new Float32Array(NCELL),swarmDangerUntil=new Float32Array(NCELL);
+const swarmVisits=new Float32Array(Math.ceil(GW/12)*Math.ceil(GH/9));
+function resetSwarm(){swarmFood.fill(-1);swarmFoodUntil.fill(0);swarmDangerUntil.fill(0);swarmVisits.fill(0);swarmAssignCursor=0;}
+let swarmAssignCursor=0;
+function brainTrait(seed,salt){let v=Math.imul(seed^salt,0x45d9f3b);v=Math.imul(v^(v>>>16),0x45d9f3b);return ((v^(v>>>16))>>>0)/4294967296;}
+function makeBrain(seed=Math.floor(Math.random()*2147483647)){
+  return {seed,curiosity:brainTrait(seed,31),caution:brainTrait(seed,73),diligence:brainTrait(seed,151),
+    energy:1,hunger:0,food:-1,foodUntil:0,foodOwn:false,last1:-1,last2:-1,next:colony.time+rr(.1,2.4),last:colony.time,switchAt:0};
+}
+function brainOf(a){return a.brain||(a.brain=makeBrain());}
+function packBrain(a){const b=brainOf(a);return [b.seed,Math.round(b.energy*100),Math.round(b.hunger*100),b.food,Math.max(0,Math.round(b.foodUntil-colony.time)),b.last1,b.last2,b.foodOwn?1:0];}
+function restoreBrain(a,data,off=0,mapI=i=>i){
+  if(!Array.isArray(data)||!Number.isInteger(data[0])||data[0]<0||data[0]>2147483647)return;
+  const b=a.brain=makeBrain(data[0]);
+  const unit=(v,fallback)=>Number.isFinite(v)?clamp(v/100,0,1):fallback;
+  b.energy=unit(data[1],1);b.hunger=unit(data[2],0);
+  if(Number.isInteger(data[3])&&data[3]>=0&&data[3]+off>0&&data[3]+off<GW-1&&Number.isFinite(data[4])&&data[4]>0){b.food=data[3]+off;b.foodUntil=colony.time+clamp(data[4],0,DAY*2);b.foodOwn=data[7]===1;}
+  const cell=v=>Number.isInteger(v)&&v>=0?mapI(v):-1;
+  b.last1=cell(data[5]);b.last2=cell(data[6]);
+  if(b.last1<0||b.last1>=NCELL)b.last1=-1;if(b.last2<0||b.last2>=NCELL)b.last2=-1;
+}
+function brainProfile(a){
+  if(a.caste==='queen')return 'Rainha';if(a.caste==='sol')return 'Defensora';
+  const b=brainOf(a);
+  return b.curiosity>=b.caution&&b.curiosity>=b.diligence?'Exploradora':b.caution>=b.diligence?'Cautelosa':'Dedicada';
+}
+function localSignals(a){
+  const b=brainOf(a),i=a.ci,now=colony.time,x=cx(i),y=cy(i);
+  if(i<0||i>=NCELL)return;
+  // Um retorno bem-sucedido deixa informação apenas nas células atravessadas.
+  if(a.job==='forage'&&['leaf','petal','morsel'].includes(a.carry)&&Number.isInteger(a.tx)&&a.tx>0&&a.tx<GW-1){
+    b.food=a.tx;b.foodUntil=now+DAY*1.4;b.foodOwn=true;
+    swarmFood[i]=b.food;swarmFoodUntil[i]=now+DAY*.55;
+  }
+  if(a.alarmT>0&&world.fields.inv[i]<10&&(invaders.length||ecoFoes.length))swarmDangerUntil[i]=now+18;
+  // Leitura local, sem varrer o mundo ou atravessar terra sólida.
+  let known=0,food=-1,risk=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(Math.abs(dx)+Math.abs(dy)>1||x+dx<0||x+dx>=GW||y+dy<0||y+dy>=GH)continue;
+    const j=i+dy*GW+dx;if(!world.walk[j])continue;
+    if(swarmFoodUntil[j]>now&&swarmFoodUntil[j]>known){known=swarmFoodUntil[j];food=swarmFood[j];}
+    risk=Math.max(risk,swarmDangerUntil[j]-now);
+  }
+  if(food>=0&&(!b.foodOwn||b.foodUntil<now)&&known>b.foodUntil){b.food=food;b.foodUntil=known;b.foodOwn=false;}
+  if(b.foodUntil<=now){b.food=-1;b.foodOwn=false;}
+  b.risk=risk;
+}
+function thinkAnt(a){
+  const b=brainOf(a),now=colony.time;if(now<b.next)return;
+  const dt=clamp(now-b.last,0,6);b.last=now;b.next=now+rr(1.2,2.8);
+  const rest=a.restVisit?.arrived,work=a.moving||a.carry||a.chew;
+  b.energy=clamp(b.energy+dt*(rest?.045:work?-(.0018+.001*b.diligence):.003),.15,1);
+  // A fome é um estímulo de comportamento; o consumo coletivo permanece o original.
+  const fed=world.room[a.ci]===ROOM_GARDEN&&world.fungus[a.ci]>.04;
+  b.hunger=clamp(b.hunger+dt*(fed?-.07:.0025),0,1);
+  localSignals(a);
+}
+function swarmJobScore(a,k,deficit){
+  const b=brainOf(a),i=a.ci,fields=world.fields;
+  const reachable=k==='dig'?fields.dig[i]!==UNREACH:k==='garden'?fields.r2[i]!==UNREACH:k==='nurse'?fields.r3[i]!==UNREACH||fields.r1[i]!==UNREACH:k==='forage'?fields.out[i]!==UNREACH:true;
+  if(!reachable)return -Infinity;
+  const small=a.caste==='min';
+  const skill=k==='forage'?(small?.52:1)+b.curiosity*.65+b.hunger*.18:k==='dig'?(small?.48:1)+b.diligence*.55:k==='garden'?(small?1:.65)+b.diligence*.4+b.hunger*.30:k==='nurse'?(small?1:.65)+b.caution*.6:k==='idle'?(.55+b.curiosity*.85+(1-b.energy)*.5):0;
+  const distance=k==='dig'?fields.dig[i]:k==='garden'?fields.r2[i]:k==='nurse'?Math.min(fields.r1[i],fields.r3[i]):k==='forage'?fields.out[i]:0;
+  return skill+Math.min(1,deficit)*.7-Math.min(100,distance)*.004+(k===a.job?.25:0)+Math.random()*.15;
+}
+function rememberPatrol(a,cell){const b=brainOf(a);if(b.last1!==cell){b.last2=b.last1;b.last1=cell;}swarmVisits[patrolSector(cell)]=colony.time;}
+function patrolMemoryScore(a,p){
+  const b=brainOf(a),last=swarmVisits[p.sector];
+  const repeat=(b.last1>=0&&patrolSector(b.last1)===p.sector?16:0)+(b.last2>=0&&patrolSector(b.last2)===p.sector?9:0);
+  return Math.min(18,Math.max(0,colony.time-last)/7)*(0.5+b.curiosity)-repeat-Math.max(0,swarmDangerUntil[p.i]-colony.time)*b.caution*.8;
+}
 function resetColony() {
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
@@ -39,7 +113,7 @@ function resetColony() {
     recoveryT: 0, recoveryCount: 0, nextDiaryT: 0,
   });
   ants = []; brood = []; invaders = []; piles = []; fx = []; birds = []; carcasses = []; queen = null; nextId = 1;
-  trail.fill(0); ecoFoes = []; patrolCache=null; exitCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
+  trail.fill(0); occ.fill(0); nestTraffic.fill(0); resetSwarm(); ecoFoes = []; patrolCache=null; exitCache=null; travelFields.clear(); travelVersion=-1;regionVersion=-1;popIndex=null;gardenIndex=null;fungusSnapshot=null;broodQueue=null; priorityFood=null;priorityFoodUntil=0;carcassDispatchAt=0;requestedPiles.clear();
   if (typeof ECO !== 'undefined') ECO.reset();
 }
 
@@ -54,6 +128,7 @@ function newAnt(caste, x, y) {
     spd: ({ min: 17, med: 24, sol: 18, queen: 9 }[caste]) * rr(0.9, 1.12),
     pause: 0, target: -1, tx: 0, plant: null, leaf: null, leafCol: null, pt: 0, alarmT: 0,
   };
+  a.brain=makeBrain();
   if (caste === 'queen') { a.name = 'Rainha'; a.life = DAY * 9999; }
   return a;
 }
@@ -174,7 +249,7 @@ function exitOptions(){
     .filter(e=>world.walk[e.i]&&world.cell[e.i]===AIR&&world.cell[e.i+GW]===DUG&&world.walk[e.i+GW]);
   exitCache={ver:world.fieldsVer,time:colony.time,options};return options;
 }
-function forageRole(a){const n=((a.id*37)%100+100)%100;return n<65?'collect':n<90?'scout':'alternate';}
+function forageRole(a){const b=brainOf(a);return b.curiosity>.78&&b.energy>.3?'scout':b.curiosity>.56?'alternate':'collect';}
 // Índices compartilhados por passo: evitam percorrer todas as formigas para cada operária.
 let popIndex=null;
 function populationIndex(){
@@ -264,7 +339,7 @@ function patrolNest(a,dt){
       if(p.i===a.ci)continue;
       const d=Math.abs(cx(p.i)-x)+Math.abs(cy(p.i)-y);
       const score=Math.min(d,65)*.30-Math.max(0,d-85)*.12+(world.room[p.i]===ROOM_NONE?12:world.room[p.i]===ROOM_NURSERY?-12:0)
-        -(load.get(p.sector)||0)*5-(p.sector===patrolSector(a.ci)?14:0)-(p.i===a.lastPatrolCell?25:0)+Math.random()*9;
+        -(load.get(p.sector)||0)*5-(p.sector===patrolSector(a.ci)?14:0)-(p.i===a.lastPatrolCell?25:0)+patrolMemoryScore(a,p)+Math.random()*9;
       if(score>bestScore){bestScore=score;best=p;}
     }
     if(!best){wander(a,dt);return;}
@@ -274,7 +349,7 @@ function patrolNest(a,dt){
   }
   const f=travelField(dest);
   const r=f?follow(a,dt,f,.9):2;
-  if(r!==0){a.patrolCell=null;a.patrolUntil=0;a.patrolPauseUntil=colony.time+rr(.4,1.6);a.wp=false;}
+  if(r!==0){if(r===1)rememberPatrol(a,dest);a.patrolCell=null;a.patrolUntil=0;a.patrolPauseUntil=colony.time+rr(.4,1.6);a.wp=false;}
 }
 
 function wander(a, dt, roomId) {
@@ -301,7 +376,8 @@ function onCellEnter(a) {
   const prev = occ[a.ci];
   occ[a.ci] = a.id;
   if(a.job==='forage'&&a.carry&&world.cell[a.ci]===AIR)trail[cx(a.ci)]=Math.min(10,trail[cx(a.ci)]+.6);
-  if (prev && prev !== a.id && a.pause <= 0 && Math.random() < 0.06) { a.pause = rr(0.3, 0.7); a.tap = true; }
+  if(a.caste!=='army'&&a.job==='forage'&&['leaf','petal','morsel'].includes(a.carry)&&Number.isInteger(a.tx)&&a.tx>0&&a.tx<GW-1){swarmFood[a.ci]=a.tx;swarmFoodUntil[a.ci]=colony.time+DAY*.55;}
+  if (prev && prev !== a.id && a.pause <= 0 && Math.random() < 0.06) { a.pause = rr(0.3, 0.7); a.tap = true;if(a.caste!=='army')localSignals(a); }
 }
 function ensureWalkable(a) {
   if (world.walk[a.ci]) return;
@@ -360,19 +436,20 @@ function assignJobs() {
       }
     }
   }
-  // castas preferem tarefas
-  const pref = a => a.caste === 'min' ? ['garden', 'nurse', 'dig', 'forage','idle'] : ['forage', 'dig', 'garden', 'nurse','idle'];
+  // Cada operária avalia as vagas da colônia segundo seus próprios estímulos.
+  // Metas coletivas, pesos do jogador e tarefas já assumidas continuam soberanos.
   let changes = Math.max(2, (n * 0.12) | 0);
-  for (const a of workers) {
+  const start=swarmAssignCursor%workers.length;swarmAssignCursor=(start+Math.max(1,Math.ceil(n*.17)))%workers.length;
+  for(let j=0;j<workers.length;j++){
+    const a=workers[(start+j)%workers.length],brain=brainOf(a);
     if (changes <= 0 && a.job !== 'idle') continue;
     if (a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = (cnt[a.job] || 0) > (target[a.job] || 0);
     if (!over) continue;
-    for (const k of pref(a)) {
-      if ((cnt[k] || 0) < (target[k] || 0)) {
-        if (a.job !== 'idle') changes--; cnt[a.job]--; cnt[k]++; releaseClaim(a); clearTask(a); a.exitCol=null; a.wp=false; a.patrolCell=null; a.patrolUntil=0; a.patrolPauseUntil=0; a.job = k; a.state = 'start'; break;
-      }
-    }
+    if(brain.switchAt>colony.time&&a.job!=='idle'&&target[a.job]>0)continue;
+    let best=-Infinity,chosen=null;
+    for(const k of SWARM_JOBS){const gap=(target[k]||0)-(cnt[k]||0);if(gap<=0)continue;const score=swarmJobScore(a,k,gap/Math.max(1,target[k]));if(score>best){best=score;chosen=k;}}
+    if(chosen){if(a.job!=='idle')changes--;cnt[a.job]--;cnt[chosen]++;releaseClaim(a);clearTask(a);a.exitCol=null;a.wp=false;a.patrolCell=null;a.patrolUntil=0;a.patrolPauseUntil=0;a.job=chosen;a.state='start';brain.switchAt=colony.time+rr(5,12);}
   }
 }
 
@@ -478,7 +555,7 @@ function updateRestVisits(){
   const field=travelField(center);if(!field)return;
   const taken=new Set(active.map(a=>a.restVisit.cell));
   const cells=[center,center-1,center+1,center-GW,center+GW,center-GW-1,center-GW+1,center+GW-1,center+GW+1].filter(i=>restCell(i)&&!occupied.has(i)&&!taken.has(i));
-  free.sort((a,b)=>Number(b.job==='idle')-Number(a.job==='idle')||field[a.ci]-field[b.ci]);
+  free.sort((a,b)=>((brainOf(a).energy-brainOf(b).energy)*35)+field[a.ci]-field[b.ci]+(Number(b.job==='idle')-Number(a.job==='idle'))*6);
   let count=active.length;
   for(const a of free){
     if(count>=limit||!cells.length)break;
@@ -489,6 +566,7 @@ function updateRestVisits(){
   }
 }
 function updateAnt(a, dt) {
+  thinkAnt(a);
   a.age += dt; a.moving = false; a.tap = false;
   ensureWalkable(a);
   if(a.restVisit&&!restEligible(a))endRest(a);
@@ -757,8 +835,8 @@ function placeOnSurface(a) {
 }
 function releaseClaim(a) { if (a.leaf) a.leaf.claim = Math.max(0, a.leaf.claim - 1); a.leaf = null; }
 function startScoutWalk(a){
-  const x=a.ci%GW, dir=a.id%2?1:-1;
-  let tx=clamp(x+dir*Math.round(rr(24,72)),1,GW-2);
+  const b=brainOf(a),x=a.ci%GW,dir=x<4?1:x>GW-5?-1:Math.random()<.5?1:-1;
+  let tx=clamp(x+dir*Math.round(rr(20,45)+b.curiosity*35),1,GW-2);
   if(Math.abs(tx-x)<2)tx=clamp(x-dir*40,1,GW-2);
   a.tx=tx;a.state='explore';
 }
@@ -852,7 +930,8 @@ function chooseForage(a,only=null) {
     const penalty=ECO.trailPenalty(x,item.x);
     const distance=role==='scout'?1+dist/170:role==='alternate'?1+dist/95:1+dist/55;
     const exploration=role==='scout'?(0.55+Math.min(dist,110)/50):role==='alternate'?(1.6/(1+tr*.16)):1+tr*.12;
-    const continuity=item===a.lastFood&&role==='collect'?1.1:1;
+    const brain=brainOf(a),remembered=brain.foodUntil>colony.time&&Math.abs(item.x-brain.food)<=3;
+    const continuity=(item===a.lastFood&&role==='collect'?1.1:1)*(remembered?(brain.foodOwn?1.65:1.35):1);
     const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1);
     candidates.push({item,kind,w});
   };
