@@ -1422,7 +1422,7 @@ function buildHUD() {
   for (const r of [1,2,3,4,0]) {
     const R = ROOMS[r]||NATURAL_ROOM, b = document.createElement('button');
     b.dataset.room = r;
-    b.innerHTML = `<span class="room-menu-icon" style="--room-color:${rgb(R.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ROOM_MENU_ICONS[r]}</svg></span><span>${R.name}</span>`;
+    b.innerHTML = `<span class="room-menu-icon" style="--room-color:${rgb(r===ROOM_TRASH?[137,151,96]:R.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ROOM_MENU_ICONS[r]}</svg></span><span>${R.name}</span>`;
     b.title = R.tip;
     b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; };
     rp.append(b);
@@ -1561,7 +1561,13 @@ function refreshTools() {
     b.classList.toggle('on', t.id === S.tool);
     if (t.id === 'room') {
       let sw = b.querySelector('.swatch'); if (!sw) { sw = document.createElement('i'); sw.className = 'swatch'; b.append(sw); }
-      sw.style.background = rgb(roomChoice().color);
+      const room=roomChoice();
+      // A cabeça da picareta mantém a cor escolhida, mesmo ao voltar à barra.
+      const tint=rgb(room.id===ROOM_TRASH?[137,151,96]:room.color);
+      b.style.setProperty('--tint',tint);
+      sw.style.background=tint;
+      b.setAttribute('aria-label','Câmara: '+room.name);
+      b.title=room.name+' · '+t.tip;
     }
   }
   for (const b of $('roomPicker').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.room === S.roomType);
