@@ -767,6 +767,7 @@ function nurseAI(a, dt) {
     if (!b || !brood.includes(b)) { a.state = 'decide'; return; }
     const r = follow(a, dt, fieldOfCell(b.ci));
     if (r === 1 || near(a, b.x, b.y, 10)) {
+      a.task.fromUnassigned=world.room[b.ci]===ROOM_NONE;
       b.carried = true; a.carry = b.type; a.state = 'bring';
       if (!a.task.rescue && !validChamber(a.task.dest)) a.task.dest = bestChamber(ROOM_NURSERY, a, broodLoad);
     } else if (r === 2) { b.claim = 0; a.state = 'decide'; }
@@ -785,6 +786,7 @@ function nurseAI(a, dt) {
         const ci = spots.length ? pick(spots) : a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
+        if(a.task.fromUnassigned&&world.room[ci]===ROOM_NURSERY){toast('As formigas transferiram crias preservadas para o berçário!','good',5);saveSoon();}
       }
       a.carry = null; a.state = 'decide';
     }
@@ -824,7 +826,7 @@ function bestChamber(type, a, load, jitter = 0.15) {
 const validChamber = c => c && world.chambers[c.id] === c;
 function fieldOfCell(ci) {
   const id = world.chamberAt[ci];
-  return id >= 0 && world.chambers[id] ? world.chambers[id].field : fieldToRoomOf(ci);
+  return travelField(ci)||fieldToRoomOf(ci);
 }
 function clearTask(a) {
   if (a.task && a.task.b) { if (a.task.b.claim === a.id) a.task.b.claim = 0; if (a.task.b.feedClaim === a.id) a.task.b.feedClaim = 0; }
