@@ -1491,7 +1491,7 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #toast .flight-toast-copy>strong{font-size:1.03em;line-height:1.2;font-weight:800}
 #toast .flight-toast-copy>span{font-weight:500;line-height:1.3}
 #toast .flight-toast-copy>small{display:block;margin-top:2px;font-size:.87em;font-weight:500;color:#52643d;line-height:1.35}
-#toast .flight-toast-count{display:inline-block;padding:2px 7px;border-radius:8px;background:#dce5c7;font-weight:800;color:#43572e;white-space:nowrap}
+#toast .flight-toast-count{display:inline-block;padding:2px 7px;border-radius:8px;background:#dce5c7;font-weight:400;color:#43572e;white-space:nowrap}
 #inspect.inspect-exit{animation:inspect-exit .25s cubic-bezier(.4,0,.65,1) both;pointer-events:none}
 @keyframes inspect-exit{0%{opacity:1;transform:none}100%{opacity:0;transform:translateY(9px) scale(.96)}}
 @media(prefers-reduced-motion:reduce){#inspect.inspect-exit{animation:none}}
