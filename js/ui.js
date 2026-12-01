@@ -262,6 +262,7 @@ function loadGame(str) {
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
   Object.assign(colony, data.colony); colony.raid = null;
+  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null]);
   colony.lifeBalanceVersion=2;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
   if (data.junk) {
@@ -826,7 +827,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null) {
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
-  if(frame>=16)drawAntTurnFrame(g,type,frame-16,carry,leafCol);else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
+  if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart });
   antCache.set(key, c);
   return c;
 }
@@ -837,8 +838,10 @@ function drawAntFast(a, type, sc, leafCol) {
   const distant=px<2.3&&ants.length>700;
   let f = ((Math.floor(gait / TAU * (distant?4:8)) % (distant?4:8)) + (distant?4:8)) % (distant?4:8);
   if(distant)f*=2;
-  if (!a.moving) f += 8;
-  const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8);
+  const active=a.moving||a.turning;
+  const phase=active?f:8;
+  if (!active) f += 8;
+  const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
@@ -870,15 +873,25 @@ function drawFungus(V, t) {
   }
 }
 function drawRoomStuff(t,V) {
-  // folhas esperando no jardim
-  const g = world.stats.gardenCells;
-  if (g.length && (colony.leaves+(colony.leafCulture?.length||0)) > 0) {
-    const n = Math.min(colony.leaves+(colony.leafCulture?.length||0), 26);
-    for (let k = 0; k < n; k++) {
-      const i = g[(k * 7) % g.length], x = cx(i) * CS + CS / 2 + (hash1(k) - 0.5) * 6, y = antFloorY(i) + 1;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(hash1(k * 3) * TAU);
-      ctx.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(ctx, 6, 2.4, 0.5); ctx.fill(); ctx.restore();
+  // Substrato verde visível sobre o fungo, no ponto real de entrega.
+  const g=world.stats.gardenCells,batches=colony.leafCulture||[];
+  const drawSubstrate=(i,k,amount,ready)=>{
+    if(!Number.isInteger(i)||world.room[i]!==ROOM_GARDEN||world.cell[i]!==DUG)return;
+    const x=cx(i)*CS+CS/2+(hash1(k*13+i)-.5)*2,y=cy(i)*CS+CS/2-1;
+    if(x<V.x0-8||x>V.x1+8||y<V.y0-8||y>V.y1+8)return;
+    const size=clamp(amount/2.4,.32,1);
+    ctx.save();ctx.translate(x,y);
+    for(let j=0;j<3;j++){
+      ctx.save();ctx.translate((j-1)*1.6,-j*.65);ctx.rotate(-.8+hash1(k*7+j)*1.6);
+      ctx.scale(size,size);ctx.strokeStyle='#465d27';ctx.lineWidth=.45;ctx.fillStyle=ready?'#78983e':['#84ac43','#a0bd58','#6e963b'][j];
+      leafShape(ctx,5.4,2.1,0);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(.5,0);ctx.lineTo(4.6,0);ctx.strokeStyle='#d4e8a3';ctx.lineWidth=.35;ctx.stroke();ctx.restore();
     }
+    ctx.restore();
+  };
+  if(g.length){
+    for(let k=0;k<batches.length;k++){const b=batches[k],i=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length];drawSubstrate(i,k,b[1],b[0]<=colony.time);}
+    const n=Math.min(Math.floor(colony.leaves||0),26);for(let k=0;k<n;k++)drawSubstrate(g[(k*7)%g.length],k+64,2.4,false);
   }
   for (const i of world.stats.trashCells.concat(world.stats.looseTrashCells||[])) {
     const n = world.junk[i]; if (!n) continue;
@@ -1479,7 +1492,7 @@ function hudStatInfo(id){
       const hungry=colony.starveT>0,low=gc&&f<1.5;
       return info('fungus',gc?(f>0&&pct===0?'Menos de 1%':pct+'%'):'Sem jardim',hungry?'Falta de alimento':!gc?'Jardim necessário':low?'Reserva baixa':pct>=80?'Jardim bem abastecido':pct>=40?'Reserva moderada':'Jardim pouco preenchido',hungry||low?'warn':!gc||pct<40?'care':pct>=80?'good':'neutral','Percentual da capacidade dos jardins ocupado por fungo. O fungo é o alimento da colônia; 100% significa jardim cheio, não uma doença.',!gc?'Use Câmara para criar um jardim de fungos conectado aos túneis.':hungry||low||pct<40?'Ofereça folhas na superfície, mantenha o jardim acessível e cuide da umidade. Evite áreas alagadas.':'Continue oferecendo folhas e mantenha a umidade equilibrada. Amplie o jardim se faltar capacidade.',gc?f.toFixed(1).replace('.',',')+' de '+gc+' unidades de fungo · '+ants.filter(a=>a.job==='garden'&&!a.dead).length+' jardineiras':'Nenhum jardim escavado disponível.');
     }
-    case 'leaves':return info('leaf',String(colony.leaves),colony.leaves===0?'Sem reserva':'Folhas disponíveis',colony.leaves===0?'care':'good','Quantidade de folhas já recolhidas que as jardineiras podem transformar em fungo. Não representa todas as folhas das plantas da superfície.',colony.leaves===0?'Use Folhas na superfície ou deixe as coletoras buscarem vegetação. Verifique se há um caminho até o jardim.':'Deixe as jardineiras processarem a reserva. Plante mudas para oferecer novas fontes de folhas.');
+    case 'leaves':return info('leaf',String((colony.leaves||0)+(colony.leafCulture?.length||0)),colony.leaves===0?'Sem reserva':'Folhas disponíveis',colony.leaves===0?'care':'good','Quantidade de folhas já recolhidas que as jardineiras podem transformar em fungo. Não representa todas as folhas das plantas da superfície.',colony.leaves===0?'Use Folhas na superfície ou deixe as coletoras buscarem vegetação. Verifique se há um caminho até o jardim.':'Deixe as jardineiras processarem a reserva. Plante mudas para oferecer novas fontes de folhas.');
     case 'moist':{
       const dry=m<22,wet=m>95,caution=m>92;
       return info('drop',Math.round(m)+'%',dry?'Solo muito seco':wet?'Solo encharcado':caution?'Umidade elevada':'Sem alerta de umidade',dry||wet?'warn':caution?'care':'good','Umidade geral do solo, não a quantidade de água dentro de cada túnel. O fungo precisa de umidade, mas água acumulada nas câmaras pode prejudicar fungos e crias.',dry?'Use Regar na superfície aos poucos e observe o indicador.':wet||caution?'Evite regar por enquanto. Aguarde a secagem natural e, se houver água nos túneis, crie câmaras mais altas ou um poço de escoamento.':'Não é preciso regar agora. Observe a umidade durante mudanças de estação.','Abaixo de 22%: solo seco. Acima de 95%: alerta de excesso.');
@@ -1884,7 +1897,7 @@ function updateHUD() {
   const pct=gc?f/gc*100:0;
   $('vFungus').textContent = gc ? (pct>0&&pct<1?'<1%':Math.round(pct)+'%') : '—';
   $('stFungus').title=gc?(`Jardim de fungos: ${f.toFixed(2)} de ${gc} unidades · ${ants.filter(a=>a.job==='garden'&&!a.dead).length} jardineiras`):'Construa um jardim de fungos';
-  $('vLeaves').textContent = colony.leaves;
+  $('vLeaves').textContent = (colony.leaves||0)+(colony.leafCulture?.length||0);
   $('vMoist').textContent = Math.round(colony.moist) + '%';
   $('vBrood').textContent = brood.length;
   $('stFungus').classList.toggle('warn', (gc && f < 1.5) || colony.starveT > 0);
