@@ -126,16 +126,20 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   g.restore();
 }
 
+// A mesma geometria acompanha a folha desde a mandíbula até o jardim.
+function drawLeafFragment(g,col){
+    g.fillStyle = 'rgba(30,20,5,0.25)'; leafShape(g, 10.5, 4.4, 0); g.translate(0.6, 0.8); g.fill(); g.translate(-0.6, -0.8);
+    g.fillStyle = col; leafShape(g, 10.5, 4.4, 0.7); g.fill();
+    g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(0.5, 0); g.lineTo(9, 0); g.stroke();
+    g.fillStyle = 'rgba(255,255,230,0.18)'; ellipse(g, 4.5, -1.3, 3, 0.9); g.fill();
+}
 function drawCargo(g, carry, x, y, t, opts) {
   g.save(); g.translate(x, y);
   if (carry === 'leaf' || carry === 'petal') {
     const sway = Math.sin(t * 3) * 0.06;
     g.rotate(-1.45 + sway);
     const col = carry === 'petal' ? '#e98aa0' : (opts && opts.leafCol) || '#6f9a3c';
-    g.fillStyle = 'rgba(30,20,5,0.25)'; leafShape(g, 10.5, 4.4, 0); g.translate(0.6, 0.8); g.fill(); g.translate(-0.6, -0.8);
-    g.fillStyle = col; leafShape(g, 10.5, 4.4, 0.7); g.fill();
-    g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(0.5, 0); g.lineTo(9, 0); g.stroke();
-    g.fillStyle = 'rgba(255,255,230,0.18)'; ellipse(g, 4.5, -1.3, 3, 0.9); g.fill();
+    drawLeafFragment(g,col);
   } else if (carry === 'seed') {
     g.rotate(-.35+Math.sin(t*3)*.045);
     faunaOval(g,'#54351f',2.25,-.15,2.8,1.7,-.18);
@@ -518,15 +522,28 @@ function mixHex(a, b, t) {
 }
 
 /* Nine discrete projected anatomical poses, generated as vector paths and cached by caste. */
-function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false){
+function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null){
   const pal=ANT_PAL[type==='alate'?'queen':type]||ANT_PAL.worker;
   const q=clamp(frame,0,8)*Math.PI/8,c=Math.cos(q),z=Math.sin(q),queen=type==='queen'||type==='alate',hs=type==='soldier'?1.55:queen?1.2:1;
   const project=(x,y,d=0)=>[x*c+d*z,y+x*z*.34-d*c*.18];
   const part=(x,y,rx,ry,d=0)=>{const p=project(x,y,d);bodyPart(g,p[0],p[1],rx*(.55+.45*Math.abs(c)),ry,0,pal);};
   const line=(points,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();points.forEach((p,i)=>{const v=project(...p);if(i)g.lineTo(...v);else g.moveTo(...v);});g.stroke();};
-  const legs=side=>{for(let i=0;i<3;i++){const x=-.6+i*1.5,phase=gait+(i+(side>0?1:0))*Math.PI,stride=moving?Math.cos(phase)*2.2:0,lift=moving?Math.max(0,Math.sin(phase))*1.65:0;line([[x,-1,side*.6],[x+(i-1)*2+stride*.4,.6-lift*.4,side*2.7+stride*z*.25],[x+(i-1)*3+stride,3.1-lift,side*4.1+stride*z*.7]],.65,rgb(pal.leg,side>0?1:.75));}};
+  // Project each joint separately; spread feet in screen space at frontal angles.
+  const legs=side=>{for(let i=0;i<3;i++){
+    const x=-.6+i*1.5,phase=gait+(i+(side>0?1:0))*Math.PI;
+    const stride=moving?Math.cos(phase)*2.2:0,lift=moving?Math.max(0,Math.sin(phase))*1.65:0;
+    const hip=project(x,-1,side*.65),knee=project(x+(i-1)*2+stride*.4,1-lift*.35,side*2.7);
+    const foot=project(x+(i-1)*3+stride,3.2-lift,side*4.1);
+    knee[0]+=side*z*(i-1)*.85;foot[0]+=side*z*(i-1)*1.65+stride*z*.45;
+    knee[1]+=z*(i-1)*.7;foot[1]=Math.max(2.1-lift,foot[1]+z*(i-1)*1.6+(side<0?-.25:.45));
+    // Keep distal segments outside the abdomen silhouette even on the far side.
+    if(side<0){knee[1]+= .25;foot[1]+= .45;}
+    g.strokeStyle=rgb(pal.leg,side>0?1:.84,side>0?0:-10);g.lineWidth=side>0?.78:.62;g.lineCap='round';g.lineJoin='round';
+    g.beginPath();g.moveTo(...hip);g.lineTo(...knee);g.lineTo(...foot);
+    g.lineTo(foot[0]+(Math.abs(c)>.4?Math.sign(c)*.65:side*.65),foot[1]+.15);g.stroke();
+  }};
   legs(-1);part(queen?-6.4:-4.6,-1,queen?5.2:2.7,queen?3.5:2.15);part(-2,-.8,.85,.8);part(1,-1,2.2,1.4);legs(1);
   const hx=4.3+(hs-1)*1.7;part(hx,-1.4,2.1*hs,1.85*hs);
   for(const side of [-1,1]){if(z<.35&&side*c<0)continue;const eye=project(hx+.5,-1.7,side*1.25*hs);g.fillStyle='#24150e';ellipse(g,eye[0],eye[1],.42*hs,.36*hs);g.fill();line([[hx,-2.4,side*.8],[hx+2,-4.8,side*2],[hx+4,-3.8,side*2.8]],.38,rgb(pal.dark));line([[hx+1.3,-.8,side*.7],[hx+2.8,-.3,side*.8],[hx+2.5,.3,side*.2]],.55,rgb(pal.dark));}
-  if(carry==='leaf'||carry==='petal'||carry==='seed'||carry==='morsel'){const p=project(hx+3,-.5);g.fillStyle=leafCol||'#80954d';ellipse(g,p[0],p[1]-1,2.4,1.3,-.4);g.fill();}
+  if(carry){const p=project(hx+2.2*hs,-.9);g.save();g.translate(p[0],p[1]);if(c<0)g.scale(-1,1);drawCargo(g,carry,0,0,0,{leafCol,morselPart});g.restore();}
 }
