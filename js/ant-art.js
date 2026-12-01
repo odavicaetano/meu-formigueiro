@@ -37,7 +37,7 @@ function bodyPart(g, x, y, rx, ry, rot, pal, shade = 1) {
 function drawLegs(g, gait, moving, pal, far, spread, lw, longLeg) {
   const hips = [1.7, 0.9, 0.1];
   const rest = [4.4 * spread, 0.9, -3.8 * spread];
-  const stride = 3.5 * spread * (moving ? 1 : 0.72);
+  const stride = 3.5 * spread * (moving ? 1 : 0);
   g.strokeStyle = rgb(pal.leg, far ? 0.75 : 1, far ? -18 : 0);
   g.lineWidth = lw * (far ? 0.9 : 1.14);
   g.lineCap = 'round'; g.lineJoin = 'round';
@@ -47,7 +47,7 @@ function drawLegs(g, gait, moving, pal, far, spread, lw, longLeg) {
     let u = (gait / TAU + group * 0.5) % 1; if (u < 0) u += 1;
     const cycle = u * TAU;
     const off = Math.cos(cycle) * stride * 0.5;
-    const lift = Math.max(0, Math.sin(cycle)) * 1.65 * (moving ? 1 : 0.68);
+    const lift = Math.max(0, Math.sin(cycle)) * 1.65 * (moving ? 1 : 0);
     const hx = hips[k] + (far ? 0.35 : 0), hy = 0.1;
     const fx = rest[k] + off + (far ? 0.5 : 0), fy = footY - lift;
     const kx = (hx + fx) / 2 + (k === 0 ? 0.9 : k === 2 ? -1.0 : 0.1);
@@ -64,8 +64,8 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   g.save();
   g.translate(x, y);
   g.rotate(h);
-  if (Math.cos(h) < 0) g.scale(1, -1);
-  g.scale(s, s);
+  if (opts?.surfaceSide!=null?opts.surfaceSide<0:Math.cos(h)<0) g.scale(1,-1);
+  g.scale(s*(opts?.turnScale??1), s);
   const bob = moving ? Math.sin(gait * 2) * 0.12 : 0;
   const lw = army ? 0.55 : 0.62, spread = army ? 1.25 : 1, longLeg = army ? 1.15 : 1;
   // Sem sombra projetada: as formigas percorrem túneis, paredes e superfície.
@@ -107,7 +107,7 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   g.beginPath(); g.moveTo(0, -0.4 * hs); g.lineTo(1.6 * hs, 0.3 * hs); g.lineTo(0.2 * hs, 0.6 * hs); g.closePath(); g.fill();
   g.restore();
   // antenas geniculadas
-  const wig = Math.sin(t * 7 + gait * 0.7) * 0.35 + (opts && opts.tap ? Math.sin(t * 30) * 0.5 : 0);
+  const wig = opts?.sleep?-.6:Math.sin(t * 7 + gait * 0.7) * 0.35 + (opts && opts.tap ? Math.sin(t * 30) * 0.5 : 0);
   g.strokeStyle = rgb(pal.leg, 1, -8); g.lineWidth = 0.45;
   for (let side = 0; side < 2; side++) {
     const bx = hx + 1.0 * hs, by = hy - 1.2 * hs, w = wig + side * 0.5;
@@ -119,7 +119,7 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   if (carry) drawCargo(g, carry, hx + 2.2 * hs, hy + 0.2, t, opts);
   g.restore();
   // pernas próximas por cima do corpo
-  g.save(); g.translate(x, y); g.rotate(h); if (Math.cos(h) < 0) g.scale(1, -1); g.scale(s, s); g.translate(0, 0);
+  g.save(); g.translate(x, y); g.rotate(h); if(opts?.surfaceSide!=null?opts.surfaceSide<0:Math.cos(h)<0)g.scale(1,-1); g.scale(s*(opts?.turnScale??1), s); g.translate(0, 0);
   drawLegs(g, gait, moving, pal, false, spread, lw, longLeg);
   g.restore();
 }
@@ -244,6 +244,28 @@ function plantBase(p) { return { x: p.x * CS + CS / 2, y: world.top[p.x] * CS + 
 function leafWorld(p, L) {
   const b = plantBase(p), s = p.grow;
   return { x: b.x + L.x * s + Math.cos(L.a) * L.len * 0.55 * s, y: b.y + L.y * s + Math.sin(L.a) * L.len * 0.55 * s };
+}
+// Geometria compartilhada com a escalada: segmentos quadráticos da madeira.
+const climbRoutes=new WeakMap();
+function plantClimbRoute(p,L){
+  let map=climbRoutes.get(p);if(!map){map=new WeakMap();climbRoutes.set(p,map);}
+  let route=map.get(L);if(route&&Math.abs(route.grow-p.grow)<.03)return route;
+  const points=[{x:0,y:0}],trunk=p.branches[0];
+  const sample=(br,end=1)=>{for(let j=1;j<=8;j++){const u=j/8*end,v=1-u;points.push({x:v*v*br.x0+2*v*u*((br.x0+br.x1)/2+2)+u*u*br.x1,y:lerp(br.y0,br.y1,u)});}};
+  if(trunk){
+    let best=null,cost=Infinity,at=0;
+    for(const br of p.branches.slice(1)){const dx=br.x1-br.x0,dy=br.y1-br.y0,u=clamp(((L.x-br.x0)*dx+(L.y-br.y0)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(L.x-lerp(br.x0,br.x1,u),L.y-lerp(br.y0,br.y1,u));if(d<cost){cost=d;best=br;at=u;}}
+    if(best&&cost<5){sample(trunk,clamp(best.y0/trunk.y1,0,1));sample(best,at);}else sample(trunk,clamp(L.y/trunk.y1,0,1));
+  }
+  points.push({x:L.x+Math.cos(L.a)*L.len*.55,y:L.y+Math.sin(L.a)*L.len*.55});
+  let length=0;for(let j=1;j<points.length;j++){length+=Math.hypot(points[j].x-points[j-1].x,points[j].y-points[j-1].y);points[j].d=length;}points[0].d=0;
+  route={points,total:Math.max(1,length),length:Math.max(1,length*p.grow),grow:p.grow};map.set(L,route);return route;
+}
+function plantClimbPoint(p,r,u){
+  const d=u*r.total,pts=r.points;let i=1;while(i<pts.length-1&&pts[i].d<d)i++;
+  const a=pts[i-1],b=pts[i],v=clamp((d-a.d)/Math.max(.001,b.d-a.d),0,1),base=plantBase(p),sw=Math.sin(S.t*1.3+p.sway)*(1.5+(.3+(colony.rain||0)*.8+(colony.windPow||0)*2.2)*4);
+  const x=lerp(a.x,b.x,v),y=lerp(a.y,b.y,v);
+  return{x:base.x+(x+sw*y/-80)*p.grow,y:base.y+y*p.grow,h:Math.atan2(b.y-a.y,b.x-a.x+sw*(b.y-a.y)/-80)};
 }
 function drawPlant(g, p, t, wind) {
   const b = plantBase(p), s = p.grow;
