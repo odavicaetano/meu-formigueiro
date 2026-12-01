@@ -2,8 +2,44 @@
 // Áudio procedural leve (WebAudio): vento, chuva, grilos, pássaros e efeitos
 const SND = { ctx: null, master: null, vol: 0.5, last: {} };
 
+// O áudio não depende do requestAnimationFrame: os loops de WebAudio continuam
+// por conta própria quando o navegador deixa de desenhar a página.
+let audioPageAway=false, audioFrozen=false, audioBlurred=false;
+function audioForeground(){
+  return !document.hidden&&!audioPageAway&&!audioFrozen&&!audioBlurred;
+}
+function audioSetGain(param,value,now){
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(value,now);
+}
+function audioLifecycle(){
+  const ctx=SND.ctx;if(!ctx||ctx.state==='closed')return;
+  const now=ctx.currentTime,active=audioForeground();
+  if(!active){
+    // Silêncio imediato, inclusive se o navegador demorar a suspender o contexto.
+    audioSetGain(SND.master.gain,0,now);
+    audioSetGain(SND.ambientBus.gain,0,now);
+    SND.ambientActive=false;
+    if(ctx.state!=='suspended')ctx.suspend().catch(()=>{});
+    return;
+  }
+  audioSetGain(SND.master.gain,SND.vol*.6,now);
+  if(ctx.state!=='running')ctx.resume().catch(()=>{});
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)audioBlurred=false;
+  audioLifecycle();
+});
+window.addEventListener('blur',()=>{audioBlurred=true;audioLifecycle();});
+window.addEventListener('focus',()=>{audioBlurred=false;audioLifecycle();});
+window.addEventListener('pagehide',()=>{audioPageAway=true;audioLifecycle();});
+window.addEventListener('pageshow',()=>{audioPageAway=false;audioFrozen=false;audioBlurred=false;audioLifecycle();});
+document.addEventListener('freeze',()=>{audioFrozen=true;audioLifecycle();});
+document.addEventListener('resume',()=>{audioFrozen=false;audioLifecycle();});
+
 function audioInit() {
-  if (SND.ctx) { if (SND.ctx.state === 'suspended') SND.ctx.resume(); return; }
+  if(!audioForeground())return;
+  if (SND.ctx) { if (SND.ctx.state !== 'running') audioLifecycle(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ctx = new AC(); SND.ctx = ctx;
   SND.master = ctx.createGain(); SND.master.gain.value = SND.vol * 0.6; SND.master.connect(ctx.destination);
@@ -26,10 +62,12 @@ function audioInit() {
   SND.wind = loop(buf, 'lowpass', 500, 0.5);
   SND.rain = loop(white, 'bandpass', 2400, 0.4);
   SND.under = loop(buf, 'lowpass', 180, 0.7);
+  ctx.addEventListener('statechange',()=>{if(!audioForeground()&&ctx.state==='running')audioLifecycle();});
+  if(ctx.state!=='running')audioLifecycle();
 }
-function audioVolume(v) { SND.vol = v; if (SND.master) SND.master.gain.value = v * 0.6; }
+function audioVolume(v) { SND.vol = v; if (SND.master) audioSetGain(SND.master.gain,audioForeground()?v*.6:0,SND.ctx.currentTime); }
 function audioAmbient(day, rain, underground, wind = 0, playing = true) {
-  if (!SND.ctx) return;
+  if (!SND.ctx||!audioForeground()||SND.ctx.state!=='running') return;
   const now = SND.ctx.currentTime;
   if (SND.ambientActive !== playing) {
     SND.ambientActive = playing;
@@ -46,7 +84,7 @@ function audioAmbient(day, rain, underground, wind = 0, playing = true) {
   if (Math.random() < 0.03 && day < 0.3) cricket();
 }
 function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, ambient = false) {
-  if (!SND.ctx) return;
+  if (!SND.ctx||!audioForeground()) return;
   const ctx = SND.ctx, t0 = ctx.currentTime + delay;
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
@@ -55,7 +93,7 @@ function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, ambient
   o.connect(g); g.connect(ambient ? SND.ambientBus : SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 function noiseBurst(dur, freq, vol, type = 'bandpass') {
-  if (!SND.ctx) return;
+  if (!SND.ctx||!audioForeground()) return;
   const ctx = SND.ctx, t0 = ctx.currentTime;
   const s = ctx.createBufferSource(); s.buffer = SND.white;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
@@ -63,7 +101,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
   s.connect(f); f.connect(g); g.connect(SND.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
 }
 function sfx(kind) {
-  if (!SND.ctx) return;
+  if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
   const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
@@ -136,7 +174,7 @@ function sfx(kind) {
 }
 // canto do bem-te-vi: "bem" · "te" · "viiii" (a última sílaba longa, sobe e desce)
 function bemtevi() {
-  if (!SND.ctx) return;
+  if (!SND.ctx||!audioForeground()) return;
   const ctx = SND.ctx, t0 = ctx.currentTime + 0.02;
   const syl = (at, dur, f0, f1, f2, vol) => {
     const t = t0 + at;
