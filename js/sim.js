@@ -112,7 +112,9 @@ function spreadRoomWork(a,dt,type){
     const nx=x+dx,ny=y+dy,j=i+dy*GW+dx;
     if(nx<0||nx>=GW||ny<0||ny>=GH||world.cell[j]!==DUG||world.room[j]!==type||world.chamberAt[j]!==world.chamberAt[i]||!world.walk[j]||world.water[j]>.25)continue;
     if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
-    const score=(nestTraffic[j]||0)*3+wallsAt(j)*.9+(j===w.prev?8:0)+Math.random()*.8;
+    const q=2*cy(j)*SLOT_W+2*cx(j);
+    const reserved=slotReserved[q]+slotReserved[q+1]+slotReserved[q+SLOT_W]+slotReserved[q+SLOT_W+1];
+    const score=(nestTraffic[j]||0)*3+Math.min(5,reserved)*1.1+wallsAt(j)*.9+(j===w.prev?8:0)+Math.random()*.8;
     if(score<bestScore){bestScore=score;best=j;}
   }
   if(best>=0&&(nestTraffic[best]<count||(!w.hops&&bestScore<count*3+wallsAt(i)*.9-.5))){
@@ -124,7 +126,7 @@ function spreadRoomWork(a,dt,type){
 // Vagas por recurso, com liberação automática quando o alvo muda ou a coleta termina.
 function foodSlot(a,item,limit){
   let slots=foodSlots.get(item);if(!slots){slots=[];foodSlots.set(item,slots);}
-  const owns=b=>b&&!b.dead&&(b.leaf===item||b.carc===item||b.pile===item);
+  const owns=b=>b&&!b.dead&&b.job==='forage'&&((b.leaf===item&&['walk','climb','cut','down'].includes(b.state))||(b.carc===item&&['walk','nibble','carcShelter'].includes(b.state))||(b.pile===item&&b.state==='walk'));
   for(let k=0;k<slots.length;k++)if(!owns(slots[k]))slots[k]=null;
   const existing=slots.indexOf(a);if(existing>=0&&existing<limit)return existing;
   for(let k=0;k<limit;k++)if(!slots[k]){slots[k]=a;return k;}
