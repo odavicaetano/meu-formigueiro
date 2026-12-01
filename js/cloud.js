@@ -111,17 +111,40 @@ const CLOUD = (() => {
     if (!r || !r[0]) return null;
     return { str: await gunzip(r[0].data), name: r[0].name, t: Date.parse(r[0].updated_at) };
   }
+  // Progresso e nome têm ciclos independentes. Um save antigo nunca renomeia
+  // uma colônia que já existe na nuvem.
   async function saveSlot(slot, name, str, meta, t, keepalive = false) {
+    const user=session?.user;
     await ensureFresh();
-    await req('/rest/v1/saves?on_conflict=user_id,slot', {
-      method: 'POST', keepalive,
-      body: { user_id: session.user, slot, name, data: await gz(str), game_day: meta.day, ants: meta.ants, updated_at: new Date(t).toISOString() },
-      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    const data=await gz(str);
+    if(!user||session?.user!==user)throw Error('A conta mudou durante a sincronização.');
+    const base='/rest/v1/saves?user_id=eq.'+encodeURIComponent(user)+'&slot=eq.'+slot+'&select=name';
+    const body={data,game_day:meta.day,ants:meta.ants,updated_at:new Date(t).toISOString()};
+    const patch=()=>req(base,{method:'PATCH',keepalive,body,headers:{Prefer:'return=representation'}});
+    let rows=await patch();
+    if(rows?.length)return rows[0].name;
+    if(session?.user!==user)throw Error('A conta mudou durante a sincronização.');
+    // Primeiro save: cria o registro. Se outro aparelho o criou antes, não
+    // substitui seu nome; atualiza apenas os dados da partida.
+    rows=await req('/rest/v1/saves?on_conflict=user_id,slot&select=name',{
+      method:'POST',keepalive,body:{user_id:user,slot,name,...body},
+      headers:{Prefer:'resolution=ignore-duplicates,return=representation'}
     });
+    if(rows?.length)return rows[0].name;
+    if(session?.user!==user)throw Error('A conta mudou durante a sincronização.');
+    rows=await patch();
+    if(!rows?.length)throw Error('Não foi possível sincronizar este formigueiro.');
+    return rows[0].name;
   }
   async function renameSlot(slot, name) {
+    const user=session?.user;
     await ensureFresh();
-    await req(`/rest/v1/saves?slot=eq.${slot}`, { method: 'PATCH', body: { name }, headers: { Prefer: 'return=minimal' } });
+    if(!user||session?.user!==user)throw Error('A conta mudou durante a sincronização.');
+    const rows=await req('/rest/v1/saves?user_id=eq.'+encodeURIComponent(user)+'&slot=eq.'+slot+'&select=name',{
+      method:'PATCH',body:{name},headers:{Prefer:'return=representation'}
+    });
+    // Não alterar updated_at: essa data pertence ao progresso, não ao nome.
+    return !!rows?.length;
   }
   async function deleteSlot(slot) {
     await ensureFresh();
