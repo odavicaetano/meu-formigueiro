@@ -996,23 +996,23 @@ function clearRoomRole(cells){
   for(const i of removed)world.room[i]=ROOM_NONE;
   world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;
   sfx('paint');saveSoon();
-  if(result.fungus)toast('O fungo foi transferido para outro jardim.','good',4);
-  if(result.waste)toast('O lixo foi movido para outra lixeira.','good',4);
-  if(result.brood)toast('A cria foi transferida para outro berçário.','good',4);
+  if(result.fungus)toast('O fungo foi realocado para o jardim disponível.','good',4);
+  if(result.waste)toast('O lixo foi realocado para a lixeira disponível.','good',4);
+  if(result.brood)toast('A cria foi realocada para o berçário disponível.','good',4);
   if(result.pending)toast('Área desativada. O conteúdo restante foi preservado no túnel até haver espaço compatível.','',5);
   else if(!result.fungus&&!result.waste&&!result.brood)toast('Esta área voltou a ser uma câmara escavada comum.','good',3);
   return true;
 }
 // Transferências limitadas pela capacidade real. Sobras continuam nas células
 // escavadas e no save, mesmo quando elas não têm mais uma função.
-function relocateRoomContents(sources,destinations){
+function relocateRoomContents(sources,destinations,pendingOnly=false){
   const result={fungus:0,waste:0,brood:0,pending:false};
   const sourceSet=new Set(sources),gardens=destinations[ROOM_GARDEN],bins=destinations[ROOM_TRASH],nurseries=destinations[ROOM_NURSERY];
   const distance=(a,b)=>(cx(a)-cx(b))**2+(cy(a)-cy(b))**2;
   const ordered=(i,arr)=>arr.slice().sort((a,b)=>distance(i,a)-distance(i,b));
   for(const i of sources){
     let amount=world.fungus[i],infection=world.infect[i];
-    if(amount>0||infection){
+    if((!pendingOnly||world.room[i]!==ROOM_GARDEN)&&(amount>0||infection)){
       for(const j of ordered(i,gardens)){
         if(j===i)continue;
         const part=Math.min(amount,Math.max(0,1-world.fungus[j]));
@@ -1023,7 +1023,7 @@ function relocateRoomContents(sources,destinations){
       if(amount>0||infection)result.pending=true;
     }
     let n=world.junk[i];
-    if(n){
+    if(n&&(!pendingOnly||world.room[i]!==ROOM_TRASH)){
       for(const j of ordered(i,bins)){
         if(j===i)continue;
         const part=Math.min(n,Math.max(0,4-world.junk[j]));
@@ -1032,6 +1032,7 @@ function relocateRoomContents(sources,destinations){
       world.junk[i]=n;if(n)result.pending=true;
     }
   }
+  if(pendingOnly)return result;
   const load=new Map();
   for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
   for(const b of brood){
@@ -1049,6 +1050,22 @@ function relocateRoomContents(sources,destinations){
   }
   return result;
 }
+// Quando uma nova câmara compatível é escavada, aproveita o conteúdo
+// que ficou preservado em áreas desativadas. Sem alterar células DUG.
+terrainHooks.rooms=()=>{
+  const st=world.stats,loose=[...new Set([...st.looseFungusCells,...st.looseTrashCells])];
+  if(!loose.length)return;
+  const safe=i=>world.walk[i]&&world.water[i]<.4;
+  const destinations=[[],[],st.gardenCells.filter(safe),[],st.trashCells.filter(safe)];
+  const result=relocateRoomContents(loose,destinations,true);
+  st.looseFungusCells=st.looseFungusCells.filter(i=>world.fungus[i]>0||world.infect[i]);
+  st.looseTrashCells=st.looseTrashCells.filter(i=>world.junk[i]>0);
+  if(S.mode==='play'&&(result.fungus||result.waste)){
+    if(result.fungus)toast('O fungo preservado foi realocado para o jardim.','good',4);
+    if(result.waste)toast('O lixo preservado foi realocado para a lixeira.','good',4);
+    saveSoon();
+  }
+};
 // Planeja destinos antes de modificar o terreno, sem sacrificar habitantes.
 function fillSafely(cells,wx,wy){
   const fill=new Set(cells.filter(i=>world.cell[i]===DUG)),source=new Set();
