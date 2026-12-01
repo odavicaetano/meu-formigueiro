@@ -665,6 +665,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
 function isThreatEvent(m){
   if(m?.item?.kind==='sabia')return false;
   if(!m||m.food)return false;
+  if(['grilo','gafanhoto'].includes(m.item?.kind))return !!(m.item.feeding||m.item.marked>0);
   return ['pit','spider','swarm','bird','fly','branch','invader'].includes(m.item?.kind)||['pit','spider','bird','fly','branch','invader'].includes(m.icon)||(m.item?.kind==='worm'&&m.item.inGallery);
 }
 // Reutiliza a mira original das formigas-de-correição para todas as ameaças.
@@ -691,10 +692,12 @@ function drawThreatReticle(){
   // Mesmo comportamento anterior: as invasoras marcadas mantêm a mira durante o chamado.
   const marked=new Set();
   for(const v of invaders)if(v.marked>0&&!v.dead&&!v.gone){paintThreatReticle(ctx,v.x,v.y-2,t);marked.add(v);}
+  for(const h of hoppers)if(h.marked>0&&!h.gone&&!h.leaving){paintThreatReticle(ctx,h.x,h.y-3.5*hopperDrawScale(h.kind),t);marked.add(h);}
   let m=null,elapsed=0;
   if(d){
     elapsed=(now-d.at)/1000;
     if(elapsed>=2.1)S.threatTarget=null;
+    else if(d.item?.gone||d.item?.leaving)S.threatTarget=null;
     else if(!marked.has(d.item))m=eventMarkerFor(d.item)||{x:d.x,y:d.y};
   }
   if(!m&&f?.threat&&f.start&&f.marker&&!marked.has(f.item)){m=f.marker;elapsed=(now-f.start)/1000;}
