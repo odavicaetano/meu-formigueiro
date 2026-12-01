@@ -1038,3 +1038,30 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #quickMenu{transition:opacity .2s ease,transform .2s cubic-bezier(.25,.75,.35,1);transform:translateY(-7px) scale(.97);transform-origin:top right}
 #quickMenu.open{transform:none}
 @media(prefers-reduced-motion:reduce){#modal.cozy-opening,#modal.cozy-opening .sheet,#modal.cozy-closing,#modal.cozy-closing .sheet{animation:none}#quickMenu{transition:none}}
+
+/* Fechamento unificado: círculo, contorno e X com a mesma espessura. */
+#sheet button.cozy-close,#quickMenu button.cozy-close,#inspect button.cozy-close,#goals button.cozy-close{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;
+  width:36px;height:36px;min-width:36px;min-height:36px;aspect-ratio:1;padding:0;
+  border:1px solid rgba(92,62,34,.23);border-radius:50%;background:#fbf5e4;color:var(--ink);
+  box-shadow:none;line-height:1;transition:background .15s,transform .15s;
+}
+#sheet button.cozy-close svg,#quickMenu button.cozy-close svg,#inspect button.cozy-close svg,#goals button.cozy-close svg{
+  width:18px;height:18px;stroke-width:1.7;color:currentColor;flex:none;
+}
+#sheet button.cozy-close:hover,#quickMenu button.cozy-close:hover,#inspect button.cozy-close:hover,#goals button.cozy-close:hover{background:#f0e2bf}
+#sheet button.cozy-close:active,#quickMenu button.cozy-close:active,#inspect button.cozy-close:active,#goals button.cozy-close:active{transform:scale(.93)}
+.cozy-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;min-width:0}
+.cozy-modal-head>h2,.cozy-modal-head>.restore-heading,.cozy-modal-head>.achievement-heading{flex:1;min-width:0;margin:0}
+.restore-dialog>.cozy-modal-head{margin-bottom:0}
+.cozy-modal-head .restore-heading h2{overflow-wrap:anywhere}
+#sheet .howto-close{top:20px;right:20px;position:absolute}
+#sheet .rp-head{align-items:center}
+#quickMenu .quick-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 6px 10px;border-bottom:1px solid var(--line);color:var(--ink-soft);margin-bottom:3px}
+#quickMenu button.cozy-close,#inspect button.cozy-close,#goals button.cozy-close{width:32px;height:32px;min-width:32px;min-height:32px;flex-basis:32px}
+.slot .slot-back-header .slot-back::before{border:1px solid rgba(92,62,34,.23);background:#fbf5e4;box-sizing:border-box}
+.slot .slot-back-header .slot-back svg{stroke-width:1.7}
+.backup-home label.field{margin:0;gap:5px}
+.backup-home .restore-picker{margin:0}
+.backup-home #currentExport:disabled,.backup-home #currentImport:disabled{opacity:.42}
+#sheet .actions:empty{display:none}
