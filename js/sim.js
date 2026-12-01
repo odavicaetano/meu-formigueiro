@@ -236,6 +236,7 @@ function jobDemand() {
     nurse: nest ? Math.min(2.2, .12 + brood.length / 10 + brood.filter(b=>!b.dead&&b.type==='larva'&&b.hunger>.55).length*.065) : 0,
   };
 }
+function stagedDigAvailable(workers){return world.stats.plan>0&&workers.some(a=>world.fields.dig[a.ci]!==UNREACH);}
 function assignJobs() {
   const workers = ants.filter(a => a.caste !== 'queen' && a.caste !== 'sol');
   if (!workers.length) return;
@@ -253,7 +254,7 @@ function assignJobs() {
     let left=n-Object.values(target).reduce((a,b)=>a+b,0);
     ranks.sort((a,b)=>(b.exact-Math.floor(b.exact))-(a.exact-Math.floor(a.exact)));
     for(const {k} of ranks)if(left>0&&want[k]>0){target[k]++;left--;}
-    if(n>=2)for(const k of ['forage','garden',...(brood.length&&n>=3?['nurse']:[])]){
+    if(n>=2)for(const k of ['forage','garden',...(brood.length&&n>=3?['nurse']:[]),...(n>=4&&stagedDigAvailable(workers)?['dig']:[])]){
       if(!dem[k]||!(w[k]>0)||target[k]>0)continue;
       const donor=Object.keys(target).filter(j=>j!==k&&target[j]>1).sort((a,b)=>target[b]-target[a])[0];
       if(donor){target[donor]--;target[k]++;}
@@ -1342,9 +1343,49 @@ function planChamber(type) {
   }
   return false;
 }
+// Conecta uma escavação isolada ao ninho por um caminho curto, sem remover câmaras.
+function planDigConnection(workers,maxLength=32){
+  const starts=new Set(workers.filter(a=>!a.dead&&world.walk[a.ci]).map(a=>a.ci));
+  if(!starts.size||[...starts].some(i=>world.fields.dig[i]!==UNREACH))return 0;
+  const reach=new Uint16Array(NCELL);bfs(reach,i=>starts.has(i));
+  const parent=new Int32Array(NCELL).fill(-2),depth=new Uint8Array(NCELL),queue=new Int32Array(NCELL);
+  let h=0,t=0,goal=-1;
+  for(let i=0;i<NCELL;i++)if(world.cell[i]===DUG&&world.walk[i]&&reach[i]!==UNREACH){parent[i]=-1;queue[t++]=i;}
+  while(h<t&&goal<0){
+    const i=queue[h++],x=cx(i),y=cy(i);
+    if(depth[i]>=maxLength)continue;
+    for(const [dx,dy] of [[0,1],[-1,0],[1,0],[0,-1]]){
+      const nx=x+dx,ny=y+dy;if(nx<1||nx>=GW-1||ny<1||ny>=GH-2||ny<=world.top[nx])continue;
+      const j=idx(nx,ny);
+      if(parent[j]!==-2||world.block[j]||(!diggable(j)&&world.cell[j]!==DUG))continue;
+      parent[j]=i;depth[j]=depth[i]+1;queue[t++]=j;
+      if(world.plan[j]&&diggable(j)){goal=j;break;}
+    }
+  }
+  if(goal<0)return 0;
+  let added=0;
+  for(let i=parent[goal];i>=0&&parent[i]!==-1;i=parent[i]){
+    if(diggable(i)&&!world.plan[i]){world.plan[i]=1;added++;}
+  }
+  if(added){world.planDirty=world.fieldsDirty=true;}
+  return added;
+}
+function updateDigConnections(){
+  if(colony.founding||!world.stats.plan||!(colony.weights.dig>0)||world.fieldsDirty||colony.time<(colony.digConnectAt||0))return;
+  colony.digConnectAt=colony.time+4;
+  const workers=ants.filter(a=>a.caste!=='queen'&&a.caste!=='sol'&&!a.dead);
+  if(planDigConnection(workers)){
+    rebuildFields();colony.fieldT=.25;colony.assignT=0;
+    if(colony.time>=(colony.digConnectNoticeAt||0)){
+      toast('As escavadoras traçaram um pequeno túnel para alcançar a área planejada.','good',4);
+      colony.digConnectNoticeAt=colony.time+DAY*.5;
+    }
+  }
+}
 function simStep(dt) {
   colony.time += dt;
   if (world.fieldsDirty && (colony.fieldT -= dt) <= 0) { rebuildFields(); colony.fieldT = 0.25; }
+  updateDigConnections();
   colony.assignT -= dt;
   if (colony.assignT <= 0) { assignJobs(); colony.assignT = 1.5; }
   updateWeather(dt);
