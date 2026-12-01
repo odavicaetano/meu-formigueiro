@@ -59,6 +59,7 @@ function drawLegs(g, gait, moving, pal, far, spread, lw, longLeg) {
 
 // x,y: posição; h: direção; s: escala; gait: fase da passada; type: worker|soldier|queen|army|alate
 function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
+  const sleeping=!!opts?.sleep;if(sleeping){moving=false;gait=0;t=0;}
   const pal = ANT_PAL[type === 'alate' ? 'queen' : type] || ANT_PAL.worker;
   const army = type === 'army', queen = type === 'queen' || type === 'alate', soldier = type === 'soldier';
   g.save();
@@ -96,13 +97,13 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   // cabeça
   const hs = soldier ? 1.55 : queen ? 1.2 : 1;
   const hx = 4.3 + (hs - 1) * 1.7, hy = -1.3 - (hs - 1) * 0.7;
-  g.save();g.translate(hx,hy);g.rotate(opts?.headOffset||0);g.translate(-hx,-hy);
+  g.save();g.translate(hx,hy);g.rotate(sleeping?.06:(opts?.headOffset||0));g.translate(-hx,-hy);
   bodyPart(g, hx, hy, 2.1 * hs, 1.85 * hs, 0.15, pal);
   if (!army) { g.fillStyle = rgb(pal.dark, 0.5); ellipse(g, hx + 0.2 * hs, hy - 1.5 * hs, 0.9 * hs, 0.45 * hs, 0.2); g.fill(); }
   // olho
-  g.fillStyle = 'rgba(15,6,2,0.85)'; ellipse(g, hx + 0.6 * hs, hy - 0.2 * hs, 0.45 * hs, 0.38 * hs); g.fill();
+  drawAntEye(g,hx+.6*hs,hy-.2*hs,hs,sleeping);
   // mandíbulas
-  const chew = opts && opts.chew ? Math.sin(t * 22) * 0.35 : 0;
+  const chew = !sleeping&&opts?.chew ? Math.sin(t * 22) * 0.35 : 0;
   g.fillStyle = rgb(pal.dark);
   g.save(); g.translate(hx + 1.8 * hs, hy + 0.6 * hs); g.rotate(0.35 + chew);
   g.beginPath(); g.moveTo(0, -0.4 * hs); g.lineTo(1.6 * hs, 0.3 * hs); g.lineTo(0.2 * hs, 0.6 * hs); g.closePath(); g.fill();
@@ -112,9 +113,9 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   g.strokeStyle = rgb(pal.leg, 1, -8); g.lineWidth = 0.45;
   for (let side = 0; side < 2; side++) {
     const bx = hx + 1.0 * hs, by = hy - 1.2 * hs, w = wig + side * 0.5;
-    const ex = bx + 1.2 * hs, ey = by - 2.1 * hs;
+    const ex = bx + 1.2 * hs, ey = by - (sleeping?.65:2.1) * hs;
     g.beginPath(); g.moveTo(bx, by); g.lineTo(ex + side * 0.4, ey);
-    g.lineTo(ex + 2.8 + Math.cos(w) * 0.6 - side * 0.6, ey + 0.4 + Math.sin(w) * 1.3); g.stroke();
+    g.lineTo(ex + 2.8 + Math.cos(w) * 0.6 - side * 0.6, ey + (sleeping?1.2:.4) + Math.sin(w) * (sleeping?0:1.3)); g.stroke();
   }
   g.restore();
   // carga
@@ -126,6 +127,11 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   g.restore();
 }
 
+// Convenção visual de sono para o jogo: olhos compostos sem pálpebras na natureza.
+function drawAntEye(g,x,y,s,sleeping){
+  if(sleeping){g.strokeStyle='#27170f';g.lineWidth=.32*s;g.lineCap='round';g.beginPath();g.moveTo(x-.53*s,y);g.quadraticCurveTo(x,y+.55*s,x+.53*s,y);g.stroke();}
+  else{g.fillStyle='rgba(15,6,2,.85)';ellipse(g,x,y,.45*s,.38*s);g.fill();}
+}
 // A mesma geometria acompanha a folha desde a mandíbula até o jardim.
 function drawLeafFragment(g,col){
     g.fillStyle = 'rgba(30,20,5,0.25)'; leafShape(g, 10.5, 4.4, 0); g.translate(0.6, 0.8); g.fill(); g.translate(-0.6, -0.8);
@@ -522,7 +528,8 @@ function mixHex(a, b, t) {
 }
 
 /* Nine discrete projected anatomical poses, generated as vector paths and cached by caste. */
-function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null){
+function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false){
+  if(sleeping){moving=false;gait=0;}
   const pal=ANT_PAL[type==='alate'?'queen':type]||ANT_PAL.worker;
   const q=clamp(frame,0,8)*Math.PI/8,c=Math.cos(q),z=Math.sin(q),queen=type==='queen'||type==='alate',hs=type==='soldier'?1.55:queen?1.2:1;
   const project=(x,y,d=0)=>[x*c+d*z,y+x*z*.34-d*c*.18];
@@ -544,6 +551,6 @@ function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselP
   }};
   legs(-1);part(queen?-6.4:-4.6,-1,queen?5.2:2.7,queen?3.5:2.15);part(-2,-.8,.85,.8);part(1,-1,2.2,1.4);legs(1);
   const hx=4.3+(hs-1)*1.7;part(hx,-1.4,2.1*hs,1.85*hs);
-  for(const side of [-1,1]){if(z<.35&&side*c<0)continue;const eye=project(hx+.5,-1.7,side*1.25*hs);g.fillStyle='#24150e';ellipse(g,eye[0],eye[1],.42*hs,.36*hs);g.fill();line([[hx,-2.4,side*.8],[hx+2,-4.8,side*2],[hx+4,-3.8,side*2.8]],.38,rgb(pal.dark));line([[hx+1.3,-.8,side*.7],[hx+2.8,-.3,side*.8],[hx+2.5,.3,side*.2]],.55,rgb(pal.dark));}
+  for(const side of [-1,1]){if(z<.35&&side*c<0)continue;const eye=project(hx+.5,-1.7,side*1.25*hs);drawAntEye(g,eye[0],eye[1],hs,sleeping);line([[hx,-2.4,side*.8],[hx+2,sleeping?-2.9:-4.8,side*2],[hx+4,sleeping?-1.6:-3.8,side*2.8]],.38,rgb(pal.dark));line([[hx+1.3,-.8,side*.7],[hx+2.8,-.3,side*.8],[hx+2.5,.3,side*.2]],.55,rgb(pal.dark));}
   if(carry){const p=project(hx+2.2*hs,-.9);g.save();g.translate(p[0],p[1]);if(c<0)g.scale(-1,1);drawCargo(g,carry,0,0,0,{leafCol,morselPart});g.restore();}
 }
