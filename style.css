@@ -1368,11 +1368,11 @@ svg .pick-shade{fill:currentColor;fill-opacity:.14;stroke:none}
 #tools button.tool-room.on svg .pick-shade{fill-opacity:.22}
 svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoin:round}
 #tools button.tool-fill.on svg .soil-pile{fill:#d8b48c}
-/* No celular, todas as sete ferramentas ficam na mesma fileira. */
+/* No celular, todas as oito ferramentas ficam na mesma fileira. */
 @media(max-width:700px){
   #tools{align-items:stretch;flex-wrap:nowrap;gap:3px}
   #tools .earth-tools{flex-direction:row;align-items:stretch;gap:inherit}
-  #tools button{width:clamp(32px,calc((100vw - 48px - var(--sl) - var(--sr))/7),46px);min-height:52px;padding:4px 1px 3px;gap:3px;flex:none}
+  #tools button{width:clamp(27px,calc((100vw - 48px - var(--sl) - var(--sr))/8),46px);min-height:52px;padding:4px 1px 3px;gap:3px;flex:none}
   #tools .earth-tools button svg{width:var(--icon);height:var(--icon)}
   #tools hr{align-self:stretch;flex:none}
 }
@@ -1495,3 +1495,10 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #inspect.inspect-exit{animation:inspect-exit .25s cubic-bezier(.4,0,.65,1) both;pointer-events:none}
 @keyframes inspect-exit{0%{opacity:1;transform:none}100%{opacity:0;transform:translateY(9px) scale(.96)}}
 @media(prefers-reduced-motion:reduce){#inspect.inspect-exit{animation:none}}
+
+/* Observação: mesma linguagem visual, sem ocupar espaço adicional no jogo. */
+#tools button.tool-inspect.on{background:#84955b;color:#fff9ed;border-color:#647641;box-shadow:0 3px 8px #52613635}
+#tools button.tool-inspect svg .f{fill:currentColor;opacity:.12}
+#inspect .inspect-plant-action{justify-self:start;padding:4px 8px;border:1px solid #b9be92;border-radius:8px;background:#e4e8d0;color:#475c32;font-size:11px;cursor:pointer}
+@media(max-width:380px){#tools{gap:2px}#tools button{font-size:9px}#tools button svg{width:20px;height:20px}}
+@media(max-height:520px) and (min-width:701px){#tools button{min-height:34px}}
