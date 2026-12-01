@@ -487,7 +487,7 @@ function render(dt) {
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
-    if(a.hitchHost)continue;
+    if(a.hitchHost||a.reserveHidden)continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
     else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
@@ -530,7 +530,7 @@ function render(dt) {
     }
     ctx.restore();
   }
-  if (colony.rallyT > 0) for (const a of ants) if (a.caste === 'sol' && a.alarmT > 0 && a.x > V.x0 && a.x < V.x1) {
+  if (colony.rallyT > 0) for (const a of ants) if (a.caste === 'sol' && !a.reserveHidden && a.alarmT > 0 && a.x > V.x0 && a.x < V.x1) {
     ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
@@ -1184,7 +1184,7 @@ function onTap(w) {
   if(plant&&ECO.attractionInfo(plant).count>0){resetHandTaps();hideInspect();openPlantEcology(plant);return;}
   // selecionar formiga
   let best = null, bd = ((18 / scale()) + 6) ** 2;
-  for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
+  for (const a of ants) { if(a.reserveHidden)continue;const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
   for(const a of reproductives){if(a.state==='flying')continue;const d=(a.x-w.x)**2+(a.y-w.y)**2;if(d<bd){bd=d;best=a;}}
   if (best) { resetHandTaps(); S.follow = best; showInspect(best); if (best.caste === 'queen') unlockFact('rainha'); return; }
   const preferred=ants.includes(S.follow)?S.follow:null;hideInspect(!!S.follow);
@@ -1936,7 +1936,7 @@ function updateHUD() {
   refreshHudStat();
   updateGoals();
   updateDiaryMilestones();
-  if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
+  if (S.follow) { if(S.follow.reserveHidden){hideInspect();}else if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
 // a barra de indicadores rola na horizontal; o esmaecido só aparece onde há mais conteúdo
 function statsFade() {
