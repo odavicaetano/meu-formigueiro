@@ -863,7 +863,11 @@ const ECO = (() => {
     else if (e.kind === 'pit') { markThreat(e,e.col*CS+4,groundAt(e.col)-4);e.known=true;if(!e.called){e.called=true;choreT=0;sfx('rally');unlockFact('formigaleao',false);}else sfx('uiDrop'); }
     else if (e.kind === 'swarm') { markThreat(e,e.x,groundAt(e.col)-14);e.life = Math.min(e.life, 1.2); sfx('scare'); }
     else if(e.kind==='gafanhoto'||e.kind==='grilo'){
-      if(!e.air&&!e.gone){jump(e);e.jumpT=rr(2,5);sfx('uiDrop');}else sfx('click');
+      if(e.gone)return true;
+      if(e.kind==='grilo'){sfx('cricketTap');e.chirpT=rr(2,5);if(!e.heard){e.heard=true;unlockFact('grilo',false);}}
+      else sfx('uiDrop');
+      if(!e.air){jump(e);e.jumpT=rr(2,5);}
+      // Um inseto vivo é apenas observado. A coleta só usa restos do ciclo natural.
       investigateSurface(colOf(e.x),e);
     }
     else { investigateSurface(colOf(e.x),e);sfx('click'); }
@@ -1068,7 +1072,7 @@ function addCarcass(col, kind) {
   const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
   carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
   unlockFact('restos',false);
-  toast(`Um ${kind} deixou restos na superfície. As operárias podem coletá-los.`,'',5,carcasses[carcasses.length-1]);
+  toast(`Um ${kind} completou seu ciclo de vida. Seus restos estão disponíveis para coleta.`,'',5,carcasses[carcasses.length-1]);
 }
 // velocidade das formigas afetada pelo ambiente
 function ecoSpeed(a) {
