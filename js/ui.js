@@ -220,14 +220,16 @@ function saveGame() {
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
-      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a)]),
+      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h]),
       brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
       eco: ECO.serialize(),
     };
-    data.colony.raid = null;
+    data.raidState=colony.raid?{...colony.raid}:null;
+    data.invaders=invaders.filter(v=>!v.dead).map(v=>[v.ci,v.hp,v.state,v.carry||null]);
+    data.offlineSince=Date.now();
     const str = JSON.stringify(data);
     SLOTS.save(str);
     return str;
@@ -278,10 +280,10 @@ function loadGame(str) {
     const tc = world.stats.trashCells; let left = Math.min(colony.trash, tc.length * 4);
     for (let k = 0; left > 0 && tc.length; k++) { const i = tc[k % tc.length]; if (world.junk[i] < 4) { world.junk[i]++; left--; } if (k > tc.length * 5) break; }
   }
-  for (const [caste, job, age, life, name, ci, brain] of data.ants) {
+  for (const [caste, job, age, life, name, ci, brain,hp,heading] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
-    restoreBrain(a,brain,off,mapI);
+    restoreBrain(a,brain,off,mapI);if(Number.isFinite(hp)&&hp>0)a.hp=Math.min(a.hp,hp);if(Number.isFinite(heading))a.h=heading;
     if (caste === 'queen') queen = a;
   }
   for (const [type, ci, t, fed] of data.brood) { const b = newBrood(type, mapI(ci)); b.t = t; b.fed = fed; brood.push(b); }
@@ -293,10 +295,39 @@ function loadGame(str) {
   carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
+  if(data.raidState&&Number.isFinite(data.raidState.total)&&Number.isFinite(data.raidState.toSpawn)&&Number.isFinite(data.raidState.side)){
+    const q=data.raidState;colony.raid={total:clamp(Math.floor(q.total),0,200),toSpawn:clamp(Math.floor(q.toSpawn),0,200),side:clamp(Math.floor(q.side)+off,1,GW-2),t:.35,killed:Math.max(0,Number(q.killed)||0),stolen:Math.max(0,Number(q.stolen)||0),losses:Math.max(0,Number(q.losses)||0)};
+    for(const row of (Array.isArray(data.invaders)?data.invaders:[]).slice(0,200)){if(!Array.isArray(row)||!Number.isInteger(row[0])||!Number.isFinite(row[1])||row[1]<=0)continue;const i=mapI(row[0]);if(i<0||i>=NCELL||!world.walk[i])continue;const a=newAnt('med',cx(i)*CS+CS/2,antFloorY(i));a.caste='army';a.s=1.3;a.hp=Math.min(2.2,row[1]);a.spd=30;a.ci=i;a.state=row[2]==='flee'?'flee':'in';a.job='raid';a.carry=['egg','larva','pupa'].includes(row[3])?row[3]:null;invaders.push(a);}
+  }
+  applyOfflineCombat(data);
   fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
   return true;
+}
+// Apenas saves feitos após a atualização participam. Não simula o passado de saves antigos.
+let offlineSummary=null;
+function applyOfflineCombat(data){
+  offlineSummary=null;
+  if(!Number.isFinite(data.offlineSince)||colony.founding||S.offlineCombat===false)return;
+  const hours=clamp((Date.now()-data.offlineSince)/3600000,0,24);
+  if(hours<.25)return;
+  const workers=ants.filter(a=>a.caste!=='queen'&&!a.dead),n=workers.length;
+  if(n<18)return;
+  const soldiers=workers.filter(a=>a.caste==='sol').length;
+  const attacks=Math.min(4,Math.floor(hours/2)+(colony.raid?1:0));
+  if(!attacks)return;
+  const losses=Math.min(Math.max(0,n-4),Math.floor(n*.15),Math.round(attacks*n*.035*(1-Math.min(.88,soldiers/n*4))));
+  // Determinístico por save; abrir a mesma revisão produz as mesmas baixas.
+  workers.sort((a,b)=>Number(a.caste==='sol')-Number(b.caste==='sol')||b.age-a.age);
+  const dead=new Set(workers.slice(0,losses));
+  for(const a of dead){a.cause='correicao';ECO.onDeath(a);colony.deaths++;}
+  ants=ants.filter(a=>!dead.has(a));
+  colony.stats.offlineAttackLosses=(colony.stats.offlineAttackLosses||0)+losses;
+  colony.stats.offlineAttacks=(colony.stats.offlineAttacks||0)+attacks;
+  ECO.log(`Durante a ausência, ${attacks} ataques causaram ${losses} baixas`);
+  offlineSummary={attacks,losses};
+  if(colony.raid){colony.raid=null;invaders.length=0;}
 }
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx })); } catch (e) { } }
 function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } audioVolume(S.volume); }
@@ -450,7 +481,10 @@ function render(dt) {
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost)continue;
     if (a.state === 'landing' || a.wings) drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});
-    else drawAntFast(a, type, sc, a.leafCol);
+    else if(['climb','down','cut'].includes(a.state)||sc>1.3&&(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)){
+      ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
+      drawAnt(ctx,a.x,a.y,a.h,antDrawScale(a,type),antVisualGait(a),a.moving,a.carry,type,t+a.id,{surfaceSide:a.surfaceSide,leafCol:a.leafCol,chew:a.chew,sleep:!a.moving});
+    }else drawAntFast(a, type, sc, a.leafCol);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   for(const h of ants){const a=h.hitchRider;if(!a||a.dead||h.dead||h.x<V.x0||h.x>V.x1||h.y<V.y0||h.y>V.y1)continue;
@@ -773,8 +807,7 @@ function antVisualGait(a) {
   let pose = antVisualGaits.get(a);
   if (!pose) { pose = { phase: Number.isFinite(a.gait) ? a.gait : Math.random() * TAU, last: now }; antVisualGaits.set(a, pose); }
   const dt = Math.max(0, Math.min(.05, now - pose.last));
-  const speed = a.moving ? 22 : 15.5;
-  pose.phase = (pose.phase + dt * speed) % TAU; pose.last = now;
+  pose.phase = Number.isFinite(a.gait)?a.gait%TAU:pose.phase;pose.last=now;
   return pose.phase;
 }
 const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
@@ -801,8 +834,10 @@ function drawAntFast(a, type, sc, leafCol) {
   if(distant)f*=2;
   if (!a.moving) f += 8;
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null);
-  const k = px / ppu, co = Math.cos(a.h) * k, si = Math.sin(a.h) * k, fl = Math.cos(a.h) < 0 ? -1 : 1;
-  ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
+  const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
+  const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
+  const h=ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=ground?(facing<0?-1:1):1;
+  ctx.setTransform(co*fl*turnScale,si*fl*turnScale,-si,co, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
 }
 function drawPlanOutline(V) {
@@ -2570,6 +2605,7 @@ function startColony(kind) {
 function resumeColony() {
   S.loaded = true;
   enterPlay();
+  if(offlineSummary){const q=offlineSummary;offlineSummary=null;toast(`Durante sua ausência: ${q.attacks} ataques e ${q.losses} baixas. Consulte o relatório.`,'alert',8);saveGame();}
   toast(`<b>${esc(SLOTS.nameOf())}</b> · dia ${Math.floor(colony.time / DAY) + 1}, ${ants.length} formigas`, 'good', 4);
 }
 // salva logo depois de cada ação do jogador
