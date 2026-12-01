@@ -17,9 +17,9 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 // ---------- ícones ----------
 const ICON = {
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
-  dig: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/>',
+  dig: '<g transform="translate(1.3 1.2) scale(.9)" stroke-width="2.111"><path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/></g>',
   room: '<g transform="translate(2.5 2.5) scale(.04948)" stroke-width="34" stroke-linejoin="round" stroke-linecap="round" fill="currentColor" fill-opacity=".14"><path d="M264.45,151.93l-7.98-7.77-28.3-27.83L4.82,339.92l-2.61,5.15c-.9,1.77-1.14,3.63-2.21,5.25v11.97c3.02,10.67,11.03,18.74,21.75,21.71h12c3.11-1.69,8.44-2.84,11.91-6.3l222.34-221.66L264.45,151.93Z"/><path d="M330.36,117.21l-14.69,14.43-24.86,24.71c1.94-.05,2.15,1.27,3.24,2.44,21.95,23.55,43.1,47.51,62.62,72.72l23.27,30.03c1.04,1.36,3.56-.33,4.06-1.05v-8.23C378.16,203.16,359.73,157.72,330.36,117.21Z"/><path d="M123,1.74c-.74.65-.64,1.02-.17,1.99.57,1.19.61,1.69,2.08,2.79,36.12,27.03,70.47,55.85,103.59,86.63l28.35-28.06,10.42-10.44C225.77,24.05,177.9,5.06,126.09.52,124.82.41,123.78,1.06,123,1.74Z"/><path d="M336.54,99.01l-10.03-10-41.71-41.48c-3.47-3.45-8.71-1.68-11.59,1.2l-5.94,5.92-10.42,10.44-28.35,28.06c-1.31,1.3-2.39,3.16-4.08,4.36-4.4,3.14-5.44,8.54-2.07,13.04l5.82,5.78,28.3,27.83,7.98,7.77,3.55,4.11c2.2,2.55,4.4,5.09,7.32,7.13,1.88,1.31,6.44,1.53,8.1,0l7.39-6.82,24.86-24.71,14.69-14.43c1.4-1.38,2.77-3.64,4.65-5.1C339.38,108.68,340.51,102.97,336.54,99.01Z"/></g>',
-  fill: '<g transform="translate(6.3 2.8) scale(.76)" stroke-width="2.5"><path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/></g><path fill="currentColor" fill-opacity=".14" d="M2.1 19.1c.5-1.2 1.2-2 2.2-2.4.65-1.35 1.55-1.6 2.45-.55.6.7 1.05 1.55 1.35 2.95Z"/>',
+  fill: '<g transform="translate(4 1.2) scale(.9)" stroke-width="2.111"><path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/></g><path class="f2" d="M1.4 20.1c.35-1.05.95-1.85 1.75-2.1.45-.95 1.2-1.05 1.9-.2.6.55.95 1.3 1.15 2.3Z"/><path d="M1.4 20.1c.35-1.05.95-1.85 1.75-2.1.45-.95 1.2-1.05 1.9-.2.6.55.95 1.3 1.15 2.3Z" stroke-width="1.5"/>',
   leaf: '<path class="f" d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11Z"/><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l4.5-4.5M8.5 16.5C12 13 15.5 9 18 6.5M11 14l-.5-3.2M13.6 11.3l3 .4M12.3 12.7l-.3-.1"/>',
   water: '<path class="f" d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path class="drop" d="M8.6 17.5l-1 2.4M12.6 17.5l-1 2.4M16.6 17.5l-1 2.4"/>',
   plant: '<path class="f2" d="M3.5 21.5c1.6-2.7 4.7-4 8.5-4s6.9 1.3 8.5 4z"/><ellipse class="seed" cx="12" cy="18.4" rx="2.6" ry="1.7"/><path class="f" d="M12 12.6c-3.8 0-5.4-2.1-5.4-5.4 3.6 0 5.4 2 5.4 5.4z"/><path class="f" d="M12 11.2c0-3.3 1.7-5.4 5.4-5.4 0 3.3-1.8 5.4-5.4 5.4z"/><path d="M3.5 21.5c1.6-2.7 4.7-4 8.5-4s6.9 1.3 8.5 4zM12 17V9.5M12 12.6c-3.8 0-5.4-2.1-5.4-5.4 3.6 0 5.4 2 5.4 5.4zM12 11.2c0-3.3 1.7-5.4 5.4-5.4 0 3.3-1.8 5.4-5.4 5.4z"/>',
@@ -1481,7 +1481,7 @@ function buildHUD() {
     b.id = 'tool-' + t.id; b.title = t.tip; b.setAttribute('aria-label', t.label);
     b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge" aria-hidden="true"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
     b.classList.add('tool-' + t.id);
-    b.onclick = () => { audioInit(); sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
+    b.onclick = () => { audioInit(); if(!['dig','fill','room'].includes(t.id))sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
     if(t.id==='dig'||t.id==='fill'){
       if(!earthTools.parentNode)nav.append(earthTools);
       earthTools.append(b);
@@ -1493,7 +1493,7 @@ function buildHUD() {
     b.dataset.room = r;
     b.innerHTML = `<span class="room-menu-icon" style="--room-color:${rgb(r===ROOM_TRASH?[137,151,96]:R.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ROOM_MENU_ICONS[r]}</svg></span><span>${R.name}</span>`;
     b.title = R.tip;
-    b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; };
+    b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; positionToolOptions(); };
     rp.append(b);
   }
   const note = document.createElement('p'); note.textContent = 'Pinte para criar câmaras. Terra natural remove a função e mantém os túneis abertos.'; rp.append(note);
@@ -1520,8 +1520,11 @@ function buildHUD() {
   // pincel fino/largo como opção das ferramentas de desenho
   for (const b of $('brushSeg').querySelectorAll('button')) {
     b.innerHTML = svg(b.dataset.brush === '1' ? 'brush1' : 'brush2') + `<span>${b.dataset.brush === '1' ? 'Fino' : 'Largo'}</span>`;
-    b.onclick = () => { S.brush = +b.dataset.brush; refreshTools(); sfx('click'); };
+    b.onclick = () => { S.brush = +b.dataset.brush; refreshTools(); sfx('toolBubble'); };
   }
+  addEventListener('resize',positionToolOptions);
+  if(window.visualViewport)visualViewport.addEventListener('resize',positionToolOptions);
+  if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(()=>positionToolOptions());observer.observe(nav);}
   buildQuickMenu();
   refreshAccountBtn();
   $('goalsToggle').querySelector('.goals-icon').innerHTML = svg('objectives');
@@ -1610,17 +1613,62 @@ function drawToolCursor(t) {
   g.restore();
 
 }
+// Posiciona o seletor junto ao botão real; nada de medições por quadro.
+function positionToolOptions(){
+  const panel=$('toolOpts'),brush=$('brushSeg'),picker=$('roomPicker'),button=$('tool-'+S.tool);
+  if(!panel||panel.hidden||!button||$('hud').hidden)return;
+  const hud=$('hud').getBoundingClientRect(),dock=$('tools').getBoundingClientRect(),anchor=button.getBoundingClientRect();
+  const mobile=matchMedia('(max-width: 700px)').matches;
+  const pad=8,gap=9;
+  panel.classList.toggle('tool-opts-mobile',mobile);
+  panel.classList.toggle('tool-opts-reverse',mobile);
+  panel.classList.remove('tool-opts-left');
+  const bh=brush.offsetHeight;
+  let w=panel.offsetWidth,h=panel.offsetHeight,x,y;
+  if(!w||!h)return;
+  const centerY=(anchor.top+anchor.bottom)/2-hud.top,centerX=(anchor.left+anchor.right)/2-hud.left;
+  if(mobile){
+    x=clamp(centerX-w/2,pad,Math.max(pad,hud.width-w-pad));
+    y=Math.max(pad,dock.top-hud.top-gap-h);
+  }else{
+    x=dock.right-hud.left+gap;
+    if(x+w>hud.width-pad&&dock.left-hud.left>=w+gap+pad){x=dock.left-hud.left-gap-w;panel.classList.add('tool-opts-left');}
+    x=clamp(x,pad,Math.max(pad,hud.width-w-pad));
+    y=centerY-bh/2;
+    if(!picker.hidden&&y+h>hud.height-pad&&centerY+bh/2-h>=pad){panel.classList.add('tool-opts-reverse');y=centerY+bh/2-h;}
+    y=clamp(y,pad,Math.max(pad,hud.height-h-pad));
+  }
+  panel.style.left=x+'px';panel.style.top=y+'px';
+}
+function animateToolOptions(){
+  const panel=$('toolOpts'),brush=$('brushSeg'),picker=$('roomPicker');
+  if(panel.hidden||restReducedMotion.matches||!brush.animate)return;
+  const mobile=panel.classList.contains('tool-opts-mobile'),left=panel.classList.contains('tool-opts-left');
+  const dx=mobile?0:left?15:-15,dy=mobile?15:0;
+  const origin=mobile?'50% 100%':left?'100% 50%':'0% 50%';
+  for(const el of [brush,picker]){
+    if(el.hidden)continue;
+    el.getAnimations().forEach(a=>a.cancel());el.style.transformOrigin=origin;
+    el.animate([
+      {opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.82)'},
+      {opacity:1,transform:'translate('+(-dx*.18)+'px,'+(-dy*.18)+'px) scale(1.045)',offset:.66},
+      {opacity:1,transform:'translate(0,0) scale(1)'}
+    ],{duration:340,easing:'cubic-bezier(.18,.72,.25,1)'});
+  }
+}
 function selectTool(id) {
   resetHandTaps();
-  const again = S.tool === id;
-  S.tool = id; refreshTools();
-  const t = TOOLS.find(t => t.id === id);
-  // opções aparecem só para as ferramentas de desenho; tocar de novo em Câmara abre/fecha os tipos
-  $('roomPicker').hidden = id !== 'room' || (again && !$('roomPicker').hidden);
-  $('toolOpts').hidden = !['dig', 'room', 'fill'].includes(id);
-  S._lastTool = id;
+  const again=S.tool===id,panel=$('toolOpts'),picker=$('roomPicker');
+  const wasHidden=panel.hidden,wasPickerHidden=picker.hidden;
+  S.tool=id;refreshTools();
+  picker.hidden=id!=='room'||(again&&!wasPickerHidden);
+  panel.hidden=!['dig','room','fill'].includes(id);
+  if(!panel.hidden){
+    positionToolOptions();
+    if(wasHidden||!again||wasPickerHidden!==picker.hidden){animateToolOptions();sfx('toolBubble');}
+  }
+  S._lastTool=id;
   closeQuickMenu();
-  // As dicas ficam disponíveis no tutorial e no tooltip do botão, sem avisos a cada troca.
 }
 function toggleBrush() { S.brush = S.brush === 1 ? 2 : 1; refreshTools(); }
 function refreshTools() {
