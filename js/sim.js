@@ -3,6 +3,7 @@
 //  SIMULAÇÃO: colônia, formigas, cria, fungo, eventos
 // ============================================================
 const DAY = 180; // segundos de jogo por dia
+function plantCapacity(){return Math.min(100,28+Math.floor(ants.length/120));}
 const MAX_ANTS = 10000; // limite técnico de adultas, não de adultas + crias
 const NAMES = ['Ana', 'Bia', 'Cacau', 'Duda', 'Iara', 'Jaci', 'Lua', 'Mel', 'Nina', 'Pipoca', 'Rosa', 'Tainá', 'Uiara', 'Zuzu', 'Açaí', 'Jabuticaba',
   'Pitanga', 'Caju', 'Amora', 'Juçara', 'Ipê', 'Jandaia', 'Moema', 'Potira', 'Araci', 'Yara', 'Jurema', 'Iracema', 'Cecília', 'Clarice', 'Rita', 'Gal',
@@ -711,7 +712,7 @@ function chooseForage(a,only=null) {
   for(const p of plants){
     if(p.grow<.5)continue;
     const avail=p.leaves.filter(L=>L.hp>.05&&L.claim<2).length;
-    if(avail)add(p,'plant',avail,Math.max(1,Math.min(4,Math.ceil(avail/2))),.8);
+    if(avail)add(p,'plant',avail,Math.max(1,Math.min(18,Math.ceil(avail/2*Math.max(1,Math.sqrt(ants.length/320))))),.8);
   }
   candidates.sort((p,q)=>q.w-p.w);
   for(const {item,kind} of candidates){
@@ -1177,7 +1178,7 @@ function spawnSeedBird() {
     if (Math.abs(c - e) < 6 || holeNear(c) || world.cell[idx(c, world.top[c])] === MOUND || plants.some(p => Math.abs(p.x - c) < 5)) continue;
     x = c; break;
   }
-  if (x < 0 || plants.length >= 28) return;
+  if (x < 0 || plants.length >= plantCapacity()) return;
   const dir = Math.random() < 0.5 ? 1 : -1;
   birds.push({ kind: 'sabia', x: x * CS - dir * 900, y: SURF * CS - rr(150, 220), dir, state: 'pass', t: 0, tx: x * CS + CS / 2, dropped: false, sx: x });
 }
@@ -1372,7 +1373,7 @@ function updateEvents(dt) {
     for(const s of colony.sprouts)if(s.collectRequested&&!s.done&&colony.time>=(s.readyAt||0))collectLandedSeed(s);
     for (const s of colony.sprouts) if (colony.time >= s.at && !s.done) {
       s.done = true;
-      if (plants.length < 28 && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
+      if (plants.length < plantCapacity() && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
         plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
