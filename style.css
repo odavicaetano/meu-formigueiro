@@ -1269,19 +1269,21 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet .cloud-account .auth-alternative button:hover{background:rgba(128,91,53,.07)}
 
 /* Login e troca de conta: mesmo acabamento e ritmo visual de Minha conta. */
-#sheet .account-info.cloud-account{gap:12px}
+#sheet .account-info.cloud-account{gap:11px}
 #sheet .cloud-account .account-sync{margin:0 0 2px}
 #sheet .cloud-account label.field{margin:0;gap:6px}
-#sheet .cloud-account .account-field-title{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;column-gap:6px;min-height:23px}
+#sheet .cloud-account .account-field-title{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;column-gap:7px;min-height:23px;line-height:1.25}
 #sheet .cloud-account .account-field-title>.mi{justify-self:center}
 #sheet .cloud-account h2>.mi{stroke-width:2.2}
 #sheet .cloud-account .field .mi,#sheet .cloud-account button .mi{width:18px;height:18px;stroke-width:2.25}
-#sheet .cloud-account label.field input{box-shadow:inset 0 1px 3px rgba(70,45,24,.055),0 2px 4px rgba(70,45,24,.035)}
+#sheet .cloud-account label.field input{box-shadow:inset 0 1px 3px rgba(70,45,24,.07),0 2px 5px rgba(70,45,24,.055)}
 #sheet .cloud-account .actions{margin:1px 0 0}
-#sheet .cloud-account .actions button:not(.primary),#sheet .cloud-account .auth-alternative button,#sheet .cloud-account #fBack{box-shadow:0 3px 8px rgba(65,42,22,.075)}
-#sheet .cloud-account .actions .primary{box-shadow:0 5px 12px rgba(125,65,34,.22)}
+#sheet .cloud-account .actions button:not(.primary),#sheet .cloud-account .auth-alternative button,#sheet .cloud-account #fBack{box-shadow:0 3px 9px rgba(65,42,22,.11)}
+#sheet .cloud-account .actions .primary{box-shadow:0 5px 13px rgba(125,65,34,.25)}
 #sheet .cloud-account .auth-forgot{margin:-5px 0 0}
 #sheet .cloud-account .auth-alternative{gap:7px 9px;margin-top:1px;padding-top:12px}
 #sheet .cloud-account .auth-alternative button{min-height:34px;padding:5px 10px}
 #sheet .cloud-account .password-wrap>button.password-eye .mi{width:20px;height:20px;stroke-width:2.1}
-#sheet .cloud-account .password-wrap>button.password-eye{box-shadow:none}
+#sheet .cloud-account .password-wrap>button.password-eye{box-shadow:none;transform:translateY(-50%)}
+#sheet .cloud-account .password-wrap>button.password-eye:active{transform:translateY(-50%)}
+@media(prefers-reduced-motion:reduce){#sheet .cloud-account .password-wrap>button.password-eye{transform:translateY(-50%)!important}}
