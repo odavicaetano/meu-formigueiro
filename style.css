@@ -1382,3 +1382,15 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 @media(max-width:360px){
   #tools .earth-tools button{width:42px;min-height:44px}
 }
+
+/* Seletor de pincel ancorado ao botão ativo, sem ocupar a barra de ferramentas. */
+#hud #toolOpts{left:0;top:0;bottom:auto;right:auto;transform:none;align-items:flex-start;width:max-content;max-width:calc(100vw - 16px);gap:7px;pointer-events:none;z-index:7}
+#hud #toolOpts>*{pointer-events:auto}
+#hud #toolOpts.tool-opts-reverse{flex-direction:column-reverse}
+#hud #toolOpts.tool-opts-mobile{align-items:center}
+#hud #toolOpts.tool-opts-left{align-items:flex-end}
+#hud #brushSeg{flex:none;white-space:nowrap}
+#hud #toolOpts #roomPicker{position:static;left:auto;top:auto;transform:none;max-width:calc(100vw - 16px);max-height:min(48vh,340px);overflow-y:auto;overscroll-behavior:contain}
+#hud #brushSeg>button{min-height:36px;padding:6px 12px}
+#tools .earth-tools button svg{display:block;flex-shrink:0}
+@media(max-width:700px){#hud #toolOpts #roomPicker{width:min(260px,calc(100vw - 24px))}}
