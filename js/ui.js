@@ -411,12 +411,7 @@ function render(dt) {
   }
   for (const v of invaders) if (v.x > V.x0 && v.x < V.x1) drawAntFast(v, 'army', sc, null);
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
-  for (const v of invaders) if (v.marked > 0) {
-    const pr = 10 + Math.sin(t * 10) * 2;
-    ctx.strokeStyle = 'rgba(220,40,30,0.9)'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(v.x, v.y - 2, pr, 0, TAU); ctx.stroke();
-    ctx.beginPath(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + t; ctx.moveTo(v.x + Math.cos(a) * (pr - 3), v.y - 2 + Math.sin(a) * (pr - 3)); ctx.lineTo(v.x + Math.cos(a) * (pr + 4), v.y - 2 + Math.sin(a) * (pr + 4)); } ctx.stroke();
-  }
+
   if (colony.rallyT > 0) for (const a of ants) if (a.caste === 'sol' && a.alarmT > 0 && a.x > V.x0 && a.x < V.x1) {
     ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
   }
@@ -453,6 +448,7 @@ function render(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
   drawHandPulse();
+  drawThreatReticle();
   drawToolCursor(t);
   drawInvalidToolTap();
 }
@@ -529,7 +525,7 @@ function refreshEventEdges(){
 }
 // O próprio desenho recebe uma cor amarela temporária, sem símbolo ou anel extra.
 let eventTintCanvas=null,eventTintCtx=null;
-function clearEventFocus(){S.eventFocus=null;}
+function clearEventFocus(){S.eventFocus=null;S.threatTarget=null;}
 function drawEventFocus(now){
   const f=S.eventFocus;if(!f)return;
   const m=eventMarkerFor(f.item);
@@ -542,7 +538,7 @@ function drawEventFocus(now){
   }
   if(now-f.start>=2100){clearEventFocus();return;}
   f.marker=m;
-  f.amount=matchMedia('(prefers-reduced-motion: reduce)').matches?.52:.72*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2);
+  f.amount=f.threat?0:matchMedia('(prefers-reduced-motion: reduce)').matches?.52:.72*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2);
 }
 function drawFocusedObject(g,item,paint){
   const f=S.eventFocus;
@@ -566,6 +562,7 @@ function drawHandPulse(){
 function eventMarkerFor(item,list=eventMarkersNow){
   const found=list.find(m=>m.item===item);if(found)return found;
   if(!item)return null;
+  if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
   if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-12,icon:'bird'};
   if(plants.includes(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-20,icon:'leaf'};
   if(piles.includes(item)&&item.n>0)return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-3,icon:item.kind==='fruta'?'fruit':'leaf'};
@@ -576,10 +573,43 @@ function eventMarkerFor(item,list=eventMarkersNow){
   if(fx.includes(item)&&item.type==='dropping')return {item,x:item.x,y:item.y,icon:'leaf'};
   return null;
 }
+function isThreatEvent(m){
+  if(!m||m.food)return false;
+  return ['pit','spider','swarm','bird','fly','branch','invader'].includes(m.item?.kind)||['pit','spider','bird','fly','branch','invader'].includes(m.icon)||(m.item?.kind==='worm'&&m.item.inGallery);
+}
+// Mira única em pixels de tela: quatro traços, sem anel nem contorno permanente.
+function paintThreatReticle(g,x,y,elapsed,alpha=1){
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const r=reduce?15:15+2*Math.sin(elapsed*8)*Math.exp(-elapsed*.65);
+  g.save();g.globalAlpha=alpha;g.strokeStyle='#a43d32';g.lineWidth=2;g.lineCap='round';
+  g.beginPath();
+  for(let k=0;k<4;k++){
+    const dx=Math.cos(k*Math.PI/2),dy=Math.sin(k*Math.PI/2);
+    g.moveTo(x+dx*(r-5),y+dy*(r-5));g.lineTo(x+dx*(r+2),y+dy*(r+2));
+  }
+  g.stroke();g.fillStyle='#a43d32';g.beginPath();g.arc(x,y,1.5,0,TAU);g.fill();g.restore();
+}
+function markThreat(item,x,y){
+  S.threatTarget={item,x,y,at:performance.now()};
+}
+function drawThreatReticle(){
+  const now=performance.now(),f=S.eventFocus,d=S.threatTarget;
+  let m=null,elapsed=0;
+  if(d){
+    elapsed=(now-d.at)/1000;
+    if(elapsed>=2.1){S.threatTarget=null;}
+    else {m=eventMarkerFor(d.item)||{x:d.x,y:d.y};}
+  }
+  if(!m&&f?.threat&&f.start&&f.marker){m=f.marker;elapsed=(now-f.start)/1000;}
+  if(!m)return;
+  const p=toScreen(m.x,m.y);if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;
+  const alpha=Math.min(1,Math.max(0,(2.1-elapsed)*3));
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);paintThreatReticle(ctx,p.x,p.y,elapsed,alpha);ctx.restore();
+}
 function navigateToEvent(m,prioritize=false){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
   hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y};
-  S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0};
+  S.eventFocus={item:m.item,icon:EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m)};
   if(prioritize&&m.food&&carcasses.includes(m.item))prioritizeFood(m.item);
   audioInit();sfx('uiDrop');return true;
 }
@@ -922,7 +952,7 @@ function tryHit(w, ptype) {
   const bird = birdAt(w, ptype);
   if (bird) {
     if (bird.state !== 'leave') {
-      leaveBird(bird); colony.birdsScared++; sfx('scare');
+      markThreat(bird,bird.x,bird.y-12);leaveBird(bird); colony.birdsScared++; sfx('scare');
       toast('Você espantou o bem-te-vi!', 'good'); saveSoon();
     }
     return true;
@@ -1287,7 +1317,8 @@ function openHudStat(id){
   audioInit();sfx('uiDrop');closeQuickMenu();resetHandTaps();
   if(S.mode==='play'&&!S.paused){S.paused=true;S.modalPaused=true;}
   const icon=data.icon==='season'?seasonSvg(ECO.seasonInfo().season.id):statSvg(data.icon);
-  openModal(`<div class="hud-stat-guide"><div class="restore-heading stat-guide-heading"><span class="stat-guide-icon">${icon}</span><div><h2>${HUD_STAT_LABELS[id]}</h2><p class="small-note">Entenda sua colônia</p></div></div><div class="stat-guide-value ${data.tone}"><div><small>Valor atual</small><strong>${esc(data.value)}</strong></div><span>${esc(data.status)}</span></div><div class="stat-guide-section"><h3>O que significa?</h3><p>${esc(data.meaning)}</p></div><div class="stat-guide-section"><h3>${mi('ant')} O que fazer?</h3><p>${esc(data.tip)}</p></div>${data.extra?`<p class="stat-guide-note">${esc(data.extra)}</p>`:''}</div>`);
+  const tipIcon=data.status==='Babás ocupadas'?svg('tasks'):mi('ant');
+  openModal(`<div class="hud-stat-guide"><div class="restore-heading stat-guide-heading"><span class="stat-guide-icon">${icon}</span><div><h2>${HUD_STAT_LABELS[id]}</h2><p class="small-note">Entenda sua colônia</p></div></div><div class="stat-guide-value ${data.tone}"><div><small>Valor atual</small><strong>${esc(data.value)}</strong></div><span>${esc(data.status)}</span></div><div class="stat-guide-section"><h3>O que significa?</h3><p>${esc(data.meaning)}</p></div><div class="stat-guide-section"><h3>${tipIcon} O que fazer?</h3><p>${esc(data.tip)}</p></div>${data.extra?`<p class="stat-guide-note">${esc(data.extra)}</p>`:''}</div>`);
 }
 function buildHUD() {
   const nav = $('tools');
@@ -1613,18 +1644,19 @@ function clearAchievementToasts(){
   toastQ=toastQ.filter(q=>q.kind!=='achievement'&&q.kind!=='discovery');
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
-function toast(html, kind = '', secs = 0, target = null) {
+function toast(html, kind = '', secs = 0, target = null, iconKey = null) {
   const box = $('toast');
   if ([...box.children].some(c => c.dataset.html === html) || toastQ.some(q => q.html === html)) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
-  const item = { html, kind, dur, target, owner:target?colony:null };
+  const item = { html, kind, dur, target, iconKey, owner:target?colony:null };
   if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement'); if(k<0)break; toastQ.splice(k, 1); }
   pumpToasts();
 }
-function eventToastIcon(kind){
+function eventToastIcon(kind,iconKey){
+  if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';
   const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
   return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
 }
@@ -1635,7 +1667,7 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
-    const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind)+'<div class="event-toast-copy">'+q.html+'</div></div>'; m.dataset.html = q.html;
+    const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div></div>'; m.dataset.html = q.html;
     m.setAttribute('role','status');
     if(q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
