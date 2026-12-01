@@ -6,7 +6,7 @@
 // são referência de anatomia, não uma conversão literal para o cenário.
 const FAUNA_UNIT=2.7;
 const FAUNA_MM=Object.freeze({min:5,med:7,sol:15,queen:25,army:7,grilo:22,gafanhoto:55,borboleta:60,spider:7,ladybug:6,bird:230,sabia:250});
-const FAUNA_VISUAL=Object.freeze({grilo:1.26,gafanhoto:1.55,borboleta:1.48,spider:1.20,ladybug:1.30,bird:1.55,sabia:1.72});
+const FAUNA_VISUAL=Object.freeze({grilo:1.48,gafanhoto:1.82,borboleta:1.48,spider:1.56,ladybug:1.30,bird:1.55,sabia:1.92});
 function antDrawScale(a,type){
   if(type==='army')return a.s*.98;
   if(type==='soldier')return a.s*1.28;
@@ -15,7 +15,7 @@ function antDrawScale(a,type){
 }
 function hopperDrawScale(kind){return FAUNA_VISUAL[kind]||1;}
 function carcassDrawScale(c){
-  const base=c.kind==='borboleta'?FAUNA_VISUAL.borboleta:c.kind==='gafanhoto'?1.40:1.19;
+  const base=c.kind==='borboleta'?FAUNA_VISUAL.borboleta:c.kind==='gafanhoto'?1.62:1.38;
   return base*Math.max(.35,c.amount/c.max);
 }
 function birdDrawScale(b){return b.kind==='sabia'?FAUNA_VISUAL.sabia:FAUNA_VISUAL.bird;}
