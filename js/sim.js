@@ -941,7 +941,7 @@ function spawnCarcass() {
   for (let k = 0; k < 30; k++) {
     const x = clamp(Math.round(e + (Math.random() < 0.5 ? -1 : 1) * rr(12, 55)), 4, GW - 5);
     if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND || plants.some(p => Math.abs(p.x - x) < 3) || carcasses.some(c => Math.abs(c.x - x) < 8)) continue;
-    const kind = Math.random() < 0.5 ? 'borboleta' : 'gafanhoto';
+    const kind = 'gafanhoto'; // Borboletas caem apenas ao concluir o ciclo individual.
     const max = kind === 'gafanhoto' ? 10 : 7;
     carcasses.push({ x, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'falling', drop: kind === 'borboleta' ? rr(160, 220) : 26, t: 0, seed: Math.random() * 10 });
     unlockFact('restos',false);
