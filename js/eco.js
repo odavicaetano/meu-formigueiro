@@ -626,9 +626,10 @@ const ECO = (() => {
     const chs = world.chambers.filter(c => c.type === ROOM_GARDEN && c.cells.length >= 6);
     if (!chs.length || infectionTotal() > 0) return false;
     const ch = pick(chs);
-    for (const i of shuffle(ch.cells.slice()).slice(0, 2 + ((Math.random() * 3) | 0))) world.infect[i] = 210;
+    const affected=shuffle(ch.cells.slice()).slice(0,2+((Math.random()*3)|0));
+    for(const i of affected)world.infect[i]=210;
     colony.infectionOn = 1;
-    toast('Um fungo parasita apareceu numa parte do jardim. As jardineiras vão remover o material contaminado e levar para a lixeira.', 'alert');
+    toast('Um fungo parasita apareceu numa parte do jardim. As jardineiras vão remover o material contaminado e levar para a lixeira.', 'alert',6,{eventCell:affected[0],icon:'fungus'});
     log('um fungo parasita contaminou parte do jardim');
     unlockFact('fungo_parasita');
     return true;
