@@ -50,17 +50,18 @@ const MENU = (() => {
   async function drawThumbFor(s) {
     const cv = el().querySelector(`.slot[data-slot="${s.slot}"] canvas.thumb`); if (!cv) return;
     if (s.empty) { cv.getContext('2d').drawImage(emptyThumb(), 0, 0); return; }
-    const key = s.slot + ':' + s.t;
+    const owner=accountKey(),key = owner + ':' + s.slot + ':' + s.t;
     let img = thumbCache.get(key);
     if (!img) {
       cv.getContext('2d').drawImage(emptyThumb(), 0, 0);
       const d = await SLOTS.peek(s.slot);
       if (!d) return;
+      if(accountKey()!==owner)return;
       img = makeThumb(d.str); if (!img) return;
       thumbCache.set(key, img);
     }
     const live = el().querySelector(`.slot[data-slot="${s.slot}"] canvas.thumb`);
-    if (live) live.getContext('2d').drawImage(img, 0, 0);
+    if (live===cv&&accountKey()===owner) live.getContext('2d').drawImage(img, 0, 0);
   }
   let _empty = null;
   function emptyThumb() {
@@ -122,13 +123,33 @@ const MENU = (() => {
     grain(g, 240, 120);
     return out;
   }
+  // A abertura esconde somente a preparação, nunca erros ou ações do jogador.
+  let warmPromise=null,warmOwner=null,warmAt=0;
+  const accountKey=()=>CLOUD.loggedIn?CLOUD.userId:'guest';
+  function warm(){
+    const owner=accountKey();
+    if(warmPromise&&warmOwner===owner)return warmPromise;
+    if(warmOwner===owner&&Date.now()-warmAt<15000)return Promise.resolve();
+    warmOwner=owner;
+    const work=(async()=>{
+      if(CLOUD.enabled&&CLOUD.loggedIn)await SLOTS.refresh();
+      if(accountKey()!==owner||S.mode!=='menu')return;
+      render();
+      warmAt=Date.now();
+    })().catch(()=>{});
+    warmPromise=work;
+    work.finally(()=>{if(warmPromise===work)warmPromise=null;});
+    return work;
+  }
   async function show() {
     render();
     $('menu').classList.add('menu-on');
-    if (CLOUD.enabled && CLOUD.loggedIn) {
-      m_loading(true);
-      await SLOTS.refresh(); await SLOTS.flushDirty();
-      m_loading(false); render();
+    if(CLOUD.enabled&&CLOUD.loggedIn){
+      const owner=accountKey();
+      await warm();
+      if(accountKey()!==owner||S.mode!=='menu')return;
+      await SLOTS.flushDirty();
+      if(accountKey()===owner&&S.mode==='menu'&&!busyNow&&!el().querySelector('.editing,.settings-open'))render();
     }
   }
   function m_loading(on) { const s = el().querySelector('.slots'); if (s) s.classList.toggle('loading', on); }
@@ -262,5 +283,5 @@ const MENU = (() => {
     });
     setInterval(() => { if ($('menu').classList.contains('menu-on') && !el().querySelector('.editing, .settings-open') && $('modal').hidden && !busyNow) render(); }, 30000);
   }
-  return { init, show, hide, render };
+  return { init, show, hide, render, warm };
 })();
