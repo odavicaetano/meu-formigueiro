@@ -1368,19 +1368,16 @@ svg .pick-shade{fill:currentColor;fill-opacity:.14;stroke:none}
 #tools button.tool-room.on svg .pick-shade{fill-opacity:.22}
 svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoin:round}
 #tools button.tool-fill.on svg .soil-pile{fill:#d8b48c}
+/* No celular, todas as sete ferramentas ficam na mesma fileira. */
 @media(max-width:700px){
-  #tools{align-items:center}
-  #tools .earth-tools{gap:3px}
-  #tools .earth-tools button{width:52px;min-height:44px;padding:3px 1px;gap:1px}
-  #tools .earth-tools button svg{width:20px;height:20px}
-  #tools hr{align-self:stretch}
-  #toolOpts{bottom:calc(116px + var(--sb))}
-  .bottom-center{bottom:calc(118px + var(--sb))}
-  #toolOpts:not([hidden]) ~ .bottom-center{bottom:calc(168px + var(--sb))}
-  #loading{bottom:calc(122px + var(--sb))}
+  #tools{align-items:stretch;flex-wrap:nowrap;gap:3px}
+  #tools .earth-tools{flex-direction:row;align-items:stretch;gap:inherit}
+  #tools button{width:clamp(32px,calc((100vw - 48px - var(--sl) - var(--sr))/7),46px);min-height:52px;padding:4px 1px 3px;gap:3px;flex:none}
+  #tools .earth-tools button svg{width:var(--icon);height:var(--icon)}
+  #tools hr{align-self:stretch;flex:none}
 }
 @media(max-width:360px){
-  #tools .earth-tools button{width:42px;min-height:44px}
+  #tools button{min-height:44px}
 }
 
 /* Seletor de pincel ancorado ao botão ativo, sem ocupar a barra de ferramentas. */
