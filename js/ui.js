@@ -471,9 +471,9 @@ function seedReady(seed){return !seed.done&&colony.time>=(seed.readyAt||0);}
 function seedHasVisual(seed){return fx.some(f=>(f.type==='dropping'&&f.landed&&f.sx===seed.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===seed.x));}
 function collectTappedResource(item){
   if((colony.sprouts||[]).includes(item)&&!item.done){
-    item.done=true;
-    for(const f of fx)if((f.type==='dropping'&&f.sx===item.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===item.x))f.life=f.t;
-    const p={x:item.x,n:1,kind:'semente'};piles.push(p);return prioritizeFood(p);
+    item.collectRequested=true;
+    if(seedReady(item))return collectLandedSeed(item);
+    return true;
   }
   return prioritizeFood(item);
 }
