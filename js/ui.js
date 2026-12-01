@@ -224,7 +224,7 @@ function saveGame() {
       brood: brood.map(b => [b.type, b.ci, Math.round(b.t), b.fed]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
-      carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max]),
+      carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
       eco: ECO.serialize(),
     };
     data.colony.raid = null;
@@ -289,7 +289,7 @@ function loadGame(str) {
   });
   ECO.loadPlantEcology(data.eco,off);
   piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: k===2?'semente':'fruta' } : { x: x + off, n }));
-  carcasses = (data.carc || []).map(([x, kind, amount, max]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 }));
+  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
   fullRepaint();
@@ -541,7 +541,7 @@ function resourceAt(w,ptype){
   const tol=(ptype==='touch'?19:12)/scale()+4;
   let hit=null,dist=Infinity;
   const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
-  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0){const s=carcassDrawScale(c),x=c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*3+c.seed)*10:0),y=world.top[c.x]*CS-4*s-(c.drop||0);const d=Math.hypot((w.x-x)/(12*s+tol),(w.y-y)/(6*s+tol));if(d<1&&d*tol<dist){hit=c;dist=d*tol;}}
+  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0){const s=carcassDrawScale(c),x=c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*2.4+c.seed)*7*Math.min(1,c.drop/14):0),y=world.top[c.x]*CS-4*s-(c.drop||0);const d=Math.hypot((w.x-x)/(12*s+tol),(w.y-y)/(6*s+tol));if(d<1&&d*tol<dist){hit=c;dist=d*tol;}}
   for(const p of piles)if(p.n>0){
     const x=p.x*CS+CS/2,y=world.top[p.x]*CS;
     for(let k=0;k<p.n;k++)check(p,x+(hash1(k*13+p.x)-.5)*16+(p.kind==='fruta'?3:0),y-1-(k%3)*1.5);
