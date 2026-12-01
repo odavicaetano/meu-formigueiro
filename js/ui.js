@@ -17,9 +17,9 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 // ---------- ícones ----------
 const ICON = {
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
-  dig: '<path class="f2" d="M2.5 21.5c1.5-2.6 4-3.6 7-3.6"/><path class="f" d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8z"/><path d="M5.2 12.8l6 6-3.4 2.1a2.2 2.2 0 0 1-2.8-.3l-1.8-1.8a2.2 2.2 0 0 1-.3-2.8zM8.2 15.8 18.5 5.5M16 3l5 5"/><circle class="dot" cx="15" cy="19" r="1"/><circle class="dot" cx="19" cy="15.5" r=".8"/>',
-  room: '<path d="M5 21 16 10M4 19l2 2 12-12-2-2L4 19Z"/><path class="f" d="M3 6c4-4 10-4 14 0s5 9 3 14c-1-5-3-8-6-11S8 5 3 6Z"/><path d="M3 6c4-4 10-4 14 0s5 9 3 14c-1-5-3-8-6-11S8 5 3 6Z"/>',
-  fill: '<path class="f2" d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7z"/><path d="M2.5 21c1.8-4.6 5.2-7 9.5-7s7.7 2.4 9.5 7zM12 2.5v8M8.8 7.5 12 10.7l3.2-3.2"/><circle class="dot" cx="8" cy="18" r=".9"/><circle class="dot" cx="14.5" cy="17.5" r=".9"/><circle class="dot" cx="11.5" cy="19.5" r=".7"/>',
+  dig: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/><circle class="dot" cx="15" cy="19" r="1"/><circle class="dot" cx="19" cy="15.5" r=".8"/>',
+  room: '<path class="f2" d="m4 19.2 9.6-9.6 2.2 2.2-9.6 9.6a1.55 1.55 0 0 1-2.2-2.2z"/><path d="m4 19.2 9.6-9.6 2.2 2.2-9.6 9.6a1.55 1.55 0 0 1-2.2-2.2z"/><path class="pick-metal" d="M3 5.9C7.9 2.1 13 2.5 17.4 6.6c3.9 3.7 5.1 8.7 3.1 13.2-1.3-4.7-3.9-8-7-10.7C10.2 6.3 6.7 5.4 3 5.9Z"/><path d="M3 5.9C7.9 2.1 13 2.5 17.4 6.6c3.9 3.7 5.1 8.7 3.1 13.2-1.3-4.7-3.9-8-7-10.7C10.2 6.3 6.7 5.4 3 5.9ZM12.4 6.2l4.1 3.8" stroke-width="1.55"/>',
+  fill: '<path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/><path class="f2" d="M12.5 21.5q1.3-3.6 3.6-3.7 1.4-3.1 3.7-.7 1.4.6 2.2 4.4z"/><path d="M12.5 21.5q1.3-3.6 3.6-3.7 1.4-3.1 3.7-.7 1.4.6 2.2 4.4z" stroke-width="1.4"/><circle class="dot" cx="17.7" cy="19.7" r=".65"/>',
   leaf: '<path class="f" d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11Z"/><path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l4.5-4.5M8.5 16.5C12 13 15.5 9 18 6.5M11 14l-.5-3.2M13.6 11.3l3 .4M12.3 12.7l-.3-.1"/>',
   water: '<path class="f" d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path d="M7 14.5h10a3.8 3.8 0 0 0 .5-7.6A5.4 5.4 0 0 0 7 8.2a3.2 3.2 0 0 0 0 6.3z"/><path class="drop" d="M8.6 17.5l-1 2.4M12.6 17.5l-1 2.4M16.6 17.5l-1 2.4"/>',
   plant: '<path class="f2" d="M3.5 21.5c1.6-2.7 4.7-4 8.5-4s6.9 1.3 8.5 4z"/><ellipse class="seed" cx="12" cy="18.4" rx="2.6" ry="1.7"/><path class="f" d="M12 12.6c-3.8 0-5.4-2.1-5.4-5.4 3.6 0 5.4 2 5.4 5.4z"/><path class="f" d="M12 11.2c0-3.3 1.7-5.4 5.4-5.4 0 3.3-1.8 5.4-5.4 5.4z"/><path d="M3.5 21.5c1.6-2.7 4.7-4 8.5-4s6.9 1.3 8.5 4zM12 17V9.5M12 12.6c-3.8 0-5.4-2.1-5.4-5.4 3.6 0 5.4 2 5.4 5.4zM12 11.2c0-3.3 1.7-5.4 5.4-5.4 0 3.3-1.8 5.4-5.4 5.4z"/>',
@@ -88,8 +88,8 @@ const roomChoice=()=>ROOMS[S.roomType]||NATURAL_ROOM;
 const TOOLS = [
   { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la. Toque quatro vezes rapidamente no mesmo local livre para chamar operárias próximas.' },
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
-  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
+  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
   { id: 'sep' },
   { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
@@ -1459,6 +1459,9 @@ function openHudStat(id){
 }
 function buildHUD() {
   const nav = $('tools');
+  const earthTools=document.createElement('div');
+  earthTools.className='earth-tools';
+  earthTools.setAttribute('role','group');earthTools.setAttribute('aria-label','Cavar e aterrar');
   for(const side of ['left','right']){const b=$('eventEdge-'+side);b.onclick=()=>focusEnvironmentalEvent(b);}
   for (const t of TOOLS) {
     if (t.id === 'sep') { nav.append(document.createElement('hr')); continue; }
@@ -1467,7 +1470,10 @@ function buildHUD() {
     b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge" aria-hidden="true"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
     b.classList.add('tool-' + t.id);
     b.onclick = () => { audioInit(); sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
-    nav.append(b);
+    if(t.id==='dig'||t.id==='fill'){
+      if(!earthTools.parentNode)nav.append(earthTools);
+      earthTools.append(b);
+    }else nav.append(b);
   }
   const rp = $('roomPicker');
   for (const r of [1,2,3,4,0]) {
