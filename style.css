@@ -1194,3 +1194,29 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet .password-wrap>button.password-eye:hover,#sheet .password-wrap>button.password-eye:active{background:rgba(128,91,53,.09);transform:translateY(-50%)}
 #sheet .password-wrap>button.password-eye:focus-visible{outline:2px solid #a45c38;outline-offset:-2px}
 #sheet .account-info label.field{gap:6px}
+
+/* Guia dos indicadores: leitura rápida, sem novos controles sobre o cenário. */
+.stats .stat[data-stat]{cursor:pointer;touch-action:pan-x;transition:background-color .15s,border-color .15s}
+.stats .stat[data-stat]:focus-visible{outline:2px solid #a45c38;outline-offset:-2px}
+.stats .stat[data-stat]:active{border-color:#ad8353}
+#sheet .hud-stat-guide{display:flex;flex-direction:column;gap:12px}
+#sheet .hud-stat-guide .cozy-modal-head{margin:0}
+#sheet .stat-guide-heading{display:flex;align-items:center;gap:10px;margin:0}
+#sheet .stat-guide-heading h2{font-size:clamp(19px,5.2vw,24px);margin:0;line-height:1.15}
+#sheet .stat-guide-heading .small-note{margin:4px 0 0}
+.stat-guide-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;background:#efe3c5;border:1px solid #d8c7a3;border-radius:12px;color:#795637}
+.stat-guide-icon svg{width:26px;height:26px;stroke-width:1.7}
+.stat-guide-value{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#efe6d0;border:1px solid #d4c3a4;border-radius:12px;padding:12px 14px;color:#795637}
+.stat-guide-value>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stat-guide-value small{font-size:11px;font-weight:600}
+.stat-guide-value strong{font-size:clamp(22px,6vw,29px);font-variant-numeric:tabular-nums;line-height:1.2}
+.stat-guide-value>span{font-size:12px;font-weight:700;text-align:right;max-width:55%}
+.stat-guide-value.good{background:#e5ead5;border-color:#b9c49f;color:#4d6239}
+.stat-guide-value.care{background:#f4e8c8;border-color:#d7be86;color:#88652d}
+.stat-guide-value.warn{background:#f5e1d7;border-color:#d5aa98;color:#934c3b}
+#sheet .stat-guide-section{display:flex;flex-direction:column;gap:5px}
+#sheet .stat-guide-section h3{display:flex;align-items:center;gap:6px;font-size:14px;margin:0;color:var(--ink)}
+#sheet .stat-guide-section h3 svg{width:19px;height:19px;color:#795637}
+#sheet .stat-guide-section p{margin:0;font-size:13.5px;line-height:1.45}
+#sheet .stat-guide-note{margin:0;padding-top:9px;border-top:1px dashed var(--line);font-size:12px;line-height:1.4;color:var(--ink-soft)}
+@media(prefers-reduced-motion:reduce){.stats .stat[data-stat]{transition:none}}
