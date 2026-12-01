@@ -1282,13 +1282,14 @@ function depositLeafCulture(ci,fromStock=false){
   const q=colony.leafCulture;
   if(!Number.isInteger(ci)||world.room[ci]!==ROOM_GARDEN||world.cell[ci]!==DUG||q.length>=64){if(!fromStock)colony.leaves++;return false;}
   if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;}
-  q.push([colony.time+rr(25,45),2.4,ci]);return true;
+  q.push([colony.time+rr(45,65),2.4,ci,0]);return true;
 }
 function processLeafCulture(ci,amount){
   const q=colony.leafCulture||[];
-  const i=q.findIndex(b=>b[0]<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||sameWalkRegion(ci,b[2])));
+  const i=q.findIndex(b=>b[0]<=colony.time&&(b[3]||0)<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||sameWalkRegion(ci,b[2])));
   if(i<0)return false;
   const b=q[i];const target=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:ci;
+  b[3]=colony.time+4; // um mesmo lote não pode ser consumido por dezenas de jardineiras no mesmo instante
   const made=growFungus(Math.min(amount,b[1]),target);
   if(made>.0001){b[1]-=made;if(b[1]<=.05){q.splice(i,1);colony.waste+=.18;recordEcoAchievement('leafProcessed');unlockFact('processamento_folhas',false);}}
   return true;
@@ -2053,7 +2054,10 @@ function simStep(dt) {
   socialCastesStep();
   nestTraffic.fill(0);for(const a of ants)if(!a.dead&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
   refreshCrowding();
-  for (const a of ants) { a.chew = false; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt); if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = a.lastAttackCause||'luta'; } }
+  for (const a of ants) { a.chew = false; const ox=a.x,oy=a.y,oldGait=a.gait; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt);
+    const moved=Math.hypot(a.x-ox,a.y-oy),resting=a.hitchHost||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time;
+    if(!resting&&moved>.008&&moved<Math.max(2,a.spd*dt*3)){if(a.gait===oldGait)a.gait+=moved*.55/a.s;a.moving=true;}
+    if(!resting&&(a.moving||a.turning)&&a.gait!==oldGait)a.lastStepAt=colony.time;else if(resting)a.lastStepAt=-Infinity; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = a.lastAttackCause||'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
   updateBirds(dt);
