@@ -1782,8 +1782,8 @@ function resolveCombat(dt) {
       }
       v.counterT=Math.max(0,(v.counterT||0)-dt);
       if(contact.length&&v.hp>0&&v.counterT<=0){
-        v.counterT=v.large?1.05:1.65;
-        const a=contact[0],damage=v.large?2.4:1.25;
+        v.counterT=v.large?.85:1.65;
+        const a=contact[0],damage=v.large?3.2:1.25;
         a.hp-=damage*(a.caste==='sol'?.8:1);a.lastAttackCause='aranha';
         addFx('alarm',a.x,a.y);colony.alarm=1.5;
         if(a.hp<=0){a.dead=true;a.cause='aranha';v.defenseLosses=(v.defenseLosses||0)+1;}
