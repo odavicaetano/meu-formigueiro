@@ -98,7 +98,7 @@ function chooseLocalSlot(a,j,spread){
   reservePosition(px,py);a.wx=px;a.wy=py;
 }
 function localSeparation(a,dt){
-  if(a.dead||a.reserveHidden||a.caste==='queen'||a.hitchHost||a.royalVisit||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
+  if(a.dead||a.webTrap||a.reserveHidden||a.caste==='queen'||a.hitchHost||a.royalVisit||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
   const ci=cellAt(a.x,a.y);
   if(ci<0||ci>=NCELL||!world.walk[ci]||!['climb','down','cut'].every(st=>a.state!==st))return;
   // Amostra nove subcélulas; nunca compara toda a população entre si.
@@ -840,6 +840,7 @@ function socialCastesStep(){
   }
 }
 function updateAnt(a, dt) {
+  if(a.webTrap){a.age+=dt;a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.lastStepAt=-Infinity;return;}
   if(a.hitchHost){
     const h=a.hitchHost;
     if(h.dead||h.carry!=='leaf'||h.state!=='home'||!onSurface(h)||colony.alarm>0||a.alarmT>0||a.playerCall||a.chore){detachHitch(a);}
@@ -1641,7 +1642,7 @@ function updateSoldierReserve(){
   const cells=[...world.stats.royalCells,...world.stats.nurseryCells,...world.stats.gardenCells].filter(i=>world.walk[i]&&world.water[i]<.2&&world.fields.out[i]!==UNREACH);
   const stations=Array.from({length:Math.min(8,cells.length)},(_,k)=>cells[Math.floor(k*cells.length/Math.min(8,cells.length))]);
   for(const a of soldiers){
-    const reserve=!active.has(a)&&stations.length>0&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
+    const reserve=!active.has(a)&&stations.length>0&&!a.webTrap&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
     if(!reserve){if(a.guardReserve){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';}if(target&&active.has(a))a.alarmT=Math.max(a.alarmT||0,4);continue;}
     if(!a.guardReserve){a.guardReserve=true;a.reserveHidden=false;a.wp=false;a.state='reserve';}
     const i=stations[a.id%stations.length];if(a.reserveCell!==i){a.reserveCell=i;a.wp=false;a.reserveHidden=false;}
@@ -1774,7 +1775,7 @@ function resolveCombat(dt) {
     }
     if(v.kind==='spider'){
       const radius=v.large?21:13,limit=v.large?7:4;
-      const contact=nearby.filter(a=>!a.dead&&a.caste!=='queen'&&onSurface(a)&&!a.carry&&Math.hypot(a.x-v.x,a.y-v.y)<radius)
+      const contact=nearby.filter(a=>!a.dead&&!a.webTrap&&a.caste!=='queen'&&onSurface(a)&&!a.carry&&Math.hypot(a.x-v.x,a.y-v.y)<radius)
         .sort((a,b)=>Math.hypot(a.x-v.x,a.y-v.y)-Math.hypot(b.x-v.x,b.y-v.y)||a.id-b.id).slice(0,limit);
       for(const a of contact){
         v.hp-=(a.caste==='sol'?2.6:.7)*dt*(v.large?.46:.72)*(v.marked>0?1.18:1);
