@@ -1123,3 +1123,16 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #event-focus-glyph{position:fixed;z-index:9;width:30px;height:30px;display:grid;place-items:center;transform:translate(-50%,-50%);pointer-events:none;color:#ffe3a0;filter:drop-shadow(0 1px 1px rgba(74,48,15,.7)) drop-shadow(0 0 5px rgba(255,210,91,.55))}
 #event-focus-glyph svg{width:26px;height:26px;stroke-width:1.9}
 #event-focus-glyph[hidden],#modal:not([hidden])~#event-focus-glyph{display:none!important}
+
+/* Notificações ambientais: símbolos leves, sem competir com as conquistas. */
+#toast .msg:not(.achievement):not(.discovery){animation:cozy-toast-in .32s cubic-bezier(.2,.8,.3,1) both}
+#toast .msg:not(.achievement):not(.discovery).out{animation:toastOut .4s ease forwards}
+.event-toast{display:flex;align-items:center;gap:9px;text-align:left}
+.event-toast-icon{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border-radius:50%;background:rgba(132,106,64,.095);color:#8b724a}
+.event-toast-icon svg{width:22px;height:22px}
+.msg.alert .event-toast-icon{background:#edcfbd;color:#93634d}
+.msg.good .event-toast-icon{background:#dce4c9;color:#657b47}
+.event-toast-copy{min-width:0;line-height:1.35;font-weight:600}
+@keyframes cozy-toast-in{from{opacity:0;transform:translateY(7px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:700px){.event-toast{gap:7px}.event-toast-icon{width:25px;height:25px;flex-basis:25px}.event-toast-icon svg{width:19px;height:19px}.event-toast-copy{font-size:12.5px}}
+@media(prefers-reduced-motion:reduce){#toast .msg:not(.achievement):not(.discovery),#toast .msg:not(.achievement):not(.discovery).out{animation:none}}
