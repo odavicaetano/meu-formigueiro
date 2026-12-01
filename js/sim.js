@@ -78,12 +78,13 @@ function localSignals(a){
 function thinkAnt(a){
   const b=brainOf(a),now=colony.time;if(now<b.next)return;
   const dt=clamp(now-b.last,0,6);b.last=now;b.next=now+rr(1.2,2.8);
-  const rest=a.restVisit?.arrived,work=a.moving||a.carry||a.chew;
+  const rest=a.restVisit?.arrived||b.microRestUntil>now,work=a.moving||a.carry||a.chew;
   b.energy=clamp(b.energy+dt*(rest?.045:work?-(.0018+.001*b.diligence):.003),.15,1);
   // A fome é um estímulo de comportamento; o consumo coletivo permanece o original.
   const fed=world.room[a.ci]===ROOM_GARDEN&&world.fungus[a.ci]>.04;
   b.hunger=clamp(b.hunger+dt*(fed?-.07:.0025),0,1);
   localSignals(a);
+  if(a.job==='idle'&&b.energy<.55&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.restVisit&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)&&restCenter(a.ci)&&now>(b.microRestAt||0)&&Math.random()<.25){b.microRestUntil=now+rr(3,7);b.microRestAt=now+rr(18,32);a.wp=false;}
 }
 function swarmJobScore(a,k,deficit){
   const b=brainOf(a),i=a.ci,fields=world.fields;
@@ -183,7 +184,8 @@ function follow(a, dt, field, mul = 1) {
     // pequenas variações individuais e células menos congestionadas.
     const inside=world.cell[j]===DUG&&a.caste!=='army';
     const turn=inside?Math.abs(angDiff(a.h,Math.atan2(dy,dx)))*.12:0;
-    const score=v+turn+(inside?Math.min(5,nestTraffic[j])*.20+Math.random()*.8:Math.random()*.25);
+    const risk=inside&&!a.alarmT&&!a.carry&&swarmDangerUntil[j]>colony.time?brainOf(a).caution*.75:0;
+    const score=v+turn+risk+(inside?Math.min(5,nestTraffic[j])*.20+Math.random()*.8:Math.random()*.25);
     if(score<best){best=score;pickJ=j;}
   }
   if (pickJ < 0) return 2;
@@ -376,7 +378,7 @@ function onCellEnter(a) {
   const prev = occ[a.ci];
   occ[a.ci] = a.id;
   if(a.job==='forage'&&a.carry&&world.cell[a.ci]===AIR)trail[cx(a.ci)]=Math.min(10,trail[cx(a.ci)]+.6);
-  if(a.caste!=='army'&&a.job==='forage'&&['leaf','petal','morsel'].includes(a.carry)&&Number.isInteger(a.tx)&&a.tx>0&&a.tx<GW-1){swarmFood[a.ci]=a.tx;swarmFoodUntil[a.ci]=colony.time+DAY*.55;}
+  if(a.caste!=='army'&&a.job==='forage'&&['leaf','petal','morsel'].includes(a.carry)&&Number.isInteger(a.tx)&&a.tx>0&&a.tx<GW-1){const b=brainOf(a);b.food=a.tx;b.foodUntil=colony.time+DAY*1.4;b.foodOwn=true;swarmFood[a.ci]=a.tx;swarmFoodUntil[a.ci]=colony.time+DAY*.55;}
   if (prev && prev !== a.id && a.pause <= 0 && Math.random() < 0.06) { a.pause = rr(0.3, 0.7); a.tap = true;if(a.caste!=='army')localSignals(a); }
 }
 function ensureWalkable(a) {
@@ -575,6 +577,8 @@ function updateAnt(a, dt) {
   if (a.chore && choreAI(a, dt)) return;
   if(updatePlayerCall(a,dt))return;
   if(restAI(a,dt))return;
+  const b=brainOf(a);
+  if(b.microRestUntil>colony.time){if(a.job==='idle'&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)){a.moving=false;return;}b.microRestUntil=0;}
   switch (a.job) {
     case 'queen': return queenAI(a, dt);
     case 'forage': return forageAI(a, dt);
