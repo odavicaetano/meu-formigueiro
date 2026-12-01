@@ -16,6 +16,7 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 
 // ---------- ícones ----------
 const ICON = {
+  inspect:'<circle class="f" cx="10.3" cy="10.3" r="6.4"/><circle cx="10.3" cy="10.3" r="6.4"/><path d="m15 15 5.5 5.5M7 10.3a3.3 3.3 0 0 1 3.3-3.3"/>',
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
   dig: '<g transform="translate(1.3 1.2) scale(.9)" stroke-width="2.111"><path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/></g>',
   room: '<g transform="translate(2.5 2.5) scale(.04948)" stroke-width="34" stroke-linejoin="round" stroke-linecap="round" fill="currentColor" fill-opacity=".14"><path d="M264.45,151.93l-7.98-7.77-28.3-27.83L4.82,339.92l-2.61,5.15c-.9,1.77-1.14,3.63-2.21,5.25v11.97c3.02,10.67,11.03,18.74,21.75,21.71h12c3.11-1.69,8.44-2.84,11.91-6.3l222.34-221.66L264.45,151.93Z"/><path d="M330.36,117.21l-14.69,14.43-24.86,24.71c1.94-.05,2.15,1.27,3.24,2.44,21.95,23.55,43.1,47.51,62.62,72.72l23.27,30.03c1.04,1.36,3.56-.33,4.06-1.05v-8.23C378.16,203.16,359.73,157.72,330.36,117.21Z"/><path d="M123,1.74c-.74.65-.64,1.02-.17,1.99.57,1.19.61,1.69,2.08,2.79,36.12,27.03,70.47,55.85,103.59,86.63l28.35-28.06,10.42-10.44C225.77,24.05,177.9,5.06,126.09.52,124.82.41,123.78,1.06,123,1.74Z"/><path d="M336.54,99.01l-10.03-10-41.71-41.48c-3.47-3.45-8.71-1.68-11.59,1.2l-5.94,5.92-10.42,10.44-28.35,28.06c-1.31,1.3-2.39,3.16-4.08,4.36-4.4,3.14-5.44,8.54-2.07,13.04l5.82,5.78,28.3,27.83,7.98,7.77,3.55,4.11c2.2,2.55,4.4,5.09,7.32,7.13,1.88,1.31,6.44,1.53,8.1,0l7.39-6.82,24.86-24.71,14.69-14.43c1.4-1.38,2.77-3.64,4.65-5.1C339.38,108.68,340.51,102.97,336.54,99.01Z"/></g>',
@@ -94,6 +95,7 @@ const TOOLS = [
   { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
+  { id:'inspect',label:'Lupa',tip:'Observe animais, plantas, fungos, resíduos e câmaras sem interferir. Toque novamente para voltar ao modo normal.' },
 ];
 
 // ---------- inicialização ----------
@@ -1031,6 +1033,8 @@ canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
   if (pointers.size === 2) { resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
   const w = toWorld(e.clientX, e.clientY);
+  if(S.tool==='inspect')return;
+  if(S.tool==='hand'&&antHitAt(w,true))return;
   const resource=e.button===0?resourceAt(w,e.pointerType):null;
   if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
@@ -1074,6 +1078,8 @@ function endPointer(e) {
   if (p.paint) { S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY);
+    if(S.tool==='inspect'){onTap(w);return;}
+    if(S.tool==='hand'&&antHitAt(w,true)){onTap(w);return;}
     // O pássaro pode entrar na área entre pressionar e soltar.
     const item=p.resource||(S.tool==='hand'?resourceAt(w,e.pointerType):null);
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
@@ -1110,7 +1116,7 @@ addEventListener('keydown', e => {
   if (S.mode !== 'play' || !$('modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
   if(e.target?.closest?.('button,[role="button"],input,textarea,select'))return;
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
-  const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 5: 'leaf', 6: 'water', 7: 'plant' }[e.key];
+  const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 5: 'leaf', 6: 'water', 7: 'plant', 8:'inspect' }[e.key];
   if (k) selectTool(k);
   if (e.key === '+' || e.key === '=') zoomTo((S.zoomTarget || cam.z) * 1.25, SW / 2, SH / 2);
   if (e.key === '-') zoomTo((S.zoomTarget || cam.z) / 1.25, SW / 2, SH / 2);
@@ -1147,6 +1153,7 @@ function hostileAt(w, ptype = 'mouse', extra = 0) {
   return birdAt(w, ptype, extra) || invaderAt(w, ptype, extra);
 }
 function tryHit(w, ptype) {
+  if(S.tool==='inspect')return false;
   const bird = birdAt(w, ptype);
   if (bird) {
     if (bird.state !== 'leave') {
@@ -1178,25 +1185,48 @@ function registerHandTap(w,now,sc){
   if(q.count<4)return false;
   resetHandTaps();return true;
 }
+// Hitbox orientada à anatomia, com prioridade real para cabeça, tórax e gáster da rainha.
+function antHitAt(w,queenOnly=false){
+  const sc=Math.max(.2,scale()),pad=clamp(9/sc,2.5,10);
+  let best=null,score=Infinity;
+  const test=(a,royal)=>{
+    if(a.dead||a.reserveHidden||a.state==='pupa'||a.state==='flying')return;
+    const type=royal?'queen':a.caste==='sol'?'soldier':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker';
+    const size=antDrawScale(a,type),face=Math.cos(a.h||0)<0?-1:1;
+    const x=(w.x-a.x)*face,y=w.y-a.y;
+    const d=royal?Math.min(Math.hypot((x+6.4*size)/(5.7*size+pad),(y+1.3*size)/(4*size+pad)),Math.hypot((x-1*size)/(3.2*size+pad),(y+size)/(2.7*size+pad)),Math.hypot((x-4.7*size)/(3.4*size+pad),(y+2*size)/(2.8*size+pad))):Math.hypot(x/(8*size+pad), (y+size)/(4*size+pad));
+    if(d<=1&&d<score){best={ant:a,d:Math.hypot(x,y+size),score:d};score=d;}
+  };
+  for(const a of ants)if(a.caste==='queen')test(a,true);
+  if(best||queenOnly)return best;
+  for(const a of ants)if(a.caste!=='queen')test(a,false);
+  for(const a of reproductives)test(a,false);
+  return best;
+}
 function onTap(w) {
+  if(S.tool==='inspect'){
+    const o=observationAt(w);if(o){openNestInspect(o);return;}
+    hideInspect(!!nestInspect);return;
+  }
   if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
   if (S.tool !== 'hand') return;
-  // Plantas infestadas ganham inspeção contextual, sem uma ferramenta nova.
-  const plant=ECO.plantAt(w,Math.min(10,12/scale()));
-  if(plant&&ECO.attractionInfo(plant).count>0){resetHandTaps();hideInspect();openPlantEcology(plant);return;}
-  // selecionar formiga
-  let best = null, bd = ((18 / scale()) + 6) ** 2;
-  for (const a of ants) { if(a.reserveHidden)continue;const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
-  for(const a of reproductives){if(a.state==='flying'||a.state==='pupa')continue;const d=(a.x-w.x)**2+(a.y-w.y)**2;if(d<bd){bd=d;best=a;}}
-  const local=nestObjectAt(w);
-  if(local&&(!best||local.d<Math.sqrt(bd))){resetHandTaps();openNestInspect(local);return;}
-  if (best) { resetHandTaps(); S.follow = best; showInspect(best); if (best.caste === 'queen') unlockFact('rainha'); return; }
-  const preferred=ants.includes(S.follow)?S.follow:null;
-  if(!registerHandTap(w,performance.now(),scale())){const i=cellAt(w.x,w.y);if(world.cell[i]===DUG){openNestInspect({kind:'room',i,d:0});return;}hideInspect(!!S.follow);return;}
-  hideInspect(!!S.follow);
+  const royal=antHitAt(w,true),hit=royal||antHitAt(w),local=royal?null:nestObjectAt(w,true);
+  if(local&&(!hit||local.d<hit.d)){resetHandTaps();openNestInspect(local);return;}
+  if(hit){resetHandTaps();S.follow=hit.ant;showInspect(hit.ant);if(hit.ant.caste==='queen')unlockFact('rainha');return;}
+  const preferred=ants.includes(S.follow)?S.follow:null;hideInspect(!!S.follow||!!nestInspect);
+  if(!registerHandTap(w,performance.now(),scale()))return;
   const called=callAntsAt(w.x,w.y,preferred);
   if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
-  else {const i=cellAt(w.x,w.y),r=world.room[i];if(r&&world.cell[i]===DUG)toast(`<b>${ROOMS[r].name}</b> · ${ROOMS[r].tip}`);}
+}
+function observationAt(w){
+  const tol=clamp(11/Math.max(.2,scale()),4,15),animal=ECO.observeAt(w,tol);
+  if(animal)return {kind:'eco',ref:animal};
+  const bird=birdAt(w,'mouse');if(bird)return {kind:'bird',ref:bird};
+  const inv=invaderAt(w,'mouse');if(inv)return {kind:'invader',ref:inv};
+  const i=cellAt(w.x,w.y);
+  if(i>=0&&i<NCELL&&world.cell[i]===DUG)return nestObjectAt(w,false,true)||{kind:'room',i};
+  const resource=resourceAt(w,'mouse');if(resource)return {kind:'resource',ref:resource};
+  return null;
 }
 // Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
 function openPlantEcology(p){
@@ -1345,7 +1375,7 @@ function relocateRoomContents(sources,destinations,pendingOnly=false){
   }
   if(pendingOnly)return result;
   const load=new Map();
-  for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
+  if(!excludeBrood)for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
   for(const b of brood){
     if(b.dead||b.carried||!sourceSet.has(b.ci)||![ROOM_NURSERY,ROOM_ROYAL,ROOM_NONE].includes(world.room[b.ci]))continue;
     let best=-1,score=Infinity;
@@ -1820,6 +1850,8 @@ function closeToolOptions(){
 }
 function selectTool(id) {
   resetHandTaps();
+  if(id==='inspect'&&S.tool==='inspect')id='hand';
+  if(S.tool!==id&&nestInspect)hideInspect();
   const again=S.tool===id,panel=$('toolOpts'),picker=$('roomPicker');
   const wasHidden=panel.hidden||toolOptionsClosing,wasPickerHidden=picker.hidden;
   S.tool=id;refreshTools();
@@ -1838,7 +1870,7 @@ function refreshTools() {
   for (const t of TOOLS) {
     if (t.id === 'sep') continue;
     const b = $('tool-' + t.id); if (!b) continue;
-    b.classList.toggle('on', t.id === S.tool);
+    b.classList.toggle('on', t.id === S.tool);b.setAttribute('aria-pressed',String(t.id===S.tool));
     if (t.id === 'room') {
       let sw = b.querySelector('.swatch'); if (!sw) { sw = document.createElement('i'); sw.className = 'swatch'; b.append(sw); }
       const room=roomChoice();
@@ -2009,17 +2041,18 @@ const inspectIcons={
   wings:'<path d="M12 10C5 1 1 5 4 11l6 4M12 10c7-9 11-5 8 1l-6 4M12 9v11M9 6l3 3 3-3"/>',
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'
 };
-const inspectIcon=k=>inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):statSvg(k);
+const inspectIcon=k=>EVENT_GLYPHS[k]?eventGlyph(k):inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):statSvg(k);
 let inspectCloseTimer=null,nestInspect=null;
 let nestInspectSerial=0;
 const inspectMetrics=[['energy','Energia'],['nutrition','Nutrição'],['drop','Hidratação'],['hygiene','Higiene']];
 // Inspeção contextual: usa os mesmos dados e desenhos que a simulação.
-function nestObjectAt(w){
+function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   const i=cellAt(w.x,w.y),tol=clamp(12/scale(),3,12);if(i<0||i>=NCELL||world.cell[i]!==DUG)return null;
   let best=null;
   const offer=(o,x,y,r)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<=r+tol&&(!best||d<best.d))best={...o,d};};
   for(const b of brood)if(!b.dead&&!b.carried)offer({kind:'brood',ref:b,i:b.ci},b.x,b.y,3);
-  for(const a of reproductives)if(a.state==='pupa')offer({kind:'reproPupa',ref:a,i:a.ci},a.x,a.y,4);
+  if(!excludeBrood)for(const a of reproductives)if(a.state==='pupa')offer({kind:'reproPupa',ref:a,i:a.ci},a.x,a.y,4);
+  if(broodOnly)return best;
   const g=world.stats.gardenCells,q=colony.leafCulture||[];
   for(let k=0;k<q.length&&g.length;k++){const b=q[k],j=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length],seed=Number.isFinite(b[7])?b[7]:hash1(k+j*13);offer({kind:'leaf',ref:b,i:j},cx(j)*CS+CS/2+(seed-.5)*3,cy(j)*CS+CS/2-2.2-Math.min(3,(world.fungus[j]||0)*3),3);}
   for(let k=0;k<Math.min(Math.floor(colony.leaves||0),26)&&g.length;k++){const j=g[k*7%g.length],art=colony.leafStockArt?.[k],seed=Number.isFinite(art?.[3])?art[3]:hash1(k+64+j*13);offer({kind:'stock',ref:k,i:j},cx(j)*CS+CS/2+(seed-.5)*3,cy(j)*CS+CS/2-2.2-Math.min(3,(world.fungus[j]||0)*3),3);}
@@ -2031,6 +2064,11 @@ function nestObjectAt(w){
 }
 const nestTime=sec=>sec<=0?'Agora':sec<60?'~'+Math.ceil(sec)+' s de jogo':'~'+Math.ceil(sec/60)+' min de jogo';
 function nestInfo(o){
+  if(!o)return null;
+  if(o.kind==='eco')return ECO.observeInfo(o.ref);
+  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)||piles.includes(p)||(colony.sprouts||[]).includes(p);if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':'leaf'};}
+  if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:'Bem-te-vi',icon:'insect',role:'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':'Procurando alimento',desc:'Ave que pode capturar formigas na superfície.',detail:'Predador natural',metrics:[],art:'ecoIcon'};}
+  if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora',action:p.state==='flee'?'Recuando':'Invadindo o ninho',desc:'Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'ecoIcon'};}
   const i=o.i,b=o.ref,depth=depthCm(cy(i)),loc=depth+' cm de profundidade';
   if(i<0||i>=NCELL||world.cell[i]!==DUG)return null;
   if(o.kind==='brood'){
@@ -2069,6 +2107,8 @@ function nestInfo(o){
 function drawNestPortrait(canvas,d){
   const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,160,160);
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(80,80,80,0,TAU);g.fill();
+  if(d.art==='eco'){ECO.observePortrait(g,d.subject,S.t);return;}
+  if(d.art==='ecoIcon'){g.fillStyle='#a68b61';g.beginPath();g.arc(80,80,34,0,TAU);g.fill();return;}
   if(['egg','larva','pupa'].includes(d.art))drawBroodShape(g,d.art,80,80,d.art==='egg'?22:14,S.t,false);
   else if(d.art==='fungus'&&ART.fungus?.length)g.drawImage(ART.fungus[0],18,18,124,124);
   else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);drawLeafFragment(g,d.art==='petal'?'#e98aa0':d.col||'#6f9a3c');g.restore();}
@@ -2095,6 +2135,7 @@ function refreshNestInspect(){
   if(m.dataset.signature!==signature){m.dataset.signature=signature;m.innerHTML=d.metrics.map(([label,value,color])=>'<div class="inspect-meter meter-'+color+'"><div class="inspect-meter-label">'+inspectIcon(color)+'<span>'+esc(label)+'</span><b></b></div><div class="inspect-track" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100"><span></span></div></div>').join('');}
   d.metrics.forEach(([label,value],i)=>{const n=m.children[i],v=Math.round(clamp(Number(value)||0,0,100));n.querySelector('b').textContent=v+'%';const bar=n.querySelector('.inspect-track');bar.setAttribute('aria-valuenow',v);bar.firstElementChild.style.width=v+'%';});
   drawNestPortrait(el.querySelector('canvas'),d);
+  let btn=el.querySelector('.inspect-plant-action');if(d.plant){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
 }
 function showInspect(a) {
   nestInspect=null;
