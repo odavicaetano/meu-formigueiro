@@ -209,7 +209,7 @@ const MENU = (() => {
     if (act === 'delete') return deleteForm(slot);
     busyNow = true;
     try {
-      if (act === 'save-name') { await SLOTS.rename(slot, c.querySelector('input').value); render(); }
+      if (act === 'save-name') { const synced=await SLOTS.rename(slot, c.querySelector('input').value); render(); if(!synced)toast('Nome salvo neste aparelho. Será sincronizado quando a conexão voltar.','',5); }
       else if (act === 'confirm-delete') { await SLOTS.remove(slot); render(); toast('Formigueiro apagado.'); }
       else if (act === 'start-found' || act === 'start-ready') {
         const name = c.querySelector('input').value.trim() || `Formigueiro ${slot}`;
