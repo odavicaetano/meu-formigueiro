@@ -436,19 +436,36 @@ function buildPaper() {
 
 // ---------- sprites (fungo, folhas) ----------
 function buildSprites() {
-  ART.fungus = [];
-  for (let k = 0; k < 6; k++) {
-    const c = makeCanvas(40, 40), g = c.getContext('2d');
-    for (let j = 0; j < 22; j++) {
-      const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 12;
-      const x = 20 + Math.cos(a) * r, y = 22 + Math.sin(a) * r * 0.75, s = rr(3, 6.5);
-      g.fillStyle = 'rgba(120,110,90,0.35)'; ellipse(g, x + 0.8, y + 1.3, s, s * 0.9); g.fill();
-      const l = rr(222, 248);
-      g.fillStyle = `rgb(${l},${l - 4},${l - 20})`; ellipse(g, x, y, s, s * 0.9); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.6)'; ellipse(g, x - s * 0.3, y - s * 0.35, s * 0.35, s * 0.25); g.fill();
+  ART.fungus=[];
+  // Cache de 18 massas irregulares: borda porosa, fibras e restos de substrato.
+  for(let k=0;k<18;k++){
+    const c=makeCanvas(64,64),g=c.getContext('2d'),rnd=n=>hash1(k*17389+n*719+83);
+    const cx=32,cy=34,rx=16+rnd(1)*7,ry=12+rnd(2)*7;
+    const nodes=[];
+    for(let j=0;j<28;j++){
+      const a=j*TAU/28,r=.72+rnd(j+9)*.38;
+      nodes.push([cx+Math.cos(a)*rx*r,cy+Math.sin(a)*ry*r]);
     }
-    for (let j = 0; j < 14; j++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(150,170,110,0.5)' : 'rgba(170,140,90,0.45)'; ellipse(g, rr(10, 30), rr(12, 32), rr(0.6, 1.4), rr(0.5, 1)); g.fill(); }
-    ART.fungus.push(c);
+    g.beginPath();for(let j=0;j<nodes.length;j++){
+      const p=nodes[j],n=nodes[(j+1)%nodes.length],m=[(p[0]+n[0])*.5,(p[1]+n[1])*.5];
+      if(j===0)g.moveTo((nodes[27][0]+p[0])*.5,(nodes[27][1]+p[1])*.5);
+      g.quadraticCurveTo(p[0],p[1],m[0],m[1]);
+    }g.closePath();g.fillStyle='#8f876c';g.fill();g.save();g.clip();
+    const gr=g.createRadialGradient(26,25,3,33,35,29);gr.addColorStop(0,'#e0dbc0');gr.addColorStop(.55,'#bdb69a');gr.addColorStop(1,'#80775d');g.fillStyle=gr;g.fillRect(0,0,64,64);
+    for(let j=0;j<115;j++){
+      const a=rnd(j*7+200)*TAU,r=Math.sqrt(rnd(j*7+201)),x=cx+Math.cos(a)*rx*r,y=cy+Math.sin(a)*ry*r;
+      const sz=.8+rnd(j*7+202)*3.2,l=Math.floor(160+rnd(j*7+203)*75);
+      g.fillStyle='rgba(86,72,49,.23)';ellipse(g,x+.6,y+.9,sz*1.05,sz*.85);g.fill();
+      g.fillStyle='rgb('+l+','+(l-5)+','+(l-22)+')';ellipse(g,x,y,sz,sz*(.55+rnd(j*7+204)*.4),a);g.fill();
+      if(j%3===0){g.strokeStyle='rgba(248,244,221,.4)';g.lineWidth=.65;g.beginPath();g.moveTo(x-1,y);g.quadraticCurveTo(x+sz,y-2,x+sz*1.6,y+.4);g.stroke();}
+    }
+    for(let j=0;j<5+k%4;j++){
+      const a=rnd(j*9+1500)*TAU,r=.3+rnd(j*9+1501)*.65;
+      g.save();g.translate(cx+Math.cos(a)*rx*r,cy+Math.sin(a)*ry*r);g.rotate(a);
+      const len=3+rnd(j*9+1502)*5;g.fillStyle=['#788b43','#a1a463','#596c35','#928650'][j%4];leafShape(g,len,1.2+rnd(j*9+1503),.45);g.fill();
+      g.strokeStyle='rgba(222,218,165,.55)';g.lineWidth=.45;g.beginPath();g.moveTo(.4,0);g.lineTo(len*.8,0);g.stroke();g.restore();
+    }
+    g.restore();ART.fungus.push(c);
   }
 }
 
