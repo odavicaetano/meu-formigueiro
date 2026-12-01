@@ -1297,3 +1297,43 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #sheet .cloud-account .password-wrap>button.password-eye{box-shadow:none;transform:translateY(-50%)}
 #sheet .cloud-account .password-wrap>button.password-eye:active{transform:translateY(-50%)}
 @media(prefers-reduced-motion:reduce){#sheet .cloud-account .password-wrap>button.password-eye{transform:translateY(-50%)!important}}
+
+/* Conta e troca de usuário: mesma linguagem dos cartões do menu, sem blocos vazios. */
+#sheet .account-info.account-v2{gap:12px}
+#sheet .account-v2 .account-heading{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;padding:3px 0 5px}
+#sheet .account-v2 .account-heading-icon{display:grid;place-items:center;width:64px;height:64px;border:1px solid rgba(116,80,43,.2);border-radius:18px;background:linear-gradient(145deg,#fff8e9,#ead8b7);box-shadow:0 4px 12px rgba(80,52,26,.12),inset 0 1px 0 #fff9eb;color:#795637}
+#sheet .account-v2 .account-heading-icon canvas{width:56px;height:38px;object-fit:contain}
+#sheet .account-v2 .account-heading-icon>.mi{width:27px;height:27px;stroke-width:1.8}
+#sheet .account-v2 .account-kicker{display:block;color:var(--ink-soft);font-size:10px;font-weight:750;letter-spacing:.065em;text-transform:uppercase;margin-bottom:3px}
+#sheet .account-v2 .account-heading h2{margin:0;font-size:clamp(20px,5vw,25px);line-height:1.15;overflow-wrap:anywhere}
+#sheet .account-v2 .account-heading .account-sync{margin:4px 0 0;font-size:12px}
+#sheet .account-v2 .account-user-name{font-weight:650;color:#795637;font-size:14px;margin:4px 0 0;overflow-wrap:anywhere}
+#sheet .account-v2 .account-context{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border:1px solid rgba(94,111,57,.23);border-radius:13px;background:rgba(119,145,74,.085);box-shadow:0 2px 6px rgba(70,45,24,.05)}
+#sheet .account-v2 .account-context-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:rgba(119,145,74,.14);color:#526832}
+#sheet .account-v2 .account-context-icon .mi{width:19px;height:19px;stroke-width:1.9}
+#sheet .account-v2 .account-context>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+#sheet .account-v2 .account-context strong,#sheet .account-v2 .account-section-title strong{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+#sheet .account-v2 .account-context small{font-size:10px;color:var(--ink-soft)}
+#sheet .account-v2 .account-context>div>span,#sheet .account-v2 .account-section-title>div>span{font-size:11.5px;line-height:1.35;color:var(--ink-soft)}
+#sheet .account-v2 .account-status-dot{width:8px;height:8px;flex:0 0 8px;background:#668745;border-radius:50%;box-shadow:0 0 0 3px rgba(102,135,69,.12)}
+#sheet .account-v2 .account-context.is-offline{background:rgba(161,103,40,.08);border-color:rgba(161,103,40,.24)}
+#sheet .account-v2 .is-offline .account-context-icon{color:#8d622e;background:rgba(161,103,40,.12)}
+#sheet .account-v2 .is-offline .account-status-dot,#sheet .account-v2 .account-status-dot.is-saving{background:#b18446;box-shadow:0 0 0 3px rgba(177,132,70,.12)}
+#sheet .account-v2 .account-form-panel{display:flex;flex-direction:column;gap:11px;min-width:0;padding:13px;border:1px solid rgba(116,80,43,.17);border-radius:15px;background:rgba(255,251,239,.66);box-shadow:0 4px 12px rgba(70,45,24,.07),inset 0 1px 0 rgba(255,255,255,.6)}
+#sheet .account-v2 .account-section-title{display:flex;align-items:flex-start;gap:9px}
+#sheet .account-v2 .account-section-title>.mi{width:19px;height:19px;flex:0 0 19px;color:#926445;stroke-width:1.8}
+#sheet .account-v2 .account-section-title>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+#sheet .account-v2 label.field{margin:0;gap:6px}
+#sheet .account-v2 label.field input{box-sizing:border-box;min-height:42px;width:100%;min-width:0;border-radius:11px;box-shadow:inset 0 1px 3px rgba(70,45,24,.06)}
+#sheet .account-v2 .actions{display:flex;gap:8px;margin:0}
+#sheet .account-v2 .actions button{min-height:44px;flex:1;line-height:1.25;font-size:13px;padding:9px 8px}
+#sheet .account-v2 .actions button:not(.primary){box-shadow:0 2px 6px rgba(70,45,24,.10)}
+#sheet .account-v2 .actions .primary{box-shadow:0 4px 9px rgba(125,65,34,.18)}
+#sheet .account-v2 .auth-forgot{margin:-4px 0 0}
+#sheet .account-v2 .auth-forgot button{min-height:36px;padding:4px 0}
+#sheet .account-v2 .auth-alternative{margin:0;gap:6px;padding-top:10px}
+#sheet .account-v2 .auth-alternative button{min-height:38px}
+#sheet .account-v2 .danger-zone{margin:0;padding:9px 2px 0;border-top:1px solid rgba(116,80,43,.14)}
+#sheet .account-v2 .danger-zone summary{min-height:40px}
+#sheet .account-v2 button:focus-visible,#sheet .account-v2 input:focus-visible{outline:2px solid #a45c38;outline-offset:2px}
+@media(max-width:360px){#sheet .account-v2 .account-heading{grid-template-columns:52px minmax(0,1fr);gap:9px}#sheet .account-v2 .account-heading-icon{width:52px;height:52px;border-radius:14px}#sheet .account-v2 .account-heading-icon canvas{width:48px;height:32px}#sheet .account-v2 .account-form-panel{padding:10px}#sheet .account-v2 .account-actions{flex-direction:column}}
