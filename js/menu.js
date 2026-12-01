@@ -233,14 +233,14 @@ const MENU = (() => {
   function animateAnt() {
     const canvases=[];
     const main=el().querySelector('canvas.who-ant');
-    const profile=$('modal').hidden?null:$('sheet').querySelector('canvas.account-ant');
     if(main&&$('menu').classList.contains('menu-on'))canvases.push(main);
-    if(profile)canvases.push(profile);
+    if(!$('modal').hidden)canvases.push(...$('sheet').querySelectorAll('canvas.account-ant,canvas.account-user-ant'));
     for(const cv of canvases){
       const g = cv.getContext('2d'), now = performance.now() / 1000;
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       // A passada avança quando a pata está no ar e recua quando toca o chão.
-      drawAnt(g, 44, 44, 0, 3.1, -now * 9, true, 'leaf', 'worker', now, { leafCol: '#6f9a3c' });
+      const plain=cv.classList.contains('account-user-ant'),moving=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      drawAnt(g, plain?48:44, plain?34:44, 0, 3.1, moving?-now*9:0, moving, plain?null:'leaf', 'worker', moving?now:0, { leafCol: '#6f9a3c' });
     }
     requestAnimationFrame(animateAnt);
   }
