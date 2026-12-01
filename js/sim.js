@@ -460,7 +460,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); a.pile=null;sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.carry = 'leaf'; a.leafCol = a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : pick(LEAF_COLS); a.pile=null;sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -585,6 +585,7 @@ function dispatchCarcass(c,manual=false){
     if(a.carry||a.carc||a.chore||a.task||a.alarmT>0||a.fearT>0||!['start','out','loiter','explore','walk'].includes(a.state))continue;
     if(a.failedFood===c&&colony.time<(a.failedUntil||0))continue;
     if(!manual&&a.investigateTarget&&a.investigateUntil>colony.time)continue;
+    if(!manual&&a.pile&&requestedPiles.has(a.pile)&&a.pile.n>0)continue;
     const f=carcassField(c,a.ci);if(!f)continue;
     candidates.push({a,cost:f[a.ci]+(a.state==='walk'?40:0)});
   }
@@ -623,7 +624,7 @@ function dispatchRequestedPile(item){
   if(assigned>=capacity)return;
   // A rota é reavaliada se o terreno mudou. Não abandona a solicitação por falta momentânea de coletoras.
   const f=travelField(surfCell(item.x));if(!f)return;
-  const candidates=ants.filter(a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!(a.alarmT>0)&&!(a.fearT>0)&&a.pile!==item&&!a.carc&&f[a.ci]!==UNREACH&&
+  const candidates=ants.filter(a=>!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!(a.alarmT>0)&&!(a.fearT>0)&&a.pile!==item&&!(a.pile&&requestedPiles.has(a.pile)&&a.pile.n>0)&&!a.carc&&f[a.ci]!==UNREACH&&
     (a.job==='forage'&&['start','out','loiter','explore','walk'].includes(a.state)&&!(a.investigateTarget&&a.investigateUntil>colony.time)||a.job==='idle'&&!a.leaf));
   candidates.sort((a,b)=>Number(b.job==='forage')-Number(a.job==='forage')||(f[a.ci]+(a.state==='walk'?25:0))-(f[b.ci]+(b.state==='walk'?25:0)));
   for(const a of candidates){
