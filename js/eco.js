@@ -304,7 +304,7 @@ const ECO = (() => {
     const base=h.perch?.baseX??h.x;
     const nearby=ants.filter(a=>!a.dead&&!a.carry&&a.caste!=='queen'&&onSurface(a)&&Math.abs(a.x-base)<28&&Math.abs(a.y-groundAt(colOf(a.x)))<18);
     if(h.feeding&&h.marked<=0&&nearby.length>=2&&colony.rain<.35)callHopper(h);
-    if(h.marked<=0){h.engaged=false;h.held=false;h.encounter=0;h.escapeLeft=null;return;}
+    if(h.marked<=0){h.engaged=false;h.held=false;h.contained=false;h.encounter=0;h.escapeLeft=null;return;}
     h.ci=surfCell(colOf(base));
     const grounded=!h.air&&!h.perch;
     const radius=8+5*hopperDrawScale(h.kind);
@@ -324,7 +324,7 @@ const ECO = (() => {
       if(h.contained&&soldiers>0){
         h.hp-=tick*(Math.min(3,soldiers)*1.45+Math.min(3,workers)*.16);
         if(h.hp<=0){defeatHopper(h);return;}
-      }else if(workers>0)h.hp=Math.max(h.max*.65,h.hp-tick*Math.min(3,workers)*.15);
+      }else if(workers>0)h.hp=Math.min(h.hp,Math.max(h.max*.65,h.hp-tick*Math.min(3,workers)*.15));
       if(h.escapeLeft<=0||h.encounter>=10){h.held=false;fleeHopper(h,true);return;}
       // Interrompe o próximo salto enquanto estiver cercado.
       h.jumpT=Math.max(h.jumpT,.5);
