@@ -96,6 +96,7 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
   // cabeça
   const hs = soldier ? 1.55 : queen ? 1.2 : 1;
   const hx = 4.3 + (hs - 1) * 1.7, hy = -1.3 - (hs - 1) * 0.7;
+  g.save();g.translate(hx,hy);g.rotate(opts?.headOffset||0);g.translate(-hx,-hy);
   bodyPart(g, hx, hy, 2.1 * hs, 1.85 * hs, 0.15, pal);
   if (!army) { g.fillStyle = rgb(pal.dark, 0.5); ellipse(g, hx + 0.2 * hs, hy - 1.5 * hs, 0.9 * hs, 0.45 * hs, 0.2); g.fill(); }
   // olho
@@ -115,6 +116,7 @@ function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
     g.beginPath(); g.moveTo(bx, by); g.lineTo(ex + side * 0.4, ey);
     g.lineTo(ex + 2.8 + Math.cos(w) * 0.6 - side * 0.6, ey + 0.4 + Math.sin(w) * 1.3); g.stroke();
   }
+  g.restore();
   // carga
   if (carry) drawCargo(g, carry, hx + 2.2 * hs, hy + 0.2, t, opts);
   g.restore();
@@ -349,7 +351,7 @@ function drawBird(g,b,t){
   const breath=flying?Math.sin(phase)*.22:Math.sin(t*2.3)*.16;
   const back=thrush?'#8b7154':'#796245',backDark=thrush?'#62513d':'#59462f';
   const belly=thrush?'#cd8248':'#efc33a',bellyLight=thrush?'#e4a66d':'#f8dc69';
-  g.save();g.translate(b.x,b.y);if(b.dir<0)g.scale(-1,1);g.scale(size,size);
+  g.save();g.globalAlpha*=b.alpha??1;g.translate(b.x,b.y);if(b.dir<0)g.scale(-1,1);g.scale(size,size);
   if(!flying)faunaOval(g,'rgba(30,20,10,.14)',0,1.4,10.6,1.25);
   // Pernas, dedos e garras, dobradas no voo.
   g.strokeStyle=thrush?'#786858':'#45382d';g.lineWidth=.72;g.lineCap='round';g.lineJoin='round';g.beginPath();
