@@ -518,13 +518,13 @@ function mixHex(a, b, t) {
 }
 
 /* Nine discrete projected anatomical poses, generated as vector paths and cached by caste. */
-function drawAntTurnFrame(g,type,frame,carry,leafCol){
+function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false){
   const pal=ANT_PAL[type==='alate'?'queen':type]||ANT_PAL.worker;
   const q=clamp(frame,0,8)*Math.PI/8,c=Math.cos(q),z=Math.sin(q),queen=type==='queen'||type==='alate',hs=type==='soldier'?1.55:queen?1.2:1;
   const project=(x,y,d=0)=>[x*c+d*z,y+x*z*.34-d*c*.18];
   const part=(x,y,rx,ry,d=0)=>{const p=project(x,y,d);bodyPart(g,p[0],p[1],rx*(.55+.45*Math.abs(c)),ry,0,pal);};
   const line=(points,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();points.forEach((p,i)=>{const v=project(...p);if(i)g.lineTo(...v);else g.moveTo(...v);});g.stroke();};
-  const legs=side=>{for(let i=0;i<3;i++){const x=-.6+i*1.5;line([[x,-1,side*.6],[x+(i-1)*2,1,side*2.7],[x+(i-1)*3,3.1,side*4.1]],.65,rgb(pal.dark));}};
+  const legs=side=>{for(let i=0;i<3;i++){const x=-.6+i*1.5,phase=gait+(i+(side>0?1:0))*Math.PI,stride=moving?Math.cos(phase)*1.8:0,lift=moving?Math.max(0,Math.sin(phase))*1.2:0;line([[x,-1,side*.6],[x+(i-1)*2+stride*.4,.6-lift*.35,side*2.7],[x+(i-1)*3+stride,3.1-lift,side*4.1]],.65,rgb(pal.leg,side>0?1:.75));}};
   legs(-1);part(queen?-6.4:-4.6,-1,queen?5.2:2.7,queen?3.5:2.15);part(-2,-.8,.85,.8);part(1,-1,2.2,1.4);legs(1);
   const hx=4.3+(hs-1)*1.7;part(hx,-1.4,2.1*hs,1.85*hs);
   for(const side of [-1,1]){if(z<.35&&side*c<0)continue;const eye=project(hx+.5,-1.7,side*1.25*hs);g.fillStyle='#24150e';ellipse(g,eye[0],eye[1],.42*hs,.36*hs);g.fill();line([[hx,-2.4,side*.8],[hx+2,-4.8,side*2],[hx+4,-3.8,side*2.8]],.38,rgb(pal.dark));line([[hx+1.3,-.8,side*.7],[hx+2.8,-.3,side*.8],[hx+2.5,.3,side*.2]],.55,rgb(pal.dark));}
