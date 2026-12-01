@@ -107,6 +107,8 @@ function titleForm(fromEdges = false) {
   });
   title.formT = 0; title.formT2=0; title.menuShown = false;
   setTitleStage('form');
+  warmGameArt();
+  if(typeof MENU!=='undefined')MENU.warm();
 }
 function titleSnap() {
   for (const a of title.ants) if (a.state === 'go') { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; }
