@@ -1027,16 +1027,16 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 @media(max-width:700px){#hud .event-edge{width:32px;max-width:32px;height:32px;min-height:32px;--event-orbit:19px;}#hud .event-edge .event-symbol svg{width:18px;height:18px;}}
 
 /* Cozy UI: transições curtas de entrada e saída, sem deslocar o layout. */
-#modal.cozy-opening{animation:cozy-shade-in .28s ease-out both}
-#modal.cozy-opening .sheet{animation:cozy-sheet-in .32s cubic-bezier(.22,.72,.25,1) both}
-#modal.cozy-closing{animation:cozy-shade-out .28s cubic-bezier(.4,0,.4,1) both}
-#modal.cozy-closing .sheet{animation:cozy-sheet-out .28s cubic-bezier(.4,0,.4,1) both}
+#modal.cozy-opening{animation:cozy-shade-in .30s ease-out both}
+#modal.cozy-opening .sheet{animation:cozy-sheet-in .42s cubic-bezier(.22,.72,.25,1) both;transform-origin:50% 50%}
+#modal.cozy-closing{animation:cozy-shade-out .33s cubic-bezier(.4,0,.4,1) both}
+#modal.cozy-closing .sheet{animation:cozy-sheet-out .33s cubic-bezier(.4,0,.4,1) both}
 @keyframes cozy-shade-in{from{opacity:0}to{opacity:1}}
 @keyframes cozy-shade-out{from{opacity:1}to{opacity:0}}
-@keyframes cozy-sheet-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes cozy-sheet-out{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(6px) scale(.98)}}
-#quickMenu{transition:opacity .28s ease,transform .28s cubic-bezier(.22,.72,.25,1);transform:translateY(-5px) scale(.985);transform-origin:top right}
-#quickMenu.open{transform:none}
+@keyframes cozy-sheet-in{0%{opacity:0;transform:translateY(-9px) scale(.955)}60%{opacity:1;transform:translateY(1px) scale(1.012)}83%{opacity:1;transform:translateY(0) scale(.998)}100%{opacity:1;transform:none}}
+@keyframes cozy-sheet-out{0%{opacity:1;transform:none}22%{opacity:1;transform:translateY(1px) scale(1.008)}100%{opacity:0;transform:translateY(-8px) scale(.955)}}
+#quickMenu{transition:opacity .29s ease,transform .32s cubic-bezier(.4,0,.35,1);transform:translateY(-7px) scale(.95);transform-origin:top right}
+#quickMenu.open{transform:none;transition:opacity .25s ease,transform .42s cubic-bezier(.18,1.5,.38,1)}
 @media(prefers-reduced-motion:reduce){#modal.cozy-opening,#modal.cozy-opening .sheet,#modal.cozy-closing,#modal.cozy-closing .sheet{animation:none}#quickMenu{transition:none}}
 
 /* Fechamento unificado: círculo, contorno e X com a mesma espessura. */
@@ -1229,3 +1229,5 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #goals:not(.collapsed){transition:width .38s cubic-bezier(.22,.72,.25,1),grid-template-rows .38s cubic-bezier(.22,.72,.25,1),padding .38s cubic-bezier(.22,.72,.25,1),opacity .28s ease,visibility 0s}
 #goals.collapsed{transition:width .34s cubic-bezier(.4,0,.4,1),grid-template-rows .34s cubic-bezier(.4,0,.4,1),padding .34s cubic-bezier(.4,0,.4,1),opacity .28s ease,visibility 0s .34s}
 @media(prefers-reduced-motion:reduce){#goals:not(.collapsed),#goals.collapsed{transition:none}}
+
+@media(prefers-reduced-motion:reduce){#quickMenu.open{transition:none}}
