@@ -987,15 +987,15 @@ const ECO = (() => {
       g.fillStyle = `rgba(110,125,85,${0.25 + 0.5 * v / 255})`;
       for (let k = 0; k < 4; k++) { ellipse(g, x + (hash1(i * 7 + k) - 0.5) * 8, y - 2 + (hash1(i * 3 + k) - 0.5) * 6, 1.2, 1); g.fill(); }
     }
-    for (const w of worms) if (w.x > V.x0 - 40 && w.x < V.x1 + 40 && w.y > V.y0 - 40 && w.y < V.y1 + 40) drawWorm(g, w);
+    for (const w of worms) if (w.x > V.x0 - 40 && w.x < V.x1 + 40 && w.y > V.y0 - 40 && w.y < V.y1 + 40) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
   }
   function drawSurface(g, V, t) {
-    for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawPit(g, p, t);
-    for (const b of branches) drawBranch(g, b, t);
-    for (const s of spiders) drawSpider(g, s, t);
-    for (const h of hoppers) if (h.x > V.x0 - 20 && h.x < V.x1 + 20) drawHopper(g, h, t);
-    for (const l of ladybugs) drawLadybug(g, l, t);
-    for (const s of swarms) drawSwarm(g, s, t);
+    for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawFocusedObject(g,p,layer=>drawPit(layer,p, t));
+    for (const b of branches) drawFocusedObject(g,b,layer=>drawBranch(layer,b, t));
+    for (const s of spiders) drawFocusedObject(g,s,layer=>drawSpider(layer,s, t));
+    for (const h of hoppers) if (h.x > V.x0 - 20 && h.x < V.x1 + 20) drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));
+    for (const l of ladybugs) drawFocusedObject(g,l,layer=>drawLadybug(layer,l, t));
+    for (const s of swarms) drawFocusedObject(g,s,layer=>drawSwarm(layer,s, t));
   }
   function drawSky(g, groundS, day) {
     if (colony.rainbowT <= 0 || day < 0.45) return;
