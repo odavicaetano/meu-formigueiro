@@ -1363,10 +1363,9 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 
 /* Cavar e aterrar formam uma única coluna, sem alterar a seleção das ferramentas. */
 #tools .earth-tools{display:flex;flex-direction:column;gap:inherit;flex:none}
-/* Picareta inspirada na referência, com cores fixas sobre qualquer câmara. */
-svg .pick-handle{fill:#de8b2b;stroke:none}
-svg .pick-head{fill:#758b96;stroke:none}
-svg .pick-socket{fill:#526772;stroke:none}
+/* Picareta monocromática, com o mesmo acabamento dos demais ícones. */
+svg .pick-shade{fill:currentColor;fill-opacity:.14;stroke:none}
+#tools button.tool-room.on svg .pick-shade{fill-opacity:.22}
 svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoin:round}
 #tools button.tool-fill.on svg .soil-pile{fill:#d8b48c}
 @media(max-width:700px){
