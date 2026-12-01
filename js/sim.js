@@ -69,7 +69,7 @@ function chooseLocalSlot(a,j,spread){
   reservePosition(px,py);a.wx=px;a.wy=py;
 }
 function localSeparation(a,dt){
-  if(a.dead||a.caste==='queen'||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
+  if(a.dead||a.caste==='queen'||a.royalVisit||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
   const ci=cellAt(a.x,a.y);
   if(ci<0||ci>=NCELL||world.cell[ci]!==DUG||!world.walk[ci])return;
   // Amostra nove subcélulas; nunca compara toda a população entre si.
@@ -566,7 +566,7 @@ function assignJobs() {
   for(let j=0;j<workers.length;j++){
     const a=workers[(start+j)%workers.length],brain=brainOf(a);
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = (cnt[a.job] || 0) > (target[a.job] || 0);
     if (!over) continue;
     if(brain.switchAt>colony.time&&a.job!=='idle'&&target[a.job]>0)continue;
@@ -699,6 +699,7 @@ function updateAnt(a, dt) {
   if (a.chore && choreAI(a, dt)) return;
   if(updatePlayerCall(a,dt))return;
   if(restAI(a,dt))return;
+  if(royalWorkerAI(a,dt))return;
   const b=brainOf(a);
   if(b.microRestUntil>colony.time){if(a.job==='idle'&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)){a.moving=false;return;}b.microRestUntil=0;}
   switch (a.job) {
@@ -733,10 +734,84 @@ function broodCapacity(){
   const space=Math.floor(6+dry*1.5+world.stats.royalCells.length*.25),care=Math.floor(6+nurses*3+ants.length*.30);
   return {dry,nurses,space,care,cap:Math.max(3,Math.min(space,care))};
 }
+// Cuidados reais: dados escalares opcionais, compatíveis com saves v2.
+function royalCareInit(){
+  if(colony.royalCareVersion===1)return;
+  colony.royalCareVersion=1;colony.royalNutrition=85;colony.royalHygiene=90;
+  colony.royalCareAt=0;colony.royalRestAt=colony.time+rr(15,30);
+  colony.royalComfortTime=0;colony.royalFedTime=0;
+}
+function royalEligible(a){
+  return !a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&['idle','nurse','garden'].includes(a.job)&&!a.carry&&!a.task&&!a.chore&&!a.playerCall&&!a.restVisit&&!a.hopperGrip&&!(a.alarmT>0)&&!(a.fearT>0);
+}
+function royalCareStep(dt){
+  royalCareInit();
+  if(!queen||queen.dead||colony.founding)return;
+  colony.royalNutrition=clamp(colony.royalNutrition-dt*.045,0,100);
+  colony.royalHygiene=clamp(colony.royalHygiene-dt*.035,0,100);
+  if(world.cell[queen.ci]===DUG&&world.water[queen.ci]<.2&&colony.moist>=22&&colony.moist<=95)colony.royalComfortTime+=dt;
+  else colony.royalComfortTime=0;
+  if(colony.royalNutrition>=70)colony.royalFedTime+=dt;else colony.royalFedTime=0;
+  if(colony.time<colony.royalCareAt)return;
+  colony.royalCareAt=colony.time+2;
+  const n=ants.length-1,limit=n<6?0:Math.min(6,Math.max(1,Math.floor(n*.08)));
+  const active=ants.filter(a=>a.royalVisit&&royalEligible(a)&&a.royalVisit.until>colony.time);
+  if(active.length>=limit||colony.alarm>0||colony.starveT>0)return;
+  const f=travelField(queen.ci);if(!f)return;
+  const free=ants.filter(a=>royalEligible(a)&&!a.royalVisit&&f[a.ci]!==UNREACH&&f[a.ci]<45&&colony.time>=(a.royalCooldown||0));
+  free.sort((a,b)=>f[a.ci]-f[b.ci]+(a.caste==='min'?-3:0)-(b.caste==='min'?-3:0));
+  for(const a of free.slice(0,limit-active.length)){
+    const feed=colony.royalNutrition<82&&fungusTotal()>.5&&!active.some(v=>v.royalVisit.feed);
+    a.royalVisit={feed,phase:feed?'food':'approach',until:colony.time+35,care:0};a.wp=false;
+    active.push(a);
+  }
+}
+function royalWorkerAI(a,dt){
+  const v=a.royalVisit;if(!v)return false;
+  const finish=()=>{a.royalVisit=null;a.royalCooldown=colony.time+rr(12,25);a.wp=false;a.state='start';};
+  if(!queen||queen.dead||colony.founding||v.until<=colony.time||!royalEligible(a)||colony.alarm>0||colony.starveT>0){finish();return false;}
+  if(v.phase==='food'){
+    const r=follow(a,dt,world.fields.r2);
+    if(r===2){finish();return false;}
+    if(r===1){v.phase='approach';a.wp=false;}
+    return true;
+  }
+  const f=travelField(queen.ci);if(!f||f[a.ci]===UNREACH){finish();return false;}
+  if(f[a.ci]>0){follow(a,dt,f,.85);return true;}
+  a.wp=false;a.moving=false;a.tap=true;
+  a.h+=angDiff(a.h,Math.atan2(queen.y-a.y,queen.x-a.x))*Math.min(1,dt*3);
+  queen.tap=true;v.care+=dt;
+  if(v.care>=2.5){
+    if(v.feed&&takeFungus(.025,a.ci)){colony.royalNutrition=clamp(colony.royalNutrition+12,0,100);queen.royalActivity='Alimentando-se';queen.royalActivityUntil=colony.time+3;}
+    else{colony.royalHygiene=clamp(colony.royalHygiene+8,0,100);queen.royalActivity='Recebendo higiene';queen.royalActivityUntil=colony.time+3;}
+    recordEcoAchievement('royalCareVisits');unlockFact('corte_real',false);finish();
+  }
+  return true;
+}
 function queenAI(a, dt) {
   const f=world.fields.r1;
   if(colony.founding&&colony.foundStep<2)return foundingQueen(a,dt);
+  royalCareInit();
+  if(colony.founding){a.royalActivity='Cuidando da primeira cria';}
+  else if(colony.time>=(a.royalActivityUntil||0))a.royalActivity='Em repouso';
   colony.layT-=dt;
+  // Migração somente em risco de inundação; não altera a câmara de saves saudáveis.
+  if(!colony.founding&&(world.water[a.ci]>.4||a.royalEscape!=null)){
+    if(a.royalEscape==null||!world.walk[a.royalEscape]||world.water[a.royalEscape]>.2){
+      const opts=[...world.stats.royalCells,...world.stats.gardenCells,...world.stats.nurseryCells].filter(i=>world.walk[i]&&world.water[i]<.15&&sameWalkRegion(i,a.ci));
+      opts.sort((i,j)=>Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci))-Math.abs(cx(j)-cx(a.ci))-Math.abs(cy(j)-cy(a.ci)));
+      a.royalEscape=opts[0]??null;
+      if(a.royalEscape!=null)toast('A rainha procura abrigo em uma câmara seca.','alert',5,a);
+    }
+    if(a.royalEscape!=null){
+      const route=travelField(a.royalEscape);a.royalActivity='Procurando abrigo';
+      if(route&&route[a.ci]!==UNREACH){
+        if(follow(a,dt,route,.65)===1){a.royalEscape=null;a.royalShelterUntil=colony.time+DAY;recordEcoAchievement('royalRescues');unlockFact('rainha_abrigo',false);}
+        return;
+      }a.royalEscape=null;
+    }
+  }
+  if(a.royalShelterUntil>colony.time&&world.water[a.ci]<.2){a.wp=false;return;}
   if(f[a.ci]!==UNREACH&&f[a.ci]>0){follow(a,dt,f,1);return;}
   // Centro seguro da câmara real: evita a rainha ficar nas bordas/entrada.
   if(world.room[a.ci]===ROOM_ROYAL){
@@ -753,8 +828,8 @@ function queenAI(a, dt) {
     const center=a.royalCenter, distance=Math.abs(cx(center)-cx(a.ci))+Math.abs(cy(center)-cy(a.ci));
     if(distance>1){const route=travelField(center);if(route&&route[a.ci]!==UNREACH)follow(a,dt,route,.8);}
     else if(a.wp){if(stepMove(a,dt,.35))onCellEnter(a);}
-    else if(Math.random()<dt*.7){const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.water[i]<.25&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);if(opts.length)setWp(a,pick(opts));}
-  }else wander(a,dt*.5,ROOM_ROYAL);
+    else if(Math.random()<dt*(colony.founding?.7:.025)){const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.water[i]<.25&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);if(opts.length)setWp(a,pick(opts));}
+  }else if(colony.founding)wander(a,dt*.5,ROOM_ROYAL);
   if(colony.layT>0)return;
   const {cap}=broodCapacity(),food=fungusTotal(),pop=ants.length;
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
@@ -771,7 +846,9 @@ function queenAI(a, dt) {
   const count=Math.min(batch,cap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
   if(pop>=MAX_ANTS&&brood.length>=replacement)return;
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
-    brood.push(newBrood('egg',a.ci));
+    const egg=newBrood('egg',a.ci);brood.push(egg);
+    a.royalActivity='Pondo ovos';a.royalActivityUntil=colony.time+3; a.tap=true;
+    recordEcoAchievement('royalEggs');unlockFact('rainha_postura',false);
     if(colony.reserve>0)colony.reserve=Math.max(0,colony.reserve-1);
   }
 }
@@ -1903,6 +1980,7 @@ function simStep(dt) {
   updateRaid(dt);
   colony.alarm = Math.max(0, colony.alarm - dt);
   updateRestVisits();
+  royalCareStep(dt);
   nestTraffic.fill(0);for(const a of ants)if(!a.dead&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
   refreshCrowding();
   for (const a of ants) { a.chew = false; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt); if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
