@@ -558,7 +558,7 @@ const ECO = (() => {
   function windSeed() {
     if (plants.length >= 26) return false;
     const col = freeSurfaceCol(10, 90, 4); if (col < 0) return false;
-    colony.sprouts.push({ x: col, at: colony.time + rr(15, 30), src: 'vento' });
+    colony.sprouts.push({ x: col, at: colony.time + rr(15, 30), readyAt:colony.time+6, src: 'vento' });
     const f = addFx('seedfly', (col - 30) * CS, groundAt(col) - 120, 6); f.tx = col * CS + 4; f.gy = groundAt(col) - 1;
     log('o vento trouxe uma semente');
     toast('O vento trouxe uma nova semente para o terreno.','',4,f);
