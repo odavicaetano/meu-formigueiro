@@ -1126,8 +1126,10 @@ function buildHUD() {
   refreshAccountBtn();
   $('goalsToggle').querySelector('.goals-icon').innerHTML = svg('objectives');
   $('goalsToggle').querySelector('.goals-chevron').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+  $('goalsClose').innerHTML=cozyCloseSVG;
+  $('goalsClose').onclick=()=>{audioInit();sfx('menuWood');setGoalPanel('closed');};
   $('goalsToggle').onclick = () => {
-    audioInit(); sfx('click');
+    audioInit(); sfx(goalPanelMode==='manual'?'menuWood':'click');
     if (goalPanelMode === 'manual') setGoalPanel('closed');
     else if (goalPanelMode === 'auto') setGoalPanel('manual');
     else { closeQuickMenu(); setGoalPanel('manual'); }
