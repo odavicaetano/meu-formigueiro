@@ -234,7 +234,8 @@ const MENU = (() => {
     if (cv && $('menu').classList.contains('menu-on')) {
       const g = cv.getContext('2d'), now = performance.now() / 1000;
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
-      drawAnt(g, 44, 44, 0, 3.1, now * 9, true, 'leaf', 'worker', now, { leafCol: '#6f9a3c' });
+      // A passada avança quando a pata está no ar e recua quando toca o chão.
+      drawAnt(g, 44, 44, 0, 3.1, -now * 9, true, 'leaf', 'worker', now, { leafCol: '#6f9a3c' });
     }
     requestAnimationFrame(animateAnt);
   }
