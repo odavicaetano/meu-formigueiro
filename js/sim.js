@@ -691,6 +691,7 @@ function updateRestVisits(){
 function updateAnt(a, dt) {
   thinkAnt(a);
   a.age += dt; a.moving = false; a.tap = false;
+  if(a.hopperGrip&&ECO.hopperAntAI(a,dt))return;
   ensureWalkable(a);
   if(a.restVisit&&!restEligible(a))endRest(a);
   if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
@@ -1903,7 +1904,7 @@ function simStep(dt) {
   updateRestVisits();
   nestTraffic.fill(0);for(const a of ants)if(!a.dead&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
   refreshCrowding();
-  for (const a of ants) { a.chew = false; updateAnt(a, dt); localSeparation(a,dt); if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
+  for (const a of ants) { a.chew = false; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt); if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = 'luta'; } }
   for (const v of invaders) { v.chew = false; updateInvader(v, dt); if (v.hp <= 0) { v.dead = true; if (colony.raid) colony.raid.killed++; addFx('splat', v.x, v.y, 3); } }
   resolveCombat(dt);
   updateBirds(dt);
