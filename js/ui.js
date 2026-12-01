@@ -2142,7 +2142,7 @@ function revoada() {
   colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
   unlockFact('revoada', true);
   sfx('goal');
-  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial!</strong><span>Içás e bitus voam para fundar novas colônias.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada</span> da colônia</small></div>`, 'good', 6);
+  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial!</strong><span>Içás e bitus voam para fundar novas colônias.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
 }
 
 // ---------- modais ----------
