@@ -51,6 +51,8 @@ const STAT_ICON = {
 };
 // ícones pequenos de traço para botões e textos (sem emojis)
 const MINI_ICON = {
+  eye: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/>',
+  eyeOff: '<path d="m3 3 18 18M10.6 6.1A10.8 10.8 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4M6 7.8A15.6 15.6 0 0 0 2 12s3.6 6 10 6a11.6 11.6 0 0 0 4-.7M10.1 10.1a2.7 2.7 0 0 0 3.8 3.8"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   key: '<circle cx="8" cy="9" r="4.5"/><path d="m11.5 12.5 8 8m-3-3 2.5-2.5m-5 0 2.5-2.5"/>',
   userAdd: '<g transform="translate(-1 3) scale(.78)"><path d="M6.5 13c0-4 2.1-6.5 5.5-6.5s5.5 2.5 5.5 6.5c0 4.3-2.5 7-5.5 7s-5.5-2.7-5.5-7Z"/><path d="M9 7.5 7 4 3.5 2.5M15 7.5 17 4l3.5-1.5M10 19.5l-1.5 2M14 19.5l1.5 2"/><circle cx="9.5" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".8" fill="currentColor" stroke="none"/></g><path d="M19 8v8M15 12h8"/>',
@@ -84,7 +86,7 @@ const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Remove a função da câmara sem fechar a escavação. O conteúdo é realocado quando houver espaço.'};
 const roomChoice=()=>ROOMS[S.roomType]||NATURAL_ROOM;
 const TOOLS = [
-  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la. Toque em um local livre para chamar operárias próximas.' },
+  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la. Toque quatro vezes rapidamente no mesmo local livre para chamar operárias próximas.' },
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
   { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
@@ -786,9 +788,9 @@ canvas.addEventListener('pointerdown', e => {
   S.eventCamera=null;clearEventFocus();
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
-  if (pointers.size === 2) { gesture = pinchState(); S.lastPaint = null; return; }
+  if (pointers.size === 2) { resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
   const w = toWorld(e.clientX, e.clientY);
-  if (e.button === 0 && tryHit(w, e.pointerType)) { pointers.get(e.pointerId).consumed = true; return; }
+  if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
   if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y, e.pointerType); S.lastPaint = w; }
 });
 canvas.addEventListener('pointermove', e => {
@@ -816,7 +818,7 @@ canvas.addEventListener('pointermove', e => {
     S.lastPaint = w; return;
   }
   if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 6 || p.moved) {
-    p.moved = true;
+    p.moved = true;resetHandTaps();
     cam.x -= dx / scale(); cam.y -= dy / scale(); clampCam();
     S.follow = null; hideInspect();
   }
@@ -825,13 +827,14 @@ function endPointer(e) {
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
   if (pointers.size < 2) gesture = null;
+  if(e.type==='pointercancel')resetHandTaps();
   if (p.paint) { S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY);
     // O pássaro pode entrar na área entre pressionar e soltar.
     const item=S.tool==='hand'?resourceAt(w,e.pointerType):null;
-    if(item&&prioritizeFood(item)){sfx('click');saveSoon();return;}
-    if (!tryHit(w, e.pointerType)) onTap(w);
+    if(item&&prioritizeFood(item)){resetHandTaps();sfx('click');saveSoon();return;}
+    if (!tryHit(w, e.pointerType)) onTap(w);else resetHandTaps();
   }
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -839,7 +842,7 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (S.mode !== 'play') return;
-  S.eventCamera=null;
+  resetHandTaps();S.eventCamera=null;
   const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
   zoomTo((S.zoomTarget || cam.z) * Math.exp(-clamp(dy, -240, 240) * 0.0011), e.clientX, e.clientY);
 }, { passive: false });
@@ -919,14 +922,27 @@ function tryHit(w, ptype) {
   if (ECO.hit(w, (ptype === 'touch' ? 20 : 12) / scale() + 4)) { saveSoon(); return true; }
   return false;
 }
+// Quatro toques rápidos na mesma região: um chamado intencional, não um toque casual.
+let handTapSeries=null;
+function resetHandTaps(){handTapSeries=null;}
+function registerHandTap(w,now,sc){
+  const q=handTapSeries;
+  if(!q||now-q.last>550||now-q.first>1800||Math.hypot(w.x-q.x,w.y-q.y)*sc>28){
+    handTapSeries={x:w.x,y:w.y,first:now,last:now,count:1};return false;
+  }
+  q.last=now;q.count++;
+  if(q.count<4)return false;
+  resetHandTaps();return true;
+}
 function onTap(w) {
   if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
   if (S.tool !== 'hand') return;
   // selecionar formiga
   let best = null, bd = ((18 / scale()) + 6) ** 2;
   for (const a of ants) { const d = (a.x - w.x) ** 2 + (a.y - w.y) ** 2; if (d < bd) { bd = d; best = a; } }
-  if (best) { S.follow = best; showInspect(best); sfx('antWhistle'); if (best.caste === 'queen') unlockFact('rainha'); return; }
+  if (best) { resetHandTaps(); S.follow = best; showInspect(best); sfx('antWhistle'); if (best.caste === 'queen') unlockFact('rainha'); return; }
   const preferred=S.follow;hideInspect();
+  if(!registerHandTap(w,performance.now(),scale()))return;
   const called=callAntsAt(w.x,w.y,preferred);
   if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
   else {const i=cellAt(w.x,w.y),r=world.room[i];if(r&&world.cell[i]===DUG)toast(`<b>${ROOMS[r].name}</b> · ${ROOMS[r].tip}`);}
@@ -1353,6 +1369,7 @@ function drawToolCursor(t) {
 
 }
 function selectTool(id) {
+  resetHandTaps();
   const again = S.tool === id;
   S.tool = id; refreshTools();
   const t = TOOLS.find(t => t.id === id);
@@ -1618,13 +1635,36 @@ function watchBackupNames(){
   update();
   if(typeof ResizeObserver==='function'){let last=grid.clientWidth;backupNameObserver=new ResizeObserver(()=>{if(grid.clientWidth!==last){last=grid.clientWidth;update();}});backupNameObserver.observe(grid);}
 }
+function installPasswordEyes(sheet){
+  for(const input of sheet.querySelectorAll('input[type="password"]')){
+    const wrap=document.createElement('div');wrap.className='password-wrap';
+    input.before(wrap);wrap.append(input);
+    const button=document.createElement('button');button.type='button';button.className='password-eye';
+    button.setAttribute('aria-controls',input.id);
+    const sync=()=>{
+      const shown=input.type==='text';
+      button.innerHTML=mi(shown?'eye':'eyeOff');
+      button.setAttribute('aria-label',shown?'Ocultar senha':'Mostrar senha');
+      button.setAttribute('aria-pressed',String(shown));button.title=shown?'Ocultar senha':'Mostrar senha';
+    };
+    button.onclick=e=>{
+      e.preventDefault();audioInit();sfx('uiDrop');
+      const focused=document.activeElement===input;
+      let start=null,end=null;try{start=input.selectionStart;end=input.selectionEnd;}catch(_){}
+      input.type=input.type==='password'?'text':'password';
+      if(focused){input.focus({preventScroll:true});try{if(start!==null)input.setSelectionRange(start,end);}catch(_){}}
+      sync();
+    };
+    wrap.append(button);sync();
+  }
+}
 function openModal(html, onReady) {
-  releaseBackupNames();
+  resetHandTaps();releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
   sheet.classList.remove('wide','rp-sheet');
-  sheet.innerHTML=html;installModalClose(sheet);modal.hidden=false;
+  sheet.innerHTML=html;installModalClose(sheet);installPasswordEyes(sheet);modal.hidden=false;
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
 }
@@ -1632,6 +1672,7 @@ function closeModal(){
   const modal=$('modal'),sheet=$('sheet');
   if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing')||$('mClose')?.disabled)return;
   audioInit();sfx('menuWood');
+  for(const input of sheet.querySelectorAll('.password-wrap input'))input.type='password';
   modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
   const finish=()=>{
     releaseBackupNames();modal.hidden=true;modal.classList.remove('cozy-closing');sheet.inert=false;modalCloseTimer=null;
@@ -1887,7 +1928,7 @@ function openAccount(tab) {
     <label class="field"><span class="account-field-title">${mi('user')} Escolha um usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="um @ sem espaços (letras, números, . _ -)"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Repita a senha</span><input id="fPass2" type="password" autocomplete="new-password"></label>
-    <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span> <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="guardado criptografado"></label>
+    <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span> <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="seu e-mail"></label>
     <p class="small-note">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Os formigueiros que você jogou sem conta neste aparelho vão junto para a conta nova.</p>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">${mi('userAdd')}<span>Criar conta</span></button></div>`;
@@ -1943,7 +1984,7 @@ function openAccount(tab) {
 function openAccountInfo() {
   openModal(`<div class="account-info"><h2><canvas class="account-ant" width="96" height="64" aria-hidden="true"></canvas><span>@${esc(CLOUD.user)}</span></h2>
     <p class="account-sync">Seu progresso é salvo neste aparelho e sincronizado com a nuvem em poucos segundos.</p>
-    <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span><span class="opt">Guardado criptografado</span><input id="fEmail" type="email" placeholder="carregando…"></label>
+    <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span><input id="fEmail" type="email" placeholder="carregando…"></label>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions account-actions"><button id="fSaveEmail">${mi('disk')}<span>Salvar e-mail</span></button><button id="fOut">${mi('logout')}<span>Sair da conta</span></button></div>
     <details class="danger-zone"><summary>${mi('trash')}<span>Excluir conta</span></summary>
@@ -2011,7 +2052,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, m
 
 let menuHideTimer = null;
 async function goMenu() {
-  clearEventFocus();S.handPulse=null;
+  clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {
     showLoading('Salvando seu formigueiro…');
     saveGame();
