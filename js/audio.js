@@ -110,6 +110,9 @@ function sfx(kind) {
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
+    // Bolha original, curta e suave, sem samples externos.
+    case 'toolBubble':
+      tone(390,.11,'sine',.065,490);tone(850,.09,'sine',.026,-210,.035);break;
     case 'uiDrop':
       tone(570,.095,'sine',.045,300); tone(900,.075,'sine',.017,-140,.045); break;
     case 'uiPaper':
