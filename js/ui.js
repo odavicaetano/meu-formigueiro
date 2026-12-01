@@ -1776,11 +1776,8 @@ function pumpToasts() {
       m.classList.add('locatable','readable-discovery');
       m.setAttribute('role','button');m.tabIndex=0;
       m.setAttribute('aria-label','Ler descoberta: '+FACTS[q.factId].t);
-      m.title='Ler descoberta';
       m.onclick=read;
       m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();read(e);}};
-      const copy=m.querySelector('.achievement-copy');
-      if(copy)copy.insertAdjacentHTML('beforeend','<span class="discovery-read-hint">Toque para ler</span>');
     }else if(q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
@@ -2066,11 +2063,9 @@ function openDiscovery(id){
   openModal(`<h2>Diário de descobertas</h2><div class="discovery-page">
     <div class="discovery-page-heading"><span class="discovery-icon">${svg('diary')}</span><div><small>${esc(cat)} · Descoberta desbloqueada</small><h3>${esc(fact.t)}</h3></div></div>
     <div class="discovery-page-text">${fact.d}</div>
-    <div class="actions"><button type="button" id="readFullDiary">${svg('diary')} Abrir diário completo</button><button class="primary" type="button" id="readDiscoveryDone">Continuar</button></div>
   </div>`,()=>{
     $('sheet').scrollTop=0;
-    $('readFullDiary').onclick=()=>{audioInit();sfx('uiPaper');openDiary(id);};
-    $('readDiscoveryDone').onclick=closeModal;
+    $('mClose').onclick=closeModal;
   });
 }
 function openDiary(focusId=null) {
