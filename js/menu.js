@@ -188,7 +188,7 @@ const MENU = (() => {
   async function onClick(e) {
     const b = e.target.closest('[data-act]'); if (!b || busyNow) return;
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
-    audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves' })[act] || 'click');
+    audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves', account:'uiDrop', switch:'uiPaper', login:'uiDrop' })[act] || 'click');
     if (act === 'slot-settings') {
       closeSlotSettings(c);
       setSlotSettings(c, true);
@@ -196,8 +196,11 @@ const MENU = (() => {
     }
     if (act === 'slot-back') { setSlotSettings(c, false, true); return; }
     closeSlotSettings();
-    if (act === 'login' || act === 'switch') return openAccount('login');
-    if (act === 'account') return openAccount();
+    if (['account','switch','login'].includes(act)) {
+      b.classList.remove('account-pressed');void b.offsetWidth;b.classList.add('account-pressed');
+      setTimeout(()=>b.classList.remove('account-pressed'),480);
+      return act==='account'?openAccount():openAccount('login');
+    }
     if (act === 'how') return openHow(0);
     if (act === 'cfg') return openSettings();
     if (act === 'saves') return openSaveTransfer();
@@ -230,8 +233,12 @@ const MENU = (() => {
   }
   // a formiguinha com a folha "anda" sem sair do lugar
   function animateAnt() {
-    const cv = el().querySelector('canvas.who-ant');
-    if (cv && $('menu').classList.contains('menu-on')) {
+    const canvases=[];
+    const main=el().querySelector('canvas.who-ant');
+    const profile=$('modal').hidden?null:$('sheet').querySelector('canvas.account-ant');
+    if(main&&$('menu').classList.contains('menu-on'))canvases.push(main);
+    if(profile)canvases.push(profile);
+    for(const cv of canvases){
       const g = cv.getContext('2d'), now = performance.now() / 1000;
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       // A passada avança quando a pata está no ar e recua quando toca o chão.
