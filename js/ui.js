@@ -2107,7 +2107,7 @@ async function afterAccountChange(msg) {
   if (S.mode === 'play') goMenu(); else MENU.show();
 }
 // A mesma operária do jogo, sem carga, no lugar do pictograma de usuário.
-const accountUserAnt=()=>'<canvas class="account-user-ant" width="96" height="64" aria-hidden="true"></canvas>';
+const accountUserAnt=(leaf=false)=>`<canvas class="account-user-ant${leaf?' carries-leaf':''}" width="96" height="64" aria-hidden="true"></canvas>`;
 function openAccount(tab) {
   if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
   if (CLOUD.loggedIn && !tab) return openAccountInfo();
@@ -2115,13 +2115,13 @@ function openAccount(tab) {
   const tabs = `<div class="tabs"><button data-t="login" class="${tab === 'login' ? 'on' : ''}">${mi('login')}<span>Entrar</span></button><button data-t="signup" class="${tab === 'signup' ? 'on' : ''}">${accountUserAnt()}<span>Criar conta</span></button></div>`;
   let body = '';
   if (tab === 'login') body = `
-    <label class="field"><span class="account-field-title">${accountUserAnt()} Usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
+    <label class="field"><span class="account-field-title">${accountUserAnt(true)} Usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="current-password"></label>
     <p class="form-msg" id="accMsg"></p>
     <div class="actions"><button class="primary" id="fGo">${mi('login')}<span>Entrar</span></button></div>
     <div class="row-actions"><button class="link" id="fForgot">${mi('key')}<span>Esqueci minha senha</span></button></div>`;
   else if (tab === 'signup') body = `
-    <label class="field"><span class="account-field-title">${accountUserAnt()} Escolha um usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="um @ sem espaços (letras, números, . _ -)"></label>
+    <label class="field"><span class="account-field-title">${accountUserAnt(true)} Escolha um usuário</span><input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="um @ sem espaços (letras, números, . _ -)"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Repita a senha</span><input id="fPass2" type="password" autocomplete="new-password"></label>
     <label class="field"><span class="account-field-title">${mi('mail')} E-mail para recuperar a senha</span> <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="seu e-mail"></label>
@@ -2130,7 +2130,7 @@ function openAccount(tab) {
     <div class="actions"><button class="primary" id="fGo">${accountUserAnt()}<span>Criar conta</span></button></div>`;
   else body = `
     <p class="account-sync">Digite seu usuário. Se houver um e-mail cadastrado, enviamos um código de 6 números.</p>
-    <label class="field"><span class="account-field-title">${accountUserAnt()} Usuário</span><input id="fUser" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
+    <label class="field"><span class="account-field-title">${accountUserAnt(true)} Usuário</span><input id="fUser" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <div class="actions"><button id="fSend">${mi('send')}<span>Enviar código</span></button></div>
     <label class="field"><span class="account-field-title">${mi('code')} Código recebido</span><input id="fCode" inputmode="numeric" maxlength="6"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Nova senha</span><input id="fPass" type="password" autocomplete="new-password"></label>
