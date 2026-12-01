@@ -1490,7 +1490,7 @@ function spawnBird() {
   const foragers = ants.filter(a => onSurface(a));
   if (foragers.length < 3) return;
   const tgt = pick(foragers), dir = Math.random() < 0.5 ? 1 : -1;
-  birds.push({ x: tgt.x - dir * 500, y: -120, dir, state: 'fly', tx: tgt.x - dir * 18, t: 0, pecks: 0 });
+  birds.push({ x: tgt.x - dir * 500, y: -120, dir, state: 'fly', tx: clamp(tgt.x-dir*birdBeakOffset({}),CS,WW-CS), t: 0, pecks: 0 });
   toast('Um bem-te-vi está caçando formigas! Toque nele para espantar.', 'alert', 5,birds[birds.length-1]);
   sfx('bird');
   unlockFact('passaro');
@@ -1502,7 +1502,7 @@ function updateBirds(dt) {
       b.x += b.dir * 170 * dt; b.y += Math.sin(b.t * 3) * 12 * dt;
       if (!b.dropped && (b.x - b.tx) * b.dir >= 0) {
         b.dropped = true; sfx('bird');
-        const f = addFx('dropping', b.x, b.y - 8, 12); f.gy = world.top[b.sx] * CS - 1; f.sx = b.sx; f.vy = 0;
+        const f = addFx('dropping', b.x, b.y - 8*birdDrawScale(b), 12); f.gy = world.top[b.sx] * CS - 1; f.sx = b.sx; f.vy = 0;
       }
       if (Math.abs(b.x - b.tx) > 1100 && b.dropped) b.gone = true;
       continue;
@@ -1516,12 +1516,12 @@ function updateBirds(dt) {
       if (b.state === 'land' && b.t > 1.2) { b.state = 'peck'; b.t = 0; }
       if (b.state === 'peck' && b.t > 0.9) {
         b.t = 0; b.pecks++;
-        const beak = b.x + b.dir * 22;
+        const beak = b.x + b.dir * birdBeakOffset(b);
         const prey = ants.find(a => a.caste !== 'queen' && onSurface(a) && Math.abs(a.x - beak) < 22);
         if (prey) { prey.dead = true; prey.cause = 'pássaro'; addFx('splat', prey.x, prey.y, 2); }
         else { // anda até outra formiga
-          const near2 = ants.filter(a => onSurface(a) && Math.abs(a.x - b.x) < 160);
-          if (near2.length) { const tg = pick(near2); b.x += clamp(tg.x - b.dir * 20 - b.x, -30, 30); b.dir = tg.x > b.x ? 1 : -1; }
+          const near2 = ants.filter(a => onSurface(a) && Math.abs(a.x - beak) < 160);
+          if (near2.length) { const tg=pick(near2);b.dir=tg.x>b.x?1:-1;b.x=clamp(b.x+clamp(tg.x-b.dir*birdBeakOffset(b)-b.x,-30,30),CS,WW-CS); }
         }
         if (Math.random() < 0.25) sfx('bird');
         if (b.pecks > 6) leaveBird(b);
@@ -1545,7 +1545,7 @@ function spawnSeedBird() {
   const dir = Math.random() < 0.5 ? 1 : -1;
   birds.push({ kind: 'sabia', x: x * CS - dir * 900, y: SURF * CS - rr(150, 220), dir, state: 'pass', t: 0, tx: x * CS + CS / 2, dropped: false, sx: x });
 }
-function leaveBird(b) { b.state = 'leave'; b.t = 0; for (let k = 0; k < 6; k++) addFx('feather', b.x + rr(-10, 10), b.y - 12 + rr(-6, 6)); }
+function leaveBird(b) { b.state = 'leave'; b.t = 0; for (let k = 0; k < 6; k++) addFx('feather', b.x + rr(-8,8)*birdDrawScale(b), b.y + (-12+rr(-6,6))*birdDrawScale(b)); }
 
 // ---------- fungo ----------
 let fungusSnapshot=null;
