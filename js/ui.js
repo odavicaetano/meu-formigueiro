@@ -311,7 +311,7 @@ function loadGame(str) {
     for(const row of (Array.isArray(data.invaders)?data.invaders:[]).slice(0,200)){if(!Array.isArray(row)||!Number.isInteger(row[0])||!Number.isFinite(row[1])||row[1]<=0)continue;const i=mapI(row[0]);if(i<0||i>=NCELL||!world.walk[i])continue;const a=newAnt('med',cx(i)*CS+CS/2,antFloorY(i));a.caste='army';a.s=1.3;a.hp=Math.min(2.2,row[1]);a.spd=30;a.ci=i;a.state=row[2]==='flee'?'flee':'in';a.job='raid';a.carry=['egg','larva','pupa'].includes(row[3])?row[3]:null;invaders.push(a);}
   }
   applyOfflineCombat(data);
-  fullRepaint();
+  ECO.syncVisualSeason();fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
   return true;
@@ -355,7 +355,7 @@ function skyColors(day, rain) {
   return [mixRGB(top, mixRGB(grey, top, 0.4), rain * 0.7), mixRGB(bot, grey, rain * 0.6)];
 }
 const hillTintCache = new WeakMap();
-function tintedHill(image, index, dry, shade) {
+function tintedHill(image, index, dry, shade,seasonKey='') {
   if (!dry && !shade) return image;
   let cache = hillTintCache.get(image);
   if (!cache) {
@@ -363,7 +363,7 @@ function tintedHill(image, index, dry, shade) {
     cache = {canvas,ctx:canvas.getContext('2d'),key:''};
     hillTintCache.set(image,cache);
   }
-  const key = index + ':' + dry + ':' + shade;
+  const key = index + ':' + dry + ':' + shade + ':' + seasonKey;
   if (key !== cache.key) {
     const g = cache.ctx, w = image.width, h = image.height;
     g.globalCompositeOperation = 'source-over';
@@ -413,6 +413,7 @@ function drawSky(day, rain) {
   ECO.drawSky(g, groundS, day);
   // colinas com paralaxe
   const hsc = clamp(sc * 0.7 + 0.3, 0.6, 1.6);
+  const season=ECO.seasonInfo();
   ART.hills.forEach((h, k) => {
     const par = k === 0 ? 0.15 : 0.35, w = h.width * hsc, hh = h.height * hsc;
     // Fase da paralaxe em unidades da imagem, ancorada no centro da tela: o zoom
@@ -424,10 +425,11 @@ function drawSky(day, rain) {
     // A área transparente acima das copas nunca deve produzir uma faixa no céu.
     const dry = ECO_VIS.dry > .05 ? Math.round(ECO_VIS.dry * 40)/40 * (k === 0 ? .16 : .24) : 0;
     const shade = Math.round((1 - day) * 40)/40 * .65 * .55;
-    const layer = tintedHill(h, k, dry, shade);
+    const seasonal=seasonalHill(k,season);
+    const layer = tintedHill(seasonal, k, dry, shade,season.idx+':'+Math.round(season.blend*40));
     g.globalAlpha = 1;
     for (let x = ox; x < SW; x += w) g.drawImage(layer, x, y, w, hh);
-    const base = k === 0 ? [150,172,158] : [104,136,84];
+    const bases=ART.hillBases[k],base=mixRGB(bases[season.idx],bases[(season.idx+1)%4],season.blend);
     g.fillStyle = rgb(mixRGB(mixRGB(base,[176,150,82],dry),[20,26,50],shade));
     g.fillRect(0, y + hh - 2, SW, SH);
   });
@@ -451,6 +453,7 @@ function getRestZzzSprite(){
 }
 function render(dt) {
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
+  ECO.syncVisualSeason();
   drawEnvironmentalMarkers(t);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.imageSmoothingEnabled = true;
@@ -525,7 +528,11 @@ function render(dt) {
     const h=flying?a.h:Math.cos(a.h)<0?Math.PI:0;
     if(a.state==='pupa')drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);
     else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
-    else if(!flying)drawAntRotated(a,type,sc,h,Math.cos(h)<0,a.s);
+    else if(!flying){
+      const q=visualYaw(a,Math.cos(a.h),t),pose=Math.round(q/Math.PI*8);
+      ctx.translate(a.x,a.y);ctx.scale(a.s,a.s);
+      drawAntTurnFrame(ctx,type,pose,null,null,antVisualGait(a),antLegsActive(a));
+    }
     else drawAnt(ctx,a.x,a.y,h,a.s,antVisualGait(a),antLegsActive(a),null,type,t+a.id,{wings:true,flying});
     ctx.restore();
   }
