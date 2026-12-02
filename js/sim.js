@@ -2143,7 +2143,7 @@ function updateEvents(dt) {
     for(const s of colony.sprouts)if(s.collectRequested&&!s.done&&colony.time>=(s.readyAt||0))collectLandedSeed(s);
     for (const s of colony.sprouts) if (colony.time >= s.at && !s.done) {
       s.done = true;
-      if (plants.length < plantCapacity() && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
+      if (plants.length < plantCapacity() && validPlantGround(s.x) && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
         plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
