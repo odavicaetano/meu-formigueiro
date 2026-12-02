@@ -1590,9 +1590,9 @@ const ECO = (() => {
   }
   function entityAt(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
-    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.35:1.6)) return s; }
-    for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
-    for (const s of swarms) if (!s.leaving&&Math.abs(s.x-x)<r+30&&Math.abs(swarmY(s)-y)<r+18)return s;
+    for (const s of spiders) { if(s.gone||s.state==='leave')continue;const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.35:1.6)) return s; }
+    for (const p of pits) if (!p.gone&&Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
+    for (const s of swarms) if (!s.gone&&!s.leaving&&Math.abs(s.x-x)<r+30&&Math.abs(swarmY(s)-y)<r+18)return s;
     for (const h of hoppers) {if(h.gone||h.leaving)continue;const s=hopperDrawScale(h.kind);if(((h.x-x)/(11*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
     for (const b of branches) if (branchHit(b, x, y, Math.min(r,8))) return b;
     return null;
@@ -1751,11 +1751,11 @@ const ECO = (() => {
   };
 
   // Modo lupa: consulta pura; não chama hit(), não altera marcação ou comportamento.
-  function observeAt(w,tol){
+  function observeAt(w,tol,includePlants=true){
     let best=null,bd=Infinity;
     const offer=(obj,x,y,rx,ry=rx)=>{if(!obj||obj.gone)return;const d=Math.hypot((w.x-x)/(rx+tol),(w.y-y)/(ry+tol));if(d<=1&&d<bd){best=obj;bd=d;}};
     for(const b of butterflies)offer(b,b.x,b.y,10*FAUNA_VISUAL.borboleta,9*FAUNA_VISUAL.borboleta);
-    for(const e of butterflyBrood)offer(e,e.x,e.y,4);
+    for(const e of butterflyBrood)if(!e.gone&&plants.includes(e.p))offer(e,e.x+plantSwayDX(e.p,e.y),e.y,4);
     for(const l of ladybugs)offer(l,l.x,l.y,5*FAUNA_VISUAL.ladybug);
     for(const s of spiders){const [x,y]=spiderPos(s);offer(s,x,y,7*FAUNA_VISUAL.spider*(s.large?3.35:1.6));}
     for(const h of hoppers)offer(h,h.x,h.y-2.5*hopperDrawScale(h.kind),11*hopperDrawScale(h.kind),5*hopperDrawScale(h.kind));
@@ -1764,7 +1764,7 @@ const ECO = (() => {
     for(const w0 of worms){if(w0.state==='gone'||w0.alpha<.3)continue;offer(w0,w0.x,w0.y,4);for(const p of w0.pts||[])offer(w0,p[0],p[1],3);}
     if(best)return best;
     for(const b of branches)if(branchHit(b,w.x,w.y,Math.min(tol,5)))return b;
-    return plantAt(w,tol);
+    return includePlants?plantAt(w,tol):null;
   }
   // ---------- dicas com atalho para a divisão de tarefas ----------
   const forageHint = (target, text, icon) => ({ job: 'forage', target, text, icon });
@@ -2041,6 +2041,8 @@ const ECO = (() => {
       if(hoppers.includes(item))return {item,x:item.x,y:item.y-4*hopperDrawScale(item.kind),icon:item.kind,priority:item.feeding?3:1};
       if(spiders.includes(item)&&item.state!=='leave'){const [x,y]=spiderPos(item);return {item,x,y,icon:'spider',priority:item.large?4:3};}
       if(swarms.includes(item))return {item,x:item.x,y:swarmY(item),icon:'fly',priority:2};
+      if(branches.includes(item)&&item.state==='rest'&&item.cells.length){const cols=item.cells.map(cx);return {item,x:(Math.min(...cols)+Math.max(...cols)+1)*CS/2,y:(item.ry??restTop(item)*CS)-4+(item.fy||0),icon:'branch',priority:item.blocks?4:2};}
+      if(pits.includes(item)&&item.known)return {item,x:item.col*CS+4,y:groundAt(item.col)-4,icon:'pit',priority:3};
       if(plants.includes(item)&&aphidCount(item)){const li=aphidLeaf(item),q=li>=0?leafWorld(item,item.leaves[li]):plantBase(item);return {item,x:q.x+plantSwayDX(item,q.y),y:q.y,icon:'attention',plant:true,priority:2};}
       return null;
     },
