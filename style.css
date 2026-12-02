@@ -1515,3 +1515,15 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
   #tools::-webkit-scrollbar { display: none; }
   #tools button { min-height: 46px; gap: 1px; }
 }
+
+/* Como jogar: navegação sempre visível; só o texto rola em telas baixas */
+.sheet.wide:has(.howto) { display: flex; flex-direction: column; max-height: min(88dvh, 760px); }
+.howto { flex: 1 1 auto; min-height: 0; max-height: inherit; }
+.howto-art { flex: none; }
+.howto-art canvas { max-height: 30dvh; width: auto; max-width: 100%; margin-left: auto; margin-right: auto; }
+.howto-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.howto-nav { flex: none; border-top: 1px solid rgba(92,62,34,.1); background: var(--paper-solid); border-radius: 0 0 22px 22px; }
+.howto-nav > button { flex: none; white-space: nowrap; }
+.howto-dots { flex: 1 1 auto; justify-content: center; flex-wrap: wrap; min-width: 0; }
+@media (max-height: 560px) { .howto-art canvas { max-height: 24dvh; margin-bottom: 8px; } .howto-nav { padding: 8px 16px 10px; } .howto-tips { gap: 5px; } .howto-tips li { padding: 5px 8px; } }
+@media (max-width: 380px) { .howto-nav { gap: 6px; padding-left: 12px; padding-right: 12px; } .howto-dots { gap: 5px; } }

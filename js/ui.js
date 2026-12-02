@@ -901,13 +901,20 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
   return c;
 }
 // Formiga em qualquer ângulo (subindo nas plantas) reaproveitando os sprites de perfil.
-function drawAntRotated(a, type, sc, h, flip, scale) {
+function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
   const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
-  const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8;
-  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? a.leafCol : null, ppu, a.carry === 'morsel' ? a.morselPart : null, false);
+  const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8; if (sleeping) f = 8;
+  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? a.leafCol : null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
+}
+// Usa a direção real do deslocamento (waypoint) para não inclinar a formiga durante giros no plano.
+function antClimbsVisually(a){
+  const s=Math.abs(Math.sin(a.h));if(s<.3)return false;
+  if(world.cell[a.ci]===DUG)return true;
+  if(a.wp){const dx=a.wx-a.x,dy=a.wy-a.y;if(dx*dx+dy*dy>.01)return Math.abs(dy)>Math.abs(dx)*.45;}
+  return s>.8;
 }
 function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * antDrawScale(a,type);                       // pixels de tela por unidade da formiga
@@ -920,6 +927,8 @@ function drawAntFast(a, type, sc, leafCol) {
   const phase=active?f:8;
   if (!active) f += 8;
   const sleeping=antSleeping(a);if(sleeping)f=8;
+  // Subindo ou descendo (túneis, paredes, rampas): a cabeça aponta para onde ela anda, em 360°.
+  if(!a.turning&&antClimbsVisually(a))return drawAntRotated(a,type,sc,a.h,Math.cos(a.h)<0,undefined,sleeping);
   const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
   const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
