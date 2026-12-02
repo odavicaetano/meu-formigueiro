@@ -389,12 +389,12 @@ function repaintSurfaceStrip(x0,y0,x1,y1){
   for(let i=0;i<solid.length;i++)solid[i]=isSolidT(world.cell[i])?1:0;
   const rim=surfaceOpeningRim(inside,solid);
   // Calculado por coluna de pixels, sem degraus na transição entre células.
-  const lip=new Float32Array(w).fill(-1);
+  const lip=new Float32Array(w).fill(-1),lipWeight=new Float32Array(w);
   for(let x=x0;x<x1;x++){
-    const u=clamp(x/CS-.5,0,GW-1),a=Math.floor(u),b=Math.min(a+1,GW-1),t=u-a;
-    if(rim[a]>=0&&rim[b]>=0)lip[x-x0]=lerp(rim[a],rim[b],smooth(t));
-    else if(rim[a]>=0&&t<.5)lip[x-x0]=rim[a];
-    else if(rim[b]>=0&&t>=.5)lip[x-x0]=rim[b];
+    const u=clamp(x/CS-.5,0,GW-1),a=Math.floor(u),b=Math.min(a+1,GW-1),t=smooth(u-a);
+    if(rim[a]>=0&&rim[b]>=0){lip[x-x0]=lerp(rim[a],rim[b],t);lipWeight[x-x0]=1;}
+    else if(rim[a]>=0){lip[x-x0]=rim[a];lipWeight[x-x0]=1-t;}
+    else if(rim[b]>=0){lip[x-x0]=rim[b];lipWeight[x-x0]=t;}
   }
   const g=ART.cg,src=ART.sg.getImageData(x0,y0,w,h).data,out=g.getImageData(x0,y0,w,h),d=out.data;
   if(!ART.interPixels)ART.interPixels=ART.ig.getImageData(0,0,512,512).data;
@@ -414,7 +414,7 @@ function repaintSurfaceStrip(x0,y0,x1,y1){
       const sa=clamp((sp-.38+noise)*4,0,1);
       const coverage=clamp((sp+dp-.38+noise)*4,0,1);
       const edge=lip[x-x0];
-      const mouth=edge<0?1:smooth(clamp((y-edge+CS*.18+organic*CS)/(CS*.48),0,1));
+      const mouth=edge<0?1:lerp(1,smooth(clamp((y-edge+CS*.18+organic*CS)/(CS*.62),0,1)),lipWeight[x-x0]);
       const da=Math.max(0,coverage-sa)*mouth;
       const alpha=sa+da,off=((y-y0)*w+x-x0)*4,ti=((y&511)*512+(x&511))*4;
       const base=y<naturalGroundSmooth(x)?MOUND_RGB:soilColorAt(y-SURF*CS);
