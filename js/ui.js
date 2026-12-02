@@ -240,6 +240,7 @@ function saveGame() {
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
 function loadGame(str) {
+  if(typeof COLONY_CARE!=='undefined')COLONY_CARE.stopClean(false);
   ensureGameArt();
   let data; try { data = JSON.parse(str); } catch (e) { return false; }
   if (!data || data.v !== 4) return false;
@@ -812,6 +813,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
     if(v)return {item,x:v.x,y:v.y-2,icon:'invader',priority:4};
     if(item===colony.raid){const i=surfCell(item.side);return {item,x:cx(i)*CS+CS/2,y:antFloorY(i),icon:'invader',priority:4};}
   }
+  if(item.cleanEvent){const p=COLONY_CARE.cleanMarker(item.eventCell);return p?{item,...p,icon:'dig'}:null;}
   if(item.eventCell!=null){const i=item.eventCell;if(i<0||i>=NCELL||world.cell[i]!==DUG||(item.icon==='fungus'&&world.infect[i]<=0))return null;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
   if(worms.includes(item)&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
   const live=ECO.focusMarker(item);if(live)return live;
@@ -1206,6 +1208,7 @@ const pointers = new Map();
 let gesture = null;
 canvas.addEventListener('pointerdown', e => {
   audioInit();
+  if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,'down'))return;
   if (S.mode === 'menu') { titleTap(e.clientX, e.clientY); return; }
   S.eventCamera=null;clearEventFocus();
   canvas.setPointerCapture(e.pointerId);
@@ -1221,6 +1224,7 @@ canvas.addEventListener('pointerdown', e => {
   if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y, e.pointerType); S.lastPaint = w; }
 });
 canvas.addEventListener('pointermove', e => {
+  if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,'move'))return;
   const w = toWorld(e.clientX, e.clientY);
   S.hover = e.pointerType === 'mouse' ? w : null;
   S.mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
@@ -1251,6 +1255,7 @@ canvas.addEventListener('pointermove', e => {
   }
 });
 function endPointer(e) {
+  if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,e.type==='pointerup'?'up':'cancel'))return;
   const p = pointers.get(e.pointerId); if (!p) return;
   pointers.delete(e.pointerId);
   if (pointers.size < 2) gesture = null;
@@ -1285,7 +1290,7 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
-  e.preventDefault(); if (S.mode !== 'play') return;
+  e.preventDefault(); if (S.mode !== 'play'||COLONY_CARE.isCleaning()) return;
   resetHandTaps();S.eventCamera=null;S.eventFocus=null;
   const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
   zoomTo((S.zoomTarget || cam.z) * Math.exp(-clamp(dy, -240, 240) * 0.0011), e.clientX, e.clientY);
@@ -1308,6 +1313,7 @@ function pinchState() {
   return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.max(20, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) };
 }
 addEventListener('keydown', e => {
+  if(COLONY_CARE.isCleaning()){if(e.key==='Escape'){e.preventDefault();COLONY_CARE.stopClean(false);}return;}
   if (S.mode !== 'play' || !$('modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
   if(e.target?.closest?.('button,[role="button"],input,textarea,select'))return;
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
@@ -2474,7 +2480,7 @@ const TIP_GLYPHS={
 };
 const toastCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 // Rótulo da ação direta de cada tipo de evento
-function eventAction(t){return {label:'Ver',hit:false};}
+function eventAction(t){return {label:t?.cleanEvent?'Ajudar':'Ver',hit:false};}
 // tira do texto as instruções "toque nele/nela..." quando há um botão de ação
 function stripTouchHint(html){
   const out=html.replace(/\s*(?:Localize-a e )?[Tt]oque (?:n[ao]s?|nel[ae]s?)\b[^.!]*[.!]?/g,'').trim();
@@ -2516,7 +2522,7 @@ function pumpToasts() {
         row.querySelector('.toast-action').onclick=e=>{
           e.stopPropagation();audioInit();
           const mk=eventMarkerFor(q.target);
-          if(mk)navigateToEvent(mk);
+          if(mk){if(q.target.cleanEvent)COLONY_CARE.startClean(q.target.eventCell);else navigateToEvent(mk);}
           close();
         };
       }
@@ -3107,6 +3113,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, m
 
 let menuHideTimer = null;
 async function goMenu() {
+  COLONY_CARE.stopClean(false);
   closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {
     showLoading('Salvando seu formigueiro…');
@@ -3209,7 +3216,7 @@ function frame(now) {
         unlockFact('agricultoras', false);
       }
     }
-    updateZoom(dtR);
+    if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     else if(S.eventCamera){
@@ -3221,9 +3228,10 @@ function frame(now) {
       cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
       if(Math.hypot(cam.x-tx,cam.y-ty)<1&&(!p.z||Math.abs(cam.z-p.z)<.015))S.eventCamera=null;
     }
+    }
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
-    render(dtR);
+    render(dtR);COLONY_CARE.drawClean(dtR);
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
