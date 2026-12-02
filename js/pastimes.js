@@ -10,6 +10,7 @@ const PASTIMES=(()=>{
   };
   const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
   let root,stage,g,base,mask,layer,mode='',open=false,previousPause=false,previousFocus=null,raf=0,last=0,elapsed=0,down=false,pointer=null,prev=null,keyboard=false,ant={x:240,y:150,h:0},particles=[],pieces=[],treasures=[],count=0,soundAt=0,variant=0;
+  let source=null,initialArea=0,detachedArea=0;
   const config={
     leaf:{title:'Cortadeira',desc:'Deslize sobre a folha para recortar. Ligue dois pontos da borda ou feche um contorno para soltar um pedaço.',button:'Nova folha',unit:'fragmentos'},
     dig:{title:'Pequena escavadora',desc:'Deslize para escavar a terra e descobrir pequenas sementes, raízes e pedras escondidas.',button:'Novo terreno',unit:'descobertas'}
@@ -21,7 +22,7 @@ const PASTIMES=(()=>{
     root=document.createElement('section');root.id='pastimes';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Passatempos');
     root.innerHTML='<div class="past-shell"><header class="past-head"><button class="past-round" data-past="back" aria-label="Voltar">'+icon('back')+'</button><div><h2>Passatempos</h2><p>Um momento no seu ritmo</p></div><button class="past-round" data-past="close" aria-label="Fechar">'+icon('close')+'</button></header><div class="past-home"><p>Pequenos momentos de tranquilidade, sem pressa ou competição.</p><div class="past-grid"><button data-past="leaf" class="past-choice"><canvas data-preview="leaf" width="240" height="150" aria-hidden="true"></canvas><span><b>Cortadeira</b><small>Recorte folhas livremente</small></span>'+icon('back')+'</button><button data-past="dig" class="past-choice"><canvas data-preview="dig" width="240" height="150" aria-hidden="true"></canvas><span><b>Pequena escavadora</b><small>Descubra o que a terra esconde</small></span>'+icon('back')+'</button></div><small class="past-note">O formigueiro fica em pausa enquanto você brinca. Nenhum recurso ou progresso é alterado.</small></div><div class="past-play" hidden><p class="past-help"></p><canvas class="past-canvas" width="'+W+'" height="'+H+'" tabindex="0" aria-label="Área de jogo. Arraste para jogar ou use as setas e espaço para agir."></canvas><footer class="past-tools"><span class="past-count" role="status" aria-live="polite"></span><button data-past="reset">'+icon('reset')+'<span></span></button></footer><small class="past-note">Sem tempo limite. Use o dedo, mouse ou setas e espaço.</small></div></div>';
     document.body.appendChild(root);stage=root.querySelector('.past-canvas');g=stage.getContext('2d');
-    root.addEventListener('click',e=>{const button=e.target.closest('[data-past]');if(!button)return;const action=button.dataset.past;audioInit();sfx('click');if(action==='close')close();else if(action==='back')home();else if(action==='reset')reset();else select(action);});
+    root.addEventListener('click',e=>{const button=e.target.closest('[data-past]');if(!button)return;const action=button.dataset.past;audioInit();sfx('click');if(action==='close')close();else if(action==='back')source?close():home();else if(action==='reset')reset();else select(action);});
     stage.addEventListener('pointerdown',e=>{if(!open||!mode||pointer!==null||e.button>0)return;e.preventDefault();audioInit();pointer=e.pointerId;stage.setPointerCapture(pointer);down=true;keyboard=false;prev=point(e);stroke(prev,prev);});
     stage.addEventListener('pointermove',e=>{if(pointer!==e.pointerId||!down)return;const p=point(e);stroke(prev,p);prev=p;});
     const end=e=>{if(pointer!==e.pointerId)return;down=false;pointer=null;prev=null;if(mode==='leaf')detach();};
@@ -29,15 +30,16 @@ const PASTIMES=(()=>{
     stage.addEventListener('keydown',e=>{if(!mode)return;const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!dir&&e.code!=='Space')return;e.preventDefault();e.stopPropagation();keyboard=true;if(dir){const p={x:clamp(ant.x+dir[0]*7,0,W),y:clamp(ant.y+dir[1]*7,0,H)};if(down)stroke(ant,p);else{ant.h=Math.atan2(dir[1],dir[0]);ant.x=p.x;ant.y=p.y;}}else if(!down){audioInit();down=true;stroke(ant,ant);}});
     stage.addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();e.stopPropagation();down=false;if(mode==='leaf')detach();}});
     stage.addEventListener('blur',()=>{if(keyboard&&down){down=false;if(mode==='leaf')detach();}});
-    window.addEventListener('keydown',e=>{if(!open)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();mode?home():close();}else if(e.key==='Tab'){const a=[...root.querySelectorAll('button,canvas[tabindex]')].filter(x=>x.getClientRects().length);if(a.length&&((e.shiftKey&&document.activeElement===a[0])||(!e.shiftKey&&document.activeElement===a[a.length-1]))){e.preventDefault();a[e.shiftKey?a.length-1:0].focus();}}else if(e.target!==stage&&[' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.stopImmediatePropagation();}},true);
+    window.addEventListener('keydown',e=>{if(!open)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();source?close():mode?home():close();}else if(e.key==='Tab'){const a=[...root.querySelectorAll('button,canvas[tabindex]')].filter(x=>x.getClientRects().length);if(a.length&&((e.shiftKey&&document.activeElement===a[0])||(!e.shiftKey&&document.activeElement===a[a.length-1]))){e.preventDefault();a[e.shiftKey?a.length-1:0].focus();}}else if(e.target!==stage&&[' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.stopImmediatePropagation();}},true);
   }
   function paintLeaf(cv){
     const q=cv.getContext('2d');q.clearRect(0,0,W,H);q.save();q.translate(46,150);
-    const length=388,width=164;
-    leafShape(q,length,width,0);const grad=q.createLinearGradient(0,-115,180,110);grad.addColorStop(0,'#a4b875');grad.addColorStop(.5,'#7b9a50');grad.addColorStop(1,'#456d39');q.fillStyle=grad;q.fill();q.clip();
+    const length=388,width=source?clamp(length*source.leaf.wid*.5/Math.max(1,source.leaf.len),55,166):164;
+    const color=source?.color||'#7b9a50';
+    leafShape(q,length,width,source?1-source.hp:0);const grad=q.createLinearGradient(0,-115,180,110);grad.addColorStop(0,mixHex(color,'#fff1cd',.24));grad.addColorStop(.5,color);grad.addColorStop(1,mixHex(color,'#302a20',.32));q.fillStyle=grad;q.fill();q.clip();
     for(let i=0;i<2500;i++){q.fillStyle=rand(i,1)>.5?'rgba(235,242,183,.12)':'rgba(32,69,24,.13)';ellipse(q,rand(i,2)*length,(rand(i,3)-.5)*230,1+rand(i,4)*5,.5+rand(i,5)*2,rand(i,6)*TAU);q.fill();}
-    q.strokeStyle='rgba(219,230,155,.64)';q.lineWidth=2.2;q.beginPath();q.moveTo(0,0);q.quadraticCurveTo(length*.48,-5,length,0);q.stroke();
-    for(let i=1;i<=9;i++)for(const side of [-1,1]){const x=i*length/10;q.lineWidth=1.3;q.beginPath();q.moveTo(x,0);q.quadraticCurveTo(x+23,side*42,x+65,side*(85-Math.abs(i-5)*8));q.stroke();q.lineWidth=.7;for(let j=1;j<3;j++){q.beginPath();q.moveTo(x+j*20,side*j*24);q.lineTo(x+j*20-12,side*(j*24+16));q.stroke();}}
+    q.strokeStyle=source?.leaf.petal?'rgba(255,237,227,.30)':'rgba(233,240,186,.56)';q.lineWidth=2.2;q.beginPath();q.moveTo(0,0);q.quadraticCurveTo(length*.48,-5,length,0);q.stroke();
+    for(let i=1;i<=(source?.leaf.petal?4:9);i++)for(const side of [-1,1]){const x=i*length/10;q.lineWidth=1.3;q.beginPath();q.moveTo(x,0);q.quadraticCurveTo(x+23,side*42,x+65,side*(85-Math.abs(i-5)*8));q.stroke();q.lineWidth=.7;for(let j=1;j<3;j++){q.beginPath();q.moveTo(x+j*20,side*j*24);q.lineTo(x+j*20-12,side*(j*24+16));q.stroke();}}
     q.restore();
   }
   function soil(cv){
@@ -55,11 +57,12 @@ const PASTIMES=(()=>{
   }
   function show(){if(open)return;build();previousFocus=document.activeElement;previousPause=S.paused;if(S.mode==='play'){S.paused=true;closeQuickMenu();closeHudStat(false);}root.hidden=false;open=true;home();root.querySelector('[data-past="close"]').focus({preventScroll:true});}
   function home(){mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.querySelector('.past-home').hidden=false;root.querySelector('.past-play').hidden=true;root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('h2').textContent='Passatempos';preview();root.querySelector('[data-past="leaf"]').focus({preventScroll:true});}
-  function close(){if(!open)return;open=false;mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.hidden=true;if(S.mode==='play')S.paused=previousPause;if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});else if(S.mode==='play')$('btnMenu').focus({preventScroll:true});}
-  function select(id){if(!config[id])return;mode=id;root.querySelector('.past-home').hidden=true;root.querySelector('.past-play').hidden=false;root.querySelector('[data-past="back"]').style.visibility='visible';root.querySelector('h2').textContent=config[id].title;root.querySelector('.past-help').textContent=config[id].desc;root.querySelector('[data-past="reset"] span').textContent=config[id].button;reset();stage.focus({preventScroll:true});}
+  function close(){if(!open)return;if(source){if(mode==='leaf')detach();applyCut();source=null;}open=false;mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.hidden=true;if(S.mode==='play')S.paused=previousPause;if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});else if(S.mode==='play')$('btnMenu').focus({preventScroll:true});}
+  function cut(plant,leaf){if(open||S.mode!=='play'||!ECO.cuttableLeaf(plant,leaf))return;build();source={plant,leaf,hp:leaf.hp,color:plantLeafDisplayColor(leaf)};previousFocus=document.activeElement;previousPause=S.paused;S.paused=true;closeQuickMenu();closeHudStat(false);root.hidden=false;open=true;select('leaf');root.querySelector('h2').textContent=leaf.petal?'Recortar pétala':'Recortar folha';root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('[data-past="reset"]').hidden=true;root.querySelector('.past-play .past-note').textContent='Ao sair, os fragmentos separados ficam no terreno para as formigas recolherem.';}
+  function select(id){if(!config[id])return;mode=id;root.querySelector('.past-home').hidden=true;root.querySelector('.past-play').hidden=false;root.querySelector('[data-past="back"]').style.visibility='visible';root.querySelector('h2').textContent=config[id].title;root.querySelector('.past-help').textContent=config[id].desc;root.querySelector('[data-past="reset"]').hidden=!!source;root.querySelector('[data-past="reset"] span').textContent=config[id].button;root.querySelector('.past-play .past-note').textContent='Sem tempo limite. Use o dedo, mouse ou setas e espaço.';reset();stage.focus({preventScroll:true});}
   function reset(){
-    down=false;pointer=null;prev=null;count=0;elapsed=0;variant++;particles=[];pieces=[];treasures=[];base=canvas();mask=canvas();layer=canvas();ant={x:mode==='leaf'?100:240,y:mode==='leaf'?150:80,h:0};
-    const q=mask.getContext('2d',{willReadFrequently:true});if(mode==='leaf'){paintLeaf(base);q.drawImage(base,0,0);}else{soil(base);q.fillRect(0,0,W,H);for(let i=0;i<12;i++)treasures.push({x:34+rand(i,40)*(W-68),y:35+rand(i,41)*(H-70),kind:i%3,found:false});}
+    down=false;pointer=null;prev=null;count=0;elapsed=0;initialArea=0;detachedArea=0;variant++;particles=[];pieces=[];treasures=[];base=canvas();mask=canvas();layer=canvas();ant={x:mode==='leaf'?100:240,y:mode==='leaf'?150:80,h:0};
+    const q=mask.getContext('2d',{willReadFrequently:true});if(mode==='leaf'){paintLeaf(base);q.drawImage(base,0,0);if(source){const d=q.getImageData(0,0,W,H).data;for(let i=3;i<d.length;i+=4)if(d[i]>=100)initialArea++;}}else{soil(base);q.fillRect(0,0,W,H);for(let i=0;i<12;i++)treasures.push({x:34+rand(i,40)*(W-68),y:35+rand(i,41)*(H-70),kind:i%3,found:false});}
     updateCount();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick);
   }
   function updateCount(){root.querySelector('.past-count').textContent=count+' '+config[mode].unit;}
@@ -89,7 +92,28 @@ const PASTIMES=(()=>{
     for(let i=0;i<labels.length;i++)if(selected.has(labels[i])){fi.data[i*4+3]=255;d[i*4+3]=0;}
     fq.putImageData(fi,0,0);fq.globalCompositeOperation='source-in';fq.drawImage(base,0,0);fq.globalCompositeOperation='source-over';q.putImageData(img,0,0);
     if(!reduce())pieces.push({cv:fragment,t:0,dx:rr(-18,18)});if(pieces.length>6)pieces.shift();
-    count+=selected.size;updateCount();
+    count+=selected.size;for(const i of selected)detachedArea+=sizes[i];updateCount();
+  }
+  function cutYield(hp,fraction){
+    if(!Number.isFinite(hp)||hp<=.05||fraction<.07)return {units:0,loss:0};
+    // A carga é proporcional à área e nunca multiplicada pela quantidade de cortes.
+    const loss=Math.min(hp,Math.max(.34,hp*clamp(fraction,0,1))),units=Math.max(1,Math.min(3,Math.floor((loss+.001)/.34)));
+    return {units,loss};
+  }
+  function applyCut(){
+    const {plant,leaf,color,hp}=source;
+    if(!ECO.cuttableLeaf(plant,leaf)||!initialArea)return;
+    const {units,loss}=cutYield(Math.min(hp,leaf.hp),detachedArea/initialArea);
+    if(!units)return;
+    // Only a real, reachable surface pile is created. The regular foragers collect it.
+    const x=clamp(Math.round(plant.x),1,GW-2);
+    const col=[x,x-1,x+1,x-2,x+2].find(j=>j>0&&j<GW-1&&world.walk[surfCell(j)]);
+    if(col===undefined)return;
+    leaf.hp=Math.max(0,leaf.hp-loss);if(leaf.hp<=.05)leaf.hp=0;
+    leaf.regrow=rr(DAY*.25,DAY*.5);
+    const p={x:col,n:units,col:color,...(leaf.petal?{kind:'petala'}:{})};
+    piles.push(p);prioritizeFood(p);saveSoon();
+    sfx('leaf');
   }
   function drawTreasure(o){
     g.save();g.translate(o.x,o.y);if(o.kind===0){g.fillStyle='#c8b99c';ellipse(g,0,0,7,4,-.4);g.fill();g.fillStyle='#f0dec0';ellipse(g,-2,-1,3,1.2,-.4);g.fill();}
@@ -103,10 +127,10 @@ const PASTIMES=(()=>{
     const l=layer.getContext('2d');l.globalCompositeOperation='source-over';l.clearRect(0,0,W,H);l.drawImage(base,0,0);l.globalCompositeOperation='destination-in';l.drawImage(mask,0,0);l.globalCompositeOperation='source-over';
     g.drawImage(layer,0,0);
     for(const p of pieces){p.t+=dt;g.save();g.globalAlpha=Math.max(0,1-p.t/1.5);g.drawImage(p.cv,p.dx*p.t,30*p.t+100*p.t*p.t);g.restore();}pieces=pieces.filter(p=>p.t<1.5);
-    for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*65;g.save();g.globalAlpha=Math.max(0,p.life);g.fillStyle=mode==='leaf'?'#718a49':'#c2976a';ellipse(g,p.x,p.y,p.s,p.s*.7);g.fill();g.restore();}particles=particles.filter(p=>p.life>0);
+    for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*65;g.save();g.globalAlpha=Math.max(0,p.life);g.fillStyle=mode==='leaf'?(source?.color||'#718a49'):'#c2976a';ellipse(g,p.x,p.y,p.s,p.s*.7);g.fill();g.restore();}particles=particles.filter(p=>p.life>0);
     drawAnt(g,ant.x,ant.y,ant.h,2.05,elapsed*9,down&&!reduce(),null,'worker',reduce()?0:elapsed,{tap:down,chew:down});
     if(down){g.save();g.strokeStyle='rgba(255,232,164,.85)';g.lineWidth=1.25;g.setLineDash([3,3]);g.beginPath();g.arc(ant.x,ant.y,mode==='leaf'?9:12,0,TAU);g.stroke();g.restore();}
     raf=requestAnimationFrame(tick);
   }
-  return {open:show,close,components};
+  return {open:show,cut,close,components,cutYield};
 })();
