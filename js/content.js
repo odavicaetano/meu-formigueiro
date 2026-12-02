@@ -484,3 +484,20 @@ GOALS.push(
   ec('social_inspect','Jardineiras observadoras','Vida social','Complete 5 inspeções do jardim',5,metric('gardenInspections'),'inspeções','inspecao_fungo'),
   ec('social_experience','Mestras do ofício','Vida social','Alcance experiência 20 em 5 especializações individuais',5,metric('experiencedWorkers'),'especializações','experiencia_individual')
 );
+
+Object.assign(FACTS,{
+  cuidado_corte:{cat:'Comportamento',t:'Pequenas cortadeiras',d:'As cortadeiras recortam material vegetal com as mandíbulas e o transportam ao ninho. No jogo, você pode ajudar sem multiplicar o alimento.'},
+  cuidado_cria:{cat:'Comportamento',t:'Cuidando das próximas gerações',d:'Operárias limpam e protegem ovos e pupas e alimentam larvas. A ajuda manual é uma representação simplificada, sem substituir o desenvolvimento natural.'},
+  cuidado_limpeza:{cat:'Arquitetura',t:'Organização dos resíduos',d:'As saúvas separam resíduos do jardim e da cria. No simulador, o cuidado manual encaminha resíduos reais a uma lixeira disponível.'},
+  cuidado_substrato:{cat:'Cultivo',t:'Preparando o alimento do fungo',d:'Jardineiras fragmentam e preparam material vegetal para o fungo simbionte. A ajuda manual acelera moderadamente um lote existente.'}
+});
+const manualBitCount=v=>{let n=0;for(let i=0;i<6;i++)n+=Number((v&(1<<i))!==0);return n;};
+GOALS.push(
+  ec('manual_first','Pequena ajuda','Cuidados com a colônia','Conclua o primeiro cuidado manual',1,metric('manualCare'),'cuidado'),
+  ec('manual_cut10','Mãos de cortadeira','Cuidados com a colônia','Recorte 10 folhas ou pétalas',10,metric('manualCuts'),'cortes','cuidado_corte'),
+  ec('manual_colors','Arco-íris vegetal','Cuidados com a colônia','Recorte material vegetal de 4 grupos de cores',4,()=>manualBitCount(achievementMetric('manualColors')),'cores'),
+  ec('manual_brood10','Cuidando do futuro','Cuidados com a colônia','Conclua 10 cuidados com as crias',10,metric('manualBrood'),'cuidados','cuidado_cria'),
+  ec('manual_clean5','Lar bem cuidado','Cuidados com a colônia','Encaminhe 5 unidades de resíduos para lixeiras',5,metric('manualClean'),'unidades','cuidado_limpeza'),
+  ec('manual_garden10','Cultivando a vida','Cuidados com a colônia','Ajude a preparar 10 lotes de substrato',10,metric('manualGarden'),'lotes','cuidado_substrato'),
+  ec('manual_all','Parte da colônia','Cuidados com a colônia','Experimente os quatro tipos de cuidado',4,()=>manualBitCount(achievementMetric('manualKinds')),'atividades')
+);
