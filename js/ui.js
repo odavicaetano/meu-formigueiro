@@ -1052,29 +1052,43 @@ function drawFungus(V, t) {
     ctx.drawImage(set[k],x-w*.5+(hash1(i*13)-.5)*2,y-h*.55+(hash1(i*31)-.5)*2,w,h);
   }
 }
+function substrateSeed(art,fallback){return Number.isFinite(art?.[3])?art[3]:hash1(fallback);}
+function substratePosition(i,seed){
+  const n=Math.floor(seed*1e8);
+  return {x:cx(i)*CS+CS/2+(hash1(n+17)-.5)*5.4,y:cy(i)*CS+CS/2-3.7+(hash1(n+31)-.5)*2.6};
+}
+function substrateCell(cells,seed){return cells[Math.floor(hash1(Math.floor(seed*1e8)+51)*cells.length)%cells.length];}
+function gardenSubstrateLayout(){
+  const cells=world.stats.gardenCells,items=[];if(!cells.length)return items;
+  for(const b of colony.leafCulture||[]){
+    const art=b.slice(4,9),seed=substrateSeed(art,Math.floor(b[0]*1000)+17);
+    const i=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:substrateCell(cells,seed);
+    items.push({i,seed,amount:b[1],ready:b[0]<=colony.time,art,kind:'leaf',ref:b});
+  }
+  const n=Math.min(Math.floor(colony.leaves||0),26);
+  for(let k=0;k<n;k++){const art=colony.leafStockArt?.[k],seed=substrateSeed(art,k*7919+77),i=substrateCell(cells,seed);items.push({i,seed,amount:2.4,ready:false,art,kind:'stock',ref:k});}
+  // Fixed ordering by persistent seed rather than mutable array index.
+  return items.sort((a,b)=>a.i-b.i||a.seed-b.seed);
+}
 function drawRoomStuff(t,V) {
   // Substrato verde visível sobre o fungo, no ponto real de entrega.
-  const g=world.stats.gardenCells,batches=colony.leafCulture||[];
-  const drawSubstrate=(i,k,amount,ready,art)=>{
+  const drawSubstrate=({i,seed,amount,ready,art})=>{
     if(!Number.isInteger(i)||world.room[i]!==ROOM_GARDEN||world.cell[i]!==DUG)return;
-    const seed=Number.isFinite(art?.[3])?art[3]:hash1(k+i*13),kind=art?.[2]||'leaf';
-    const x=cx(i)*CS+CS/2+(seed-.5)*3,y=cy(i)*CS+CS/2-2.2-Math.min(3,(world.fungus[i]||0)*3);
+    const kind=art?.[2]||'leaf';
+    const {x,y}=substratePosition(i,seed);
     if(x<V.x0-16||x>V.x1+16||y<V.y0-16||y>V.y1+16)return;
     const original=Number.isFinite(art?.[1])?clamp(art[1],.7,2):1.15;
     const remain=clamp(amount/2.4,.02,1),size=original*Math.sqrt(remain);
     const col=typeof art?.[0]==='string'?art[0]:kind==='petal'?'#e98aa0':'#6f9a3c';
-    ctx.save();ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
+    ctx.save();ctx.globalAlpha=1;ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
     if(kind==='leaf'||kind==='petal'){
-      ctx.translate(-5.25,0);drawLeafFragment(ctx,col || (kind==='petal'?'#e98aa0':seasonalLeafColor('#6f9a3c',i*13+k)));
-      if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+k)-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
+      ctx.translate(-5.25,0);drawLeafFragment(ctx,col);
+      if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+Math.floor(seed*1e8))-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
     }else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
   };
-  if(g.length){
-    for(let k=0;k<batches.length;k++){const b=batches[k],i=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length];drawSubstrate(i,k,b[1],b[0]<=colony.time,b.slice(4,9));}
-    const n=Math.min(Math.floor(colony.leaves||0),26);for(let k=0;k<n;k++)drawSubstrate(g[(k*7)%g.length],k+64,2.4,false,colony.leafStockArt?.[k]);
-  }
+  for(const item of gardenSubstrateLayout())drawSubstrate(item);
   for (const i of world.stats.trashCells.concat(world.stats.looseTrashCells||[])) {
     const n = world.junk[i]; if (!n) continue;
     const x0=cx(i)*CS,y0=cy(i)*CS;if(x0<V.x0-CS||x0>V.x1||y0<V.y0-CS||y0>V.y1)continue;
@@ -2258,9 +2272,8 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   if(!excludeBrood)for(const b of brood)if(!b.dead&&!b.carried)offer({kind:'brood',ref:b,i:b.ci},b.x,b.y,3);
   if(!excludeBrood)for(const a of reproductives)if(a.state==='pupa')offer({kind:'reproPupa',ref:a,i:a.ci},a.x,a.y,4);
   if(broodOnly)return best;
-  const g=world.stats.gardenCells,q=colony.leafCulture||[];
-  for(let k=0;k<q.length&&g.length;k++){const b=q[k],j=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:g[k%g.length],seed=Number.isFinite(b[7])?b[7]:hash1(k+j*13);offer({kind:'leaf',ref:b,i:j},cx(j)*CS+CS/2+(seed-.5)*3,cy(j)*CS+CS/2-2.2-Math.min(3,(world.fungus[j]||0)*3),3);}
-  for(let k=0;k<Math.min(Math.floor(colony.leaves||0),26)&&g.length;k++){const j=g[k*7%g.length],art=colony.leafStockArt?.[k],seed=Number.isFinite(art?.[3])?art[3]:hash1(k+64+j*13);offer({kind:'stock',ref:k,i:j},cx(j)*CS+CS/2+(seed-.5)*3,cy(j)*CS+CS/2-2.2-Math.min(3,(world.fungus[j]||0)*3),3);}
+  for(const item of gardenSubstrateLayout()){const {x,y}=substratePosition(item.i,item.seed);offer({kind:item.kind,ref:item.ref,i:item.i},x,y,3);}
+  if(world.water[i]>.12&&(!best||best.d>3))return {kind:'water',i,d:3};
   if(best&&best.d<=Math.max(4,tol*.65))return best;
   if(world.junk[i]>0)return {kind:'junk',i,d:Math.min(best?.d??Infinity,5)};
   if(world.fungus[i]>=.04)return ['leaf','stock'].includes(best?.kind)&&best.d<7?best:{kind:'fungus',i,d:Math.min(best?.d??Infinity,5)};
@@ -2360,7 +2373,10 @@ function refreshNestInspect(){
   if(m.dataset.signature!==signature){m.dataset.signature=signature;m.innerHTML=d.metrics.map(([label,value,color])=>'<div class="inspect-meter meter-'+color+'"><div class="inspect-meter-label">'+inspectIcon(color)+'<span>'+esc(label)+'</span><b></b></div><div class="inspect-track" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100"><span></span></div></div>').join('');}
   d.metrics.forEach(([label,value],i)=>{const n=m.children[i],v=Math.round(clamp(Number(value)||0,0,100));n.querySelector('b').textContent=v+'%';const bar=n.querySelector('.inspect-track');bar.setAttribute('aria-valuenow',v);bar.firstElementChild.style.width=v+'%';});
   drawNestPortrait(el.querySelector('canvas'),d);
-  const care=COLONY_CARE.action(nestInspect);let careBtn=el.querySelector('.inspect-care-action');
+  const care=COLONY_CARE.action(nestInspect);let drain=el.querySelector('.inspect-drain-action');
+  const waterAction=nestInspect?.kind!=='water'&&COLONY_CARE.action({kind:'water',i:nestInspect?.i});
+  if(waterAction){if(!drain){drain=document.createElement('button');drain.className='inspect-plant-action inspect-drain-action';drain.innerHTML=svg('water')+'<span>Retirar água</span>';node('desc').after(drain);}drain.onclick=()=>{hideInspect();COLONY_CARE.open(waterAction);};}else drain?.remove();
+  let careBtn=el.querySelector('.inspect-care-action');
   if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';node('desc').after(careBtn);}careBtn.textContent=care.label;careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
   else careBtn?.remove();
   const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
@@ -2370,7 +2386,7 @@ function refreshNestInspect(){
     if(!cut){cut=document.createElement('button');cut.className='inspect-plant-action inspect-cut-action';cut.innerHTML=eventGlyph('leaf')+'<span>Recortar '+(d.cutLeaf.petal?'pétala':'folha')+'</span>';node('desc').after(cut);}
     cut.onclick=()=>{const p=d.plant,L=d.cutLeaf;if(ECO.cuttableLeaf(p,L)){hideInspect();PASTIMES.cut(p,L);}};
   }else cut?.remove();
-  let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action)');if(d.plant&&(!d.cutLeaf||ECO.attractionInfo(d.plant).count)){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
+  let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action):not(.inspect-drain-action)');if(d.plant&&(!d.cutLeaf||ECO.attractionInfo(d.plant).count)){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
 }
 function showInspect(a) {
   nestInspect=null;
@@ -2465,7 +2481,7 @@ function stripTouchHint(html){
   return out||html;
 }
 function eventToastIcon(kind,iconKey){
-  if(['leaf','egg','dig','fungus'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
+  if(['leaf','egg','dig','fungus','water'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';
