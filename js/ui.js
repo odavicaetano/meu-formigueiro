@@ -354,14 +354,14 @@ function skyColors(day, rain) {
   const grey = [150, 156, 160];
   return [mixRGB(top, mixRGB(grey, top, 0.4), rain * 0.7), mixRGB(bot, grey, rain * 0.6)];
 }
-const hillTintCache = new WeakMap();
+const hillTintCache = [];
 function tintedHill(image, index, dry, shade,seasonKey='') {
   if (!dry && !shade) return image;
-  let cache = hillTintCache.get(image);
+  let cache = hillTintCache[index];
   if (!cache) {
     const canvas = makeCanvas(image.width,image.height);
     cache = {canvas,ctx:canvas.getContext('2d'),key:''};
-    hillTintCache.set(image,cache);
+    hillTintCache[index]=cache;
   }
   const key = index + ':' + dry + ':' + shade + ':' + seasonKey;
   if (key !== cache.key) {
