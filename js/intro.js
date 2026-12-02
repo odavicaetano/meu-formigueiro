@@ -86,6 +86,7 @@ function setTitleStage(st) {
   const m = $('menu');
   m.classList.toggle('stage-wander', st === 'wander');
   m.classList.toggle('stage-ready', st === 'ready');
+  const skip=$('skipIntro');if(skip)skip.hidden=st!=='form';
 }
 function titleForm(fromEdges = false) {
   if (typeof MENU !== 'undefined') MENU.render(); // layout final antes de calcular as posições
@@ -113,9 +114,15 @@ function titleForm(fromEdges = false) {
 function titleSnap() {
   for (const a of title.ants) if (a.state === 'go') { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; }
 }
+function titleSkip(){
+  if(S.mode!=='menu'||title.stage!=='form')return false;
+  titleSnap();title.formT2=0;setTitleStage('ready');title.readyT=0;
+  if(!title.menuShown){title.menuShown=true;MENU.show();}
+  return true;
+}
 function titleTap(x, y) {
   if (title.stage === 'ready') { if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
-  if (title.stage === 'form') { titleSnap();setTitleStage('ready');title.readyT=0;title.menuShown=true;MENU.show();return; }
+  if (title.stage === 'form') { audioInit();sfx('uiDrop');titleSkip();return; }
   if (title.stage === 'wander') { audioInit(); titleForm();titleSnap();setTitleStage('ready');title.readyT=0;title.menuShown=true;MENU.show(); }
 }
 // Pequeno susto local; os destinos originais do título (tx, ty) nunca mudam.
