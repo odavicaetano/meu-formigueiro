@@ -38,6 +38,7 @@ const world = {
   fungus: new Float32Array(NCELL),
   walk: new Uint8Array(NCELL),
   top: new Int16Array(GW),
+  naturalTop:new Int16Array(GW),
   treasure: new Map(),       // célula -> id de curiosidade
   fields: {},
   fieldsDirty: true,
@@ -90,6 +91,7 @@ function generateWorld(seed) {
   const p1 = srr(0, 6), p2 = srr(0, 6);
   for (let x = 0; x < GW; x++) {
     const t = Math.round(SURF + 1.6 * Math.sin(x * 0.045 + p1) + 1.0 * Math.sin(x * 0.12 + p2));
+    world.naturalTop[x]=t;
     for (let y = 0; y < t; y++) cell[idx(x, y)] = AIR;
   }
   // rocha de fundo e bordas
@@ -147,10 +149,10 @@ function fillCell(i) {
 // formando um cone arredondado (sem topo reto).
 function moundCap(x) {
   let d = 99; for (const e of world.entrances) d = Math.min(d, Math.abs(e - x));
-  if (d === 99) d = 0;
+  if (d === 99) return world.naturalTop[x]||SURF;
   // topo arredondado (parábola suave) que encontra a encosta natural de 45°
   const scar = typeof colony !== "undefined" && colony.moundScar > 0 ? Math.round(colony.moundScar * Math.max(0, 1 - d / 6)) : 0;
-  return MOUND_LIMIT + scar + (d <= 6 ? Math.floor(d * d * 0.12) : d - 2);
+  return Math.min(world.naturalTop[x]||SURF,MOUND_LIMIT + scar + (d <= 6 ? Math.floor(d * d * 0.12) : d - 2));
 }
 function depositSoil(x, depth = 0) {
   x = clamp(x | 0, 2, GW - 3);
@@ -164,7 +166,7 @@ function depositSoil(x, depth = 0) {
     if (!moved) break;
   }
   const t = world.top[x];
-  if (holeNear(x)) return false;
+  if (holeNear(x)||typeof plants!=='undefined'&&plants.some(p=>Math.abs(p.x-x)<=1)) return false;
   if (t - 1 < moundCap(x)) {
     // o topo chegou ao limite: a terra escorre para a encosta mais próxima
     if (depth > 0) return false;
@@ -201,7 +203,45 @@ function reshapeMounds() {
     if (!ok) lost++;
   }
   return moved - lost;
-  return moved;
+}
+// A silhueta do monte vem da terra sólida, não do primeiro pixel de túnel.
+function moundEnvelope(x){
+  let t=world.naturalTop[x]||SURF;
+  for(let j=Math.max(1,x-16);j<=Math.min(GW-2,x+16);j++){
+    const top=world.top[j];let y=top;
+    while(y<t&&world.cell[idx(j,y)]===DUG)y++;
+    if(world.cell[idx(j,y)]===MOUND)t=Math.min(t,y+Math.abs(j-x));
+  }
+  return t;
+}
+// Retira só resíduos de escavação expostos acima da silhueta; nunca toca câmaras ou conteúdo.
+function repairExposedMoundTunnels(protectedCells=new Set()){
+  const envelope=Array.from({length:GW},(_,x)=>moundEnvelope(x));let n=0;
+  for(let x=1;x<GW-1;x++){
+    let y=world.top[x];
+    while(y<envelope[x]){
+      const i=idx(x,y);
+      if(world.cell[i]!==DUG||protectedCells.has(i)||world.room[i]||world.fungus[i]||world.junk[i]||world.water[i]>.01||world.infect[i]||world.plan[i])break;
+      world.cell[i]=AIR;world.water[i]=0;world.prog[i]=0;y++;n++;
+    }
+    recalcTop(x);
+  }
+  if(n)world.fieldsDirty=world.roomsDirty=world.planDirty=true;
+  return n;
+}
+function validPlantGround(x){
+  return x>=3&&x<GW-3&&world.cell[idx(x,world.top[x])]===SOIL&&world.top[x]>=(world.naturalTop[x]||SURF)-1&&!holeNear(x);
+}
+function repairPlantGrounds(){
+  const used=new Set(plants.filter(p=>validPlantGround(p.x)).map(p=>p.x));
+  for(const p of plants){
+    if(validPlantGround(p.x))continue;
+    let best=-1;
+    for(let d=1;d<GW&&best<0;d++)for(const x of [p.x-d,p.x+d]){
+      if(validPlantGround(x)&&![...used].some(j=>Math.abs(j-x)<3)){best=x;break;}
+    }
+    if(best>=0){p.x=best;used.add(best);}
+  }
 }
 function holeNear(x) {
   for (let k = 0; k <= 0; k++) {
