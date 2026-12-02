@@ -1620,3 +1620,6 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #pastimes .past-note{display:block;text-align:center;font-size:11px;line-height:1.4;color:var(--ink-soft);margin:12px 0 0}
 @media(max-width:420px){#pastimes .past-shell{padding:12px;border-radius:18px}#pastimes h2{font-size:21px}#pastimes .past-grid{gap:8px}#pastimes .past-choice span{padding:9px}#pastimes .past-choice b{font-size:13px}}
 @media(prefers-reduced-motion:reduce){#pastimes .past-shell{animation:none}}
+
+/* Cuidados opcionais diretamente nas fichas. */
+.care-stage{display:block;width:100%;height:auto;aspect-ratio:12/7;border:1px solid var(--line);border-radius:14px;touch-action:none;background:#70492f;margin:10px 0;outline-offset:3px}.care-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}.care-foot span{font-size:12px;color:var(--ink-soft)}.care-foot button{padding:8px 15px}.inspect-care-action,.inspect-collect-action{margin-top:4px;max-width:100%;white-space:normal}
