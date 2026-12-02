@@ -625,7 +625,7 @@ function antThumb(canvas,a){
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(cx,cy,Math.min(cx,cy),0,TAU);g.fill();
   const type=a.caste==='sol'?'soldier':a.caste==='queen'?'queen':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker',layout=antPortraitLayout(type);
   const sc=Math.min(cx,cy)*.88/layout.r;
-  const sleep=!!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
+  const sleep=antSleeping(a);
   const moving=!sleep&&!!(a.moving||a.turning)&&!S.paused;
   drawAnt(g,cx-layout.x*sc,cy-layout.y*sc,0,sc,a.gait||0,moving,null,type,sleep?0:S.t,{sleep});
 }
