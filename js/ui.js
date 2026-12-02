@@ -778,26 +778,29 @@ function drawHandPulse(){
 }
 // Usa a identidade do objeto, nunca o texto do aviso ou outro animal parecido.
 function eventMarkerFor(item,list=eventMarkersNow){
-  if(!item)return null;
+  if(!item||item.gone||item.dead||item.done||item.leaving)return null;
   if(item===colony.raid||item.raidEvent){
     const v=invaders.find(a=>!a.dead&&!a.gone&&a.state==='in')||invaders.find(a=>!a.dead&&!a.gone);
     if(v)return {item,x:v.x,y:v.y-2,icon:'invader',priority:4};
     if(item===colony.raid){const i=surfCell(item.side);return {item,x:cx(i)*CS+CS/2,y:antFloorY(i),icon:'invader',priority:4};}
   }
-  if(item.eventCell!=null){const i=item.eventCell;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
-  if(item.kind==='worm'&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
+  if(item.eventCell!=null){const i=item.eventCell;if(i<0||i>=NCELL||world.cell[i]!==DUG||(item.icon==='fungus'&&world.infect[i]<=0))return null;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
+  if(worms.includes(item)&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
   const live=ECO.focusMarker(item);if(live)return live;
-  const found=list.find(m=>m.item===item);if(found&&!item.gone&&!item.leaving)return found;
+  if(carcasses.includes(item)&&item.amount>0&&['rest','falling'].includes(item.state))return {item,x:item.x*CS+CS/2+(item.state==='falling'&&item.kind==='borboleta'?Math.sin(item.t*2.4+item.seed)*7*Math.min(1,item.drop/14):0),y:world.top[item.x]*CS-4*carcassDrawScale(item)-(item.drop||0),icon:item.kind,food:true};
+  if((colony.sprouts||[]).includes(item)&&seedReady(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-2,icon:'leaf',food:true};
   if(antSleeping(item)&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
   if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-10*birdDrawScale(item),icon:'bird'};
   if(plants.includes(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-20,icon:'leaf'};
-  if(piles.includes(item)&&item.n>0)return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-3,icon:item.kind==='fruta'?'fruit':'leaf'};
+  if(piles.includes(item)&&item.n>0)return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-3,icon:item.kind==='fruta'?'fruit':'leaf',food:true,pile:true};
   if(fx.includes(item)&&item.type==='seedfly'){
     const u=smooth(Math.min(1,item.t/item.life));
     return {item,x:lerp(item.x,item.tx,u),y:lerp(item.y,item.gy,u)+Math.sin(item.t*4)*8*(1-u),icon:'leaf'};
   }
   if(fx.includes(item)&&item.type==='dropping')return {item,x:item.x,y:item.y,icon:'leaf'};
+  // Uma semente continua localizável após sua animação de voo terminar.
+  if(item.type==='seedfly'&&Number.isFinite(item.tx)){const x=clamp(Math.round((item.tx-CS/2)/CS),1,GW-2),seed=(colony.sprouts||[]).find(s=>s.x===x&&!s.done);if(seed&&seedReady(seed))return eventMarkerFor(seed);}
   return null;
 }
 function isThreatEvent(m){
@@ -847,6 +850,7 @@ function drawThreatReticle(){
 }
 function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
+  const live=eventMarkerFor(m.item);if(!live)return false;m=live;
   closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
@@ -855,7 +859,7 @@ function navigateToEvent(m){
 }
 function focusEnvironmentalEvent(b){const m=b._marker;if(m)navigateToEvent(m);}
 function resetEventMarkers(){
-  toastQ=toastQ.filter(q=>!q.target);for(const m of $('toast').querySelectorAll('.locatable'))m.remove();
+  toastQ=toastQ.filter(q=>!q.target&&q.iconKey!=='tasks');for(const m of $('toast').querySelectorAll('.locatable,.tip-toast'))m.remove();
   S.eventCamera=null;clearEventFocus();S.handPulse=null;eventMarkersNow=[];eventRefreshAt=0;
   for(const side of ['left','right']){const b=$('eventEdge-'+side);b.hidden=true;b._marker=null;}
 }
@@ -1217,7 +1221,7 @@ canvas.addEventListener('wheel', e => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 // zoom com animação: chega no alvo aos poucos, mantendo o ponto sob o mouse
 function camZMin() { const b=baseScale();return Math.max(SW/((VIEW_RIGHT-VIEW_LEFT)*b),SH/((VIEW_BOTTOM-SKY_TOP)*b))*1.002; }
-function zoomTo(z, sx, sy) { S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
+function zoomTo(z, sx, sy) { S.eventCamera=null;S.eventFocus=null; S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
 function updateZoom(dt) {
   if (!S.zoomTarget) return;
   const a = S.zoomAnchor, before = toWorld(a.x, a.y);
@@ -1244,11 +1248,11 @@ addEventListener('keydown', e => {
 
 // Área de interação do bem-te-vi: cobre corpo, bico, cauda e a margem de toque.
 // A ave em fuga também consome o toque, sem contar outro susto.
-function birdAt(w, ptype = 'mouse', extra = 0) {
+function birdAt(w, ptype = 'mouse', extra = 0, observe=false) {
   const pad = (ptype === 'touch' ? 26 : 16) / scale() + 4 + extra;
   let best = null, bd = Infinity;
   for (const b of birds) {
-    if (b.kind === 'sabia' || b.gone) continue;
+    if ((!observe&&b.kind === 'sabia') || b.gone || b.state==='leave') continue;
     const size=birdDrawScale(b),dx=w.x-b.x,dy=w.y-(b.y-10*size);
     const d=(dx/(20*size+pad))**2+(dy/(12*size+pad))**2;
     if (d <= 1 && (d < bd || (best?.state === 'leave' && b.state !== 'leave'))) {
@@ -1289,8 +1293,8 @@ function tryHit(w, ptype) {
     if (!S.rallyTip) { S.rallyTip = true; toast(sol ? 'Alarme! Os soldados estão a caminho dessa invasora.' : 'Alarme! Sem soldados ainda — as operárias vão defender.', 'alert', 4); }
     return true;
   }
-  if (ECO.hit(w, (ptype === 'touch' ? 20 : 12) / scale() + 4)) { saveSoon(); return true; }
-  if (ECO.startleButterfly(w, (ptype === 'touch' ? 22 : 12) / scale() + 2)) return true;
+  if (ECO.hit(w, clamp((ptype === 'touch' ? 20 : 12) / scale() + 4,5,18))) { saveSoon(); return true; }
+  if (ECO.startleButterfly(w, clamp((ptype === 'touch' ? 22 : 12) / scale() + 2,4,14))) return true;
   return false;
 }
 // Quatro toques rápidos na mesma região: um chamado intencional, não um toque casual.
@@ -1325,7 +1329,7 @@ function antHitAt(w,queenOnly=false){
 }
 function onTap(w) {
   if(S.tool==='inspect'){
-    const o=observationAt(w);if(o){openNestInspect(o);return;}
+    const o=observationAt(w);if(o){if(o.kind==='ant'){S.follow=o.ref;showInspect(o.ref);}else openNestInspect(o);return;}
     hideInspect(!!nestInspect);return;
   }
   if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
@@ -1339,14 +1343,22 @@ function onTap(w) {
   if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
 }
 function observationAt(w){
-  const tol=clamp(11/Math.max(.2,scale()),4,15),animal=ECO.observeAt(w,tol);
-  if(animal)return {kind:'eco',ref:animal};
-  const bird=birdAt(w,'mouse');if(bird)return {kind:'bird',ref:bird};
+  const tol=clamp(11/Math.max(.2,scale()),4,15),i=cellAt(w.x,w.y);
+  const royal=antHitAt(w,true);if(royal&&royal.score<.65)return {kind:'ant',ref:royal.ant};
+  const ant=royal||antHitAt(w),local=nestObjectAt(w,false,false);
+  if(world.cell[i]===DUG){
+    if(ant&&(!local||ant.d<local.d))return {kind:'ant',ref:ant.ant};
+    if(local)return local;
+    const intruder=invaderAt(w,'mouse');if(intruder&&Math.hypot(intruder.x-w.x,intruder.y-w.y)<tol)return {kind:'invader',ref:intruder};
+    const eco=ECO.observeAt(w,Math.min(tol,5),false);if(eco)return {kind:'eco',ref:eco};
+    return {kind:'room',i};
+  }
+  const animal=ECO.observeAt(w,tol,false);if(animal)return {kind:'eco',ref:animal};
+  const bird=birdAt(w,'mouse',0,true);if(bird)return {kind:'bird',ref:bird};
   const inv=invaderAt(w,'mouse');if(inv)return {kind:'invader',ref:inv};
-  const i=cellAt(w.x,w.y);
-  if(i>=0&&i<NCELL&&world.cell[i]===DUG)return nestObjectAt(w,false,true)||{kind:'room',i};
   const resource=resourceAt(w,'mouse');if(resource)return {kind:'resource',ref:resource};
-  return null;
+  if(ant)return {kind:'ant',ref:ant.ant};
+  const plant=ECO.plantAt(w,tol);return plant?{kind:'eco',ref:plant}:null;
 }
 // Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
 function openPlantEcology(p){
@@ -2205,7 +2217,8 @@ function nestInfo(o){
   if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)||piles.includes(p)||(colony.sprouts||[]).includes(p);if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':'leaf'};}
   if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
   if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
-  const i=o.i,b=o.ref,depth=depthCm(cy(i)),loc=depth+' cm de profundidade';
+  const b=o.ref;if((o.kind==='brood'||o.kind==='reproPupa')&&b&&Number.isInteger(b.ci))o.i=b.ci;
+  const i=o.i,depth=depthCm(cy(i)),loc=depth+' cm de profundidade';
   if(i<0||i>=NCELL||world.cell[i]!==DUG)return null;
   if(o.kind==='brood'){
     if(!brood.includes(b)||b.dead)return null;
@@ -2361,7 +2374,7 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
   if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
-  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null, lastMarker:target?eventMarkerFor(target,environmentalMarkers()):null };
+  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null };
   if (kind === 'alert') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
@@ -2395,13 +2408,14 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
-    if(q.iconKey==='tasks'&&q.taskHint&&(q.owner!==colony||!actionableTaskHint(q.taskHint)))continue;
+    if(q.owner&&q.owner!==colony)continue;
+    if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
     const m = document.createElement('div'); m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
     if(q.iconKey==='tasks'&&q.taskHint){m._taskHint=q.taskHint;m._taskOwner=q.owner;}
     if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
     // Eventos com alvo: um botão que faz a ação (em vez de "toque nele...") e um × para dispensar.
-    const act=!tip&&q.target&&q.owner===colony&&S.mode==='play'&&q.kind!=='achievement'&&q.kind!=='discovery'?eventAction(q.target):null;
+    const act=!tip&&q.target&&q.owner===colony&&S.mode==='play'&&q.kind!=='achievement'&&q.kind!=='discovery'&&eventMarkerFor(q.target)?eventAction(q.target):null;
     if(act){
       const copy=m.querySelector('.event-toast-copy'),row=m.querySelector('.event-toast');
       if(copy&&row){
@@ -2413,12 +2427,13 @@ function pumpToasts() {
         row.querySelector('.toast-x').onclick=e=>{e.stopPropagation();close();};
         row.querySelector('.toast-action').onclick=e=>{
           e.stopPropagation();audioInit();
-          const mk=eventMarkerFor(q.target,environmentalMarkers())||q.lastMarker;
+          const mk=eventMarkerFor(q.target);
           if(mk)navigateToEvent(mk);
           close();
         };
       }
     }
+    if(act)m._eventTarget=q.target;
     m.setAttribute('role','status');
     if(q.factId&&FACTS[q.factId]&&colony.found.includes(q.factId)&&S.mode==='play'){
       const read=e=>{
@@ -2444,10 +2459,10 @@ function pumpToasts() {
       m.classList.add('locatable');m.setAttribute('role','button');m.tabIndex=0;
       m.setAttribute('aria-label',q.html.replace(/<[^>]+>/g,'')+' Abrir divisão de tarefas.');
       m.onclick=open;m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(e);}};
-    }else if(q.target&&q.owner===colony&&S.mode==='play'){
+    }else if(act&&q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
-        const target=eventMarkerFor(q.target,environmentalMarkers())||q.lastMarker;
+        const target=eventMarkerFor(q.target);
         if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
         navigateToEvent(target);
       };
