@@ -2029,6 +2029,21 @@ const ECO = (() => {
     seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
+    // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
+    focusMarker:item=>{
+      if(!item||item.gone||item.leaving)return null;
+      if(butterflyBrood.includes(item)){
+        if(!plants.includes(item.p))return null;
+        return {item,x:item.x+plantSwayDX(item.p,item.y),y:item.y,icon:'borboleta',priority:1};
+      }
+      if(butterflies.includes(item))return {item,x:item.x,y:item.y,icon:'borboleta',priority:1};
+      if(ladybugs.includes(item)&&item.state!=='leave')return {item,x:item.x,y:item.y,icon:'ladybug',priority:1};
+      if(hoppers.includes(item))return {item,x:item.x,y:item.y-4*hopperDrawScale(item.kind),icon:item.kind,priority:item.feeding?3:1};
+      if(spiders.includes(item)&&item.state!=='leave'){const [x,y]=spiderPos(item);return {item,x,y,icon:'spider',priority:item.large?4:3};}
+      if(swarms.includes(item))return {item,x:item.x,y:swarmY(item),icon:'fly',priority:2};
+      if(plants.includes(item)&&aphidCount(item)){const li=aphidLeaf(item),q=li>=0?leafWorld(item,item.leaves[li]):plantBase(item);return {item,x:q.x+plantSwayDX(item,q.y),y:q.y,icon:'attention',plant:true,priority:2};}
+      return null;
+    },
     eventMarkers:()=>{
       const marks=branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>{
         const cols=b.cells.map(cx);
