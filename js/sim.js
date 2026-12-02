@@ -453,7 +453,14 @@ function walkSurface(a, dt, tx, mul = 1) {
   else if (t2 < y - 1) next = idx(x, y - 1);                 // sobe a parede
   else if (t2 <= y + 1) next = idx(nx, t2);                  // passo normal
   else next = y < g ? idx(x, y + 1) : idx(nx, y + 1);        // desce a borda
-  if (!world.walk[next]) next = surfCell(nx);
+  if (!world.walk[next]){
+    // Nunca salta várias células para alcançar um topo que acabou de mudar.
+    const options=NB.map(([dx,dy])=>[x+dx,y+dy]).filter(([xx,yy])=>xx>=1&&xx<GW-1&&yy>=1&&yy<GH)
+      .map(([xx,yy])=>idx(xx,yy)).filter(j=>world.walk[j]&&world.cell[j]===AIR);
+    if(!options.length)return false;
+    options.sort((a,b)=>Math.abs(cx(a)-nx)*2+Math.abs(cy(a)-t2)-Math.abs(cx(b)-nx)*2-Math.abs(cy(b)-t2));
+    next=options[0];
+  }
   setWp(a, next);
   if (world.cell[a.ci] === AIR && trail) trail[x] = Math.min(10, trail[x] + (a.carry === 'leaf' || a.carry === 'petal' ? 0.6 : 0.12));
   return false;
@@ -2250,6 +2257,10 @@ function updateDigConnections(){
 }
 function simStep(dt) {
   colony.time += dt;
+  if(surfaceTerrainDirty){
+    const protectedCells=new Set([...brood.map(b=>b.ci),...reproductives.map(a=>a.ci)]);
+    repairSurfaceTerrain(protectedCells);repairPlantGrounds();
+  }
   if (world.fieldsDirty && (colony.fieldT -= dt) <= 0) { rebuildFields(); colony.fieldT = 0.25; }
   updateDigConnections();
   colony.assignT -= dt;
