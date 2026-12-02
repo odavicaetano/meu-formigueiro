@@ -67,7 +67,7 @@ const COLONY_CARE=(()=>{
     }return false;
   }
   function open(a){
-    if(!a)return;if(a.kind==='water'){openWater(a);return;}if(a.kind==='pile'){PASTIMES.cutPile(a.ref);return;}
+    if(!a)return;if(a.kind==='clean'){startClean(a.i);return;}if(a.kind==='water'){openWater(a);return;}if(a.kind==='pile'){PASTIMES.cutPile(a.ref);return;}
     if(S.mode!=='play'||!$('modal').hidden)return;
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     const [title,desc,note]={
@@ -166,19 +166,109 @@ const COLONY_CARE=(()=>{
       draw();if(!reduced)requestAnimationFrame(tick);cv.focus({preventScroll:true});
     });
   }
+  // Faxina contextual: o cenário real permanece visível, sem um segundo tabuleiro.
+  let cleaning=null,panel=null,noticeAt=0,noticeOwner=null;
+  const cleanEligible=i=>cell(i)&&world.room[i]!==ROOM_TRASH&&world.water[i]<.3&&trash(i)!==undefined;
+  function cleanTargets(i){
+    if(!cleanEligible(i))return [];
+    const room=world.chambers[world.chamberAt[i]],near=(room?.cells||[i]).filter(j=>cell(j)&&world.room[j]!==ROOM_TRASH&&world.water[j]<.3&&Math.abs(cx(j)-cx(i))<=4&&Math.abs(cy(j)-cy(i))<=3);
+    if(!near.includes(i))near.unshift(i);
+    const dest=world.stats.trashCells.filter(j=>cell(j)&&world.water[j]<.3&&world.junk[j]<4&&sameWalkRegion(i,j));
+    const cap=Math.min(6,dest.reduce((n,j)=>n+4-world.junk[j],0)),out=[];
+    for(const j of near){for(let k=0;k<world.junk[j]&&out.length<cap;k++)out.push({i:j,source:'junk',x:cx(j)*CS+CS/2+(hash1(j*7+k*13)-.5)*5,y:antFloorY(j)-1.2-k*.7});}
+    let pending=Math.min(Math.floor(colony.waste||0),cap-out.length);
+    const floor=near.filter(j=>world.cell[j+GW]!==DUG);
+    // Pending waste is represented by visible groups only during the voluntary cleanup.
+    for(let k=0;k<pending;k++){const j=(floor.length?floor:near)[k%(floor.length||near.length)];out.push({i:j,source:'pending',x:cx(j)*CS+CS/2+(hash1(j*31+k*97)-.5)*4,y:antFloorY(j)-2-(k%3)*1.5});}
+    return out;
+  }
+  function cleanMarker(i){
+    if(!cleanEligible(i)||!(world.junk[i]>0||colony.waste>=1))return null;
+    return {x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2};
+  }
+  function cleanNotice(){
+    if(noticeOwner!==colony){noticeOwner=colony;noticeAt=colony.time+25;}
+    if(cleaning||S.paused||colony.founding||colony.alarm>0||colony.starveT>0||colony.time<noticeAt||!$('modal').hidden)return;
+    noticeAt=colony.time+DAY*.75;
+    if(!world.stats.trashCells.some(j=>world.junk[j]<4&&world.water[j]<.3))return;
+    const loose=(world.stats.looseTrashCells||[]).filter(i=>world.junk[i]>0&&world.room[i]!==ROOM_TRASH);
+    const garden=colony.waste>=2?world.stats.gardenCells:[];
+    const i=[...loose,...garden.slice(0,80)].find(j=>cleanEligible(j)&&cleanTargets(j).length>0);
+    if(i!==undefined)toast('<b>Uma pequena faxina</b>Há resíduos para organizar. Ajude as formigas passando o dedo pela câmara.','',9,{eventCell:i,icon:'dig',cleanEvent:true},'dig');
+  }
+  function startClean(i){
+    if(cleaning||S.mode!=='play'||!$('modal').hidden)return false;
+    const targets=cleanTargets(i);if(!targets.length){toast('Não há resíduos disponíveis para limpar nesta região.','',4);return false;}
+    closeQuickMenu();closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=0;S.follow=null;pointers.clear();gesture=null;S.lastPaint=null;S.hover=null;
+    const xs=targets.map(p=>p.x),ys=targets.map(p=>p.y),x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;
+    cleaning={owner:colony,targets,x,y,spanX:Math.max(...xs)-Math.min(...xs)+CS*3,spanY:Math.max(...ys)-Math.min(...ys)+CS*3,previousPause:S.paused,ready:false,at:performance.now(),pointer:null,last:null,particles:[],removed:0,finishAt:0};
+    S.paused=true;$('hud').inert=true;document.body.classList.add('cleaning-active');
+    if(!panel){panel=document.createElement('section');panel.id='cleanCareHud';panel.setAttribute('aria-label','Faxina subterrânea');panel.innerHTML='<div><b>Faxina subterrânea</b><small id="cleanCareText" role="status">Passe o dedo ou toque nos resíduos.</small><div class="care-progress"><span id="cleanCareProgress"></span></div></div><button type="button" class="cozy-close" aria-label="Sair da limpeza">'+cozyCloseSVG+'</button>';document.body.appendChild(panel);panel.querySelector('button').onclick=()=>stopClean(false);}
+    panel.hidden=false;updateCleanProgress();audioInit();sfx('uiDrop');return true;
+  }
+  function updateCleanProgress(){if(!cleaning)return;const n=cleaning.removed,total=cleaning.targets.length;$('cleanCareText').textContent=n===total?'Câmara organizada!':n+' de '+total+' resíduos · toque ou deslize';$('cleanCareProgress').style.width=(100*n/total)+'%';}
+  function stopClean(done=false){
+    const q=cleaning;if(!q)return;cleaning=null;panel.hidden=true;document.body.classList.remove('cleaning-active');$('hud').inert=false;
+    if(q.owner===colony&&S.mode==='play'){S.paused=q.previousPause;if(q.removed)saveSoon();if(done){audioInit();sfx('careDone');toast('Câmara organizada. Obrigado pela pequena ajuda!','good',4);}}
+  }
+  function cleanCamera(dt){
+    const q=cleaning;if(!q)return false;if(q.owner!==colony||S.mode!=='play'){stopClean(false);return false;}
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const z=clamp(Math.min(SW*.72/q.spanX,SH*.57/q.spanY)/baseScale(),camZMin(),Math.max(camZMin(),4)),k=reduced?1:1-Math.exp(-dt*10);
+    cam.z=lerp(cam.z,z,k);cam.x=lerp(cam.x,q.x,k);cam.y=lerp(cam.y,q.y,k);clampCam();
+    // The target may be near a map edge; clamp rather than waiting forever.
+    if(reduced||performance.now()-q.at>650)q.ready=true;
+    if(q.finishAt&&performance.now()>=q.finishAt)stopClean(true);
+    return true;
+  }
+  function cleanSweep(from,to){
+    const q=cleaning;if(!q||!q.ready||q.finishAt)return;
+    const r=clamp(19/Math.max(.2,scale()),3,8),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
+    for(const p of q.targets){
+      if(p.done)continue;const t=len?clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/len,0,1):0;
+      if(Math.hypot(p.x-from.x-t*dx,p.y-from.y-t*dy)>r)continue;
+      // Transfer exactly the represented unit. Never consume a different source.
+      const j=trash(p.i);if(j===undefined){stopClean(false);return;}
+      if(p.source==='junk'){if(!world.junk[p.i])continue;world.junk[p.i]--;}
+      else{if(colony.waste<1)continue;colony.waste-=1;colony.trash=(colony.trash||0)+1;}
+      world.junk[j]++;p.done=true;p.doneAt=performance.now();q.removed++;recordEcoAchievement('wasteDelivered');record('clean');
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<7;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-7,7),vy:rr(-13,-3),life:rr(.25,.55)});
+      audioInit();sfx('careBrush');
+    }
+    updateCleanProgress();if(q.removed===q.targets.length)q.finishAt=performance.now()+500;
+  }
+  function cleanPointer(e,type){
+    const q=cleaning;if(!q)return false;
+    if(type==='down'){if(e.button!==0||q.pointer!==null)return true;q.pointer=e.pointerId;canvas.setPointerCapture(e.pointerId);q.last=toWorld(e.clientX,e.clientY);cleanSweep(q.last,q.last);}
+    else if(q.pointer===e.pointerId){if(type==='move'||type==='up'){const p=toWorld(e.clientX,e.clientY);cleanSweep(q.last||p,p);q.last=p;}if(type!=='move'){q.pointer=null;q.last=null;}}
+    return true;
+  }
+  function drawClean(dt){
+    const q=cleaning;if(!q)return;
+    const sc=scale(),now=performance.now(),center=toScreen(q.x,q.y),rx=Math.min(SW*.48,Math.max(54,q.spanX*sc*.65)),ry=Math.min(SH*.44,Math.max(48,q.spanY*sc*.7));
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='rgba(32,20,10,.25)';ctx.beginPath();ctx.rect(0,0,SW,SH);ctx.ellipse(center.x,center.y,rx,ry,0,0,TAU);ctx.fill('evenodd');ctx.restore();
+    ctx.save();ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
+    for(const p of q.targets){
+      const fade=p.done?clamp(1-(now-p.doneAt)/380,0,1):1;if(!fade)continue;
+      ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);ctx.scale(.13*fade,.13*fade);drawJunkArt(ctx);ctx.restore();
+      if(!p.done)drawSelectionRing(ctx,p.x,p.y,3.4,sc,.42);
+    }
+    for(const p of q.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=28*dt;ctx.save();ctx.globalAlpha=clamp(p.life*2,0,1);ctx.fillStyle='#e3c69c';ellipse(ctx,p.x,p.y,.6,.4);ctx.fill();ctx.restore();}
+    q.particles=q.particles.filter(p=>p.life>0);ctx.restore();
+  }
   function tips(){
     if(S.mode!=='play'||S.paused||colony.alarm>0||colony.starveT>0||!$('modal').hidden||colony.time<(colony.manualTipAt||0))return;
+    cleanNotice();
     if(!Array.isArray(colony.manualTips))colony.manualTips=[];
     const opts=[
       ['water','<b>Gotinhas de chuva</b>Toque na água acumulada e escolha Retirar água. Junte e conduza as gotas para ajudar a proteger o ninho.','water',()=>world.wet&&world.water.some(v=>v>.12)],
       ['cut','<b>Uma pequena ajuda</b>Clique em folhas ou pétalas, inclusive as avulsas, e escolha Recortar para ajudar as cortadeiras.','leaf',()=>plants.some(p=>p.leaves.some(L=>ECO.cuttableLeaf(p,L)))||piles.some(leafPile)],
       ['brood','<b>Uma nova geração</b>Toque em um ovo, larva ou pupa para ajudar as babás.','egg',()=>brood.some(b=>!b.dead&&!b.carried)],
-      ['clean','<b>Um lar mais limpo</b>Use a lupa em uma câmara para ajudar a organizar os resíduos.','dig',()=>colony.waste>=1&&world.stats.trashCells.some(i=>world.junk[i]<4)],
       ['garden','<b>Cultivando a vida</b>Use a lupa em um fragmento do jardim para preparar o substrato.','fungus',()=>colony.leafCulture?.some(validBatch)]
     ];
     const tip=opts.find(([id,,,test])=>!colony.manualTips.includes(id)&&test());
     if(tip){colony.manualTips.push(tip[0]);colony.manualTipAt=colony.time+DAY*.75;toast(tip[1],'',7,null,tip[2]);saveSoon();}
     else colony.manualTipAt=colony.time+DAY*.25;
   }
-  return {action,open,record,tips,leafPile,colorBit,complete,wetPool,drainPool};
+  return {action,open,record,tips,leafPile,colorBit,complete,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,cleanPointer,cleanMarker,isCleaning:()=>!!cleaning};
 })();
