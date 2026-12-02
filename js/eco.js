@@ -61,6 +61,9 @@ const ECO = (() => {
   function log(text) {
     ensureStats();
     colony.log.push([dayNum(), text]);
+    if(!Number.isFinite(colony.menuReportUnread))colony.menuReportUnread=0;
+    if(!Number.isFinite(colony.menuReportReadAt))colony.menuReportReadAt=colony.time;
+    colony.menuReportUnread++;
     if (colony.log.length > 80) colony.log.splice(0, colony.log.length - 80);
   }
   function onDeath(a) {
