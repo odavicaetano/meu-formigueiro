@@ -2287,6 +2287,15 @@ function clearAchievementToasts(){
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
+  if(iconKey==='tasks'&&taskHint){
+    const hint=actionableTaskHint(taskHint);
+    if(!hint){
+      // Eventos climáticos ainda informam o acontecimento, sem ação impossível.
+      if(typeof taskHint==='object'&&['cold','season'].includes(taskHint.icon)&&(/Frio intenso|inverno está chegando/.test(html))){
+        iconKey=taskHint.icon;taskHint=null;
+      }else return;
+    }else taskHint=hint;
+  }
   const box = $('toast');
   if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
@@ -2325,8 +2334,10 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
+    if(q.iconKey==='tasks'&&q.taskHint&&(q.owner!==colony||!actionableTaskHint(q.taskHint)))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
     const m = document.createElement('div'); m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
+    if(q.iconKey==='tasks'&&q.taskHint){m._taskHint=q.taskHint;m._taskOwner=q.owner;}
     if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
     // Eventos com alvo: um botão que faz a ação (em vez de "toque nele...") e um × para dispensar.
     const act=!tip&&q.target&&q.owner===colony&&S.mode==='play'&&q.kind!=='achievement'&&q.kind!=='discovery'?eventAction(q.target):null;
@@ -2502,12 +2513,30 @@ function closeModal(){
 }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 const TASK_ROWS=[['forage','Coleta de folhas','leaf','Traz alimento vegetal','#69874e'],['dig','Escavação','dig','Abre túneis planejados','#b77b48'],['garden','Jardinagem','fungus','Cultiva o alimento da colônia','#a28b54'],['nurse','Cuidado da cria','egg','Alimenta e protege as crias','#a66c79']];
+const TASK_PRIORITY_MAX=4; // Cinco níveis existentes: 0, 1, 2, 3 e 4.
+function actionableTaskHint(hint){
+  const h=typeof hint==='string'?{job:hint}:hint;
+  if(!h||!colony.weights||!TASK_ROWS.some(r=>r[0]===h.job))return null;
+  const current=colony.weights[h.job];
+  if(!Number.isFinite(current))return null;
+  const target=Number.isInteger(h.target)?clamp(h.target,0,TASK_PRIORITY_MAX):Math.min(TASK_PRIORITY_MAX,current+1);
+  if(target===current||(!Number.isInteger(h.target)&&current>=TASK_PRIORITY_MAX))return null;
+  const direction=h.direction||(target>current?'up':'down');
+  if((direction==='up'&&current>=target)||(direction==='down'&&current<=target))return null;
+  return {...h,target,direction};
+}
 function taskRecommendations(){
   if(S.mode!=='play'||!colony.weights)return [];
   const w=colony.weights,st=world.stats,gc=st.gardenCells.length,f= fungusTotal(),pct=gc?f/gc:0,stock=(colony.leaves||0)+(colony.leafCulture?.length||0),n=ants.length,season=ECO.seasonInfo().season.id,r=[];
-  const add=(job,target,text,icon)=>{if(!r.some(q=>q.job===job))r.push({job,target,text,icon});};
+  const add=(job,target,text,icon)=>{const h=actionableTaskHint({job,target,text,icon});if(h&&!r.some(q=>q.job===job))r.push(h);};
   if(gc&&stock>0&&(w.garden===0||pct<.35&&w.garden<3))add('garden',pct<.35?4:3,'Há material acumulado e o fungo precisa de jardineiras.','fungus');
-  if(brood.length&&w.nurse===0)add('nurse',3,'Há crias que precisam de alimentação e cuidado.','egg');
+  if(brood.length&&w.nurse<TASK_PRIORITY_MAX){
+    const nBrood=brood.length,nurses=ants.filter(a=>!a.dead&&a.job==='nurse').length;
+    const care=Math.floor(6+nurses*3+ants.length*.30);
+    const hungry=brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length;
+    if(w.nurse===0||nBrood>=care*.85||hungry>Math.max(3,nBrood*.25))
+      add('nurse',Math.min(TASK_PRIORITY_MAX,Math.max(3,w.nurse+1)),'Há crias que precisam de alimentação e cuidado.','egg');
+  }
   if(st.plan>0&&w.dig===0)add('dig',2,'Existem escavações planejadas sem prioridade.','dig');
   if(season==='inverno'){const v=stock+f>n*.6?0:1;if(w.forage>v)add('forage',v,'Reduza a coleta no inverno para proteger as cortadeiras.','leaf');}
   else if(colony.rainLeft>0&&w.forage>0)add('forage',0,'A chuva chegou: recolha as cortadeiras.','drop');
@@ -2517,12 +2546,17 @@ function taskRecommendations(){
 let taskBadgeAt=0;
 function updateTaskBadge(force=false){
   const now=performance.now();if(!force&&now<taskBadgeAt)return;taskBadgeAt=now+1000;
+  toastQ=toastQ.filter(q=>q.iconKey!=='tasks'||!q.taskHint||(q.owner===colony&&actionableTaskHint(q.taskHint)));
+  const toasts=$('toast');
+  if(toasts)for(const m of toasts.children)if(m._taskHint&&!m.classList.contains('out')&&(m._taskOwner!==colony||!actionableTaskHint(m._taskHint))){
+    m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);
+  }
   const b=$('btnTasks');if(!b)return;const n=taskRecommendations().length;b.classList.toggle('task-alert',n>0);b.setAttribute('aria-label',n?'Divisão de tarefas: '+n+' ajuste(s) recomendado(s)':'Divisão de tarefas');b.title=n?'Divisão de tarefas · ajustes recomendados':'Divisão de tarefas';
 }
 function openTasks(taskHint=null){
   const cnt={};let soldiers=0,reserve=0;for(const a of ants)if(!a.dead){cnt[a.job]=(cnt[a.job]||0)+1;if(a.caste==='sol'){soldiers++;if(a.guardReserve)reserve++;}}
-  const hints=taskRecommendations(),explicit=taskHint&&typeof taskHint==='object'?taskHint:null;
-  if(explicit&&TASK_ROWS.some(r=>r[0]===explicit.job)&&!hints.some(h=>h.job===explicit.job)&&(!Number.isInteger(explicit.target)||colony.weights[explicit.job]!==explicit.target))hints.push({...explicit,target:Number.isInteger(explicit.target)?explicit.target:Math.min(4,colony.weights[explicit.job]+1)});
+  const hints=taskRecommendations(),explicit=actionableTaskHint(taskHint);
+  if(explicit&&!hints.some(h=>h.job===explicit.job))hints.push(explicit);
   const icon=k=>k==='dig'||k==='leaf'?svg(k):inspectIcon(k),label=['Desativada','Baixa','Normal','Alta','Máxima'];
   const cards=TASK_ROWS.map(([k,n,ic,d,color])=>{const h=hints.find(q=>q.job===k),v=colony.weights[k];
     const buttons=[0,1,2,3,4].map(j=>'<button data-job="'+k+'" data-v="'+j+'" aria-pressed="'+(v===j)+'" aria-label="'+n+': prioridade '+j+'" class="'+(v===j?'on':'')+(h&&h.target===j?' task-next':'')+'">'+j+'</button>').join('');
