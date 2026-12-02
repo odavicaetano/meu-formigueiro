@@ -1638,3 +1638,10 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #sheet button.cozy-close:hover,#quickMenu button.cozy-close:hover,#inspect button.cozy-close:hover,#goals button.cozy-close:hover,#hudStatPanel button.cozy-close:hover,#cleanCareHud button.cozy-close:hover,#pastimes button.cozy-close:hover{background:#f2e2c2;color:#5b3924}
 #pastimes [data-past="finish"]{border-radius:999px;background:#72864b;color:#fff8e5;border-color:#607441;min-height:40px;padding:8px 15px}#pastimes [data-past="finish"]:disabled{opacity:.5;cursor:default}#pastimes .past-canvas{max-height:56dvh;touch-action:none}#pastimes .past-tools{flex-wrap:wrap}
 #skipIntro{position:fixed;right:calc(16px + var(--sr));bottom:calc(16px + var(--sb));pointer-events:auto;z-index:12;min-height:38px;padding:8px 13px;border-radius:999px;font-size:12px;color:#6d4a2d;background:#f9edc8;border:1px solid #c8ae77;box-shadow:0 2px 7px #79533328}#skipIntro svg{width:18px;height:18px}
+
+/* Ações da ficha contextual: ícone e texto na mesma linha, com largura flexível. */
+#inspect .inspect-action-row{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin-top:5px;min-width:0}
+#inspect .inspect-action-row:empty{display:none}
+#inspect .inspect-action-row .inspect-plant-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:36px;padding:5px 8px;line-height:1.15;font-weight:650;white-space:normal;flex:0 1 auto}
+#inspect .inspect-action-row .inspect-plant-action svg{width:16px;height:16px;flex:0 0 16px}
+@media(max-width:520px){#inspect .inspect-action-row{flex-wrap:nowrap;gap:5px}#inspect .inspect-action-row .inspect-plant-action{flex:0 1 auto;min-height:36px;padding:5px 6px;font-size:10.5px}#inspect .inspect-action-row .inspect-plant-action svg{width:14px;height:14px;flex-basis:14px}}
