@@ -529,7 +529,7 @@ function render(dt) {
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const facing=Math.cos(a.h),h=(facing<0?Math.PI:0);
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),0,false,a.carry,type,t+a.id,{breath:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
-    }else drawAntFast(a, type, sc, a.carry==='leaf'?seasonalLeafColor(a.leafCol||'#6f9a3c',a.id):a.leafCol);
+    }else drawAntFast(a, type, sc, a.leafCol);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   for(const h of ants){const a=h.hitchRider;if(!a||a.dead||h.dead||h.x<V.x0||h.x>V.x1||h.y<V.y0||h.y>V.y1)continue;
@@ -992,7 +992,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
 function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
   const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
   const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8; if (sleeping) f = 8;
-  const spr = antSprite(type, f, a.carry, a.carry==='leaf'?seasonalLeafColor(a.leafCol||'#6f9a3c',a.id):a.carry==='morsel'?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
+  const spr = antSprite(type, f, a.carry, ['leaf','petal','morsel'].includes(a.carry)?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
@@ -1020,7 +1020,7 @@ function drawAntFast(a, type, sc, leafCol) {
   // Subindo ou descendo (túneis, paredes, rampas): a cabeça aponta para onde ela anda, em 360°.
   if(!a.turning&&antClimbsVisually(a))return drawAntRotated(a,type,sc,a.h,Math.cos(a.h)<0,undefined,sleeping);
   const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
-  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
+  const spr = antSprite(type, f, a.carry, ['leaf','petal','morsel'].includes(a.carry) ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
   const h=turning?0:ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=turning?1:ground?(facing<0?-1:1):1;
@@ -1062,7 +1062,7 @@ function drawRoomStuff(t,V) {
     if(x<V.x0-16||x>V.x1+16||y<V.y0-16||y>V.y1+16)return;
     const original=Number.isFinite(art?.[1])?clamp(art[1],.7,2):1.15;
     const remain=clamp(amount/2.4,.02,1),size=original*Math.sqrt(remain);
-    const col=typeof art?.[0]==='string'?art[0]:'#6f9a3c';
+    const col=typeof art?.[0]==='string'?art[0]:kind==='petal'?'#e98aa0':'#6f9a3c';
     ctx.save();ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
     if(kind==='leaf'||kind==='petal'){
