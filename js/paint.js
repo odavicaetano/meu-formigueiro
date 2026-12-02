@@ -281,7 +281,7 @@ function composite(rect) {
   g.clearRect(x0, y0, w, h);
   g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
   // Limita a textura escura à geometria real: não deixa a borda arredondada vazar no céu.
-  g.globalCompositeOperation='destination-out';
+  g.globalCompositeOperation='destination-out';g.fillStyle='#000';
   for(let x=Math.max(0,Math.floor(x0/CS));x<Math.min(GW,Math.ceil(x1/CS));x++){const top=world.top[x]*CS;if(top>y0)g.fillRect(x*CS,y0,CS,Math.min(y1,top)-y0);}
   g.globalCompositeOperation = 'source-in';
   if (!ART.interPat) ART.interPat = g.createPattern(ART.inter, 'repeat');
