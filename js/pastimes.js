@@ -10,9 +10,9 @@ const PASTIMES=(()=>{
   };
   const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
   let root,stage,g,base,mask,layer,mode='',open=false,previousPause=false,previousFocus=null,raf=0,last=0,elapsed=0,down=false,pointer=null,prev=null,keyboard=false,ant={x:240,y:150,h:0},particles=[],pieces=[],treasures=[],count=0,soundAt=0,variant=0;
-  let source=null,initialArea=0,detachedArea=0,detachAt=0,chipAt=0;
+  let source=null,initialArea=0,detachedArea=0,detachAt=0,chipAt=0,removedArea=0;
   const config={
-    leaf:{title:'Cortadeira',desc:'Passe o dedo sobre a folha para recortar pedacinhos. Você também pode desenhar um corte livre.',button:'Nova folha',unit:'fragmentos'},
+    leaf:{title:'Cortadeira',desc:'Toque ou passe o dedo sobre a folha para recortar pedacinhos. Quando quiser, conclua o corte.',button:'Nova folha',unit:'fragmentos'},
     dig:{title:'Pequena escavadora',desc:'Deslize para escavar a terra e descobrir pequenas sementes, raízes e pedras escondidas.',button:'Novo terreno',unit:'descobertas'}
   };
   const canvas=()=>makeCanvas(W,H);
@@ -20,12 +20,12 @@ const PASTIMES=(()=>{
   function build(){
     if(root)return;
     root=document.createElement('section');root.id='pastimes';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Passatempos');
-    root.innerHTML='<div class="past-shell"><header class="past-head"><button class="past-round" data-past="back" aria-label="Voltar">'+icon('back')+'</button><div><h2>Passatempos</h2><p>Um momento no seu ritmo</p></div><button class="past-round" data-past="close" aria-label="Fechar">'+icon('close')+'</button></header><div class="past-home"><p>Pequenos momentos de tranquilidade, sem pressa ou competição.</p><div class="past-grid"><button data-past="leaf" class="past-choice"><canvas data-preview="leaf" width="240" height="150" aria-hidden="true"></canvas><span><b>Cortadeira</b><small>Recorte folhas livremente</small></span>'+icon('back')+'</button><button data-past="dig" class="past-choice"><canvas data-preview="dig" width="240" height="150" aria-hidden="true"></canvas><span><b>Pequena escavadora</b><small>Descubra o que a terra esconde</small></span>'+icon('back')+'</button></div><small class="past-note">O formigueiro fica em pausa enquanto você brinca. Nenhum recurso ou progresso é alterado.</small></div><div class="past-play" hidden><p class="past-help"></p><canvas class="past-canvas" width="'+W+'" height="'+H+'" tabindex="0" aria-label="Área de jogo. Arraste para jogar ou use as setas e espaço para agir."></canvas><footer class="past-tools"><span class="past-count" role="status" aria-live="polite"></span><button data-past="reset">'+icon('reset')+'<span></span></button></footer><small class="past-note">Sem tempo limite. Use o dedo, mouse ou setas e espaço.</small></div></div>';
+    root.innerHTML='<div class="past-shell"><header class="past-head"><button class="past-round" data-past="back" aria-label="Voltar">'+icon('back')+'</button><div><h2>Passatempos</h2><p>Um momento no seu ritmo</p></div><button class="past-round cozy-close" data-past="close" aria-label="Fechar">'+icon('close')+'</button></header><div class="past-home"><p>Pequenos momentos de tranquilidade, sem pressa ou competição.</p><div class="past-grid"><button data-past="leaf" class="past-choice"><canvas data-preview="leaf" width="240" height="150" aria-hidden="true"></canvas><span><b>Cortadeira</b><small>Recorte folhas livremente</small></span>'+icon('back')+'</button><button data-past="dig" class="past-choice"><canvas data-preview="dig" width="240" height="150" aria-hidden="true"></canvas><span><b>Pequena escavadora</b><small>Descubra o que a terra esconde</small></span>'+icon('back')+'</button></div><small class="past-note">O formigueiro fica em pausa enquanto você brinca. Nenhum recurso ou progresso é alterado.</small></div><div class="past-play" hidden><p class="past-help"></p><canvas class="past-canvas" width="'+W+'" height="'+H+'" tabindex="0" aria-label="Área de jogo. Arraste para jogar ou use as setas e espaço para agir."></canvas><footer class="past-tools"><span class="past-count" role="status" aria-live="polite"></span><button data-past="finish" hidden>Concluir corte</button><button data-past="reset">'+icon('reset')+'<span></span></button></footer><small class="past-note">Sem tempo limite. Use o dedo, mouse ou setas e espaço.</small></div></div>';
     document.body.appendChild(root);stage=root.querySelector('.past-canvas');g=stage.getContext('2d');
-    root.addEventListener('click',e=>{const button=e.target.closest('[data-past]');if(!button)return;const action=button.dataset.past;audioInit();sfx('click');if(action==='close')close();else if(action==='back')source?close():home();else if(action==='reset')reset();else select(action);});
+    root.addEventListener('click',e=>{const button=e.target.closest('[data-past]');if(!button)return;const action=button.dataset.past;audioInit();sfx('click');if(action==='close'||action==='finish')close();else if(action==='back')source?close():home();else if(action==='reset')reset();else select(action);});
     stage.addEventListener('pointerdown',e=>{if(!open||!mode||pointer!==null||e.button>0)return;e.preventDefault();audioInit();pointer=e.pointerId;try{stage.setPointerCapture(pointer);}catch{}down=true;keyboard=false;prev=point(e);stroke(prev,prev);});
     stage.addEventListener('pointermove',e=>{if(pointer!==e.pointerId||!down)return;const p=point(e);stroke(prev,p);prev=p;});
-    const end=e=>{if(pointer!==e.pointerId)return;if(e.type==='pointerup'&&prev){const p=point(e);stroke(prev,p);}down=false;pointer=null;prev=null;if(mode==='leaf')detach();};
+    const end=e=>{if(pointer!==e.pointerId)return;if(e.type==='pointerup'&&prev){const p=point(e);stroke(prev,p);}down=false;pointer=null;prev=null;if(mode==='leaf'){detach();measureCut();}};
     stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);stage.addEventListener('lostpointercapture',end);
     stage.addEventListener('keydown',e=>{if(!mode)return;const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!dir&&e.code!=='Space')return;e.preventDefault();e.stopPropagation();keyboard=true;if(dir){const p={x:clamp(ant.x+dir[0]*7,0,W),y:clamp(ant.y+dir[1]*7,0,H)};if(down)stroke(ant,p);else{ant.h=Math.atan2(dir[1],dir[0]);ant.x=p.x;ant.y=p.y;}}else if(!down){audioInit();down=true;stroke(ant,ant);}});
     stage.addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();e.stopPropagation();down=false;if(mode==='leaf')detach();}});
@@ -57,26 +57,27 @@ const PASTIMES=(()=>{
   }
   function show(){if(open)return;build();previousFocus=document.activeElement;previousPause=S.paused;if(S.mode==='play'){S.paused=true;closeQuickMenu();closeHudStat(false);}root.hidden=false;open=true;home();root.querySelector('[data-past="close"]').focus({preventScroll:true});}
   function home(){mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.querySelector('.past-home').hidden=false;root.querySelector('.past-play').hidden=true;root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('h2').textContent='Passatempos';preview();root.querySelector('[data-past="leaf"]').focus({preventScroll:true});}
-  function close(){if(!open)return;if(source){try{if(mode==='leaf')detach();applyCut();}finally{source=null;}}open=false;mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.hidden=true;if(S.mode==='play')S.paused=previousPause;if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});else if(S.mode==='play')$('btnMenu').focus({preventScroll:true});}
+  function close(){if(!open)return;if(source){try{if(mode==='leaf')detach();applyCut();}catch(err){console.warn('Cuidado de folha:',err);toast('Não foi possível aplicar este corte. Tente outra folha.','',4);}finally{source=null;}}open=false;mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.hidden=true;if(S.mode==='play')S.paused=previousPause;if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});else if(S.mode==='play')$('btnMenu').focus({preventScroll:true});}
   function cut(plant,leaf){if(open||S.mode!=='play'||!ECO.cuttableLeaf(plant,leaf))return;build();source={plant,leaf,hp:leaf.hp,color:plantLeafDisplayColor(leaf)};previousFocus=document.activeElement;previousPause=S.paused;S.paused=true;closeQuickMenu();closeHudStat(false);root.hidden=false;open=true;select('leaf');root.querySelector('h2').textContent=leaf.petal?'Recortar pétala':'Recortar folha';root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('[data-past="reset"]').hidden=true;root.querySelector('.past-play .past-note').textContent='Ao sair, os fragmentos separados ficam no terreno para as formigas recolherem.';}
   function cutPile(pile){if(open||S.mode!=='play'||!COLONY_CARE.leafPile(pile))return;build();const k=Math.max(0,pile.n-1),color=pile.col||seasonalLeafColor(LEAF_COLS[k%LEAF_COLS.length],pile.x*13+k);source={pile,leaf:{petal:pile.kind==='petala',wid:9,len:11},hp:1,color};previousFocus=document.activeElement;previousPause=S.paused;S.paused=true;closeQuickMenu();closeHudStat(false);root.hidden=false;open=true;select('leaf');root.querySelector('h2').textContent='Recortar folha avulsa';root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('[data-past="reset"]').hidden=true;root.querySelector('.past-play .past-note').textContent='Os fragmentos preparados facilitam a coleta, sem aumentar a quantidade de alimento.';}
-  function select(id){if(!config[id])return;mode=id;root.querySelector('.past-home').hidden=true;root.querySelector('.past-play').hidden=false;root.querySelector('[data-past="back"]').style.visibility='visible';root.querySelector('h2').textContent=config[id].title;root.querySelector('.past-help').textContent=config[id].desc;root.querySelector('[data-past="reset"]').hidden=!!source;root.querySelector('[data-past="reset"] span').textContent=config[id].button;root.querySelector('.past-play .past-note').textContent='Sem tempo limite. Use o dedo, mouse ou setas e espaço.';reset();stage.focus({preventScroll:true});}
+  function select(id){if(!config[id])return;mode=id;root.querySelector('.past-home').hidden=true;root.querySelector('.past-play').hidden=false;root.querySelector('[data-past="back"]').style.visibility='visible';root.querySelector('h2').textContent=config[id].title;root.querySelector('.past-help').textContent=config[id].desc;root.querySelector('[data-past="reset"]').hidden=!!source;root.querySelector('[data-past="finish"]').hidden=!source;root.querySelector('[data-past="reset"] span').textContent=config[id].button;root.querySelector('.past-play .past-note').textContent='Sem tempo limite. Use o dedo, mouse ou setas e espaço.';reset();stage.focus({preventScroll:true});}
   function reset(){
-    down=false;pointer=null;prev=null;count=0;elapsed=0;initialArea=0;detachedArea=0;chipAt=0;variant++;particles=[];pieces=[];treasures=[];base=canvas();mask=canvas();layer=canvas();ant={x:mode==='leaf'?100:240,y:mode==='leaf'?150:80,h:0};
+    down=false;pointer=null;prev=null;count=0;elapsed=0;initialArea=0;detachedArea=0;removedArea=0;chipAt=0;variant++;particles=[];pieces=[];treasures=[];base=canvas();mask=canvas();layer=canvas();ant={x:mode==='leaf'?100:240,y:mode==='leaf'?150:80,h:0};
     const q=mask.getContext('2d',{willReadFrequently:true});if(mode==='leaf'){paintLeaf(base);q.drawImage(base,0,0);if(source){const d=q.getImageData(0,0,W,H).data;for(let i=3;i<d.length;i+=4)if(d[i]>=100)initialArea++;}}else{soil(base);q.fillRect(0,0,W,H);for(let i=0;i<12;i++)treasures.push({x:34+rand(i,40)*(W-68),y:35+rand(i,41)*(H-70),kind:i%3,found:false});}
     updateCount();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick);
   }
-  function updateCount(){root.querySelector('.past-count').textContent=count+' '+config[mode].unit;}
+  function updateCount(){root.querySelector('.past-count').textContent=source?Math.round(clamp(removedArea/Math.max(1,initialArea),0,1)*100)+'% recortado':count+' '+config[mode].unit;root.querySelector('[data-past="finish"]').disabled=!!source&&removedArea/Math.max(1,initialArea)<.008;}
+  function measureCut(){if(!source||!initialArea)return;const data=mask.getContext('2d').getImageData(0,0,W,H).data;let area=0;for(let k=3;k<data.length;k+=4)if(data[k]>=100)area++;removedArea=Math.max(0,initialArea-area);updateCount();}
   function point(e){const r=stage.getBoundingClientRect(),w=stage.clientWidth,h=stage.clientHeight,scale=Math.min(w/W,h/H);return {x:clamp((e.clientX-r.left-stage.clientLeft-(w-W*scale)/2)/scale,0,W),y:clamp((e.clientY-r.top-stage.clientTop-(h-H*scale)/2)/scale,0,H)};}
   function stroke(a,b){
-    const q=mask.getContext('2d',{willReadFrequently:true}),radius=mode==='leaf'?5.5:12;
+    const q=mask.getContext('2d',{willReadFrequently:true}),radius=mode==='leaf'?10:12;
     if(Math.hypot(b.x-a.x,b.y-a.y)>.1)ant.h=Math.atan2(b.y-a.y,b.x-a.x);
     ant.x=b.x;ant.y=b.y;
     const over=mode!=='leaf'||q.getImageData(clamp(Math.floor(b.x),0,W-1),clamp(Math.floor(b.y),0,H-1),1,1).data[3]>60;
     q.save();q.globalCompositeOperation='destination-out';q.lineCap='round';q.lineJoin='round';q.lineWidth=radius*2;q.beginPath();q.moveTo(a.x,a.y);q.lineTo(b.x,b.y);q.stroke();q.beginPath();q.arc(b.x,b.y,radius,0,TAU);q.fill();q.restore();
     if(mode==='dig'){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const o of treasures){const t=len?clamp(((o.x-a.x)*dx+(o.y-a.y)*dy)/len,0,1):0;if(!o.found&&Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<radius){o.found=true;count++;updateCount();}}}
     if(over&&!reduce()&&particles.length<100)for(let i=0;i<3;i++)particles.push({x:b.x,y:b.y,vx:rr(-20,20),vy:rr(-35,-8),life:rr(.3,.7),s:rr(.7,2.2)});
-    const now=performance.now();if(mode==='leaf'&&now-chipAt>85){chipAt=now;chip(b.x,b.y);}if(over&&now-soundAt>85){sfx(mode==='leaf'?'careCrumb':'dig');soundAt=now;}if(mode==='leaf'&&over&&now-detachAt>240){detachAt=now;detach();}
+    const now=performance.now();if(mode==='leaf'&&now-chipAt>85){chipAt=now;chip(b.x,b.y);}if(over&&now-soundAt>85){sfx(mode==='leaf'?'careCrumb':'dig');soundAt=now;}if(mode==='leaf'&&now-detachAt>150){detachAt=now;detach();measureCut();}
   }
   function chip(x,y){
     const q=mask.getContext('2d',{willReadFrequently:true}),r=19,x0=Math.max(0,Math.floor(x-r)),y0=Math.max(0,Math.floor(y-r)),w=Math.min(W-x0,2*r+1),h=Math.min(H-y0,2*r+1);
@@ -111,16 +112,16 @@ const PASTIMES=(()=>{
     count+=selected.size;for(const i of selected)detachedArea+=sizes[i];updateCount();
   }
   function cutYield(hp,fraction){
-    if(!Number.isFinite(hp)||hp<=.05||fraction<.07)return {units:0,loss:0};
+    if(!Number.isFinite(hp)||hp<=.05||fraction<.008)return {units:0,loss:0};
     // A carga é proporcional à área e nunca multiplicada pela quantidade de cortes.
     const loss=Math.min(hp,Math.max(.34,hp*clamp(fraction,0,1))),units=Math.max(1,Math.min(3,Math.floor((loss+.001)/.34)));
     return {units,loss};
   }
   function applyCut(){
-    const {plant,leaf,color,hp,pile}=source;
-    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||detachedArea/initialArea<.07)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('leaf');return;}
+    measureCut();const {plant,leaf,color,hp,pile}=source;
+    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('leaf');return;}
     if(!ECO.cuttableLeaf(plant,leaf)||!initialArea)return;
-    const {units,loss}=cutYield(Math.min(hp,leaf.hp),detachedArea/initialArea);
+    const {units,loss}=cutYield(Math.min(hp,leaf.hp),removedArea/initialArea);
     if(!units)return;
     // Only a real, reachable surface pile is created. The regular foragers collect it.
     const x=clamp(Math.round(plant.x),1,GW-2);
