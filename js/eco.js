@@ -1228,11 +1228,17 @@ const ECO = (() => {
   }
   function uprootPlant(p,pow){
     if(flyingDebris.length<60)flyingDebris.push({plant:p,x:plantBase(p).x,y:plantBase(p).y,vx:rr(50,85)*pow,vy:-65,a:0,spin:rr(1,2),life:5,max:5});
+    discardPlant(p);
+  }
+  function discardPlant(p){
+    if(!plants.includes(p))return;
     p.departing=true;
     for(const a of ants)if(a.plant===p){releaseClaim(a);a.plant=null;a.surfaceSide=null;a.wp=false;if(['climb','cut','down'].includes(a.state))placeOnSurface(a);a.state=a.carry?'home':'out';}
     plants.splice(plants.indexOf(p),1);
     for(const l of ladybugs)if(l.p===p){l.state='leave';l.leaveT=0;l.dir=l.x<WW/2?-1:1;}
     for(const e of butterflyBrood)if(e.p===p)e.gone=true;
+    for(const h of hoppers)if(h.perch===p||h.perch?.p===p){h.perch=null;h.feeding=false;}
+    for(const b of butterflies)if(b.target===p||b.target?.p===p){b.target=null;b.land=false;b.state='fly';}
   }
   function breakPlants(pow) {
     const young = shuffle(plants.filter(p => p.grow < 0.75||pow>.85&&plants.length>24&&!p.planted));
@@ -1773,7 +1779,7 @@ const ECO = (() => {
     // lasca o pico e a coluna vizinha; a terra rola para o pé da encosta
     for (const c of [best, best + (Math.random() < 0.5 ? -1 : 1)]) {
       const t = world.top[c], i = idx(c, t); if (world.cell[i] !== MOUND) continue;
-      world.cell[i] = AIR; world.top[c]++; refreshWalkAround(i); world.fieldsDirty = true;
+      world.cell[i] = AIR; recalcTop(c); refreshWalkAround(i); world.fieldsDirty = true;
       if (typeof moundErodeVisual === 'function') moundErodeVisual(i);
       addFx('dust', c * CS + 4, t * CS);
       const e = world.entrances.reduce((p, q) => Math.abs(q - c) < Math.abs(p - c) ? q : p, world.entrances[0] ?? c);
@@ -1994,7 +2000,7 @@ const ECO = (() => {
   return {
     seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
-    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI,
+    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     eventMarkers:()=>{
       const marks=branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>{
         const cols=b.cells.map(cx);
