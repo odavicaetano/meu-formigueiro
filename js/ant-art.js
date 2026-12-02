@@ -376,13 +376,18 @@ function plantClimbPoint(p,r,u){
 const AUTUMN_LEAVES=['#c88036','#c46a32','#dca047','#b66b36','#bd8c40'];
 function seasonalLeafColor(col,seed=0){
   const autumn=typeof ECO_VIS!=='undefined'?ECO_VIS.autumn:0,winter=typeof ECO_VIS!=='undefined'?ECO_VIS.winter:0;
-  return autumn>.45||winter>.6?AUTUMN_LEAVES[Math.floor(hash1(seed+73)*AUTUMN_LEAVES.length)%AUTUMN_LEAVES.length]:col;
+  const target=AUTUMN_LEAVES[Math.floor(hash1(seed+73)*AUTUMN_LEAVES.length)%AUTUMN_LEAVES.length];
+  const q=Math.round(clamp(autumn*.95+winter*.40,0,1)*20)/20;
+  if(!q||!/^#[0-9a-f]{6}$/i.test(col))return col;
+  const from=parseInt(col.slice(1),16),to=parseInt(target.slice(1),16);
+  return '#'+[16,8,0].map(s=>Math.round(lerp((from>>s)&255,(to>>s)&255,q)).toString(16).padStart(2,'0')).join('');
 }
 function drawPlant(g, p, t, wind) {
   const b = plantBase(p), s = p.grow;
   g.save(); g.translate(b.x, b.y); g.scale(s, s);
   const sw = Math.sin(t * 1.3 + p.sway) * (1.5 + wind * 4);
   const tint = typeof ECO_VIS !== 'undefined' ? Math.min(1, ECO_VIS.autumn * 0.8 + ECO_VIS.winter * 0.35 + (ECO_VIS.dry > 0.6 ? 0.1 : 0)) : 0;
+  const foliage=1-smooth(clamp(ECO_VIS.winter/.6,0,1));
   g.lineCap = 'round';
   for (const br of p.branches) {
     const k0 = br.y0 / -80, k1 = br.y1 / -80;
@@ -391,9 +396,9 @@ function drawPlant(g, p, t, wind) {
     g.strokeStyle = 'rgba(160,140,90,0.35)'; g.lineWidth = br.w * 0.35; g.stroke();
   }
   for (const L of p.leaves) {
-    if (L.hp <= 0.02||typeof ECO_VIS!=='undefined'&&ECO_VIS.winter>.6) continue;
+    if (L.hp <= 0.02||foliage<.005) continue;
     const k = L.y / -80;
-    g.save(); g.translate(L.x + sw * k, L.y); g.rotate(L.a + Math.sin(t * 2 + L.x) * 0.05 * (1 + wind * 3));
+    g.save();g.globalAlpha*=foliage*(L.petal?Math.max(.10,ECO_VIS.bloom):1); g.translate(L.x + sw * k, L.y); g.rotate(L.a + Math.sin(t * 2 + L.x) * 0.05 * (1 + wind * 3));
     const sc = 0.45 + 0.55 * L.hp;
     if (p.kind === 'capim') {
       g.strokeStyle = tint > 0.15 ? mixHex(L.col, '#b8a45a', tint * 0.55) : L.col; g.lineWidth = L.wid;
@@ -411,17 +416,18 @@ function drawPlant(g, p, t, wind) {
   }
   if ((p.wetT || 0) > 0&&(typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)) { g.fillStyle = 'rgba(160,205,235,0.55)'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
   const blos = (p.bloomT || 0) > 0 ? 1 : (typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0);
-  if ((typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)&&blos > 0.3 && p.kind !== 'capim' && p.grow > 0.5) {
-    const n = Math.round(blos * (p.bloomT > 0 ? 7 : 4));
+  if (foliage>.005&&blos>.01&&p.kind!=='capim'&&p.grow>.5) {
+    g.save();g.globalAlpha*=foliage*smooth(clamp(blos,0,1));
+    const n=7;
     for (let k = 0; k < n && k < p.leaves.length; k++) {
       const L = p.leaves[(k * 7 + 3) % p.leaves.length]; if (!L || L.hp < 0.3) continue;
       const kk = L.y / -80, fx = L.x + sw * kk + Math.cos(L.a) * L.len * 0.8, fy = L.y + Math.sin(L.a) * L.len * 0.8;
       g.fillStyle = k % 3 === 0 ? '#f3efe2' : k % 3 === 1 ? '#e9a3b4' : '#f2cf62';
       for (let q = 0; q < 5; q++) { ellipse(g, fx + Math.cos(q * 1.26) * 1.7, fy + Math.sin(q * 1.26) * 1.7, 1.3, 1.3); g.fill(); }
       g.fillStyle = '#c98a2e'; ellipse(g, fx, fy, 0.8, 0.8); g.fill();
-    }
+    }g.restore();
   }
-  if (p.flowers&&(typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)) for (const f of p.flowers) { const k = f.y / -80; g.fillStyle = '#f6d56a'; ellipse(g, f.x + sw * k, f.y, 2.2, 2.2); g.fill(); }
+  if(p.flowers&&foliage>.005){g.save();g.globalAlpha*=foliage*Math.max(.1,blos);for(const f of p.flowers){const k=f.y/-80;g.fillStyle='#f6d56a';ellipse(g,f.x+sw*k,f.y,2.2,2.2);g.fill();}g.restore();}
   g.restore();
 }
 
@@ -633,6 +639,15 @@ function mixHex(a, b, t) {
   v = `rgb(${ch(16)},${ch(8)},${ch(0)})`; if (_mixCache.size < 400) _mixCache.set(key, v); return v;
 }
 
+// Estado exclusivamente visual, não serializado. Nove poses entre os dois perfis.
+const visualYawStates=new WeakMap();
+function visualYaw(entity,dir,time){
+  const target=dir<0?Math.PI:0;let s=visualYawStates.get(entity);
+  if(!s){s={q:target,t:time};visualYawStates.set(entity,s);return s.q;}
+  const dt=clamp(time-s.t,0,.10);s.t=time;
+  if(typeof S==='undefined'||!S.paused)s.q+=clamp(target-s.q,-dt*Math.PI/.26,dt*Math.PI/.26);
+  return s.q;
+}
 /* Nove poses de giro do mesmo modelo anatômico (cache por casta). */
 function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false){
   antModel(g,type,clamp(frame,0,8)*Math.PI/8,gait,moving,carry,0,{leafCol,morselPart,sleep:sleeping});
