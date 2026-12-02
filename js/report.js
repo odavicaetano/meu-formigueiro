@@ -52,6 +52,7 @@ function popChartSvg(hist) {
 
 function openReport() {
   ECO.ensureStats();
+  readMenuNotice('report');
   const st = colony.stats, snap = ECO.snapshot(), s = snap.season;
   const day = Math.floor(colony.time / DAY) + 1;
   const cnt = { min: 0, med: 0, sol: 0 }; for (const a of ants) if (cnt[a.caste] !== undefined) cnt[a.caste]++;
