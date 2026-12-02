@@ -25,119 +25,176 @@ const ANT_PAL = {
   worker: { body: [134, 60, 28], dark: [74, 30, 12], light: [214, 128, 70], leg: [96, 44, 20] },
   soldier: { body: [120, 50, 22], dark: [62, 24, 10], light: [200, 112, 60], leg: [86, 38, 18] },
   queen: { body: [112, 50, 24], dark: [56, 22, 10], light: [206, 122, 66], leg: [84, 38, 18] },
-  army: { body: [52, 38, 32], dark: [22, 14, 12], light: [130, 104, 88], leg: [40, 30, 26] },
+  army: { body: [74, 38, 26], dark: [30, 14, 9], light: [160, 96, 64], leg: [112, 62, 34] },
 };
 const LEAF_COLS = ['#6f9a3c', '#5f8b34', '#83a947', '#4f7a2f', '#96b452'];
 
 function bodyPart(g, x, y, rx, ry, rot, pal, shade = 1) {
-  g.fillStyle = rgb(pal.dark); ellipse(g, x, y + ry * 0.12, rx, ry, rot); g.fill();
-  g.fillStyle = rgb(pal.body); ellipse(g, x, y - ry * 0.06, rx * 0.93, ry * 0.86, rot); g.fill();
-  if (shade) { g.fillStyle = rgb(pal.light, 0.55); ellipse(g, x - rx * 0.2, y - ry * 0.45, rx * 0.45, ry * 0.26, rot - 0.2); g.fill(); }
-}
-
-function drawLegs(g, gait, moving, pal, far, spread, lw, longLeg) {
-  const hips = [1.7, 0.9, 0.1];
-  const rest = [4.4 * spread, 0.9, -3.8 * spread];
-  const stride = 3.5 * spread * (moving ? 1 : 0);
-  g.strokeStyle = rgb(pal.leg, far ? 0.75 : 1, far ? -18 : 0);
-  g.lineWidth = lw * (far ? 0.9 : 1.14);
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  const footY = (far ? 2.3 : 2.9) * longLeg;
-  for (let k = 0; k < 3; k++) {
-    const group = (k + (far ? 1 : 0)) % 2;
-    let u = (gait / TAU + group * 0.5) % 1; if (u < 0) u += 1;
-    const cycle = u * TAU;
-    const off = Math.cos(cycle) * stride * 0.5;
-    const lift = Math.max(0, Math.sin(cycle)) * 1.65 * (moving ? 1 : 0);
-    const hx = hips[k] + (far ? 0.35 : 0), hy = 0.1;
-    const fx = rest[k] + off + (far ? 0.5 : 0), fy = footY - lift;
-    const kx = (hx + fx) / 2 + (k === 0 ? 0.9 : k === 2 ? -1.0 : 0.1);
-    const ky = -1.3 * longLeg - lift * 0.4;
-    g.beginPath(); g.moveTo(hx, hy); g.lineTo(kx, ky); g.lineTo(fx, fy);
-    g.lineTo(fx + (k === 2 ? -0.9 : 0.9), fy + 0.15); g.stroke();
+  // Volume pintado: borda escura, corpo, meio-tom e brilho especular.
+  g.fillStyle = rgb(pal.dark); ellipse(g, x, y + ry * 0.1, rx, ry, rot); g.fill();
+  g.fillStyle = rgb(pal.body); ellipse(g, x - rx * 0.03, y - ry * 0.08, rx * 0.93, ry * 0.84, rot); g.fill();
+  if (shade) {
+    g.fillStyle = rgb(pal.light, 0.32); ellipse(g, x - rx * 0.14, y - ry * 0.3, rx * 0.64, ry * 0.46, rot - 0.1); g.fill();
+    g.fillStyle = rgb(pal.light, 0.78); ellipse(g, x - rx * 0.3, y - ry * 0.5, rx * 0.26, ry * 0.14, rot - 0.25); g.fill();
   }
 }
+const ANT_GASTER_PAL = { army: { body: [146, 82, 36], dark: [80, 38, 14], light: [222, 158, 92], leg: [118, 66, 34] } };
 
-// x,y: posição; h: direção; s: escala; gait: fase da passada; type: worker|soldier|queen|army|alate
-function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
-  const sleeping=!!opts?.sleep;if(sleeping){moving=false;gait=0;t=0;}
-  const pal = ANT_PAL[type === 'alate' ? 'queen' : type] || ANT_PAL.worker;
-  const army = type === 'army', queen = type === 'queen' || type === 'alate', soldier = type === 'soldier', male=type==='bitu';
-  g.save();
-  g.translate(x, y);
-  g.rotate(h);
-  if (opts?.surfaceSide!=null?opts.surfaceSide<0:Math.cos(h)<0) g.scale(1,-1);
-  g.scale(s*(opts?.turnScale??1), s);
-  const bob = moving ? Math.sin(gait * 2) * 0.12 : 0;
-  const lw = army ? 0.55 : 0.62, spread = army ? 1.25 : 1, longLeg = army ? 1.15 : 1;
-  // Sem sombra projetada: as formigas percorrem túneis, paredes e superfície.
-  drawLegs(g, gait, moving, pal, true, spread, lw, longLeg);
-  // Dois pares de asas articulados no mesossomo, com raiz fixa no tórax.
-  if(type==='alate'||male||opts?.wings){
-    const unfolding=clamp(opts?.wingGrowth??1,0,1),flap=opts?.flying?Math.sin(t*40)*.55:0;
-    if(unfolding>.02){
-      g.save();g.translate(.7,-1.9);
-      for(const far of [true,false]){
-        g.save();g.rotate((far?.16:-.12)+(far?-1:1)*flap-(1-unfolding)*.35);
-        g.scale(unfolding,unfolding);
-        g.fillStyle=far?'rgba(226,232,228,.40)':'rgba(238,242,236,.57)';
-        g.strokeStyle='rgba(115,106,91,.50)';g.lineWidth=.23;
-        const len=male?10.1:12.2,wide=male?1.7:2.2;
-        for(const back of [true,false]){
-          const l=len*(back?.76:1),w=wide*(back?.76:1),dy=back?.45:-.35;
-          g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-l*.3,-w+dy,-l*.8,-w+dy,-l,dy);g.bezierCurveTo(-l*.9,w+dy,-l*.3,w*.8+dy,0,0);g.closePath();g.fill();g.stroke();
-          g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-l*.45,dy*.7,-l*.88,dy);g.moveTo(-l*.38,dy*.4);g.lineTo(-l*.62,-w*.65+dy);g.stroke();
-        }
-        g.restore();
+// Modelo anatômico único em 2,5D. q = 0: perfil voltado à direita; q = PI/2: de frente;
+// q = PI: perfil à esquerda. Vista lateral, poses de giro e retratos usam o mesmo corpo,
+// então a formiga não "troca de desenho" ao virar.
+function antModel(g, type, q, gait, moving, carry, t, opts) {
+  const sleeping = !!opts?.sleep; if (sleeping) { moving = false; gait = 0; }
+  const army = type === 'army', queen = type === 'queen' || type === 'alate', soldier = type === 'soldier', male = type === 'bitu';
+  const pal = ANT_PAL[type === 'alate' ? 'queen' : type] || ANT_PAL.worker, gpal = ANT_GASTER_PAL[type] || pal;
+  const c = Math.cos(q), z = Math.sin(q), E = 0.17;
+  const P = (x, y, d) => [x * c - d * z, y + (d * c + x * z) * E];
+  const near = (x, d) => d * c + x * z;
+  const sx = (rx, w) => Math.sqrt(rx * rx * c * c + w * w * z * z);
+  const items = [];
+  const add = (n, f) => items.push([n, f]);
+  const part = (x, y, rx, ry, w, rot, p = pal, shade = 1) => {
+    const [X, Y] = P(x, y, 0); bodyPart(g, X, Y, sx(rx, w), ry, rot * c, p, shade);
+  };
+  const stroke = (pts, w, col) => {
+    g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+    pts.forEach((p, i) => { const v = P(...p); i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1]); }); g.stroke();
+  };
+  // ---- patas: coxa, fêmur, tíbia e tarso, em trípode alternado ----
+  const spread = army ? 1.22 : 1, longLeg = army ? 1.14 : male ? 1.06 : 1, lw = (army ? 0.5 : 0.56) * (queen ? 1.18 : soldier ? 1.08 : 1);
+  const stride = 3.4 * spread * (moving ? 1 : 0);
+  const hips = [1.75, 0.95, 0.15], rest = [4.2 * spread, 1.0, -3.7 * spread], kneeOff = [0.9, 0.1, -1.0];
+  for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const group = (k + (side < 0 ? 1 : 0)) % 2;
+    let u = (gait / TAU + group * 0.5) % 1; if (u < 0) u += 1;
+    const cyc = u * TAU, off = Math.cos(cyc) * stride * 0.5, lift = Math.max(0, Math.sin(cyc)) * 1.6 * (moving ? 1 : 0);
+    const fold = sleeping ? 0.55 : 1;
+    const hip = [hips[k], 0.1, side * 0.5];
+    const foot = [hips[k] + (rest[k] - hips[k]) * fold + off, 2.65 * longLeg - lift - (sleeping ? 0.5 : 0), side * 2.7 * fold];
+    const knee = [(hip[0] + foot[0]) / 2 + kneeOff[k], -1.35 * longLeg - lift * 0.4, side * 2.0];
+    const toe = [foot[0] + (k === 2 ? -0.95 : 0.95), foot[1] + 0.15, foot[2] + side * 0.15];
+    add(near(hips[k], side * 2.2), () => {
+      const far = near(hips[k], side) < 0, col = rgb(pal.leg, far ? 0.82 : 1, far ? -16 : 0);
+      stroke([hip, knee], lw * 1.32, col);
+      stroke([knee, foot], lw * 0.95, col);
+      stroke([foot, toe], lw * 0.58, col);
+      const kv = P(...knee); g.fillStyle = rgb(pal.light, far ? 0.18 : 0.38); ellipse(g, kv[0], kv[1] - 0.1, lw * 0.5, lw * 0.4); g.fill();
+    });
+  }
+  // ---- asas (içás e bitus): dois pares presos ao mesossomo ----
+  if (type === 'alate' || male || opts?.wings) {
+    const unfolding = clamp(opts?.wingGrowth ?? 1, 0, 1), flap = opts?.flying ? Math.sin(t * 40) * 0.55 : 0;
+    if (unfolding > 0.02) for (const far of [true, false]) add(far ? -1.2 : 1.6, () => {
+      const r = P(0.7, -1.9, far ? -0.4 : 0.4);
+      g.save(); g.translate(r[0], r[1]); g.scale(Math.max(0.3, Math.abs(c)) * Math.sign(c || 1), 1);
+      g.rotate((far ? 0.16 : -0.12) + (far ? -1 : 1) * flap - (1 - unfolding) * 0.35); g.scale(unfolding, unfolding);
+      g.fillStyle = far ? 'rgba(222,228,224,.40)' : 'rgba(240,244,238,.58)'; g.strokeStyle = 'rgba(110,100,86,.5)'; g.lineWidth = 0.22;
+      const len = male ? 10.1 : 12.2, wide = male ? 1.7 : 2.2;
+      for (const back of [true, false]) {
+        const l = len * (back ? 0.76 : 1), w = wide * (back ? 0.76 : 1), dy = back ? 0.45 : -0.35;
+        g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-l * 0.3, -w + dy, -l * 0.8, -w + dy, -l, dy); g.bezierCurveTo(-l * 0.9, w + dy, -l * 0.3, w * 0.8 + dy, 0, 0); g.closePath(); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-l * 0.45, dy * 0.7, -l * 0.88, dy); g.moveTo(-l * 0.38, dy * 0.4); g.lineTo(-l * 0.62, -w * 0.65 + dy); g.moveTo(-l * 0.55, dy * 0.6); g.lineTo(-l * 0.75, w * 0.5 + dy); g.stroke();
+        if (!back) { g.fillStyle = 'rgba(96,74,52,.55)'; ellipse(g, -l * 0.52, -w * 0.55 + dy, 0.55, 0.22, -0.2); g.fill(); g.fillStyle = far ? 'rgba(222,228,224,.40)' : 'rgba(240,244,238,.58)'; }
       }
       g.restore();
+    });
+  }
+  // ---- gáster com segmentos e tubérculos ----
+  const gx = queen ? -6.4 : male ? -5 : army ? -4.3 : -4.6, gy = queen ? -1.3 : male ? -0.9 : army ? -0.7 : -0.9;
+  const grx = queen ? 5.2 : male ? 3.1 : army ? 2.45 : 2.7, gry = queen ? 3.5 : male ? 1.65 : army ? 1.7 : 2.15;
+  add(near(gx, 0), () => {
+    part(gx, gy, grx, gry, gry * 0.95, -0.12, gpal);
+    g.strokeStyle = rgb(gpal.dark, 0.55); g.lineWidth = queen ? 0.32 : 0.22;
+    for (const f of [0.18, -0.22, -0.58]) {
+      const a = P(gx + grx * f + 0.3, gy - gry * 0.82, 0), b = P(gx + grx * f - 0.25, gy + gry * 0.78, 0);
+      g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo((a[0] + b[0]) / 2 + 0.55 * c, (a[1] + b[1]) / 2, b[0], b[1]); g.stroke();
     }
-  }
-  g.translate(0, bob);
-  // gáster
-  if (queen) bodyPart(g, -6.4, -1.3, 5.2, 3.5, -0.08, pal);
-  else if (male) bodyPart(g,-5,-.9,3.1,1.65,-.12,pal);
-  else if (army) bodyPart(g, -4.2, -0.6, 2.3, 1.6, -0.15, pal);
-  else bodyPart(g, -4.6, -0.9, 2.7, 2.15, -0.12, pal);
-  // pecíolo e pós-pecíolo
-  bodyPart(g, queen ? -1.8 : -2.35, -0.9, 0.85, 0.8, 0, pal, 0);
-  bodyPart(g, queen ? -0.9 : -1.45, -0.8, 0.72, 0.7, 0, pal, 0);
-  // mesossomo
-  bodyPart(g, 1.0, -1.0, queen ? 2.8 : male?2.6:2.2, queen ? 1.7 : male?1.9:1.25, -0.12, pal);
-  if (!army) { // espinhos característicos de Atta
-    g.strokeStyle = rgb(pal.dark); g.lineWidth = 0.42; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(0.1, -1.9); g.lineTo(-0.5, -3.1); g.moveTo(1.5, -2.1); g.lineTo(1.4, -3.1); g.moveTo(2.6, -1.8); g.lineTo(3.1, -2.6); g.stroke();
-  }
-  // cabeça
-  const hs = soldier ? 1.55 : queen ? 1.2 : male?.78:1;
-  const hx = 4.3 + (hs - 1) * 1.7, hy = -1.3 - (hs - 1) * 0.7;
-  g.save();g.translate(hx,hy);g.rotate(sleeping?.06:(opts?.headOffset||0));g.translate(-hx,-hy);
-  bodyPart(g, hx, hy, 2.1 * hs, 1.85 * hs, 0.15, pal);
-  if (!army) { g.fillStyle = rgb(pal.dark, 0.5); ellipse(g, hx + 0.2 * hs, hy - 1.5 * hs, 0.9 * hs, 0.45 * hs, 0.2); g.fill(); }
-  // olho
-  drawAntEye(g,hx+.6*hs,hy-.2*hs,male?hs*1.65:hs,sleeping);
-  // mandíbulas
-  const chew = !sleeping&&opts?.chew ? Math.sin(t * 22) * 0.35 : 0;
-  g.fillStyle = rgb(pal.dark);
-  g.save(); g.translate(hx + 1.8 * hs, hy + 0.6 * hs); g.rotate(0.35 + chew);
-  g.beginPath(); g.moveTo(0, -0.4 * hs); g.lineTo(1.6 * hs, 0.3 * hs); g.lineTo(0.2 * hs, 0.6 * hs); g.closePath(); g.fill();
-  g.restore();
-  // antenas geniculadas
-  const wig = opts?.sleep?-.6:Math.sin(t * 7 + gait * 0.7) * 0.35 + (opts && opts.tap ? Math.sin(t * 30) * 0.5 : 0);
-  g.strokeStyle = rgb(pal.leg, 1, -8); g.lineWidth = 0.45;
-  for (let side = 0; side < 2; side++) {
-    const bx = hx + 1.0 * hs, by = hy - 1.2 * hs, w = wig + side * 0.5;
-    const ex = bx + 1.2 * hs, ey = by - (sleeping?.65:2.1) * hs;
-    g.beginPath(); g.moveTo(bx, by); g.lineTo(ex + side * 0.4, ey);
-    g.lineTo(ex + 2.8 + Math.cos(w) * 0.6 - side * 0.6, ey + (sleeping?1.2:.4) + Math.sin(w) * (sleeping?0:1.3)); g.stroke();
-  }
-  g.restore();
-  // carga
-  if (carry) drawCargo(g, carry, hx + 2.2 * hs, hy + 0.2, t, opts);
-  g.restore();
-  // pernas próximas por cima do corpo
-  g.save(); g.translate(x, y); g.rotate(h); if(opts?.surfaceSide!=null?opts.surfaceSide<0:Math.cos(h)<0)g.scale(1,-1); g.scale(s*(opts?.turnScale??1), s); g.translate(0, 0);
-  drawLegs(g, gait, moving, pal, false, spread, lw, longLeg);
+    if (!army && !male) { g.fillStyle = rgb(gpal.dark, 0.35); for (let k = 0; k < 5; k++) { const p = P(gx + grx * (0.35 - k * 0.22), gy - gry * (0.45 - (k % 2) * 0.3), 0); ellipse(g, p[0], p[1], 0.17, 0.14); g.fill(); } }
+  });
+  // ---- pecíolo e pós-pecíolo (dois nós) ----
+  add(near(-2, 0), () => {
+    part(queen ? -1.8 : -2.35, -1.05, 0.8, 0.82, 0.62, 0, pal, 0);
+    part(queen ? -0.9 : -1.45, -0.88, 0.72, 0.7, 0.72, 0, pal, 0);
+    if (army) stroke([[-2.4, -0.3, 0], [-2.6, 0.35, 0]], 0.28, rgb(pal.dark));
+  });
+  // ---- mesossomo: pronoto, mesonoto e propódeo; espinhos de Atta ----
+  add(near(1, 0) + 0.01, () => {
+    if (queen || male) {
+      part(1.0, -1.05, queen ? 2.8 : 2.6, queen ? 1.75 : 1.9, queen ? 1.6 : 1.5, -0.12);
+      part(0.0, queen ? -2.3 : -2.5, queen ? 1.2 : 1.1, 0.55, 0.9, -0.1, pal);
+    } else {
+      part(0.3, -0.95, 1.55, 0.92, 0.85, -0.08);
+      part(1.85, -1.22, 1.3, 1.1, 1.0, -0.15);
+    }
+    if (!army && !male) for (const side of [-1, 1]) {
+      const d = side * 0.5, col = rgb(pal.dark, side * c >= 0 ? 1 : 0.7);
+      stroke([[2.3, -2.0, d], [2.9, -3.05, d * 1.5]], 0.36, col);
+      stroke([[1.0, -1.75, d], [0.95, -2.75, d * 1.3]], 0.32, col);
+      stroke([[-0.45, -1.55, d], [-1.05, -2.5, d * 1.4]], 0.34, col);
+    }
+  });
+  // ---- cabeça, olhos, mandíbulas, antenas e carga ----
+  const hs = soldier ? 1.55 : queen ? 1.2 : male ? 0.78 : army ? 1.08 : 1;
+  const hx = 4.3 + (hs - 1) * 1.7, hy = -1.3 - (hs - 1) * 0.7, hw = 1.75 * hs;
+  add(near(hx, 0), () => {
+    g.save();
+    const hc = P(hx, hy, 0); g.translate(hc[0], hc[1]); g.rotate(sleeping ? 0.06 : (opts?.headOffset || 0)); g.translate(-hc[0], -hc[1]);
+    const lobe = army || male ? 0 : soldier ? 0.55 : 0.4;
+    const wig = sleeping ? -0.6 : Math.sin(t * 7 + gait * 0.7) * 0.35 + (opts?.tap ? Math.sin(t * 30) * 0.5 : 0);
+    const antenna = side => {
+      const w = wig + (side > 0 ? 0.5 : 0);
+      const b = [hx + 1.0 * hs, hy - 1.15 * hs, side * 0.6 * hs];
+      const col = rgb(pal.leg, side * c >= 0 ? 1 : 0.8, -8);
+      if (male) { stroke([b, [b[0] + 1.6, b[1] - 2.4, side * 1.4], [b[0] + 4.6 + Math.cos(w) * 0.5, b[1] - 3.2 + Math.sin(w) * 0.8, side * 2.2]], 0.34, col); return; }
+      const e = [b[0] + 1.0, b[1] - (sleeping ? 0.7 : 2.05) * hs, side * 1.35 * hs];
+      const tip = [e[0] + 2.7 + Math.cos(w) * 0.6, e[1] + (sleeping ? 1.3 : 0.45) + Math.sin(w) * (sleeping ? 0 : 1.3), side * 2.1 * hs];
+      stroke([b, e], 0.46, col); stroke([e, tip], 0.38, col);
+      const tv = P(...tip); g.fillStyle = col; ellipse(g, tv[0], tv[1], 0.42, 0.3, 0.3); g.fill();
+    };
+    const mandible = side => {
+      const chew = !sleeping && opts?.chew ? Math.sin(t * 22) * 0.35 : 0, open = side * (0.15 + chew);
+      const b = [hx + 1.7 * hs, hy + 0.55 * hs, side * 0.55 * hs], L = army ? 2.3 : soldier ? 1.9 : 1.6;
+      const pts = army
+        ? [b, [b[0] + L * 0.6, b[1] - 0.15 * hs, b[2] + open * 0.6], [b[0] + L, b[1] + 0.55 * hs, b[2] - side * 0.5 + open], [b[0] + L * 0.55, b[1] + 0.45 * hs, b[2]], [b[0] + 0.15, b[1] + 0.55 * hs, b[2]]]
+        : [b, [b[0] + L * hs * 0.62, b[1] - 0.1 * hs, b[2] + open * 0.5], [b[0] + L * hs, b[1] + 0.35 * hs, b[2] - side * 0.35 + open], [b[0] + 0.25 * hs, b[1] + 0.6 * hs, b[2]]];
+      g.fillStyle = rgb(pal.dark, side * c >= 0 ? 1 : 0.75); g.beginPath(); pts.forEach((p, i) => { const v = P(...p); i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1]); }); g.closePath(); g.fill();
+    };
+    const eye = side => {
+      const v = clamp(side * c * 0.95 + z * 0.55, 0, 1); if (v < 0.12) return;
+      const p = P(hx + 0.55 * hs, hy - 0.25 * hs, side * hw * 0.82), s = (male ? hs * 1.65 : army ? 0.45 : hs) * (0.55 + 0.45 * v);
+      drawAntEye(g, p[0], p[1], s, sleeping);
+    };
+    const backSide = c >= 0 ? -1 : 1;
+    antenna(backSide); mandible(backSide);
+    // cabeça em coração: dois lobos occipitais que se separam quando vista de frente
+    const hcx = P(hx, hy, 0);
+    if (lobe) { for (const side of [backSide, -backSide]) { const p = P(hx - 0.2 * hs, hy - 0.15 * hs, side * hw * lobe * 0.55); bodyPart(g, p[0], p[1], sx(2.0 * hs, hw * (1 - lobe * 0.55)), 1.8 * hs, 0.15 * c, pal, side === -backSide ? 1 : 0); } }
+    else bodyPart(g, hcx[0], hcx[1], sx(2.1 * hs, hw), 1.85 * hs, 0.15 * c, pal);
+    if (!army && !male) {
+      for (const side of [-1, 1]) stroke([[hx - 1.5 * hs, hy - 1.25 * hs, side * 0.8 * hs], [hx - 2.05 * hs, hy - 1.85 * hs, side * 1.1 * hs]], 0.3 * hs, rgb(pal.dark, 0.85));
+      g.fillStyle = rgb(pal.dark, 0.32); const f = P(hx + 0.3 * hs, hy - 1.45 * hs, 0); ellipse(g, f[0], f[1], 0.9 * hs * Math.max(0.5, Math.abs(c)), 0.42 * hs, 0.2 * c); g.fill();
+    }
+    if (male) { g.fillStyle = 'rgba(240,226,180,.7)'; for (const d of [-0.35, 0, 0.35]) { const p = P(hx + 0.1, hy - 1.55 * hs, d); ellipse(g, p[0], p[1], 0.18, 0.16); g.fill(); } }
+    eye(-1); eye(1);
+    mandible(-backSide); antenna(-backSide);
+    if (carry) {
+      const p = P(hx + 2.2 * hs, hy + 0.2, 0);
+      g.save(); g.translate(p[0], p[1]); if (c < 0) g.scale(-1, 1); drawCargo(g, carry, 0, 0, t, opts); g.restore();
+    }
+    g.restore();
+  });
+  items.sort((a, b) => a[0] - b[0]);
+  for (const [, f] of items) f();
+}
+
+// x,y: posição; h: direção; s: escala; gait: fase da passada; type: worker|soldier|queen|army|alate|bitu
+function drawAnt(g, x, y, h, s, gait, moving, carry, type, t, opts) {
+  g.save();
+  g.translate(x, y); g.rotate(h);
+  if (opts?.surfaceSide != null ? opts.surfaceSide < 0 : Math.cos(h) < 0) g.scale(1, -1);
+  g.scale(s * (opts?.turnScale ?? 1), s);
+  if (moving && !opts?.sleep) g.translate(0, Math.sin(gait * 2) * 0.12);
+  antModel(g, type, 0, gait, moving, carry, t, opts);
   g.restore();
 }
 
@@ -205,24 +262,45 @@ function drawCargo(g, carry, x, y, t, opts) {
 function drawBroodShape(g, type, x, y, s, t, hungry) {
   g.save(); g.translate(x, y); g.scale(s, s);
   if (type === 'egg') {
-    g.fillStyle = 'rgba(80,50,20,0.25)'; ellipse(g, 0.3, 0.6, 2.2, 1.6); g.fill();
-    g.fillStyle = '#fbf6e8'; ellipse(g, 0, 0, 2.1, 1.5, 0.3); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.8)'; ellipse(g, -0.6, -0.5, 0.7, 0.4); g.fill();
+    // ovo translúcido, levemente reniforme, com brilho úmido
+    faunaOval(g, 'rgba(80,50,20,.22)', 0.35, 0.75, 2.2, 1.35);
+    faunaOval(g, '#e6dcc3', 0, 0.08, 2.15, 1.55, 0.3);
+    faunaOval(g, '#fbf7ea', -0.12, -0.08, 1.92, 1.32, 0.3);
+    faunaOval(g, 'rgba(214,196,160,.45)', 0.55, 0.35, 1.0, 0.55, 0.3);
+    faunaOval(g, 'rgba(255,255,255,.9)', -0.75, -0.55, 0.62, 0.3, 0.2);
   } else if (type === 'larva') {
-    const w = Math.sin(t * 3) * 0.1;
+    // larva em "C": segmentos que afinam até a cápsula da cabeça; sem patas
+    const w = Math.sin(t * 3) * 0.12, tone = hungry ? ['#e8cf98', '#f3e2b6', '#c9a66a'] : ['#e9dcbf', '#fbf3df', '#cdb68c'];
+    faunaOval(g, 'rgba(80,50,20,.22)', 0.3, 2.3, 3.6, 0.9);
     g.rotate(w);
-    g.fillStyle = 'rgba(80,50,20,0.25)'; ellipse(g, 0.4, 1.4, 3.6, 1.6); g.fill();
-    g.strokeStyle = hungry ? '#f1d9a6' : '#fbf2dc'; g.lineWidth = 3.1; g.lineCap = 'round';
-    g.beginPath(); g.arc(0, 0, 2.4, 0.25 * Math.PI, 1.6 * Math.PI); g.stroke();
-    g.strokeStyle = 'rgba(190,160,120,0.6)'; g.lineWidth = 0.35;
-    for (let k = 0; k < 5; k++) { const a = 0.4 * Math.PI + k * 0.26 * Math.PI; g.beginPath(); g.moveTo(Math.cos(a) * 1, Math.sin(a) * 1); g.lineTo(Math.cos(a) * 3.8, Math.sin(a) * 3.8); g.stroke(); }
-    g.fillStyle = '#d9a86a'; ellipse(g, 2.0, -1.2, 0.9, 0.8); g.fill();
+    const n = 9, seg = [];
+    for (let k = 0; k < n; k++) { const a = 0.35 * Math.PI + k / (n - 1) * 1.3 * Math.PI, r = 2.25 + Math.sin(k * 0.9 + t * 2) * 0.05; seg.push([Math.cos(a) * r, Math.sin(a) * r, 1.55 - Math.abs(k - 3.5) * 0.12 - (k > 6 ? 0.25 : 0)]); }
+    for (const [sx, sy, r] of seg) faunaOval(g, tone[2], sx, sy + 0.12, r, r * 0.95);
+    for (const [sx, sy, r] of seg) faunaOval(g, tone[0], sx, sy, r * 0.94, r * 0.88);
+    for (const [sx, sy, r] of seg) faunaOval(g, tone[1], sx - r * 0.2, sy - r * 0.25, r * 0.55, r * 0.42);
+    g.strokeStyle = 'rgba(160,130,90,.38)'; g.lineWidth = 0.22;
+    for (let k = 1; k < n - 1; k++) { const [sx, sy, r] = seg[k], a = Math.atan2(sy, sx); g.beginPath(); g.moveTo(sx - Math.cos(a) * r * 0.85, sy - Math.sin(a) * r * 0.85); g.lineTo(sx + Math.cos(a) * r * 0.85, sy + Math.sin(a) * r * 0.85); g.stroke(); }
+    const [hx, hy] = seg[0];
+    faunaOval(g, '#c79a5c', hx + 0.35, hy - 0.2, 0.95, 0.85, 0.4);
+    faunaOval(g, '#e2bd83', hx + 0.15, hy - 0.45, 0.45, 0.3, 0.4);
+    faunaOval(g, '#7a5530', hx + 1.05, hy + 0.2, 0.32, 0.24, 0.4);
+    if (hungry) { g.strokeStyle = 'rgba(150,110,60,.45)'; g.lineWidth = 0.25; g.beginPath(); g.arc(0, 0, 1.4, 0.6 * Math.PI, 1.4 * Math.PI); g.stroke(); }
   } else {
-    g.fillStyle = 'rgba(80,50,20,0.25)'; ellipse(g, 0.4, 1.5, 4.2, 1.4); g.fill();
-    g.fillStyle = '#f7f0df';
-    ellipse(g, -2.2, 0, 2.2, 1.8); g.fill(); ellipse(g, 0.6, -0.2, 1.6, 1.2); g.fill(); ellipse(g, 2.6, -0.4, 1.5, 1.4); g.fill();
-    g.strokeStyle = 'rgba(200,180,150,0.7)'; g.lineWidth = 0.4;
-    g.beginPath(); g.moveTo(-1, 1); g.lineTo(-1.6, 2); g.moveTo(0.4, 0.9); g.lineTo(0.4, 2); g.moveTo(1.6, 0.8); g.lineTo(2.2, 1.9); g.stroke();
+    // pupa exarata: o corpo adulto já aparece, com antenas e patas dobradas
+    faunaOval(g, 'rgba(80,50,20,.22)', 0.4, 1.9, 4.3, 0.95);
+    faunaOval(g, '#d8c7a3', -2.25, 0.1, 2.25, 1.85, -0.08);
+    faunaOval(g, '#f4ead3', -2.4, -0.15, 2.0, 1.55, -0.08);
+    faunaOval(g, '#d8c7a3', 0.55, -0.15, 1.55, 1.2);
+    faunaOval(g, '#f4ead3', 0.45, -0.35, 1.35, 1.0);
+    faunaOval(g, '#d8c7a3', 2.75, -0.35, 1.45, 1.35);
+    faunaOval(g, '#f6eedb', 2.6, -0.55, 1.25, 1.12);
+    g.strokeStyle = 'rgba(176,150,108,.6)'; g.lineWidth = 0.24;
+    g.beginPath(); for (const f of [-1.2, -2.2, -3.2]) { g.moveTo(f + 0.3, -1.6); g.quadraticCurveTo(f - 0.15, 0, f + 0.2, 1.6); } g.stroke();
+    g.strokeStyle = 'rgba(190,164,120,.85)'; g.lineWidth = 0.42; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-0.6, 0.9); g.lineTo(-1.6, 1.75); g.moveTo(0.4, 0.95); g.lineTo(0.2, 1.9); g.moveTo(1.4, 0.85); g.lineTo(2.1, 1.75); g.stroke();
+    g.beginPath(); g.moveTo(3.4, -1.4); g.quadraticCurveTo(4.2, -0.6, 3.6, 0.6); g.quadraticCurveTo(2.6, 1.3, 1.6, 0.9); g.stroke();
+    faunaOval(g, 'rgba(255,255,255,.7)', -2.9, -0.95, 0.8, 0.32, -0.1);
+    faunaOval(g, 'rgba(200,170,130,.55)', 3.15, -0.6, 0.32, 0.28);
   }
   g.restore();
 }
@@ -558,30 +636,85 @@ function mixHex(a, b, t) {
   v = `rgb(${ch(16)},${ch(8)},${ch(0)})`; if (_mixCache.size < 400) _mixCache.set(key, v); return v;
 }
 
-/* Nine discrete projected anatomical poses, generated as vector paths and cached by caste. */
+/* Nove poses de giro do mesmo modelo anatômico (cache por casta). */
 function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false){
-  if(sleeping){moving=false;gait=0;}
-  const pal=ANT_PAL[type==='alate'?'queen':type]||ANT_PAL.worker;
-  const q=clamp(frame,0,8)*Math.PI/8,c=Math.cos(q),z=Math.sin(q),queen=type==='queen'||type==='alate',hs=type==='soldier'?1.55:queen?1.2:1;
-  const project=(x,y,d=0)=>[x*c+d*z,y+x*z*.34-d*c*.18];
-  const part=(x,y,rx,ry,d=0)=>{const p=project(x,y,d);bodyPart(g,p[0],p[1],rx*(.55+.45*Math.abs(c)),ry,0,pal);};
-  const line=(points,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();points.forEach((p,i)=>{const v=project(...p);if(i)g.lineTo(...v);else g.moveTo(...v);});g.stroke();};
-  // Project each joint separately; spread feet in screen space at frontal angles.
-  const legs=side=>{for(let i=0;i<3;i++){
-    const x=-.6+i*1.5,phase=gait+(i+(side>0?1:0))*Math.PI;
-    const stride=moving?Math.cos(phase)*2.2:0,lift=moving?Math.max(0,Math.sin(phase))*1.65:0;
-    const hip=project(x,-1,side*.65),knee=project(x+(i-1)*2+stride*.4,1-lift*.35,side*2.7);
-    const foot=project(x+(i-1)*3+stride,3.2-lift,side*4.1);
-    knee[0]+=side*z*(i-1)*.85;foot[0]+=side*z*(i-1)*1.65+stride*z*.45;
-    knee[1]+=z*(i-1)*.7;foot[1]=Math.max(2.1-lift,foot[1]+z*(i-1)*1.6+(side<0?-.25:.45));
-    // Keep distal segments outside the abdomen silhouette even on the far side.
-    if(side<0){knee[1]+= .25;foot[1]+= .45;}
-    g.strokeStyle=rgb(pal.leg,side>0?1:.84,side>0?0:-10);g.lineWidth=side>0?.78:.62;g.lineCap='round';g.lineJoin='round';
-    g.beginPath();g.moveTo(...hip);g.lineTo(...knee);g.lineTo(...foot);
-    g.lineTo(foot[0]+(Math.abs(c)>.4?Math.sign(c)*.65:side*.65),foot[1]+.15);g.stroke();
-  }};
-  legs(-1);part(queen?-6.4:-4.6,-1,queen?5.2:2.7,queen?3.5:2.15);part(-2,-.8,.85,.8);part(1,-1,2.2,1.4);legs(1);
-  const hx=4.3+(hs-1)*1.7;part(hx,-1.4,2.1*hs,1.85*hs);
-  for(const side of [-1,1]){if(z<.35&&side*c<0)continue;const eye=project(hx+.5,-1.7,side*1.25*hs);drawAntEye(g,eye[0],eye[1],hs,sleeping);line([[hx,-2.4,side*.8],[hx+2,sleeping?-2.9:-4.8,side*2],[hx+4,sleeping?-1.6:-3.8,side*2.8]],.38,rgb(pal.dark));line([[hx+1.3,-.8,side*.7],[hx+2.8,-.3,side*.8],[hx+2.5,.3,side*.2]],.55,rgb(pal.dark));}
-  if(carry){const p=project(hx+2.2*hs,-.9);g.save();g.translate(p[0],p[1]);if(c<0)g.scale(-1,1);drawCargo(g,carry,0,0,0,{leafCol,morselPart});g.restore();}
+  antModel(g,type,clamp(frame,0,8)*Math.PI/8,gait,moving,carry,0,{leafCol,morselPart,sleep:sleeping});
+}
+
+// ---------- fauna miúda e retratos das fichas (mesma pintura vetorial) ----------
+// Mosca forídea: tórax corcunda, olhos grandes, arista e asas com nervura costal marcada.
+function drawPhoridFly(g, flap, t) {
+  const wing = (side, front) => {
+    g.save(); g.rotate(side * (0.55 + flap * 0.35)); g.scale(1, Math.max(0.25, 0.55 + flap * 0.45));
+    g.fillStyle = front ? 'rgba(236,242,240,.62)' : 'rgba(214,224,222,.5)';
+    g.beginPath(); g.moveTo(0.2, 0); g.bezierCurveTo(-0.8, side * 1.2, -2.6, side * 1.5, -3.2, side * 0.8); g.quadraticCurveTo(-2.4, side * 0.1, 0.2, 0); g.fill();
+    g.strokeStyle = 'rgba(70,58,46,.55)'; g.lineWidth = 0.16; g.beginPath(); g.moveTo(0.2, side * 0.05); g.quadraticCurveTo(-1, side * 1.05, -1.9, side * 1.25); g.stroke();
+    g.restore();
+  };
+  g.save(); g.translate(0.15, -0.55); wing(-1, false); g.restore();
+  g.strokeStyle = '#2f2721'; g.lineWidth = 0.17; g.lineCap = 'round'; g.beginPath();
+  for (let k = 0; k < 3; k++) { const x = -0.35 + k * 0.45, sw = Math.sin(t * 9 + k) * 0.08; g.moveTo(x, 0.45); g.lineTo(x - 0.25 + sw, 1.05); g.lineTo(x - 0.55 + sw, 1.35); } g.stroke();
+  faunaOval(g, '#2c241e', -1.0, 0.18, 1.08, 0.62, 0.12);
+  g.strokeStyle = 'rgba(176,140,96,.55)'; g.lineWidth = 0.13; g.beginPath(); for (const x of [-0.6, -1.05, -1.5]) { g.moveTo(x, -0.35); g.lineTo(x - 0.1, 0.7); } g.stroke();
+  faunaOval(g, '#4a3c30', 0.15, -0.2, 0.82, 0.74);
+  faunaOval(g, 'rgba(196,160,112,.55)', -0.05, -0.62, 0.42, 0.18, -0.2);
+  faunaOval(g, '#28201b', 0.95, 0.12, 0.48, 0.45);
+  faunaOval(g, '#8f3f2a', 1.05, 0.02, 0.33, 0.36);
+  faunaOval(g, 'rgba(255,230,200,.7)', 0.98, -0.12, 0.1, 0.08);
+  g.strokeStyle = '#3a2f27'; g.lineWidth = 0.1; g.beginPath(); g.moveTo(1.3, -0.2); g.lineTo(1.85, -0.65); g.stroke();
+  g.save(); g.translate(0.15, -0.55); wing(1, true); g.restore();
+}
+// Funil de areia da formiga-leão, com as mandíbulas da larva no fundo.
+function drawAntlionArt(g, t) {
+  faunaOval(g, '#c9a874', 0, 6, 54, 24);
+  faunaOval(g, '#b58f5e', 0, 7, 44, 18);
+  faunaOval(g, '#9b7449', 0, 9, 31, 12);
+  faunaOval(g, '#6f4f31', 0, 11, 16, 6.5);
+  g.fillStyle = 'rgba(240,220,170,.75)'; for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; ellipse(g, Math.cos(a) * (40 + hash1(k) * 10), 6 + Math.sin(a) * (17 + hash1(k * 3) * 5), 1.4, 1); g.fill(); }
+  const o = Math.sin(t * 3) * 0.12;
+  g.strokeStyle = '#3a2416'; g.lineWidth = 2.6; g.lineCap = 'round';
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 3, 11); g.quadraticCurveTo(s * (10 + o * 10), 3, s * (5 + o * 6), -3); g.stroke(); }
+  faunaOval(g, '#5a3c26', 0, 12, 5, 3);
+}
+// Galho com casca, nós e brotos laterais.
+function drawTwigArt(g) {
+  g.lineCap = 'round';
+  g.strokeStyle = '#4b3420'; g.lineWidth = 13; g.beginPath(); g.moveTo(-50, 22); g.quadraticCurveTo(0, 4, 52, -20); g.stroke();
+  g.strokeStyle = '#7a5838'; g.lineWidth = 9; g.beginPath(); g.moveTo(-50, 20); g.quadraticCurveTo(0, 2, 52, -22); g.stroke();
+  g.strokeStyle = 'rgba(196,160,112,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-44, 15); g.quadraticCurveTo(0, -1, 46, -24); g.stroke();
+  g.strokeStyle = '#5d4128'; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(-10, 8); g.quadraticCurveTo(-14, -12, -4, -28); g.moveTo(22, -6); g.quadraticCurveTo(34, 4, 44, 2); g.stroke();
+  faunaOval(g, '#3c2a1a', -24, 13, 3, 2); faunaOval(g, '#3c2a1a', 12, -2, 2.6, 1.8);
+  g.save(); g.translate(-4, -28); g.rotate(-1.1); g.fillStyle = '#86774a'; leafShape(g, 14, 5, 0.4); g.fill(); g.restore();
+  g.save(); g.translate(44, 2); g.rotate(0.2); g.fillStyle = '#9a8350'; leafShape(g, 11, 4, 0.6); g.fill(); g.restore();
+}
+// Resíduos do jardim: fungo velho, fragmentos de folha e grãos de terra.
+function drawJunkArt(g) {
+  faunaOval(g, 'rgba(60,40,20,.2)', 0, 24, 46, 9);
+  const cols = ['#7c7258', '#968b6c', '#6b6149', '#a69a78'];
+  for (let k = 0; k < 16; k++) { const x = (hash1(k * 7) - 0.5) * 70, y = 14 - hash1(k * 13) * 30 * (1 - Math.abs(x) / 50); faunaOval(g, cols[k % 4], x, y, 9 - hash1(k) * 3, 6 - hash1(k * 5) * 2, hash1(k * 3)); }
+  for (let k = 0; k < 4; k++) { g.save(); g.translate((hash1(k * 17) - 0.5) * 50, -4 + hash1(k * 19) * 14); g.rotate(hash1(k * 23) * 3); g.fillStyle = '#8a7a45'; leafShape(g, 12, 4.5, 0.6); g.fill(); g.restore(); }
+  for (let k = 0; k < 6; k++) faunaOval(g, 'rgba(240,232,210,.5)', (hash1(k * 29) - 0.5) * 50, -6 + hash1(k * 31) * 20, 2.2, 1.6);
+}
+// Água acumulada num túnel: corte do solo com lâmina d'água e ondulações.
+function drawWaterArt(g, t) {
+  g.fillStyle = '#7b4a2c'; g.beginPath(); g.roundRect(-58, -30, 116, 62, 18); g.fill();
+  g.fillStyle = '#3d2416'; g.beginPath(); g.ellipse(0, 2, 46, 22, 0, 0, TAU); g.fill();
+  g.save(); g.beginPath(); g.ellipse(0, 2, 46, 22, 0, 0, TAU); g.clip();
+  g.fillStyle = '#5f97ad'; g.fillRect(-50, 4, 100, 30);
+  g.strokeStyle = 'rgba(214,236,240,.8)'; g.lineWidth = 2;
+  for (let k = 0; k < 2; k++) { g.beginPath(); for (let x = -46; x <= 46; x += 4) { const y = 6 + k * 8 + Math.sin(x * 0.15 + t * 2 + k) * 1.4; x === -46 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+  g.restore();
+  faunaOval(g, 'rgba(255,255,255,.55)', -18, 8, 7, 1.4);
+}
+// Câmara em corte: cada tipo mostra o que guarda.
+function drawChamberArt(g, kind, t) {
+  g.fillStyle = '#8a5434'; g.beginPath(); g.roundRect(-62, -40, 124, 80, 22); g.fill();
+  g.fillStyle = 'rgba(160,100,60,.5)'; for (let k = 0; k < 14; k++) { ellipse(g, (hash1(k * 3) - 0.5) * 112, (hash1(k * 5) - 0.5) * 70, 2.2, 1.6); g.fill(); }
+  g.fillStyle = '#3f2617'; g.beginPath(); g.ellipse(0, 4, 48, 25, 0, 0, TAU); g.fill();
+  g.fillStyle = '#56341f'; g.beginPath(); g.ellipse(0, 10, 44, 18, 0, 0, Math.PI); g.fill();
+  if (kind === 'fungus') { for (let k = 0; k < 9; k++) faunaOval(g, k % 2 ? '#e9e4cf' : '#d7d1b5', -30 + k * 7.5, 14 - Math.sin(k) * 5, 9, 8); for (let k = 0; k < 6; k++) faunaOval(g, '#f6f2e4', -22 + k * 9, 9 - (k % 2) * 4, 2.4, 2.2); }
+  else if (kind === 'egg') { for (let k = 0; k < 4; k++) drawBroodShape(g, k % 2 ? 'larva' : 'egg', -24 + k * 16, 14 - (k % 2) * 3, 2.1, t, false); }
+  else if (kind === 'crown') { g.save(); g.translate(4, 18); g.scale(3.2, 3.2); antModel(g, 'queen', 0, 0, false, null, t, {}); g.restore(); }
+  else if (kind === 'dig' || kind === 'junk') { for (let k = 0; k < 10; k++) faunaOval(g, k % 2 ? '#8b8063' : '#a1946f', -28 + k * 6, 16 - (k % 3) * 4, 5, 3.5); }
 }

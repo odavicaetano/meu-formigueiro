@@ -1502,3 +1502,16 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #inspect .inspect-plant-action{justify-self:start;padding:4px 8px;border:1px solid #b9be92;border-radius:8px;background:#e4e8d0;color:#475c32;font-size:11px;cursor:pointer}
 @media(max-width:380px){#tools{gap:2px}#tools button{font-size:9px}#tools button svg{width:20px;height:20px}}
 @media(max-height:520px) and (min-width:701px){#tools button{min-height:34px}}
+
+/* ---------- revisão de layout: indicadores numa linha e ferramentas sem sobreposição ---------- */
+@media (min-width: 701px) {
+  .stats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .stats::-webkit-scrollbar { display: none; }
+  .stat { flex: none; }
+}
+/* telas baixas: a barra de ferramentas começa abaixo dos indicadores e nunca sai da tela */
+@media (min-width: 701px) and (max-height: 760px) {
+  #tools { top: calc(10px + var(--bar-h) + 12px + var(--st)); transform: none; max-height: calc(100dvh - var(--bar-h) - 32px - var(--st) - var(--sb)); overflow-y: auto; scrollbar-width: none; }
+  #tools::-webkit-scrollbar { display: none; }
+  #tools button { min-height: 46px; gap: 1px; }
+}

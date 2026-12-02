@@ -475,12 +475,12 @@ function render(dt) {
   // água
   if (world.wet || colony.rain > 0.02) { ctx.globalAlpha = 0.9; low(ART.waterC); } ctx.globalAlpha = 1;
   // cria
-  for (const b of brood) if (!b.carried && b.x > V.x0 && b.x < V.x1 && b.y > V.y0 && b.y < V.y1) drawBroodShape(ctx, b.type, b.x, b.y, 1.15, t + b.ox, b.type === 'larva' && b.hunger > 1);
+  for (const b of brood) if (!b.carried && b.x > V.x0 && b.x < V.x1 && b.y > V.y0 && b.y < V.y1) drawBroodFast(b, t, sc);
   // superfície
   ctx.drawImage(ART.grass, 0, ART.grassTop);
   drawTrail(V);
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2;
-  for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlant(g,p,t,wind)); }
+  for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
   for (const p of piles) drawFocusedObject(ctx,p,g=>drawPile(p,g));
   for(const seed of colony.sprouts||[])if(seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
   for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
@@ -491,6 +491,7 @@ function render(dt) {
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost||a.reserveHidden)continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
+    else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a)&&!a.chew&&!a.headOffset)drawAntRotated(a,type,sc,a.h,a.surfaceSide!=null?a.surfaceSide<0:Math.cos(a.h)<0);
     else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
@@ -511,6 +512,7 @@ function render(dt) {
     const h=flying?a.h:Math.cos(a.h)<0?Math.PI:0;
     if(a.state==='pupa')drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);
     else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
+    else if(!flying)drawAntRotated(a,type,sc,h,Math.cos(h)<0,a.s);
     else drawAnt(ctx,a.x,a.y,h,a.s,antVisualGait(a),antLegsActive(a),null,type,t+a.id,{wings:true,flying});
     ctx.restore();
   }
@@ -622,6 +624,7 @@ const EVENT_GLYPHS={
   grilo:'<ellipse cx="11" cy="12" rx="6" ry="3.4" transform="rotate(-18 11 12)"/><circle cx="17.5" cy="9.6" r="2.3"/><path d="m15.5 8-1-5m4 4 3-4M7 13l-3-6-2 10m7-2-4 5m8-5 3 4M7 12l6-2"/>',
   gafanhoto:'<path d="M3 14c5-3 9-6 14-5l3 2-2 3-12 2Z M8 14 5 7l-3 11m12-4-3 6m7-11 3-5m-2 5 3-2"/><circle cx="17.5" cy="10.5" r=".55"/>',
   borboleta:'<path d="M12 12C9 5 4 3 3 7c-1 3 1 6 6 7-5-1-6 4-3 6 3 1 5-3 6-6 1 3 3 7 6 6 3-2 2-7-3-6 5-1 7-4 6-7-1-4-6-2-9 5ZM12 10v8m-1-9L9 5m4 4 2-4"/>',
+  bird:'<path d="M3 13c3 0 5-2 7-5 1 3 3 4 6 4l5-2-2 4c-1 4-5 6-9 6-3 0-6-1-7-4ZM9 14l3 1"/><circle cx="16.3" cy="10.2" r=".6"/>',
   branch:'<path d="M4 19 20 5M10 14V7m4 3h7M6 17H3"/>',
   insect:'<ellipse cx="12" cy="13" rx="4.2" ry="6.5"/><path d="M12 6V4M9 5 7 3m8 2 2-2M8 10 4 7m12 3 4-3M8 14H3m13 0h5M9 18l-4 3m10-3 4 3"/>',
   spider:'<ellipse cx="12" cy="14" rx="3.8" ry="5"/><circle cx="12" cy="7.5" r="2"/><path d="m9 10-4-5-2 2m12 3 4-5 2 2M8 13l-5-2m13 2 5-2M8 16l-5 3m13-3 5 3M10 18l-3 4m7-4 3 4"/>',
@@ -684,6 +687,32 @@ function drawEventFocus(now){
   if(now-f.start>=2100){clearEventFocus();return;}
   f.marker=m;
   f.amount=f.threat?0:matchMedia('(prefers-reduced-motion: reduce)').matches?.52:.72*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2);
+}
+// Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
+// O balanço do vento é um cisalhamento proporcional à altura (o mesmo do desenho vetorial).
+const plantCache=new WeakMap();
+function plantSignature(p){
+  let s=(p.grow*60|0)*7+((p.wetT||0)>0?3:0)+((p.bloomT||0)>0?5:0)+(ECO_VIS.tintKey|0)*11+(ECO_VIS.bloom>.3?13:0)+(p.flowers?.length||0)*17+p.leaves.length*19;
+  for(const L of p.leaves)s=(s*31+(L.hp*8|0)+(L.petal?1:0))|0;
+  return s;
+}
+function drawPlantFast(g,p,t,wind,sc){
+  const ppu=Math.pow(2,Math.ceil(Math.log2(Math.max(1,DPR*sc))));
+  if(ppu>2)return drawPlant(g,p,t,wind);
+  const sig=plantSignature(p);let c=plantCache.get(p);
+  if(!c||c.sig!==sig||c.ppu!==ppu){
+    let x0=-8,x1=8,y0=-8;
+    for(const L of p.leaves){const r=(L.len||8)+4;x0=Math.min(x0,L.x-r);x1=Math.max(x1,L.x+r);y0=Math.min(y0,L.y-r);}
+    for(const br of p.branches||[]){x0=Math.min(x0,br.x0-4,br.x1-4);x1=Math.max(x1,br.x0+4,br.x1+4);y0=Math.min(y0,br.y0-4,br.y1-4);}
+    const s=p.grow,ox=(-x0)*s+6,oy=(-y0)*s+6,w=(x1-x0)*s+12,h=(-y0)*s+14;
+    const canvas=c?.canvas&&c.canvas.width===Math.ceil(w*ppu)&&c.canvas.height===Math.ceil(h*ppu)?c.canvas:makeCanvas(w*ppu,h*ppu);
+    const q=canvas.getContext('2d');q.setTransform(1,0,0,1,0,0);q.clearRect(0,0,canvas.width,canvas.height);
+    const b=plantBase(p);q.setTransform(ppu,0,0,ppu,(ox-b.x)*ppu,(oy-b.y)*ppu);
+    drawPlant(q,p,-(p.sway||0)/1.3,0);
+    c={canvas,sig,ppu,ox,oy,w,h};plantCache.set(p,c);
+  }
+  const b=plantBase(p),sw=Math.sin(t*1.3+(p.sway||0))*(1.5+wind*4);
+  g.save();g.translate(b.x,b.y);g.transform(1,0,-sw/80,1,0,0);g.drawImage(c.canvas,-c.ox,-c.oy,c.w,c.h);g.restore();
 }
 function drawFocusedObject(g,item,paint){
   const f=S.eventFocus;
@@ -823,6 +852,21 @@ function screenOverlay() {
 }
 // formigas do jogo: cada pose é desenhada uma vez e depois só carimbada
 const antCache = new Map();
+// Cria em sprites: poucas variações (tipo, fome, 6 quadros de respiração) por nível de zoom.
+const broodCache = new Map();
+function drawBroodFast(b, t, sc) {
+  const s = 1.15, ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, DPR * sc * s)))));
+  const hungry = b.type === 'larva' && b.hunger > 1, fr = b.type === 'larva' ? ((Math.floor((t + (b.ox || 0)) * 2.9) % 6) + 6) % 6 : 0;
+  const key = b.type + (hungry ? '!' : '') + fr + '|' + ppu;
+  let c = broodCache.get(key);
+  if (!c) {
+    if (broodCache.size > 240) broodCache.clear();
+    c = makeCanvas(12 * ppu, 10 * ppu); const g = c.getContext('2d');
+    g.setTransform(ppu, 0, 0, ppu, 6 * ppu, 5.5 * ppu);
+    drawBroodShape(g, b.type, 0, 0, 1, fr / 6 * TAU / 3, hungry); broodCache.set(key, c);
+  }
+  ctx.drawImage(c, b.x - 6 * s, b.y - 5.5 * s, 12 * s, 10 * s);
+}
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
 function antSleeping(a){return !!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);}
@@ -855,6 +899,15 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
   if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart,sleeping);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart,sleep:sleeping });
   antCache.set(key, c);
   return c;
+}
+// Formiga em qualquer ângulo (subindo nas plantas) reaproveitando os sprites de perfil.
+function drawAntRotated(a, type, sc, h, flip, scale) {
+  const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
+  const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8;
+  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? a.leafCol : null, ppu, a.carry === 'morsel' ? a.morselPart : null, false);
+  const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
+  ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
+  ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
 }
 function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * antDrawScale(a,type);                       // pixels de tela por unidade da formiga
@@ -2067,8 +2120,8 @@ function nestInfo(o){
   if(!o)return null;
   if(o.kind==='eco')return ECO.observeInfo(o.ref);
   if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)||piles.includes(p)||(colony.sprouts||[]).includes(p);if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':'leaf'};}
-  if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:'Bem-te-vi',icon:'insect',role:'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':'Procurando alimento',desc:'Ave que pode capturar formigas na superfície.',detail:'Predador natural',metrics:[],art:'ecoIcon'};}
-  if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora',action:p.state==='flee'?'Recuando':'Invadindo o ninho',desc:'Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'ecoIcon'};}
+  if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
+  if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
   const i=o.i,b=o.ref,depth=depthCm(cy(i)),loc=depth+' cm de profundidade';
   if(i<0||i>=NCELL||world.cell[i]!==DUG)return null;
   if(o.kind==='brood'){
@@ -2104,18 +2157,33 @@ function nestInfo(o){
   const room=world.room[i],r=ROOMS[room];
   return {title:r?.name||'Galeria',icon:room===ROOM_GARDEN?'fungus':room===ROOM_NURSERY?'egg':room===ROOM_ROYAL?'crown':'dig',role:'Estrutura do formigueiro',action:room?'Câmara construída':'Passagem subterrânea',desc:r?.tip||'Túnel que conecta as áreas da colônia e permite o transporte de alimento e cria.',detail:loc,metrics:[['Umidade da colônia',colony.moist,'drop']],art:'room'};
 }
+// Enquadra qualquer retrato: mede a silhueta desenhada e centraliza no círculo da ficha.
+const portraitFits=new Map(),portraitProbe=makeCanvas(160,160);
+function fitPortrait(g,key,draw,maxK=3.2){
+  const now=performance.now();let f=portraitFits.get(key);
+  if(!f||now-f.t>1400){
+    const m=portraitProbe.getContext('2d',{willReadFrequently:true});m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,160,160);
+    m.save();draw(m);m.restore();
+    const px=m.getImageData(0,0,160,160).data;let x0=160,y0=160,x1=-1,y1=-1;
+    for(let y=0;y<160;y++)for(let x=0;x<160;x++)if(px[(y*160+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    f=x1<0?{k:1,cx:80,cy:80}:{k:clamp(108/Math.max(x1-x0+1,(y1-y0+1)*1.08),.45,maxK),cx:(x0+x1+1)/2,cy:(y0+y1+1)/2};
+    f.t=now;if(portraitFits.size>40)portraitFits.clear();portraitFits.set(key,f);
+  }
+  g.save();g.beginPath();g.arc(80,80,78,0,TAU);g.clip();g.translate(80,80);g.scale(f.k,f.k);g.translate(-f.cx,-f.cy);draw(g);g.restore();
+}
 function drawNestPortrait(canvas,d){
   const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,160,160);
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(80,80,80,0,TAU);g.fill();
-  if(d.art==='eco'){ECO.observePortrait(g,d.subject,S.t);return;}
-  if(d.art==='ecoIcon'){g.fillStyle='#a68b61';g.beginPath();g.arc(80,80,34,0,TAU);g.fill();return;}
-  if(['egg','larva','pupa'].includes(d.art))drawBroodShape(g,d.art,80,80,d.art==='egg'?22:14,S.t,false);
+  if(d.art==='eco'){fitPortrait(g,d.subject,m=>ECO.observePortrait(m,d.subject,S.t));return;}
+  if(d.art==='bird'){const b=d.subject;fitPortrait(g,b,m=>{m.save();m.translate(80,100);m.scale(3.2/birdDrawScale(b),3.2/birdDrawScale(b));drawBird(m,{...b,x:0,y:0,dir:1,alpha:1},S.t);m.restore();});return;}
+  if(d.art==='invader'){const a=d.subject;fitPortrait(g,'invader',m=>drawAnt(m,80,84,0,9,S.t*10,true,a.carry&&['egg','larva','pupa'].includes(a.carry)?a.carry:null,'army',S.t,{}));return;}
+  if(['egg','larva','pupa'].includes(d.art))fitPortrait(g,'brood-'+d.art,m=>drawBroodShape(m,d.art,80,80,d.art==='egg'?22:14,S.t,false),1.9);
   else if(d.art==='fungus'&&ART.fungus?.length)g.drawImage(ART.fungus[0],18,18,124,124);
   else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);drawLeafFragment(g,d.art==='petal'?'#e98aa0':d.col||'#6f9a3c');g.restore();}
   else if(['seed','morsel'].includes(d.art)){g.save();g.translate(65,80);g.scale(10,10);drawCargo(g,d.art,0,0,0,{});g.restore();}
-  else if(d.art==='junk'){for(let j=0;j<9;j++){g.fillStyle=j%3?'#8b8063':'#a1946f';ellipse(g,45+hash1(j*7)*65,70+hash1(j*13)*35,12,8);g.fill();}}
-  else if(d.art==='water'){g.fillStyle='#79a8bd';ellipse(g,80,84,48,22);g.fill();g.strokeStyle='#cbe4eb';g.lineWidth=3;ellipse(g,80,82,36,13);g.stroke();}
-  else{g.fillStyle='#8d6243';g.beginPath();g.roundRect(29,43,102,74,24);g.fill();g.fillStyle='#d6ba91';g.beginPath();g.roundRect(40,54,80,51,18);g.fill();}
+  else if(d.art==='junk'){g.save();g.translate(80,84);drawJunkArt(g);g.restore();}
+  else if(d.art==='water'){g.save();g.translate(80,82);drawWaterArt(g,S.t);g.restore();}
+  else{g.save();g.translate(80,80);drawChamberArt(g,d.icon,S.t);g.restore();}
 }
 function openNestInspect(o){
   const d=nestInfo(o);if(!d)return;
