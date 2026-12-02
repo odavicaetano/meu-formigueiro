@@ -134,7 +134,7 @@ const COLONY_CARE=(()=>{
         g.fillStyle='rgba(255,255,245,.76)';ellipse(g,-r*.34,-r*.23,r*.16,r*.3,.45);g.fill();g.restore();
       }
       function ripple(x,y){if(!reduced)bursts.push({x,y,t:0});if(bursts.length>12)bursts.shift();}
-      function update(){const percent=clamp(Math.round(removed/total*100),0,100);bar.style.width=percent+'%';status.textContent=percent+'% retirado';if(drops.every(o=>o.done)){status.textContent='Poça drenada!';finished=true;done.textContent='Concluir';sfx('careDone');}}
+      function update(){const percent=clamp(Math.round(removed/total*100),0,100);bar.style.width=percent+'%';status.textContent=percent+'% retirado';if(drops.every(o=>o.done)){status.textContent=cells.some(i=>world.water[i]>.05)?'Porção retirada!':'Poça drenada!';finished=true;done.textContent='Concluir';sfx('careDone');}}
       function deliver(o){
         const n=drainPool(cells,o.volume);removed+=n;o.done=true;picked=null;ripple(410,140);audioInit();sfx('careWater');
         if(n>0){if(!recorded){record('water');recorded=true;}recordEcoAchievement('manualWaterVolume',n);saveSoon();}update();
