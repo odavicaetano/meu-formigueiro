@@ -123,7 +123,7 @@ function titleSkip(){
 function titleTap(x, y) {
   if (title.stage === 'ready') { if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
   if (title.stage === 'form') { audioInit();sfx('uiDrop');titleSkip();return; }
-  if (title.stage === 'wander') { audioInit(); titleForm();titleSnap();setTitleStage('ready');title.readyT=0;title.menuShown=true;MENU.show(); }
+  if (title.stage === 'wander') { audioInit(); titleForm(); return; }
 }
 // Pequeno susto local; os destinos originais do título (tx, ty) nunca mudam.
 function titleScatter(x,y) {
