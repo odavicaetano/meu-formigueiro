@@ -98,7 +98,7 @@ function chooseLocalSlot(a,j,spread){
   reservePosition(px,py);a.wx=px;a.wy=py;
 }
 function localSeparation(a,dt){
-  if(a.dead||a.webTrap||a.reserveHidden||a.caste==='queen'||a.hitchHost||a.royalVisit||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
+  if(a.socialActivity||a.dead||a.webTrap||a.reserveHidden||a.caste==='queen'||a.hitchHost||a.royalVisit||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
   const ci=cellAt(a.x,a.y);
   if(ci<0||ci>=NCELL||!world.walk[ci]||!['climb','down','cut'].every(st=>a.state!==st))return;
   // Amostra nove subcélulas; nunca compara toda a população entre si.
@@ -182,15 +182,16 @@ let swarmAssignCursor=0;
 function brainTrait(seed,salt){let v=Math.imul(seed^salt,0x45d9f3b);v=Math.imul(v^(v>>>16),0x45d9f3b);return ((v^(v>>>16))>>>0)/4294967296;}
 function makeBrain(seed=Math.floor(Math.random()*2147483647)){
   return {seed,curiosity:brainTrait(seed,31),caution:brainTrait(seed,73),diligence:brainTrait(seed,151),sociability:brainTrait(seed,251),
-    energy:1,hunger:0,hydration:.85,hygiene:.9,food:-1,foodUntil:0,foodOwn:false,last1:-1,last2:-1,danger:-1,dangerUntil:0,next:colony.time+rr(.1,2.4),last:colony.time,switchAt:0};
+    energy:1,hunger:0,hydration:.85,hygiene:.9,food:-1,foodUntil:0,foodOwn:false,last1:-1,last2:-1,danger:-1,dangerUntil:0,next:colony.time+rr(.1,2.4),last:colony.time,switchAt:0,experience:[0,0,0,0]};
 }
 function brainOf(a){return a.brain||(a.brain=makeBrain());}
-function packBrain(a){const b=brainOf(a);return [b.seed,Math.round(b.energy*100),Math.round(b.hunger*100),b.food,Math.max(0,Math.round(b.foodUntil-colony.time)),b.last1,b.last2,b.foodOwn?1:0,b.danger,Math.max(0,Math.round(b.dangerUntil-colony.time)),Math.round((b.hydration??.85)*100),Math.round((b.hygiene??.9)*100)];}
+function packBrain(a){const b=brainOf(a);return [b.seed,Math.round(b.energy*100),Math.round(b.hunger*100),b.food,Math.max(0,Math.round(b.foodUntil-colony.time)),b.last1,b.last2,b.foodOwn?1:0,b.danger,Math.max(0,Math.round(b.dangerUntil-colony.time)),Math.round((b.hydration??.85)*100),Math.round((b.hygiene??.9)*100),...(b.experience||[0,0,0,0])];}
 function restoreBrain(a,data,off=0,mapI=i=>i){
   if(!Array.isArray(data)||!Number.isInteger(data[0])||data[0]<0||data[0]>2147483647)return;
   const b=a.brain=makeBrain(data[0]);
   const unit=(v,fallback)=>Number.isFinite(v)?clamp(v/100,0,1):fallback;
   if(a.caste==='min'||a.caste==='med')a.s=({min:.95,med:1.25}[a.caste])*(.94+brainTrait(b.seed,417)*.12);
+  b.experience=Array.from({length:4},(_,i)=>Number.isFinite(data[12+i])?clamp(Math.floor(data[12+i]),0,100):0);
   b.energy=unit(data[1],1);b.hunger=unit(data[2],0);b.hydration=unit(data[10],.85);b.hygiene=unit(data[11],.9);
   if(Number.isInteger(data[3])&&data[3]>=0&&data[3]+off>0&&data[3]+off<GW-1&&Number.isFinite(data[4])&&data[4]>0){b.food=data[3]+off;b.foodUntil=colony.time+clamp(data[4],0,DAY*2);b.foodOwn=data[7]===1;}
   const cell=v=>Number.isInteger(v)&&v>=0?mapI(v):-1;
@@ -198,6 +199,14 @@ function restoreBrain(a,data,off=0,mapI=i=>i){
   if(b.last1<0||b.last1>=NCELL)b.last1=-1;if(b.last2<0||b.last2>=NCELL)b.last2=-1;
   const danger=cell(data[8]);if(danger>=0&&danger<NCELL&&Number.isFinite(data[9])&&data[9]>0){b.danger=danger;b.dangerUntil=colony.time+clamp(data[9],0,90);}
 }
+const EXPERIENCE_JOBS=['forage','dig','garden','nurse'];
+function gainExperience(a,job=a.job){
+  const i=EXPERIENCE_JOBS.indexOf(job);if(i<0||a.dead||a.caste==='queen')return;
+  const b=brainOf(a),old=b.experience[i]||0;
+  b.experience[i]=Math.min(100,old+1);
+  if(old<20&&b.experience[i]>=20){recordEcoAchievement('experiencedWorkers');unlockFact('experiencia_individual',false);}
+}
+function jobExperience(a,job=a.job){const i=EXPERIENCE_JOBS.indexOf(job);return i<0?0:(brainOf(a).experience[i]||0);}
 function brainProfile(a){
   if(a.caste==='queen')return 'Rainha';if(a.caste==='sol')return 'Defensora';
   const b=brainOf(a);
@@ -251,7 +260,7 @@ function swarmJobScore(a,k,deficit){
   const skill=k==='forage'?(small?.52:1)+b.curiosity*.65+b.hunger*.18:k==='dig'?(small?.48:1)+b.diligence*.55:k==='garden'?(small?1:.65)+b.diligence*.4+b.hunger*.30:k==='nurse'?(small?1:.65)+b.caution*.35+b.sociability*.35:k==='idle'?(.55+b.curiosity*.85+(1-b.energy)*.5):0;
   const distance=k==='dig'?fields.dig[i]:k==='garden'?fields.r2[i]:k==='nurse'?Math.min(fields.r1[i],fields.r3[i]):k==='forage'?fields.out[i]:0;
   const age=clamp(a.age/Math.max(1,a.life),0,1),bias=k==='nurse'||k==='garden'?(1-age)*.3:k==='forage'?age*.33:k==='dig'?.13:0;
-  return skill+bias+Math.min(1,deficit)*.7-Math.min(100,distance)*.004+(k===a.job?.25:0)+Math.random()*.15;
+  return skill+bias+jobExperience(a,k)*.004+Math.min(1,deficit)*.7-Math.min(100,distance)*.004+(k===a.job?.25:0)+Math.random()*.15;
 }
 function rememberPatrol(a,cell){const b=brainOf(a);if(b.last1!==cell){b.last2=b.last1;b.last1=cell;}swarmVisits[patrolSector(cell)]=colony.time;}
 function patrolMemoryScore(a,p){
@@ -260,7 +269,7 @@ function patrolMemoryScore(a,p){
   return Math.min(18,Math.max(0,colony.time-last)/7)*(0.5+b.curiosity)-repeat-Math.max(0,swarmDangerUntil[p.i]-colony.time)*b.caution*.8;
 }
 function resetColony() {
-  usedAntNames.clear();
+  usedAntNames.clear();colonyBodies.length=0;newbornVisits.length=0;trailDebris.length=0;socialScanAt=0;socialCursor=0;
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
     lifeBalanceVersion:2,nameSerial:0,maleNameSerial:0,reproNext:0,reproFlight:false,
@@ -701,7 +710,7 @@ function assignJobs() {
   for(let j=0;j<workers.length;j++){
     const a=workers[(start+j)%workers.length],brain=brainOf(a);
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = (cnt[a.job] || 0) > (target[a.job] || 0);
     if (!over) continue;
     if(brain.switchAt>colony.time&&a.job!=='idle'&&target[a.job]>0)continue;
@@ -761,7 +770,7 @@ function restCenter(i){
   return true;
 }
 function restEligible(a){
-  return !a.dead&&!a.hitchHost&&a.caste!=='queen'&&a.caste!=='sol'&&!a.carry&&!a.chore&&!a.task&&!a.playerCall&&!a.leaf&&!a.pile&&!a.carc&&!a.investigateTarget&&!(a.alarmT>0)&&!(a.fearT>0)&&!onSurface(a)&&
+  return !a.socialActivity&&!a.dead&&!a.hitchHost&&a.caste!=='queen'&&a.caste!=='sol'&&!a.carry&&!a.chore&&!a.task&&!a.playerCall&&!a.leaf&&!a.pile&&!a.carc&&!a.investigateTarget&&!(a.alarmT>0)&&!(a.fearT>0)&&!onSurface(a)&&
     (a.job==='idle'||a.job==='forage'&&['start','out','loiter'].includes(a.state)||a.job==='garden'&&a.state==='go');
 }
 function endRest(a){a.restVisit=null;a.wp=false;a.pause=0;}
@@ -830,7 +839,7 @@ function detachHitch(a){
   a.x=h.x;a.y=h.y;a.ci=h.ci;a.wp=false;a.state='start';a.hitchCooldown=colony.time+DAY;
   ensureWalkable(a);
 }
-function hitchEligible(a){return a.caste==='min'&&!a.dead&&!a.hitchHost&&!a.royalVisit&&!a.restVisit&&!a.task&&!a.carry&&!a.chore&&!a.playerCall&&!a.leaf&&!a.carc&&!a.pile&&!a.hopperGrip&&!a.alarmT&&!a.fearT&&(['idle','nurse','garden'].includes(a.job)||a.job==='forage'&&['start','out','loiter'].includes(a.state));}
+function hitchEligible(a){return !a.socialActivity&&a.caste==='min'&&!a.dead&&!a.hitchHost&&!a.royalVisit&&!a.restVisit&&!a.task&&!a.carry&&!a.chore&&!a.playerCall&&!a.leaf&&!a.carc&&!a.pile&&!a.hopperGrip&&!a.alarmT&&!a.fearT&&(['idle','nurse','garden'].includes(a.job)||a.job==='forage'&&['start','out','loiter'].includes(a.state));}
 function socialCastesStep(){
   if(colony.founding||ants.length<10||colony.time<(colony.casteSocialAt||0))return;
   colony.casteSocialAt=colony.time+rr(3,5);
@@ -848,6 +857,149 @@ function socialCastesStep(){
     a.hitchHost=h;h.hitchRider=a;h.hitchAt=colony.time+DAY;a.wp=false;active++;
     recordEcoAchievement('leafHitchhikes');unlockFact('carona_folha',false);
   }
+}
+// ---------- vida social e tarefas espontâneas ----------
+const colonyBodies=[],newbornVisits=[],trailDebris=[];
+let socialScanAt=0,socialCursor=0;
+const SOCIAL_LABELS={groom:'Limpando as antenas',mutual:'Cuidando de outra formiga',share:'Compartilhando alimento',signal:'Trocando informações',birth:'Ajudando uma recém-nascida',newborn:'Recebendo cuidados',relay:'Repassando um fragmento de folha',inspect:'Inspecionando o fungo',body:'Transportando uma formiga morta',debris:'Limpando a trilha'};
+function socialLabel(a){const q=a.socialActivity;return q?(q.kind==='birth'&&q.partner===a?SOCIAL_LABELS.newborn:SOCIAL_LABELS[q.kind]||'Interagindo'):'';}
+function socialSafe(a){
+  return !!a&&!a.dead&&a.caste!=='queen'&&a.caste!=='sol'&&a.caste!=='army'&&!a.wings&&!a.reserveHidden&&!a.webTrap&&!a.hitchHost&&!a.hitchRider&&!a.hopperGrip&&!a.playerCall&&!a.chore&&!a.royalVisit&&!a.restVisit&&!(a.brain?.microRestUntil>colony.time)&&!(a.alarmT>0)&&!(a.fearT>0)&&world.walk[a.ci]&&world.water[a.ci]<.25&&!['climb','down','cut','dig','nibble','fetch','bring','feed','getFood','haul','trash','dumpWaste'].includes(a.state);
+}
+function socialAvailable(a){
+  return socialSafe(a)&&!a.socialActivity&&!a.task&&!a.carry&&!a.leaf&&!a.carc&&!a.pile&&!a.investigateTarget&&colony.time>=(a.socialAt||0)&&
+    (a.job==='idle'||a.job==='nurse'&&['rest','decide'].includes(a.state)||a.job==='garden'&&['go','tend'].includes(a.state)||a.job==='forage'&&['start','out','loiter'].includes(a.state));
+}
+function socialNearby(a,b){
+  if(!a||!b||a===b||Math.hypot(a.x-b.x,a.y-b.y)>CS*1.8||!sameWalkRegion(a.ci,b.ci))return false;
+  const dx=Math.abs(cx(a.ci)-cx(b.ci)),dy=Math.abs(cy(a.ci)-cy(b.ci));
+  return dx+dy<=1;
+}
+function startSocial(kind,a,partner=null,target=null){
+  const duration=kind==='body'||kind==='debris'?60:rr(1.5,3.1);
+  const q={kind,leader:a,partner,target,until:colony.time+duration,phase:'approach'};
+  a.socialActivity=q;a.wp=false;a.pause=0;
+  if(partner){partner.socialActivity=q;partner.wp=false;partner.pause=0;}
+  if(target&&(kind==='body'||kind==='debris'))target.claim=q;
+  return q;
+}
+function finishSocial(q,completed=false){
+  for(const a of [q.leader,q.partner])if(a&&a.socialActivity===q){a.socialActivity=null;a.socialAt=colony.time+rr(18,38);a.wp=false;a.pause=0;}
+  if(q.target?.claim===q)q.target.claim=null;
+  if(q.kind==='body'&&!completed&&q.target&&q.phase==='carry'){q.target.ci=q.leader.ci;q.target.x=q.leader.x;q.target.y=q.leader.y;}
+}
+function socialFact(key,fact){recordEcoAchievement(key);unlockFact(fact,false);}
+function shareMemory(a,b){
+  const x=brainOf(a),y=brainOf(b);
+  if(x.foodUntil>y.foodUntil&&x.food>=0){y.food=x.food;y.foodUntil=x.foodUntil;y.foodOwn=false;}
+  else if(y.foodUntil>x.foodUntil&&y.food>=0){x.food=y.food;x.foodUntil=y.foodUntil;x.foodOwn=false;}
+  if(x.dangerUntil>y.dangerUntil){y.danger=x.danger;y.dangerUntil=x.dangerUntil;}
+  else if(y.dangerUntil>x.dangerUntil){x.danger=y.danger;x.dangerUntil=y.dangerUntil;}
+}
+function completeSocial(q){
+  const a=q.leader,b=q.partner,x=brainOf(a),y=b?brainOf(b):null;
+  switch(q.kind){
+    case 'groom':x.hygiene=clamp(x.hygiene+.12,0,1);socialFact('selfGrooming','autolimpeza');break;
+    case 'mutual':x.hygiene=clamp(x.hygiene+.12,0,1);y.hygiene=clamp(y.hygiene+.16,0,1);socialFact('mutualGrooming','higiene_coletiva');break;
+    case 'share':{
+      // Só redistribui nutrição/hidratação individual, não cria fungo nem elimina a fome coletiva.
+      const transfer=key=>{const v=(x[key]-y[key])*.25;x[key]-=v;y[key]+=v;};
+      transfer('hunger');transfer('hydration');socialFact('foodSharing','trofalaxia');break;}
+    case 'signal':shareMemory(a,b);socialFact('antennaMeetings','comunicacao_antenas');break;
+    case 'birth':y.hygiene=clamp(y.hygiene+.12,0,1);gainExperience(a,'nurse');socialFact('assistedBirths','cuidados_nascimento');break;
+    case 'relay':{
+      if(a.carry!=='leaf'||b.carry)break;
+      b.carry=a.carry;b.leafCol=a.leafCol;b.tx=a.tx;b.lastFood=a.lastFood;b.job='forage';b.state='home';b.dest=null;
+      a.carry=null;a.state='out';a.dest=null;socialFact('leafRelays','transporte_cooperativo');break;}
+    case 'inspect':gainExperience(a,'garden');socialFact('gardenInspections','inspecao_fungo');break;
+  }
+  finishSocial(q,true);
+}
+function rememberBody(a){
+  if(a.caste==='queen'||a.gone||!world.walk[a.ci]||!Number.isFinite(a.x)||!Number.isFinite(a.y)||['climb','cut','down'].includes(a.state))return;
+  if(colonyBodies.length>=32)return;
+  colonyBodies.push({ci:a.ci,x:a.x,y:a.y,h:a.h,s:a.s,caste:a.caste,until:colony.time+DAY*.7,claim:null});
+}
+function socialStep(){
+  if(colony.time<socialScanAt)return;socialScanAt=colony.time+rr(2.8,4.5);
+  for(const list of [colonyBodies,newbornVisits,trailDebris])for(let i=list.length-1;i>=0;i--)if(list[i].until<colony.time&&!list[i].claim)list.splice(i,1);
+  if(colony.founding||colony.alarm>0||colony.starveT>0||ants.length<8)return;
+  const max=Math.min(8,Math.max(1,Math.floor(ants.length/45)));
+  let count=0;for(const a of ants)if(a.socialActivity?.leader===a)count++;
+  if(count>=max)return;
+  // Amostra rotativa limitada; procura parceiros apenas em células próximas.
+  const pool=[],buckets=new Map(),n=ants.length,start=socialCursor%n;
+  socialCursor=(start+Math.min(n,160))%n;
+  for(let k=0;k<Math.min(n,160);k++){
+    const a=ants[(start+k)%n];if(!socialAvailable(a))continue;pool.push(a);let list=buckets.get(a.ci);if(!list)buckets.set(a.ci,list=[]);list.push(a);
+  }
+  const partnerOf=(a,pred=()=>true)=>{
+    for(const i of [a.ci,a.ci-1,a.ci+1,a.ci-GW,a.ci+GW])for(const b of buckets.get(i)||[])if(socialAvailable(b)&&pred(b)&&socialNearby(a,b))return b;
+    return null;
+  };
+  // Limpeza de cadáveres apenas quando existe destino sanitário alcançável.
+  if(world.stats.trashCells.length&&colonyBodies.length){
+    for(const body of colonyBodies){if(body.claim||!world.walk[body.ci]||world.fields.r4[body.ci]===UNREACH)continue;
+      const a=pool.find(a=>a.job==='idle'&&sameWalkRegion(a.ci,body.ci));if(a){startSocial('body',a,null,body);count++;break;}}
+  }
+  if(count>=max)return;
+  for(const v of newbornVisits){
+    if(v.claim||v.ant.dead||v.ant.socialActivity||!socialAvailable(v.ant))continue;
+    const a=pool.find(a=>a.job==='nurse'&&socialNearby(a,v.ant));if(a){v.claim=true;startSocial('birth',a,v.ant);count++;break;}
+  }
+  if(count>=max)return;
+  // Pequenos resíduos decorativos na trilha, sem criar barreiras físicas ou penalidades.
+  if(!trailDebris.length&&colony.rain<.25&&Math.random()<.25){
+    const a=pool.find(a=>onSurface(a)&&trail[cx(a.ci)]>.3);
+    if(a)trailDebris.push({ci:a.ci,x:a.x+2,y:a.y+1,until:colony.time+45,claim:null});
+  }
+  for(const o of trailDebris){if(o.claim||!world.walk[o.ci])continue;const a=pool.find(a=>onSurface(a)&&socialNearby(a,{ci:o.ci,x:o.x,y:o.y}));if(a){startSocial('debris',a,null,o);count++;break;}}
+  if(count>=max)return;
+  for(const a of pool){
+    if(count>=max)break;if(!socialAvailable(a))continue;
+    const x=brainOf(a),b=partnerOf(a),r=Math.random();
+    if(!onSurface(a)&&b&&r<.27){startSocial(x.hygiene<.85||brainOf(b).hygiene<.85?'mutual':'signal',a,b);count++;}
+    else if(!onSurface(a)&&b&&r<.42&&Math.abs(x.hunger-brainOf(b).hunger)>.18){startSocial('share',a,b);count++;}
+    else if(b&&r<.55){startSocial('signal',a,b);count++;}
+    else if(x.hygiene<.86&&r<.72){startSocial('groom',a);count++;}
+    else if(a.job==='garden'&&world.room[a.ci]===ROOM_GARDEN&&world.fungus[a.ci]>.04&&r<.82){startSocial('inspect',a);count++;}
+    else if(r<.9){
+      // Uma cortadeira média entrega sua carga real à mínima, sem duplicar o alimento.
+      const carrier=ants.find(w=>w.caste==='med'&&w.job==='forage'&&w.state==='home'&&w.carry==='leaf'&&socialSafe(w)&&!w.socialActivity&&colony.time>=(w.socialAt||0)&&socialNearby(w,a));
+      if(carrier&&a.caste==='min'&&a.job==='forage'&&colony.weights.forage>0){startSocial('relay',carrier,a);count++;}
+    }
+  }
+}
+function socialAI(a,dt){
+  const q=a.socialActivity;if(!q)return false;
+  const b=q.partner,kind=q.kind;
+  if(!socialSafe(q.leader)||b&&!socialSafe(b)||colony.alarm>0||colony.starveT>0||((onSurface(a)||b&&onSurface(b))&&colony.rain>.35)){
+    finishSocial(q);return false;
+  }
+  if(kind==='body'||kind==='debris'){
+    const o=q.target,list=kind==='body'?colonyBodies:trailDebris;
+    if(!list.includes(o)||colony.time>=q.until){finishSocial(q);return false;}
+    if(q.phase==='approach'){
+      const f=travelField(o.ci),r=f?follow(a,dt,f,.9):2;
+      if(r===2){finishSocial(q);return false;}
+      if(r===1){a.wp=false;q.phase='carry';q.pickAt=colony.time;q.dropCol=clamp(cx(a.ci)+(cx(a.ci)<GW/2?-2:2),1,GW-2);}
+    }else if(kind==='body'){
+      const f=world.fields.r4,r=follow(a,dt,f,.85);
+      if(r===2){finishSocial(q);return false;}
+      if(r===1&&world.room[a.ci]===ROOM_TRASH){list.splice(list.indexOf(o),1);socialFact('bodiesRemoved','necroforese');finishSocial(q,true);}
+    }else{
+      const r=travelToSurface(a,dt,q.dropCol);
+      if(r===2){finishSocial(q);return false;}
+      if(r===1){list.splice(list.indexOf(o),1);socialFact('trailCleanups','manutencao_trilhas');finishSocial(q,true);}
+    }
+    return true;
+  }
+  if(b&&!socialNearby(q.leader,b)){finishSocial(q);return false;}
+  if(colony.time>=q.until){if(a===q.leader)completeSocial(q);return true;}
+  a.wp=false;a.moving=false;a.tap=true;a.chew=kind==='groom'||kind==='mutual'||kind==='birth'||kind==='inspect';
+  const other=a===q.leader?b:q.leader;
+  if(other){const err=angDiff(a.h,Math.atan2(other.y-a.y,other.x-a.x));a.h+=clamp(err,-dt*7,dt*7);}
+  return true;
 }
 function updateAnt(a, dt) {
   if(a.webTrap){a.age+=dt;a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.lastStepAt=-Infinity;return;}
@@ -870,7 +1022,9 @@ function updateAnt(a, dt) {
   if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
   if (a.fearT > 0) a.fearT -= dt;
   if (a.chore && choreAI(a, dt)) return;
+  if(a.socialActivity&&(a.playerCall||a.chore||a.alarmT>0||a.fearT>0))finishSocial(a.socialActivity);
   if(updatePlayerCall(a,dt))return;
+  if(socialAI(a,dt))return;
   if(restAI(a,dt))return;
   if(royalWorkerAI(a,dt))return;
   const b=brainOf(a);
@@ -915,7 +1069,7 @@ function royalCareInit(){
   colony.royalComfortTime=0;colony.royalFedTime=0;
 }
 function royalEligible(a){
-  return !a.dead&&!a.hitchHost&&a.caste!=='queen'&&a.caste!=='sol'&&['idle','nurse','garden'].includes(a.job)&&!a.carry&&!a.task&&!a.chore&&!a.playerCall&&!a.restVisit&&!a.hopperGrip&&!(a.alarmT>0)&&!(a.fearT>0);
+  return !a.socialActivity&&!a.dead&&!a.hitchHost&&a.caste!=='queen'&&a.caste!=='sol'&&['idle','nurse','garden'].includes(a.job)&&!a.carry&&!a.task&&!a.chore&&!a.playerCall&&!a.restVisit&&!a.hopperGrip&&!(a.alarmT>0)&&!(a.fearT>0);
 }
 function royalCareStep(dt){
   royalCareInit();
@@ -1167,6 +1321,7 @@ function forageAI(a, dt) {
         if(world.room[a.ci]===ROOM_GARDEN&&!spreadRoomWork(a,dt,ROOM_GARDEN))return;
         // Toda carga vegetal passa pelo substrato visível antes de virar fungo.
         if(world.room[a.ci]===ROOM_GARDEN&&world.cell[a.ci]===DUG){
+          gainExperience(a,'forage');
           if(a.carry==='leaf'||a.carry==='petal')recordEcoAchievement('leafDelivered');
           if(a.carry==='petal')recordEcoAchievement('petalDelivered');
           if(a.carry==='morsel'){recordEcoAchievement('morselDelivered');recordEcoAchievement('fragmentDelivered');unlockFact('reciclagem_fragmentos',false);}
@@ -1316,9 +1471,9 @@ function chooseForage(a,only=null) {
     const distance=role==='scout'?1+dist/170:role==='alternate'?1+dist/95:1+dist/55;
     const exploration=role==='scout'?(0.55+Math.min(dist,110)/50):role==='alternate'?(1.6/(1+tr*.16)):1+tr*.12;
     const brain=brainOf(a),remembered=brain.foodUntil>colony.time&&Math.abs(item.x-brain.food)<=3;
-    const continuity=(item===a.lastFood&&role==='collect'?1.1:1)*(remembered?(brain.foodOwn?1.65:1.35):1);
+    const continuity=(item===a.lastFood&&role==='collect'?1.1:1)*(remembered?(brain.foodOwn?1.65:1.35):1)*(remembered?1+jobExperience(a,'forage')*.004:1);
     const danger=brain.danger>=0&&brain.dangerUntil>colony.time&&cy(brain.danger)<=SURF+3&&Math.abs(cx(brain.danger)-item.x)<7;
-    const caution=danger?1-brain.caution*.65:1;
+    const caution=(danger?1-brain.caution*.65:1)/(1+Math.max(0,colony.coldOut||0)*dist/100*brain.caution);
     const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty*caution/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1);
     candidates.push({item,kind,w});
   };
@@ -1370,7 +1525,7 @@ function digAI(a, dt, isQueen) {
     if (Math.random() < dt * 5) sfx('dig');
     if (Math.random() < dt * 8) addFx('dust', tx + rr(-3, 3), ty + rr(-3, 3));
     if (world.prog[t] >= hardness(t)) {
-      digCell(t);
+      digCell(t);if(!isQueen)gainExperience(a,'dig');
       if (isQueen) { a.carry = null; a.state = 'go'; colony.layT = 2; }
       else { a.carry = 'soil'; a.state = 'haul'; }
     }
@@ -1442,6 +1597,7 @@ function gardenAI(a, dt) {
     if (a.t <= 0) {
       if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
       const batches=colony.leafCulture;
+      if(fungusTotal()>0||colony.leaves>0||batches.length)gainExperience(a,'garden');
       if(!processLeafCulture(a.ci,.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0)growFungus(.025,a.ci);}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
@@ -1559,7 +1715,7 @@ function nurseAI(a, dt) {
     const b = a.task && a.task.b;
     if (!b || b.dead||b.type!=='larva'||b.carried) { clearFeed(a);a.carry = null; a.state = 'decide'; return; }
     const r = followBrood(a,dt,b,1.15);
-    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; recordEcoAchievement('larvaFeeds'); b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
+    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; gainExperience(a,'nurse');recordEcoAchievement('larvaFeeds'); b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
     else if (r === 2) { a.carry = null; clearFeed(a); a.state = 'decide'; }
   } else if (st === 'rest') {
     a.t -= dt;
@@ -2052,6 +2208,7 @@ function emerge(b) {
   counts.workers++;if(caste==='sol')counts.sol++;if(caste==='min')counts.mins++;
   const a = spawnAntAtCell(caste, b.ci);
   a.x = b.x; a.y = b.y;
+  if(newbornVisits.length<24)newbornVisits.push({ant:a,until:colony.time+18,claim:null});
   colony.born++;
   addFx('sparkle', a.x, a.y - 4);
   sfx('birth');
@@ -2277,10 +2434,10 @@ function simStep(dt) {
   colony.alarm = Math.max(0, colony.alarm - dt);
   updateRestVisits();
   royalCareStep(dt);
-  socialCastesStep();
+  socialCastesStep();socialStep();
   nestTraffic.fill(0);for(const a of ants)if(!a.dead&&!a.reserveHidden&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
   refreshCrowding();
-  for (const a of ants) { a.chew = false; const ox=a.x,oy=a.y,oldGait=a.gait; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt); antWatchdog(a);
+  for (const a of ants) { if(a.dead)continue;a.chew = false; const ox=a.x,oy=a.y,oldGait=a.gait; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt); antWatchdog(a);
     const moved=Math.hypot(a.x-ox,a.y-oy),resting=a.hitchHost||a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time;
     if(!resting&&moved>.008&&moved<Math.max(2,a.spd*dt*3)){if(a.gait===oldGait)a.gait+=moved*.55/a.s;a.moving=true;}
     if(!resting&&(a.moving||a.turning)&&a.gait!==oldGait)a.lastStepAt=colony.time;else if(resting)a.lastStepAt=-Infinity; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = a.lastAttackCause||'luta'; } }
@@ -2299,6 +2456,7 @@ function simStep(dt) {
   const before = ants.length;
   for(const a of ants)if(!a.dead&&a.hp<=0&&a.caste!=='queen'){a.dead=true;a.cause=a.lastAttackCause||'luta';}
   for (const a of ants) if (a.dead) {
+    if(a.socialActivity)finishSocial(a.socialActivity);rememberBody(a);
     colony.deaths++; ECO.onDeath(a);if(a.cause==='aranha'){colony.spiderLossNotice=(colony.spiderLossNotice||0)+1;}if(a.cause==='correicao'&&colony.raid)colony.raid.losses=(colony.raid.losses||0)+1;
     if (a.carry && a.carry !== 'soil' && a.carry !== 'leaf' && a.carry !== 'petal' && a.carry !== 'fungus' && a.carry !== 'waste') {
       const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
