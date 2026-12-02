@@ -414,7 +414,7 @@ function drawPlant(g, p, t, wind) {
     }
     g.restore();
   }
-  if ((p.wetT || 0) > 0&&(typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)) { g.fillStyle = 'rgba(160,205,235,0.55)'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
+  if ((p.wetT || 0) > 0&&foliage>.005) { g.fillStyle = 'rgba(160,205,235,'+(.55*foliage)+')'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
   const blos = (p.bloomT || 0) > 0 ? 1 : (typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0);
   if (foliage>.005&&blos>.01&&p.kind!=='capim'&&p.grow>.5) {
     g.save();g.globalAlpha*=foliage*smooth(clamp(blos,0,1));
