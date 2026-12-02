@@ -927,7 +927,7 @@ const ECO = (() => {
     const fly=b.state==='fly',phase=b.t*15+b.phase;
     // Oclusão das asas no batimento, sem rotação brusca do corpo.
     const open=b.state==='emerge'?clamp(1-b.emergeT/12,.08,1):fly?.16+.84*Math.abs(Math.sin(phase)):.15+.72*Math.pow(.5+.5*Math.sin(b.t*.95+b.phase),5);
-    g.save();g.translate(b.x,b.y);g.rotate(fly?clamp(b.vx/90,-.30,.30):b.dir*.15);
+    g.save();g.translate(b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y);g.rotate(fly?clamp(b.vx/90,-.30,.30):b.dir*.15);
     const scale=FAUNA_VISUAL.borboleta*b.scale*1.12;g.scale(scale,scale);
     drawButterflyBody(g,b.palette,open,t,true);g.restore();
   }
@@ -982,7 +982,7 @@ const ECO = (() => {
     saveSoon();
   }
   function drawButterflyBrood(g,e){
-    g.save();g.translate(e.x,e.y);
+    g.save();g.translate(e.x+(e.p&&plants.includes(e.p)?plantSwayDX(e.p,e.y):0),e.y);
     if(e.stage==='egg'){
       faunaOval(g,'#b9ad6a',0,.15,1.65,2.05);faunaOval(g,'#ece2a8',-.1,0,1.45,1.85);
       g.strokeStyle='rgba(160,146,84,.6)';g.lineWidth=.16;g.beginPath();for(const x of [-.8,-.3,.2,.7]){g.moveTo(x,-1.6);g.quadraticCurveTo(x*1.15,0,x,1.7);}g.stroke();
@@ -1158,7 +1158,7 @@ const ECO = (() => {
   }
   function drawAphids(g,p,t){
     for(let i=0;i<p.leaves.length;i++)for(let k=0;k<(p.aphids?.[i]||0);k++){
-      const q=aphidPoint(p,i,k);g.save();g.translate(q.x,q.y);g.rotate(p.leaves[i].a+.4*k);
+      const q=aphidPoint(p,i,k);g.save();g.translate(q.x+plantSwayDX(p,q.y),q.y);g.rotate(p.leaves[i].a+.4*k);
       g.strokeStyle='#455634';g.lineWidth=.25;g.beginPath();
       for(const sign of [-1,1]){for(let j=0;j<3;j++){g.moveTo(-.5+j*.5,sign*.2);g.lineTo(-.8+j*.5,sign*(1.1+.08*Math.sin(t*5+j)));}g.moveTo(1,sign*.3);g.lineTo(1.75,sign*(.75+.12*Math.sin(t*4+k)));}g.stroke();
       faunaOval(g,'#607849',-.45,0,1.25,.85);faunaOval(g,'#94ac62',-.65,-.2,.72,.43);faunaOval(g,'#465b34',.75,0,.57,.53);g.restore();
@@ -1166,7 +1166,7 @@ const ECO = (() => {
   }
   function drawLadybug(g,l,t){
     const phase=t*1.4+l.li,size=FAUNA_VISUAL.ladybug,flying=l.state==='fly'||l.state==='leave';
-    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);g.translate(l.x,l.y);g.scale(size,size);if(l.dir<0)g.scale(-1,1);
+    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);g.translate(l.x+(!flying&&l.p?plantSwayDX(l.p,l.y):0),l.y);g.scale(size,size);if(l.dir<0)g.scale(-1,1);
     g.rotate(l.eating?Math.sin(t*18)*.07:.10*Math.sin(phase+.7));
     const u=l.state==='fly'?clamp(l.flight/l.flightDur,0,1):l.state==='leave'?clamp((l.leaveT||0)/.3,0,1):0;
     const open=l.state==='leave'?u:flying?Math.min(1,u/.14,(1-u)/.14):0;
@@ -1803,8 +1803,8 @@ const ECO = (() => {
     // Retratos são desenhados com os vetores do próprio jogo; nenhuma imagem externa.
     g.save();g.beginPath();g.arc(80,80,76,0,TAU);g.clip();
     if(butterflies.includes(a)){g.translate(80,80);g.scale(5,5);drawButterflyBody(g,a.palette,.86,t,true);}
-    else if(butterflyBrood.includes(a)){g.translate(80,72);g.scale(a.stage==='larva'?7:12,a.stage==='larva'?7:12);drawButterflyBrood(g,{...a,x:0,y:0});}
-    else if(ladybugs.includes(a)){g.translate(80,80);g.scale(7/FAUNA_VISUAL.ladybug,7/FAUNA_VISUAL.ladybug);drawLadybug(g,{...a,x:0,y:0,state:'walk',dir:1},t);}
+    else if(butterflyBrood.includes(a)){g.translate(80,72);g.scale(a.stage==='larva'?7:12,a.stage==='larva'?7:12);drawButterflyBrood(g,{...a,x:0,y:0,p:null});}
+    else if(ladybugs.includes(a)){g.translate(80,80);g.scale(7/FAUNA_VISUAL.ladybug,7/FAUNA_VISUAL.ladybug);drawLadybug(g,{...a,x:0,y:0,state:'walk',dir:1,p:null},t);}
     else if(hoppers.includes(a)){const k=5.8/hopperDrawScale(a.kind);g.translate(80,87);g.scale(k,k);drawHopper(g,{...a,x:0,y:0,dir:1,air:false,perch:null,exitFade:0,jumpT:1},t);}
     else if(spiders.includes(a)){const k=7/(FAUNA_VISUAL.spider*(a.large?3.35:1.6));g.translate(80,72);g.scale(k,k);drawSpider(g,{...a,state:'leave',x:0,y:0,web:0,traps:[],strike:null,exitT:0,dir:1},t);}
     else if(plants.includes(a)){const p=plantBase(a);g.translate(80,126);g.scale(2.0,2.0);g.translate(-p.x,-p.y);drawPlant(g,a,t,0);}

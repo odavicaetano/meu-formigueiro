@@ -483,7 +483,7 @@ function render(dt) {
   // superfície
   drawGrass(ctx, V);
   drawTrail(V);
-  const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2;
+  const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2; S.plantWind = wind;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
   for (const p of piles) drawFocusedObject(ctx,p,g=>drawPile(p,g));
   for(const seed of colony.sprouts||[])if(seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
@@ -534,14 +534,18 @@ function render(dt) {
     ctx.save();
     for(const a of ants){
       if(a.dead||!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
-      const phase=(t*.20+(a.id*.137)%1)%1;
-      const fade=reduced?.75:Math.sin(Math.PI*phase)**2;
-      if(fade<.015)continue;
-      const rise=reduced?2:phase*8,sway=reduced?0:Math.sin(phase*TAU)*.9;
       const focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
-      ctx.globalAlpha=Math.min(1,fade*(.85+focus*.15));
-      const size=reduced?24:24+Math.sin(Math.PI*phase)*.55;
-      ctx.drawImage(getRestZzzSprite(),a.x+1+sway,a.y-24-rise,size,size);
+      if(reduced){ctx.globalAlpha=.75;ctx.drawImage(getRestZzzSprite(),a.x+1,a.y-26,24,24);continue;}
+      // Zzz de desenho animado: cada letra nasce perto da cabeça, sobe balançando, cresce e some.
+      for(let k=0;k<3;k++){
+        const ph=(t*.32+(a.id*.137)%1+k/3)%1,fade=Math.sin(Math.PI*ph)**1.4;
+        if(fade<.03)continue;
+        const s=1.5+ph*2.4,x=a.x+3+ph*7+Math.sin(ph*TAU*1.3+k+a.id)*2.2,y=a.y-9-ph*15;
+        ctx.save();ctx.globalAlpha=Math.min(1,fade*(.9+focus*.1));ctx.translate(x,y);ctx.rotate(Math.sin(t*2.6+k*1.7+a.id)*.28);
+        ctx.beginPath();ctx.moveTo(-s,-s);ctx.lineTo(s,-s);ctx.lineTo(-s,s);ctx.lineTo(s,s);
+        ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='rgba(70,44,24,.85)';ctx.lineWidth=1.9;ctx.stroke();
+        ctx.strokeStyle='#fff6df';ctx.lineWidth=.95;ctx.stroke();ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -644,6 +648,16 @@ const EVENT_GLYPHS={
   leaf:'<path d="M20 4C9 3 3 8 5 15c2 7 14 5 15-11ZM4 21l12-12"/>',
   fruit:'<path d="M12 7c-5-3-9 0-8 5 1 6 5 9 8 6 3 3 7 0 8-6 1-5-3-8-8-5ZM12 7c0-3 2-5 5-5"/>'
 };
+// Ícones de evento redesenhados em silhueta (mesma linguagem do ícone da formiga).
+Object.assign(EVENT_GLYPHS,{
+  invader:STAT_ICON.ant,
+  fungus:STAT_ICON.fungus,
+  rest:'<path d="M4 13h7l-7 7h7M13 5h6l-6 6h6"/>',
+  grilo:'<g fill="currentColor" stroke="none"><ellipse cx="10.6" cy="13.2" rx="6" ry="2.6" transform="rotate(-6 10.6 13.2)"/><circle cx="17.3" cy="12.2" r="2.2"/></g><path stroke-width="1.5" d="M8.2 13.5 5.2 8.6 2.8 15.4M12.2 15l.6 3.4M14.8 14.6l1.4 3.2"/><path stroke-width="1" d="M18.3 10.4c1.6-2.8 3.4-4 4.6-4.4M18.9 10.8c1.8-1.6 3-2 4.2-2"/>',
+  gafanhoto:'<g fill="currentColor" stroke="none"><path d="M3.6 13.7c2-2.6 7.6-3.8 12.4-3 1.8.3 2 2.6.2 3.2-3.8 1.2-9.4 1.4-12.6-.2Z"/><ellipse cx="18.3" cy="11.7" rx="2.1" ry="1.9"/></g><path stroke-width="1.5" d="M8.8 12.7 6.4 7.4 4 14.7M12.4 14.5l.4 3.4M15 14.1l1.2 3.2"/><path stroke-width="1" d="M19.4 10.3l2.6-2.8"/><path stroke-width=".9" stroke="#fff" stroke-opacity=".45" d="M5.8 12.5c3-1 6.6-1.4 9.4-1"/>',
+  bird:'<g fill="currentColor" stroke="none"><path d="M3 14.2c3.4-.2 5.8-2.2 7.6-4.6 1.4-1.9 3.8-2.6 5.6-1.6l1.6-.8.4 1.3 2.8 1-2.9.7c-.4 3.8-3.6 6.6-8 6.8-2.6.1-5-.7-7.1-2.8Z"/></g><path stroke-width="1.3" d="M10.8 17.6l-.6 3M13.2 17.4l.3 3"/><circle cx="16.4" cy="9.2" r=".6" fill="#fff" stroke="none"/><path stroke-width="1" stroke="#fff" stroke-opacity=".5" d="M7.6 12.8c1.8-.2 3.6-1.2 4.8-2.6"/>',
+  pit:'<path d="M3 8.5h18l-7.4 10.7a2 2 0 0 1-3.2 0Z"/><path d="M6.4 11.6h11.2M9 14.8h6" stroke-dasharray="1.6 2.2"/><path stroke-width="1.3" d="m10.6 17.4-1.6-1.4M13.4 17.4l1.6-1.4"/>',
+});
 function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
 function drawEnvironmentalMarkers(t){
   const now=performance.now();
@@ -700,6 +714,11 @@ function drawEventFocus(now){
 // Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
 // O balanço do vento é um cisalhamento proporcional à altura (o mesmo do desenho vetorial).
 const plantCache=new WeakMap();
+// Deslocamento do balanço da planta numa altura y (o mesmo aplicado às folhas): bichos pousados acompanham.
+function plantSwayDX(p,y){
+  if(!p)return 0;const b=plantBase(p),sw=Math.sin(S.t*1.3+(p.sway||0))*(1.5+(S.plantWind||0)*4);
+  return -sw*(y-b.y)/80;
+}
 function plantSignature(p){
   let s=(p.grow*60|0)*7+((p.wetT||0)>0?3:0)+((p.bloomT||0)>0?5:0)+(ECO_VIS.tintKey|0)*11+(ECO_VIS.bloom>.3?13:0)+(p.flowers?.length||0)*17+p.leaves.length*19;
   for(const L of p.leaves)s=(s*31+(L.hp*8|0)+(L.petal?1:0))|0;
@@ -2278,6 +2297,18 @@ const TIP_GLYPHS={
   season:'<path d="M12 16.6c-2.5.3-4.4-.3-5.4-1.5l1.2-1.4c-2.2-.2-4-1.4-4.6-3.2l2-.5-.6-2.3c1.8.2 3.4 1 4.2 2.2l.4-3.6 1.2.8L12 3l1.6 4.1 1.2-.8.4 3.6c.8-1.2 2.4-2 4.2-2.2l-.6 2.3 2 .5c-.6 1.8-2.4 3-4.6 3.2l1.2 1.4c-1 1.2-2.9 1.8-5.4 1.5ZM12 16.6V21"/>',
 };
 const toastCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+// Rótulo da ação direta de cada tipo de evento
+function eventAction(t){
+  if(birds.includes(t))return {label:'Espantar',hit:true};
+  if(invaders.includes(t))return {label:'Defender',hit:true};
+  const map={branch:['Chamar ajuda',true],pit:['Aterrar',true],spider:['Defender',true],worm:['Expulsar',true],swarm:['Espantar',true],grilo:['Expulsar',true],gafanhoto:['Expulsar',true]};
+  const k=map[t?.kind];return k?{label:k[0],hit:k[1]}:{label:'Ver',hit:false};
+}
+// tira do texto as instruções "toque nele/nela..." quando há um botão de ação
+function stripTouchHint(html){
+  const out=html.replace(/\s*(?:Localize-a e )?[Tt]oque (?:n[ao]s?|nel[ae]s?)\b[^.!]*[.!]?/g,'').trim();
+  return out||html;
+}
 function eventToastIcon(kind,iconKey){
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
@@ -2296,6 +2327,25 @@ function pumpToasts() {
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
     const m = document.createElement('div'); m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
     if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
+    // Eventos com alvo: um botão que faz a ação (em vez de "toque nele...") e um × para dispensar.
+    const act=!tip&&q.target&&q.owner===colony&&S.mode==='play'&&q.kind!=='achievement'&&q.kind!=='discovery'?eventAction(q.target):null;
+    if(act){
+      const copy=m.querySelector('.event-toast-copy'),row=m.querySelector('.event-toast');
+      if(copy&&row){
+        copy.innerHTML=stripTouchHint(q.html);m.classList.add('tip-toast');
+        const gk=birds.includes(q.target)?'bird':invaders.includes(q.target)?'invader':EVENT_GLYPHS[q.target?.kind]?q.target.kind:null;
+        const ic=row.querySelector('.event-toast-icon');if(gk&&ic)ic.innerHTML=eventGlyph(gk);
+        row.insertAdjacentHTML('beforeend','<button type="button" class="toast-action">'+act.label+'</button><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>');
+        const close=()=>{m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
+        row.querySelector('.toast-x').onclick=e=>{e.stopPropagation();close();};
+        row.querySelector('.toast-action').onclick=e=>{
+          e.stopPropagation();audioInit();
+          const mk=eventMarkerFor(q.target,environmentalMarkers())||q.lastMarker;
+          if(mk){navigateToEvent(mk);if(act.hit)tryHit({x:mk.x,y:mk.y},'touch');}
+          close();
+        };
+      }
+    }
     m.setAttribute('role','status');
     if(q.factId&&FACTS[q.factId]&&colony.found.includes(q.factId)&&S.mode==='play'){
       const read=e=>{
