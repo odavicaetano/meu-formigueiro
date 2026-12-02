@@ -499,5 +499,8 @@ GOALS.push(
   ec('manual_brood10','Cuidando do futuro','Cuidados com a colônia','Conclua 10 cuidados com as crias',10,metric('manualBrood'),'cuidados','cuidado_cria'),
   ec('manual_clean5','Lar bem cuidado','Cuidados com a colônia','Encaminhe 5 unidades de resíduos para lixeiras',5,metric('manualClean'),'unidades','cuidado_limpeza'),
   ec('manual_garden10','Cultivando a vida','Cuidados com a colônia','Ajude a preparar 10 lotes de substrato',10,metric('manualGarden'),'lotes','cuidado_substrato'),
-  ec('manual_all','Parte da colônia','Cuidados com a colônia','Experimente os quatro tipos de cuidado',4,()=>manualBitCount(achievementMetric('manualKinds')),'atividades')
+  ec('manual_all','Parte da colônia','Cuidados com a colônia','Experimente os quatro tipos de cuidado',4,()=>manualBitCount(achievementMetric('manualKinds')&15),'atividades')
 );
+
+FACTS.cuidado_agua={cat:'Arquitetura',t:'Protegendo o ninho da água',d:'Câmaras profundas podem acumular água durante chuvas. Formigueiros possuem diferentes estratégias para reduzir alagamentos; neste jogo, o cuidado manual representa a remoção de água em pequenas porções, sem modificar os túneis.'};
+GOALS.push(ec('manual_water','Caminho seco','Cuidados com a colônia','Ajude a retirar água acumulada pela primeira vez',1,metric('manualDrainSessions'),'cuidado','cuidado_agua'),ec('manual_water5','Mestre das gotinhas','Cuidados com a colônia','Realize 5 sessões de drenagem',5,metric('manualDrainSessions'),'sessões'));
