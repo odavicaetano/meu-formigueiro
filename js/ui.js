@@ -2022,6 +2022,7 @@ document.addEventListener('pointerdown', e => {
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
 function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
 function updateHUD() {
+  updateTaskBadge();
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
   $('vDay').textContent = Math.floor(colony.time / DAY) + 1;
   const dayIc = dayFactor() > 0.45 ? 'sun' : 'moon', di = $('stDay').querySelector('i');
@@ -2500,32 +2501,40 @@ function closeModal(){
   else modalCloseTimer=setTimeout(finish,330);
 }
 $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
-function openTasks(taskHint=null) {
-  const cnt={};for(const a of ants)if(!a.dead)cnt[a.job]=(cnt[a.job]||0)+1;
-  const rows=[['forage','Coleta de folhas','cortam e trazem folhas'],['dig','Escavação','cavam o que você desenhar'],['garden','Jardinagem','transformam folhas em fungo'],['nurse','Cuidado da cria','alimentam larvas e levam ovos']];
-  // A dica pode pedir um valor exato (ex.: coleta em 0 na chuva ou no frio) ou apenas "aumentar".
-  const spec=taskHint&&typeof taskHint==='object'?taskHint:taskHint?{job:taskHint}:null;
-  const hint=spec&&rows.find(r=>r[0]===spec.job);
-  const current=hint?Number(colony.weights[hint[0]]):0;
-  const exact=hint&&Number.isInteger(spec.target);
-  const recommended=exact?(current===spec.target?null:spec.target):hint&&current<4?Math.min(4,current+1):null;
-  const guidance=!hint?'':exact?(recommended===null?'Pronto: '+hint[1].toLowerCase()+' está em '+spec.target+'.':(spec.text||'Coloque '+hint[1].toLowerCase()+' em '+spec.target+'.')):(recommended!==null?'Aumente a prioridade de '+hint[1].toLowerCase()+' para '+recommended+'.':'A prioridade de '+hint[1].toLowerCase()+' já está no máximo. Se necessário, reduza a prioridade de tarefas menos urgentes para liberar operárias.');
-  openModal(`<h2>Divisão de tarefas</h2><p class="small-note">As formigas se organizam sozinhas conforme a necessidade. Aqui você dá mais ou menos prioridade a cada trabalho.</p>
-    ${hint?`<div class="task-guidance"><span class="task-guidance-icon">${svg('tasks')}</span><div><strong>Ajuste recomendado</strong><p>${esc(guidance)}</p></div></div>`:''}
-    ${rows.map(([k,n,d])=>`<div class="task-row${hint&&k===hint[0]?' task-suggested':''}"><span class="name">${n}</span><span class="count">${cnt[k]||0} formigas · ${d}</span><div class="dots">${[0,1,2,3,4].map(v=>`<button data-job="${k}" data-v="${v}" aria-pressed="${colony.weights[k]===v}" aria-label="${n}: prioridade ${v}${hint&&k===hint[0]&&v===recommended?', recomendada':''}" class="${colony.weights[k]===v?'on':''}${hint&&k===hint[0]&&v===recommended?' task-next':''}">${v}</button>`).join('')}</div></div>`).join('')}
-    <p class="small-note">Soldados: ${cnt.guard||0} · Sem tarefa: ${cnt.idle||0}</p>
-    <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`,()=>{
+const TASK_ROWS=[['forage','Coleta de folhas','leaf','Traz alimento vegetal','#69874e'],['dig','Escavação','dig','Abre túneis planejados','#b77b48'],['garden','Jardinagem','fungus','Cultiva o alimento da colônia','#a28b54'],['nurse','Cuidado da cria','egg','Alimenta e protege as crias','#a66c79']];
+function taskRecommendations(){
+  if(S.mode!=='play'||!colony.weights)return [];
+  const w=colony.weights,st=world.stats,gc=st.gardenCells.length,f= fungusTotal(),pct=gc?f/gc:0,stock=(colony.leaves||0)+(colony.leafCulture?.length||0),n=ants.length,season=ECO.seasonInfo().season.id,r=[];
+  const add=(job,target,text,icon)=>{if(!r.some(q=>q.job===job))r.push({job,target,text,icon});};
+  if(gc&&stock>0&&(w.garden===0||pct<.35&&w.garden<3))add('garden',pct<.35?4:3,'Há material acumulado e o fungo precisa de jardineiras.','fungus');
+  if(brood.length&&w.nurse===0)add('nurse',3,'Há crias que precisam de alimentação e cuidado.','egg');
+  if(st.plan>0&&w.dig===0)add('dig',2,'Existem escavações planejadas sem prioridade.','dig');
+  if(season==='inverno'){const v=stock+f>n*.6?0:1;if(w.forage>v)add('forage',v,'Reduza a coleta no inverno para proteger as cortadeiras.','leaf');}
+  else if(colony.rainLeft>0&&w.forage>0)add('forage',0,'A chuva chegou: recolha as cortadeiras.','drop');
+  else if(colony.rainLeft<=0&&w.forage===0&&(season==='primavera'||stock<n*.15))add('forage',Math.max(1,Math.min(4,colony.winterForageWas||2)),'Retome a coleta para reabastecer o jardim.','leaf');
+  return r;
+}
+let taskBadgeAt=0;
+function updateTaskBadge(force=false){
+  const now=performance.now();if(!force&&now<taskBadgeAt)return;taskBadgeAt=now+1000;
+  const b=$('btnTasks');if(!b)return;const n=taskRecommendations().length;b.classList.toggle('task-alert',n>0);b.setAttribute('aria-label',n?'Divisão de tarefas: '+n+' ajuste(s) recomendado(s)':'Divisão de tarefas');b.title=n?'Divisão de tarefas · ajustes recomendados':'Divisão de tarefas';
+}
+function openTasks(taskHint=null){
+  const cnt={};let soldiers=0,reserve=0;for(const a of ants)if(!a.dead){cnt[a.job]=(cnt[a.job]||0)+1;if(a.caste==='sol'){soldiers++;if(a.guardReserve)reserve++;}}
+  const hints=taskRecommendations(),explicit=taskHint&&typeof taskHint==='object'?taskHint:null;
+  if(explicit&&TASK_ROWS.some(r=>r[0]===explicit.job)&&!hints.some(h=>h.job===explicit.job)&&(!Number.isInteger(explicit.target)||colony.weights[explicit.job]!==explicit.target))hints.push({...explicit,target:Number.isInteger(explicit.target)?explicit.target:Math.min(4,colony.weights[explicit.job]+1)});
+  const icon=k=>k==='dig'||k==='leaf'?svg(k):inspectIcon(k),label=['Desativada','Baixa','Normal','Alta','Máxima'];
+  const cards=TASK_ROWS.map(([k,n,ic,d,color])=>{const h=hints.find(q=>q.job===k),v=colony.weights[k];
+    const buttons=[0,1,2,3,4].map(j=>'<button data-job="'+k+'" data-v="'+j+'" aria-pressed="'+(v===j)+'" aria-label="'+n+': prioridade '+j+'" class="'+(v===j?'on':'')+(h&&h.target===j?' task-next':'')+'">'+j+'</button>').join('');
+    return '<section class="task-row task-card'+(h?' task-suggested':'')+'" style="--task-color:'+color+'"><div class="task-card-head"><span class="task-symbol">'+icon(ic)+'</span><div><b>'+n+'</b><small>'+d+'</small></div><span class="task-count">'+(cnt[k]||0)+'</span></div><div class="task-priority"><span>Prioridade · <b>'+(label[v]||'Normal')+'</b></span><div class="dots">'+buttons+'</div></div>'+(h?'<p class="task-advice">'+esc(h.text||'Ajuste recomendado para esta tarefa.')+' <b>Prioridade '+h.target+'</b></p>':'')+'</section>';
+  }).join('');
+  const guidance=hints.length?'<div class="task-guidance"><span class="task-guidance-icon">'+inspectIcon('energy')+'</span><div><strong>'+hints.length+' ajuste(s) recomendado(s)</strong><p>As prioridades continuam sob seu controle.</p></div></div>':'';
+  openModal('<div class="task-panel"><div class="task-heading"><span class="task-heading-icon">'+svg('tasks')+'</span><div><h2>Divisão de tarefas</h2><p class="small-note">Organize as prioridades da sua colônia.</p></div></div>'+guidance+'<div class="task-list">'+cards+'</div><div class="task-summary"><div>'+inspectIcon('shield')+'<span><b>'+soldiers+'</b> soldados<small>'+reserve+' na reserva</small></span></div><div>'+inspectIcon('ant')+'<span><b>'+(cnt.idle||0)+'</b> sem tarefa<small>Disponíveis para trabalho</small></span></div></div><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>',()=>{
     const sheet=$('sheet');sheet.scrollTop=0;
-    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{
-      const job=b.dataset.job,value=+b.dataset.v,old=colony.weights[job];
-      colony.weights[job]=value;colony.assignT=0;saveSoon();
-      const applied=hint&&(exact?job===hint[0]&&value===spec.target:job===hint[0]&&value>old||recommended===null&&job!==hint[0]&&value<old);
-      openTasks(applied?null:taskHint);sfx('click');
-    };
+    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{const top=sheet.scrollTop;colony.weights[b.dataset.job]=+b.dataset.v;colony.assignT=0;saveSoon();updateTaskBadge(true);openTasks();$('sheet').scrollTop=top;sfx('click');};
     $('mClose').onclick=closeModal;
   });
 }
-
 
 function openSlotImport(slot, autoPick = false) {
   const playing=S.mode==='play';
