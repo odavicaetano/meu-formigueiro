@@ -219,6 +219,11 @@ function drawCargo(g, carry, x, y, t, opts) {
     g.rotate(-1.45 + sway);
     const col = opts?.leafCol || (carry === 'petal' ? '#e98aa0' : '#6f9a3c');
     drawLeafFragment(g,col);
+  } else if (carry === 'fruit') {
+    const col=opts?.leafCol||'#d9823b';
+    faunaOval(g,'#8a492b',2.8,-.1,3.4,3,-.12);
+    faunaOval(g,col,2.7,-.35,3.1,2.8,-.12);
+    faunaOval(g,'rgba(255,240,200,.55)',1.7,-1.45,1,.7,-.4);
   } else if (carry === 'seed') {
     g.rotate(-.35+Math.sin(t*3)*.045);
     faunaOval(g,'#54351f',2.25,-.15,2.8,1.7,-.18);
