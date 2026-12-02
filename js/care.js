@@ -29,7 +29,7 @@ const COLONY_CARE=(()=>{
       if(b.type==='larva'&&(b.hunger>.4||b.fed<2)&&food(b.ci)===undefined)return null;
       return {kind:'brood',label:b.type==='egg'?'Cuidar do ovo':b.type==='larva'?'Cuidar da larva':'Cuidar da pupa',ref:b,type:b.type};
     }
-    if(['junk','room'].includes(o.kind)&&cell(o.i)&&world.room[o.i]!==ROOM_TRASH&&world.water[o.i]<.3&&(world.junk[o.i]>0||colony.waste>=1)&&trash(o.i)!==undefined)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
+    if(['junk','room'].includes(o.kind)&&cleanTargets(o.i).length)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
     if(['leaf','fungus'].includes(o.kind)){
       const b=o.kind==='leaf'?o.ref:(colony.leafCulture||[]).find(b=>b[2]===o.i&&validBatch(b))||(colony.leafCulture||[]).find(b=>validBatch(b)&&cell(o.i)&&world.chamberAt[o.i]>=0&&world.chamberAt[b[2]]===world.chamberAt[o.i]);
       if(validBatch(b))return {kind:'garden',label:'Preparar substrato',ref:b,i:b[2]};
@@ -168,33 +168,30 @@ const COLONY_CARE=(()=>{
   }
   // Faxina contextual: o cenário real permanece visível, sem um segundo tabuleiro.
   let cleaning=null,panel=null,noticeAt=0,noticeOwner=null;
-  const cleanEligible=i=>cell(i)&&world.room[i]!==ROOM_TRASH&&world.water[i]<.3&&trash(i)!==undefined;
+  const surfaceReach=i=>Number.isInteger(i)&&i>=0&&i<NCELL&&world.fields.out[i]!==UNREACH;
+  const cleanEligible=i=>cell(i)&&world.water[i]<.3&&(surfaceReach(i)||trash(i)!==undefined);
   function cleanTargets(i){
     if(!cleanEligible(i))return [];
-    const room=world.chambers[world.chamberAt[i]],near=(room?.cells||[i]).filter(j=>cell(j)&&world.room[j]!==ROOM_TRASH&&world.water[j]<.3&&Math.abs(cx(j)-cx(i))<=4&&Math.abs(cy(j)-cy(i))<=3);
+    const inTrash=world.room[i]===ROOM_TRASH,room=world.chambers[world.chamberAt[i]];
+    const near=(room?.cells||[i]).filter(j=>cell(j)&&world.water[j]<.3&&Math.abs(cx(j)-cx(i))<=4&&Math.abs(cy(j)-cy(i))<=3);
     if(!near.includes(i))near.unshift(i);
-    const dest=world.stats.trashCells.filter(j=>cell(j)&&world.water[j]<.3&&world.junk[j]<4&&sameWalkRegion(i,j));
-    const cap=Math.min(6,dest.reduce((n,j)=>n+4-world.junk[j],0)),out=[];
-    for(const j of near){for(let k=0;k<world.junk[j]&&out.length<cap;k++)out.push({i:j,source:'junk',x:cx(j)*CS+CS/2+(hash1(j*7+k*13)-.5)*5,y:antFloorY(j)-1.2-k*.7});}
-    let pending=Math.min(Math.floor(colony.waste||0),cap-out.length);
-    const floor=near.filter(j=>world.cell[j+GW]!==DUG);
-    // Pending waste is represented by visible groups only during the voluntary cleanup.
-    for(let k=0;k<pending;k++){const j=(floor.length?floor:near)[k%(floor.length||near.length)];out.push({i:j,source:'pending',x:cx(j)*CS+CS/2+(hash1(j*31+k*97)-.5)*4,y:antFloorY(j)-2-(k%3)*1.5});}
-    return out;
+    near.sort((a,b)=>Math.abs(cx(a)-cx(i))+Math.abs(cy(a)-cy(i))-Math.abs(cx(b)-cx(i))-Math.abs(cy(b)-cy(i)));
+    const cap=surfaceReach(i)?6:Math.min(6,world.stats.trashCells.reduce((n,j)=>n+(cell(j)&&world.water[j]<.3&&world.junk[j]<4&&sameWalkRegion(i,j)?4-world.junk[j]:0),0)),out=[];
+    for(const j of near){if(world.room[j]===ROOM_TRASH&&!surfaceReach(j))continue;for(let k=0;k<world.junk[j]&&out.length<cap;k++)out.push({i:j,source:'junk',x:cx(j)*CS+CS/2+((k%2)*2-1)*2,y:antFloorY(j)-2-Math.floor(k/2)*3.2});}
+    const pending=Math.min(Math.floor(colony.waste||0),cap-out.length);
+    if(!inTrash&&pending>0&&(world.room[i]===ROOM_GARDEN||world.junk[i]>0)){
+      const floor=near.filter(j=>world.cell[j+GW]!==DUG),sites=floor.length?floor:near;
+      for(let k=0;k<pending;k++){const j=sites[k%sites.length];out.push({i:j,source:'pending',x:cx(j)*CS+CS/2+((k%2)*2-1)*2,y:antFloorY(j)-2-Math.floor(k/sites.length)*3.2});}
+    }return out;
   }
-  function cleanMarker(i){
-    if(!cleanEligible(i)||!(world.junk[i]>0||colony.waste>=1))return null;
-    return {x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2};
-  }
+  function cleanMarker(i){const p=cleanTargets(i)[0];return p?{x:p.x,y:p.y}:null;}
   function cleanNotice(){
-    if(noticeOwner!==colony){noticeOwner=colony;noticeAt=colony.time+25;}
+    if(noticeOwner!==colony){noticeOwner=colony;noticeAt=colony.time+6;}
     if(cleaning||S.paused||colony.founding||colony.alarm>0||colony.time<noticeAt||!$('modal').hidden)return;
-    noticeAt=colony.time+DAY*.25;
-    if(!world.stats.trashCells.some(j=>world.junk[j]<4&&world.water[j]<.3))return;
-    const loose=(world.stats.looseTrashCells||[]).filter(i=>world.junk[i]>0&&world.room[i]!==ROOM_TRASH);
-    const garden=colony.waste>=1?world.stats.gardenCells:[];
-    const i=[...loose,...garden].find(j=>cleanEligible(j)&&cleanTargets(j).length>0);
-    if(i!==undefined)toast('<b>Uma pequena faxina</b>Há resíduos para organizar. Ajude as formigas passando o dedo pela câmara.','',9,{eventCell:i,icon:'dig',cleanEvent:true},'dig');
+    noticeAt=colony.time+12;
+    const loose=(world.stats.looseTrashCells||[]).filter(i=>world.junk[i]>0),bins=world.stats.trashCells.filter(i=>world.junk[i]>0),garden=colony.waste>=1?world.stats.gardenCells:[];
+    const i=[...bins,...loose,...garden.slice(0,80)].find(j=>cleanTargets(j).length);
+    if(i!==undefined){noticeAt=colony.time+DAY*.75;toast('<b>Uma pequena faxina</b>Ajude as formigas a limpar os resíduos.','',14,{eventCell:i,icon:'dig',cleanEvent:true},'dig');}
   }
   function startClean(i){
     if(cleaning||S.mode!=='play'||!$('modal').hidden)return false;
@@ -214,7 +211,7 @@ const COLONY_CARE=(()=>{
   function cleanCamera(dt){
     const q=cleaning;if(!q)return false;if(q.owner!==colony||S.mode!=='play'){stopClean(false);return false;}
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const z=clamp(Math.min(SW*.72/q.spanX,SH*.57/q.spanY)/baseScale(),camZMin(),Math.max(camZMin(),4)),k=reduced?1:1-Math.exp(-dt*10);
+    const z=clamp(Math.min(SW*.72/q.spanX,SH*.57/q.spanY)/baseScale(),camZMin(),Math.max(camZMin(),7)),k=reduced?1:1-Math.exp(-dt*10);
     cam.z=lerp(cam.z,z,k);cam.x=lerp(cam.x,q.x,k);cam.y=lerp(cam.y,q.y,k);clampCam();
     // The target may be near a map edge; clamp rather than waiting forever.
     if(reduced||performance.now()-q.at>220)q.ready=true;
@@ -222,16 +219,18 @@ const COLONY_CARE=(()=>{
     return true;
   }
   function cleanSweep(from,to){
-    const q=cleaning;if(!q||!q.ready||q.finishAt)return;
-    const r=clamp(30/Math.max(.2,scale()),5,15),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
+    const q=cleaning;if(!q||q.finishAt)return;
+    const r=clamp(30/Math.max(.2,scale()),5,18),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
     for(const p of q.targets){
       if(p.done)continue;const t=len?clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/len,0,1):0;
       if(Math.hypot(p.x-from.x-t*dx,p.y-from.y-t*dy)>r)continue;
       // Transfer exactly the represented unit. Never consume a different source.
-      const j=trash(p.i);if(j===undefined){stopClean(false);return;}
-      if(p.source==='junk'){if(!world.junk[p.i])continue;world.junk[p.i]--;}
-      else{if(colony.waste<1)continue;colony.waste-=1;colony.trash=(colony.trash||0)+1;}
-      world.junk[j]++;p.done=true;p.doneAt=performance.now();q.removed++;recordEcoAchievement('wasteDelivered');record('clean');
+      const inTrash=world.room[p.i]===ROOM_TRASH,j=inTrash?undefined:trash(p.i);
+      if(j===undefined&&!surfaceReach(p.i)){stopClean(false);return;}
+      if(p.source==='junk'){if(!world.junk[p.i])continue;world.junk[p.i]--;if(j===undefined)colony.trash=Math.max(0,(colony.trash||0)-1);}
+      else{if(colony.waste<1)continue;colony.waste-=1;if(j!==undefined)colony.trash=(colony.trash||0)+1;}
+      if(j!==undefined){world.junk[j]++;recordEcoAchievement('wasteDelivered');}
+      p.done=true;p.doneAt=performance.now();q.removed++;record('clean');
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<7;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-7,7),vy:rr(-13,-3),life:rr(.25,.55)});
       audioInit();sfx('careBrush');
     }
@@ -251,14 +250,15 @@ const COLONY_CARE=(()=>{
     for(const p of q.targets){
       const fade=p.done?clamp(1-(now-p.doneAt)/380,0,1):1;if(!fade)continue;
       ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);ctx.scale(.22*fade,.22*fade);drawJunkArt(ctx);ctx.restore();
-      if(!p.done)drawSelectionRing(ctx,p.x,p.y,7.5,sc,.78);
+      if(!p.done)drawSelectionRing(ctx,p.x,p.y,Math.max(4,14/sc),sc,.72);
     }
     for(const p of q.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=28*dt;ctx.save();ctx.globalAlpha=clamp(p.life*2,0,1);ctx.fillStyle='#e3c69c';ellipse(ctx,p.x,p.y,.6,.4);ctx.fill();ctx.restore();}
     q.particles=q.particles.filter(p=>p.life>0);ctx.restore();
   }
   function tips(){
-    if(S.mode!=='play'||S.paused||colony.alarm>0||colony.starveT>0||!$('modal').hidden||colony.time<(colony.manualTipAt||0))return;
+    if(S.mode!=='play'||S.paused||colony.alarm>0||!$('modal').hidden)return;
     cleanNotice();
+    if(colony.starveT>0||colony.time<(colony.manualTipAt||0))return;
     if(!Array.isArray(colony.manualTips))colony.manualTips=[];
     const opts=[
       ['water','<b>Gotinhas de chuva</b>Toque na água acumulada e escolha Retirar água. Junte e conduza as gotas para ajudar a proteger o ninho.','water',()=>world.wet&&world.water.some(v=>v>.12)],
