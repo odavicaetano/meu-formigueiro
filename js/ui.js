@@ -622,7 +622,7 @@ function collectTappedResource(item){
   return prioritizeFood(item);
 }
 function resourceAt(w,ptype){
-  const tol=(ptype==='touch'?19:12)/scale()+4;
+  const tol=clamp((ptype==='touch'?19:12)/Math.max(.2,scale())+4,5,18);
   let hit=null,dist=Infinity;
   const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
   for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0){const s=carcassDrawScale(c),x=c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*2.4+c.seed)*7*Math.min(1,c.drop/14):0),y=world.top[c.x]*CS-4*s-(c.drop||0);const d=Math.hypot((w.x-x)/(12*s+tol),(w.y-y)/(6*s+tol));if(d<1&&d*tol<dist){hit=c;dist=d*tol;}}
@@ -719,7 +719,7 @@ function eventFocusSize(m,sc){
 function drawEventFocus(now){
   const f=S.eventFocus;if(!f)return;
   const m=eventMarkerFor(f.item);
-  if(!m||now-f.requested>10000){S.eventFocus=null;return;}
+  if(!m||now-f.requested>10000){S.eventFocus=null;S.eventCamera=null;return;}
   const p=toScreen(m.x,m.y);
   if(!f.start){
     if(S.eventCamera&&now-f.requested<2500)return;
@@ -727,7 +727,7 @@ function drawEventFocus(now){
     f.start=now;
   }
   const elapsed=now-f.start;
-  if(elapsed>=5000){S.eventFocus=null;return;}
+  if(elapsed>=5000){S.eventFocus=null;S.eventCamera=null;return;}
   f.marker=m;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pulse=reduced?0:(1-Math.cos(elapsed/1000*Math.PI*2/1.65))*.5;
@@ -1149,7 +1149,7 @@ canvas.addEventListener('pointerdown', e => {
   const w = toWorld(e.clientX, e.clientY);
   if(S.tool==='inspect')return;
   // Mover só executa ações ao soltar um toque, não ao começar a arrastar.
-  if(S.tool==='hand')return;
+  if(S.tool==='hand'||['leaf','water','plant'].includes(S.tool))return;
   const resource=e.button===0?resourceAt(w,e.pointerType):null;
   if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
@@ -1204,7 +1204,8 @@ function endPointer(e) {
       }
     }
     if(tryHit(w,e.pointerType)){resetHandTaps();return;}
-    const item=p.resource||(S.tool==='hand'?resourceAt(w,e.pointerType):null);
+    const at=resourceAt(w,e.pointerType);
+    const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
     onTap(w);
   }
@@ -1249,7 +1250,7 @@ addEventListener('keydown', e => {
 // Área de interação do bem-te-vi: cobre corpo, bico, cauda e a margem de toque.
 // A ave em fuga também consome o toque, sem contar outro susto.
 function birdAt(w, ptype = 'mouse', extra = 0, observe=false) {
-  const pad = (ptype === 'touch' ? 26 : 16) / scale() + 4 + extra;
+  const pad = clamp((ptype === 'touch' ? 26 : 16) / Math.max(.2,scale()) + 4,5,22) + extra;
   let best = null, bd = Infinity;
   for (const b of birds) {
     if ((!observe&&b.kind === 'sabia') || b.gone || b.state==='leave') continue;
@@ -1263,7 +1264,7 @@ function birdAt(w, ptype = 'mouse', extra = 0, observe=false) {
   return best;
 }
 function invaderAt(w, ptype = 'mouse', extra = 0) {
-  const r = (ptype === 'touch' ? 26 : 16) / scale() + 14 + extra;
+  const r = clamp((ptype === 'touch' ? 26 : 16) / Math.max(.2,scale()) + 14,15,30) + extra;
   let best = null, bd = r * r;
   for (const v of invaders) {
     if (v.dead || v.gone) continue;
@@ -1314,7 +1315,7 @@ function antHitAt(w,queenOnly=false){
   const sc=Math.max(.2,scale()),pad=clamp(9/sc,2.5,10);
   let best=null,score=Infinity;
   const test=(a,royal)=>{
-    if(a.dead||a.state==='pupa'||a.state==='flying')return;
+    if(a.dead||a.state==='pupa'||a.state==='flying'||!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
     const type=royal?'queen':a.caste==='sol'?'soldier':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker';
     const size=antDrawScale(a,type),face=Math.cos(a.h||0)<0?-1:1;
     const x=(w.x-a.x)*face,y=w.y-a.y;
@@ -2198,7 +2199,7 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   const i=cellAt(w.x,w.y),tol=clamp(12/scale(),3,12);if(i<0||i>=NCELL||world.cell[i]!==DUG)return null;
   let best=null;
   const offer=(o,x,y,r)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<=r+tol&&(!best||d<best.d))best={...o,d};};
-  for(const b of brood)if(!b.dead&&!b.carried)offer({kind:'brood',ref:b,i:b.ci},b.x,b.y,3);
+  if(!excludeBrood)for(const b of brood)if(!b.dead&&!b.carried)offer({kind:'brood',ref:b,i:b.ci},b.x,b.y,3);
   if(!excludeBrood)for(const a of reproductives)if(a.state==='pupa')offer({kind:'reproPupa',ref:a,i:a.ci},a.x,a.y,4);
   if(broodOnly)return best;
   const g=world.stats.gardenCells,q=colony.leafCulture||[];
@@ -2214,7 +2215,7 @@ const nestTime=sec=>sec<=0?'Agora':sec<60?'~'+Math.ceil(sec)+' s de jogo':'~'+Ma
 function nestInfo(o){
   if(!o)return null;
   if(o.kind==='eco')return ECO.observeInfo(o.ref);
-  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)||piles.includes(p)||(colony.sprouts||[]).includes(p);if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':'leaf'};}
+  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':'leaf'};}
   if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
   if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
   const b=o.ref;if((o.kind==='brood'||o.kind==='reproPupa')&&b&&Number.isInteger(b.ci))o.i=b.ci;
@@ -2624,6 +2625,12 @@ function updateTaskBadge(force=false){
   const now=performance.now();if(!force&&now<taskBadgeAt)return;taskBadgeAt=now+1000;
   toastQ=toastQ.filter(q=>q.iconKey!=='tasks'||!q.taskHint||(q.owner===colony&&actionableTaskHint(q.taskHint)));
   const toasts=$('toast');
+  if(toasts)for(const m of toasts.children){
+    if(m._eventTarget&&!m.classList.contains('out')&&!eventMarkerFor(m._eventTarget)){
+      const action=m.querySelector('.toast-action');if(action)action.remove();
+      m._eventTarget=null;m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;
+    }
+  }
   if(toasts)for(const m of toasts.children)if(m._taskHint&&!m.classList.contains('out')&&(m._taskOwner!==colony||!actionableTaskHint(m._taskHint))){
     m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);
   }
