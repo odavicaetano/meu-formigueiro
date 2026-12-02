@@ -459,3 +459,28 @@ for(const [id,seconds] of [['eco_garden_stable',DAY],['eco_year',YEAR_DAYS*DAY]]
   const g=GOALS.find(g=>g.id===id);
   g.prog=()=>{const elapsed=id==='eco_year'?colony.time:achievementMetric('gardenStableBest');return `${Math.floor(Math.min(1,elapsed/seconds)*100)}% · ${Math.min(seconds/DAY,elapsed/DAY).toFixed(1)}/${seconds/DAY} dia(s)`;};
 }
+
+Object.assign(FACTS,{
+  autolimpeza:{cat:'Comportamento',t:'Antenas sempre limpas',d:'Formigas limpam antenas e outras partes do corpo. A higiene ajuda a manter as estruturas sensoriais livres de partículas.'},
+  higiene_coletiva:{cat:'Comportamento',t:'Higiene coletiva',d:'A limpeza entre companheiras é chamada alolimpeza. Pode ajudar a remover partículas e agentes infecciosos. No jogo, melhora o indicador individual de higiene.'},
+  trofalaxia:{cat:'Comportamento',t:'Alimento compartilhado',d:'A trofalaxia é a troca de líquidos entre indivíduos em muitas espécies de formigas. Aqui é representada como uma redistribuição simplificada de nutrição e hidratação, não como criação de alimento.'},
+  necroforese:{cat:'Comportamento',t:'O último cuidado',d:'A necroforese é o transporte de indivíduos mortos para longe das áreas de convivência. No simulador, algumas operárias levam corpos até as lixeiras.'},
+  manutencao_trilhas:{cat:'Comportamento',t:'Trilhas bem cuidadas',d:'Cortadeiras podem retirar pequenos obstáculos dos caminhos de coleta. Trilhas livres facilitam o movimento coletivo.'},
+  transporte_cooperativo:{cat:'Comportamento',t:'Uma carga, várias formigas',d:'Cortadeiras podem cooperar em etapas de preparação e transporte do material vegetal. O jogo representa isso por uma transferência de carga entre operárias.'},
+  cuidados_nascimento:{cat:'Comportamento',t:'Primeiros cuidados',d:'Operárias cuidam das crias e podem auxiliar a emergência das adultas. No jogo, babás próximas podem limpar as formigas recém-nascidas.'},
+  comunicacao_antenas:{cat:'Comportamento',t:'Conversas de antenas',d:'Antenas detectam sinais químicos e táteis. No simulador, encontros próximos permitem compartilhar memórias de alimento e perigo.'},
+  inspecao_fungo:{cat:'Cultivo',t:'Inspeção do jardim',d:'As jardineiras cuidam do fungo simbionte. Pausas de inspeção representam o trabalho delicado de manutenção do jardim.'},
+  experiencia_individual:{cat:'Comportamento',t:'Aprendendo com a prática',d:'Experiência e idade podem influenciar tarefas. O simulador usa uma pontuação individual de experiência, que favorece atividades praticadas sem substituir prioridades coletivas.'}
+});
+GOALS.push(
+  ec('social_groom','Antenas impecáveis','Vida social','Complete 5 episódios de autolimpeza',5,metric('selfGrooming'),'cuidados','autolimpeza'),
+  ec('social_mutual','Cuidando umas das outras','Vida social','Complete 5 encontros de higiene coletiva',5,metric('mutualGrooming'),'encontros','higiene_coletiva'),
+  ec('social_share','Uma colônia que compartilha','Vida social','Complete 5 trocas de alimento',5,metric('foodSharing'),'trocas','trofalaxia'),
+  ec('social_body','Respeito ao ciclo da vida','Vida social','Transporte 3 corpos até a lixeira',3,metric('bodiesRemoved'),'corpos','necroforese'),
+  ec('social_trail','Pequenas faxineiras','Vida social','Retire 3 pequenos resíduos das trilhas',3,metric('trailCleanups'),'resíduos','manutencao_trilhas'),
+  ec('social_relay','De mandíbula em mandíbula','Vida social','Complete 3 transferências de folhas entre operárias',3,metric('leafRelays'),'cargas','transporte_cooperativo'),
+  ec('social_birth','Boas-vindas à colônia','Vida social','Complete 3 cuidados com recém-nascidas',3,metric('assistedBirths'),'cuidados','cuidados_nascimento'),
+  ec('social_signal','Rede de informações','Vida social','Complete 10 encontros de comunicação',10,metric('antennaMeetings'),'encontros','comunicacao_antenas'),
+  ec('social_inspect','Jardineiras observadoras','Vida social','Complete 5 inspeções do jardim',5,metric('gardenInspections'),'inspeções','inspecao_fungo'),
+  ec('social_experience','Mestras do ofício','Vida social','Alcance experiência 20 em uma atividade, com 5 formigas',5,metric('experiencedWorkers'),'especializações','experiencia_individual')
+);
