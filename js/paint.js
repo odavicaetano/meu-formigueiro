@@ -247,7 +247,7 @@ function paintInterior() {
     dab(srr(0, T), srr(0, T), srr(2, 9), srr(1, 4), srr(-0.6, 0.6), rgb(base, srr(0.15, 0.45), srr(-22, 18)));
   }
   for (let k = 0; k < 450; k++) dab(srr(0, T), srr(0, T), srr(0.5, 1.4), srr(0.5, 1.2), 0, 'rgba(255,220,170,0.08)');
-  ART.interPat = null;
+  ART.interPat = null; ART.interPixels=null;
 }
 
 // forma de bolha irregular determinística por célula
@@ -329,16 +329,7 @@ function composite(rect) {
   g.globalCompositeOperation = 'source-over';
   g.clearRect(x0, y0, w, h);
   g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
-  // Recorte contínuo da terra de fundo, acompanhando as encostas de terra sólida.
-  // A máscara orgânica de escavação continua definindo as paredes dos túneis.
-  if (y0 < (SURF + 4) * CS) {
-    const surface = moundBackgroundProfile(x0, x1);
-    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0);
-    g.lineTo(x1, Math.max(y0, surface(x1)));
-    for (let x = x1 - 2; x > x0; x -= 2) g.lineTo(x, Math.max(y0, surface(x)));
-    g.lineTo(x0, Math.max(y0, surface(x0))); g.closePath(); g.fill();
-  }
+  // A camada superficial é reconstruída abaixo a partir da grade real.
   g.globalCompositeOperation = 'source-in';
   if (!ART.interPat) ART.interPat = g.createPattern(ART.inter, 'repeat');
   g.fillStyle = ART.interPat; g.fillRect(x0, y0, w, h);
@@ -350,8 +341,47 @@ function composite(rect) {
   g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; g.shadowOffsetX = 0;
   g.globalCompositeOperation = 'source-over';
   g.drawImage(ART.soil, ax, ay, aw, ah, ax, ay, aw, ah);
-  // borda clara na boca dos túneis (luz rasante)
   g.restore();
+  repaintSurfaceStrip(x0,y0,x1,y1);
+}
+// Reconstitui o corte superficial em pixels, usando a mesma grade que move as formigas.
+// Três classes: solo real, fundo de galeria/funil e ar exterior. A interpolação
+// dos centros das células arredonda as bordas sem linhas retas nem manchas antigas.
+function repaintSurfaceStrip(x0,y0,x1,y1){
+  const limit=(SURF+6)*CS;
+  y1=Math.min(y1,limit);if(y1<=y0||x1<=x0)return;
+  const w=x1-x0,h=y1-y0,inside=surfaceVoidMap(),solid=new Uint8Array(SURFACE_ROWS*GW);
+  for(let i=0;i<solid.length;i++)solid[i]=isSolidT(world.cell[i])?1:0;
+  const g=ART.cg,src=ART.sg.getImageData(x0,y0,w,h).data,out=g.getImageData(x0,y0,w,h),d=out.data;
+  if(!ART.interPixels)ART.interPixels=ART.ig.getImageData(0,0,512,512).data;
+  const tex=ART.interPixels;
+  for(let y=y0;y<y1;y++){
+    const v=clamp(y/CS-.5,0,SURFACE_ROWS-1),r=Math.floor(v),r1=Math.min(r+1,SURFACE_ROWS-1),fy=v-r;
+    for(let x=x0;x<x1;x++){
+      const u=clamp(x/CS-.5,0,GW-1),c=Math.floor(u),c1=Math.min(c+1,GW-1),fx=u-c;
+      const a=r*GW+c,b=r*GW+c1,k=r1*GW+c,l=r1*GW+c1;
+      const wa=(1-fx)*(1-fy),wb=fx*(1-fy),wk=(1-fx)*fy,wl=fx*fy;
+      const sp=solid[a]*wa+solid[b]*wb+solid[k]*wk+solid[l]*wl;
+      const dp=inside[a]*wa+inside[b]*wb+inside[k]*wk+inside[l]*wl;
+      const noise=(hash1((x>>1)*7349+(y>>1)*1931)-.5)*.14;
+      const sa=clamp((sp-.38+noise)*4,0,1);
+      const coverage=clamp((sp+dp-.38+noise)*4,0,1);
+      const da=Math.max(0,coverage-sa);
+      const alpha=sa+da,off=((y-y0)*w+x-x0)*4,ti=((y&511)*512+(x&511))*4;
+      const base=y<naturalGroundSmooth(x)?MOUND_RGB:soilColorAt(y-SURF*CS);
+      const grain=(hash1(x*7349+y*1931)-.5)*12;
+      const shade=1-.32*clamp(sp*1.5,0,1);
+      const fade=clamp((limit-y)/(CS*2),0,1);
+      const oldA=d[off+3]/255,oa=alpha*fade+oldA*(1-fade);
+      for(let ch=0;ch<3;ch++){
+        const soil=src[off+3]>220?src[off+ch]:base[ch]+grain;
+        const val=soil*sa+tex[ti+ch]*shade*da;
+        d[off+ch]=oa>0?(val*fade+d[off+ch]*oldA*(1-fade))/oa:0;
+      }
+      d[off+3]=oa*255;
+    }
+  }
+  g.putImageData(out,x0,y0);
 }
 function flushArt() {
   if (ART.dirty) { composite(ART.dirty); ART.dirty = null; }
@@ -387,7 +417,7 @@ function paintGrass() {
   const oy = ART.grassTop, dry = typeof ECO_VIS !== 'undefined' ? ECO_VIS.dry : 0, bloom = typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0, winterV = typeof ECO_VIS !== 'undefined' ? ECO_VIS.winter : 0;
   const back = ['#4f6e30', '#5b7a35', '#4a662c'], front = ['#6f8d3e', '#86a24a', '#7a9a42', '#93ad52'], tips = ['#a9c46a', '#b8cf78', '#9fbb5e'];
   const dryB = ['#7f7a45', '#8b8450'], dryF = ['#a39a55', '#b3a463', '#c2b070'], dryT = ['#d6c78e', '#cdbb7c'];
-  const bare = x => { const tc = world.cell[idx(x, world.top[x])]; return tc === MOUND || tc === DUG || (x > 0 && world.cell[idx(x - 1, world.top[x - 1])] === DUG) || (x < GW - 1 && world.cell[idx(x + 1, world.top[x + 1])] === DUG); };
+  const bare = x => !validPlantGround(x);
   for (const T of ART.grassTiles) {
     const g = T.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T.c.width, T.c.height);
     g.setTransform(GRASS_RES, 0, 0, GRASS_RES, -T.x0 * GRASS_RES, 0);
@@ -422,7 +452,7 @@ function paintGrass() {
     }
     // borda escura do torrão
     g.fillStyle = 'rgba(50,30,15,0.25)';
-    for (let x = c0; x <= c1; x++) { const t = world.top[x]; if (world.cell[idx(x, t)] === SOIL) for (let s = 0; s < CS; s += 2) g.fillRect(x * CS + s, groundSmooth(x * CS + s) - oy, 2, 2); }
+    for (let x = c0; x <= c1; x++) { const t = world.top[x]; if (!bare(x)) for (let s = 0; s < CS; s += 2) g.fillRect(x * CS + s, groundSmooth(x * CS + s) - oy, 2, 2); }
   }
 }
 function isDryCol(dry, x) { return hash1(x * 19) < dry * 0.75; }
