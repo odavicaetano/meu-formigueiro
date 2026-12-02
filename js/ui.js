@@ -590,6 +590,7 @@ function render(dt) {
   ctx.drawImage(screenOverlay(), 0, 0);
   drawHandPulse();
   drawThreatReticle();
+  drawEventFocus(performance.now());
   drawToolCursor(t);
   drawInvalidToolTap();
 }
@@ -667,8 +668,7 @@ function drawEnvironmentalMarkers(t){
   const now=performance.now();
   if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();}
   refreshEventEdges();
-  // O destaque temporário só existe após tocar em um sinalizador lateral.
-  drawEventFocus(now);
+  // O contorno é desenhado ao final do quadro, acima do cenário.
 }
 function refreshEventEdges(){
   const chosen={left:null,right:null};
@@ -698,22 +698,47 @@ function refreshEventEdges(){
     }
   }
 }
-// O próprio desenho recebe uma cor amarela temporária, sem símbolo ou anel extra.
-let eventTintCanvas=null,eventTintCtx=null;
+// Localização visual: um único contorno tracejado, sem pintar o objeto.
 function clearEventFocus(){S.eventFocus=null;S.threatTarget=null;}
+function eventFocusSize(m,sc){
+  const item=m.item||{};
+  let rx=9,ry=9;
+  if(m.icon==='bird'){rx=20*birdDrawScale(item);ry=15*birdDrawScale(item);}
+  else if(m.icon==='branch'&&item.cells?.length){const cols=item.cells.map(cx);rx=(Math.max(...cols)-Math.min(...cols)+1)*CS/2;ry=8+rx*Math.abs(Math.sin(item.ang||0));}
+  else if(m.food&&carcasses.includes(item)){rx=12*carcassDrawScale(item);ry=7*carcassDrawScale(item);}
+  else if(['grilo','gafanhoto'].includes(item.kind)){rx=12*hopperDrawScale(item.kind);ry=7*hopperDrawScale(item.kind);}
+  else if(item.stage==='egg'||item.stage==='larva'||item.stage==='pupa'||m.icon==='ladybug'){rx=5;ry=5;}
+  else if(item.kind==='borboleta'){rx=13;ry=11;}
+  else if(m.icon==='fly'){rx=30;ry=15;}
+  else if(m.icon==='worm'){rx=12;ry=8;}
+  else if(m.pile||m.food){rx=9;ry=5;}
+  else if(m.icon==='spider'){rx=item.large?24:12;ry=rx;}
+  // Mínimo em pixels CSS: pequeno no cenário, legível em qualquer zoom.
+  return {rx:clamp(rx*sc+5,14,Math.max(14,Math.min(100,SW*.22))),ry:clamp(ry*sc+5,14,Math.max(14,Math.min(85,SH*.22)))};
+}
 function drawEventFocus(now){
   const f=S.eventFocus;if(!f)return;
   const m=eventMarkerFor(f.item);
-  if(!m||now-f.requested>9000){clearEventFocus();return;}
+  if(!m||now-f.requested>10000){S.eventFocus=null;return;}
   const p=toScreen(m.x,m.y);
   if(!f.start){
-    if(S.eventCamera&&now-f.requested<3500)return;
+    if(S.eventCamera&&now-f.requested<2500)return;
     if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;
     f.start=now;
   }
-  if(now-f.start>=2100){clearEventFocus();return;}
+  const elapsed=now-f.start;
+  if(elapsed>=5000){S.eventFocus=null;return;}
   f.marker=m;
-  f.amount=f.threat?0:matchMedia('(prefers-reduced-motion: reduce)').matches?.52:.72*Math.pow(Math.sin(Math.PI*(now-f.start)/700),2);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pulse=reduced?0:(1-Math.cos(elapsed/1000*Math.PI*2/1.65))*.5;
+  const alpha=Math.min(1,elapsed/180,Math.max(0,(5000-elapsed)/650))*(.80+.14*pulse);
+  const size=eventFocusSize(m,scale());
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=alpha;
+  ctx.setLineDash([4,4]);ctx.lineDashOffset=reduced?0:-elapsed*.005;
+  ctx.lineCap='round';ctx.beginPath();ctx.ellipse(p.x,p.y,size.rx+pulse*2,size.ry+pulse*2,0,0,TAU);
+  // Sombra fininha no mesmo traçado garante contraste sobre céu e terra.
+  ctx.strokeStyle='rgba(59,43,25,.62)';ctx.lineWidth=2.8;ctx.stroke();
+  ctx.strokeStyle='#fff0bd';ctx.lineWidth=1.35;ctx.stroke();ctx.restore();
 }
 // Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
 // O balanço do vento é um cisalhamento proporcional à altura (o mesmo do desenho vetorial).
@@ -746,20 +771,7 @@ function drawPlantFast(g,p,t,wind,sc){
   const b=plantBase(p),sw=Math.sin(t*1.3+(p.sway||0))*(1.5+wind*4);
   g.save();g.translate(b.x,b.y);g.transform(1,0,-sw/80,1,0,0);g.drawImage(c.canvas,-c.ox,-c.oy,c.w,c.h);g.restore();
 }
-function drawFocusedObject(g,item,paint){
-  const f=S.eventFocus;
-  if(!f||f.item!==item||!f.marker||!(f.amount>.005)){paint(g);return;}
-  // Camada isolada: a tinta só alcança pixels do objeto, nunca o chão.
-  const radius=birds.includes(item)?Math.ceil(24*birdDrawScale(item)):120,quality=Math.min(radius>120?1.5:3,Math.max(1,Math.hypot(g.getTransform().a,g.getTransform().b)));
-  const size=Math.ceil(radius*2*quality);
-  if(!eventTintCanvas){eventTintCanvas=document.createElement('canvas');eventTintCtx=eventTintCanvas.getContext('2d');}
-  if(eventTintCanvas.width!==size||eventTintCanvas.height!==size){eventTintCanvas.width=size;eventTintCanvas.height=size;}
-  const c=eventTintCtx,x=f.marker.x-radius,y=f.marker.y-radius;
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,size,size);
-  c.save();c.setTransform(quality,0,0,quality,-x*quality,-y*quality);paint(c);c.restore();
-  c.save();c.globalCompositeOperation='source-atop';c.globalAlpha=f.amount;c.fillStyle='#ffe198';c.fillRect(0,0,size,size);c.restore();
-  g.drawImage(eventTintCanvas,x,y,size/quality,size/quality);
-}
+function drawFocusedObject(g,item,paint){paint(g);}
 function drawHandPulse(){
   const f=S.handPulse;if(!f)return;const t=(performance.now()-f.at)/780;if(t>=1){S.handPulse=null;return;}
   const p=toScreen(f.x,f.y);ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.strokeStyle='rgba(247,217,130,'+(.65*(1-t))+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,5+14*t,0,TAU);ctx.stroke();ctx.restore();
@@ -774,7 +786,8 @@ function eventMarkerFor(item,list=eventMarkersNow){
   }
   if(item.eventCell!=null){const i=item.eventCell;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
   if(item.kind==='worm'&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
-  const found=list.find(m=>m.item===item);if(found)return found;
+  const live=ECO.focusMarker(item);if(live)return live;
+  const found=list.find(m=>m.item===item);if(found&&!item.gone&&!item.leaving)return found;
   if(antSleeping(item)&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
   if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-10*birdDrawScale(item),icon:'bird'};
@@ -825,7 +838,7 @@ function drawThreatReticle(){
     else if(d.item?.gone||d.item?.leaving)S.threatTarget=null;
     else if(!marked.has(d.item))m=eventMarkerFor(d.item)||{x:d.x,y:d.y};
   }
-  if(!m&&f?.threat&&f.start&&f.marker&&!marked.has(f.item)){m=f.marker;elapsed=(now-f.start)/1000;}
+  // Localizar com Ver não ativa a mira de combate.
   if(m){
     const p=toScreen(m.x,m.y);
     if(p.x>=0&&p.x<=SW&&p.y>=0&&p.y<=SH)paintThreatReticle(ctx,m.x,m.y,t,Math.min(1,Math.max(0,(2.1-elapsed)*3)));
@@ -834,7 +847,7 @@ function drawThreatReticle(){
 }
 function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
-  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.plant?Math.max(cam.z,1.8):m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
   // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
@@ -1197,7 +1210,7 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (S.mode !== 'play') return;
-  resetHandTaps();S.eventCamera=null;
+  resetHandTaps();S.eventCamera=null;S.eventFocus=null;
   const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
   zoomTo((S.zoomTarget || cam.z) * Math.exp(-clamp(dy, -240, 240) * 0.0011), e.clientX, e.clientY);
 }, { passive: false });
