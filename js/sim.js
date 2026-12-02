@@ -1008,7 +1008,7 @@ function queenAI(a, dt) {
   // Uma postura por vez em colônias pequenas e médias. Só colônias realmente grandes
   // ganham escala suficiente para repor as perdas naturais, sem nascer tudo de uma vez.
   const scale=Math.sqrt(1+pop/600);
-  const rate=colony.founding?rr(6.5,9.5):healthy?rr(4.8,7.8)/scale:food>2?rr(7,11):rr(12,19);
+  const rate=colony.founding?rr(6.5,9.5):healthy?rr(6,9.5)/scale:food>2?rr(8.5,13):rr(13,20);
   colony.layT=rate;
   const spaceFactor=clamp(world.stats.dug/Math.max(1,pop*.65),.2,1);
   const gardenFactor=clamp(world.stats.gardenCells.length/Math.max(1,pop*.4),.2,1);
@@ -1974,7 +1974,7 @@ function takeFungus(amount, near) {
 }
 function consumeFood(dt) {
   let need=0;
-  for(const a of ants)if(!a.dead)need+=a.caste==='sol'?.0018:a.caste==='queen'?.003:.0011;
+  for(const a of ants)if(!a.dead)need+=a.caste==='sol'?.0024:a.caste==='queen'?.004:.0015;
   need*=dt;
   const cells=world.stats.gardenCells;
   let left=need;
@@ -1998,6 +1998,10 @@ function consumeFood(dt) {
   // fungo resseca ou apodrece
   const dry = colony.moist < 20 ? 0.0025 : 0;
   if(dry||world.wet)for(const i of cells){const old=world.fungus[i];world.fungus[i]=Math.max(0,old-(dry+(world.water[i]>.35?.02:0))*dt);fungusDelta(world.fungus[i]-old);}
+  // Folhas cortadas não duram: o excedente além do que as jardineiras dão conta apodrece aos poucos
+  // e vira lixo. Impede estoques gigantes sem punir a coleta normal.
+  const fresh=14+ants.length*.08;
+  if(colony.leaves>fresh&&Math.random()<dt*Math.min(.6,(colony.leaves-fresh)/60)){colony.leaves--;colony.waste+=.1;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.length=Math.max(0,colony.leaves);if(!colony.spoilTip&&colony.leaves>fresh+10){colony.spoilTip=1;toast('Folhas demais no estoque estão apodrecendo. Mais jardineiras ou jardins maiores aproveitam melhor a colheita.','alert',6);}}
   // folhas sem jardineiras se decompõem devagar
   if(cells.length&&Math.random()<dt*.04){const ci=pick(cells);if(!processLeafCulture(ci,.25)&&colony.leaves>0)depositLeafCulture(ci,true);}
 }
