@@ -32,6 +32,12 @@ const ECO = (() => {
     return { idx, season: a, next: b, frac, blend, daysLeft: (1 - frac) * SEASON_DAYS, year: Math.floor(day / YEAR_DAYS) + 1, mix };
   }
   const droughtActive = () => (colony.droughtUntil || 0) > colony.time;
+  function syncVisualSeason(info=seasonInfo()){
+    ECO_VIS.autumn=info.mix('autumn');ECO_VIS.winter=info.mix('winter');ECO_VIS.bloom=info.mix('bloom');
+    ECO_VIS.dry=clamp(ECO_VIS.autumn*.6+ECO_VIS.winter*.5+(droughtActive()?.3:0),0,1);
+    const key=[ECO_VIS.autumn,ECO_VIS.winter,ECO_VIS.bloom,ECO_VIS.dry].reduce((acc,v)=>acc*41+Math.round(v*40),0);
+    if(key!==ECO_VIS.tintKey){ECO_VIS.tintKey=key;ART.grassDirty=true;}
+  }
   function climate() {
     const s = seasonInfo(), m = s.mix;
     const c = { info: s, growth: m('growth'), rain: m('rain'), storm: m('storm'), dry: m('dry'), insects: m('insects'),
@@ -480,6 +486,22 @@ const ECO = (() => {
     const flight=-2*h.vy/320;
     h.vx=h.dir*(target==null?rr(40,95):clamp(Math.abs(target-h.x)/flight,8,100));
   }
+  function drawHopperFront(g,h,t,body,dark,light,wing,kick){
+    const cric=h.kind==='grilo',step=h.air?kick*.6:Math.sin(t*8)*.18;
+    g.lineCap='round';g.lineJoin='round';
+    for(const side of [-1,1]){
+      g.strokeStyle=dark;g.lineWidth=1.35;g.beginPath();g.moveTo(side*1.4,-1.1);g.lineTo(side*4.1,-4.2);g.lineTo(side*5.3,1.7+step);g.stroke();
+      g.strokeStyle=light;g.lineWidth=.65;g.beginPath();g.moveTo(side*1.5,-1.2);g.lineTo(side*3.8,-4);g.stroke();
+      g.strokeStyle=dark;g.lineWidth=.42;g.beginPath();for(let j=0;j<2;j++){g.moveTo(side*(.6+j*.6),-.1);g.lineTo(side*(2+j*.8),1.25);g.lineTo(side*(2.6+j*.7),2+step);}g.stroke();
+    }
+    faunaOval(g,dark,0,-1.3,2.65,2.75);faunaOval(g,wing,0,-2.5,2.2,2.15);faunaOval(g,body,0,-1.35,2.4,1.85);
+    faunaOval(g,light,0,-2.15,1.35,.55);
+    faunaOval(g,dark,0,-1.65,2.15,1.95);faunaOval(g,body,0,-1.8,1.85,1.72);
+    for(const side of [-1,1]){
+      faunaOval(g,'#201c16',side*1.28,-2.35,.62,.67);faunaOval(g,'rgba(255,255,230,.55)',side*1.17,-2.55,.17,.17);
+      g.strokeStyle=dark;g.lineWidth=.30;g.beginPath();g.moveTo(side*.9,-3);g.quadraticCurveTo(side*2.8,-6.8,side*(cric?5.5:3.8),-7+Math.sin(t*4+side)*.5);g.stroke();
+    }
+  }
   function drawHopper(g,h,t){
     const cric=h.kind==='grilo',size=hopperDrawScale(h.kind);
     const body=cric?'#554331':'#84934b',dark=cric?'#32281f':'#536236',light=cric?'#8b7051':'#b0b96e',wing=cric?'#705b44':'#95a55a';
@@ -489,11 +511,14 @@ const ECO = (() => {
     const kick=flying?clamp((h.vy+115)/170,0,1):0;
     const extension=rising?Math.sin(Math.PI*u):h.air?Math.sin(Math.PI*(.2+.8*kick)):0;
     const tilt=falling?.18*Math.sin(h.t*15)+.25:flying?clamp(h.vy/340,-.40,.36):0;
-    if(h.vd==null||!h.live)h.vd=h.dir;else{h.vd+=(h.dir-h.vd)*Math.min(1,Math.max(0,t-(h.vdT??t))*9);}h.vdT=t;
-    const face=Math.abs(h.vd)<.999?Math.sign(h.vd||h.dir)*Math.max(.16,Math.abs(h.vd)):h.dir;
-    g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);g.scale(face,1);g.scale(size,size);
-    if(!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,7,1);
+    const yaw=h.live?visualYaw(h,h.dir,t):(h.dir<0?Math.PI:0),face=Math.cos(yaw);
+    const front=smooth(clamp((.70-Math.abs(face))/.43,0,1));
+    g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);g.scale(size,size);
+    if(!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,lerp(7,3.5,front),1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
+    if(front>0){g.save();g.globalAlpha*=front;drawHopperFront(g,h,t,body,dark,light,wing,kick);g.restore();}
+    if(front>=.999){g.restore();return;}
+    g.globalAlpha*=1-front;g.scale(Math.sign(face||1)*Math.max(.38,Math.abs(face)),1);
     // Pernas saltatórias: fêmur robusto, tíbia e tarso articulados.
     const hindLeg=side=>{
       const delta=side*.45,hipX=-.75,hipY=-.65+delta;
@@ -1663,10 +1688,7 @@ const ECO = (() => {
       seasonTip(s.id);
     }
     // visual sazonal
-    ECO_VIS.autumn = C.autumn; ECO_VIS.winter = C.winter; ECO_VIS.bloom = C.bloom;
-    ECO_VIS.dry = clamp(C.autumn * 0.6 + C.winter * 0.5 + (droughtActive() ? 0.3 : 0), 0, 1);
-    const key = Math.round(ECO_VIS.dry * 10) + Math.round(ECO_VIS.bloom * 4) * 100 + Math.round(ECO_VIS.winter * 5) * 1000;
-    if (key !== ECO_VIS.tintKey) { ECO_VIS.tintKey = key; ART.grassDirty = true; }
+    syncVisualSeason(C.info);
     // histórico populacional (um ponto por dia)
     const d = dayNum();
     if (colony.histDay !== d) {
@@ -2026,7 +2048,7 @@ const ECO = (() => {
   }
 
   return {
-    seasonInfo, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
+    seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
