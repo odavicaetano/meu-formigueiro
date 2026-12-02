@@ -2218,6 +2218,7 @@ function emerge(b) {
   if (caste === 'sol' && sol === 0) { toast('Nasceu o primeiro soldado da colônia!', 'good', 5); unlockFact('soldado'); }
   if (colony.born === 1) { toast('Nasceu a primeira operária! Agora você pode dar ordens.', 'good', 5); unlockFact('ciclo'); }
   if (colony.founding && colony.born >= 3) colony.founding = false;
+  return a;
 }
 
 // ---------- efeitos ----------
@@ -2264,19 +2265,25 @@ function updateWeather(dt) {
     colony.rainLeft = rr(30, 55); colony.stormPow = ECO.rainPower(); toast('Começou a chover! A água pode entrar pelos olheiros.', 'alert', 5); unlockFact('chuva');
   }
   colony.rain += (colony.rainTarget - colony.rain) * Math.min(1, dt * 0.5);
-  if (colony.rain > 0.3) { for(let x=0;x<GW;x++)trail[x]*=Math.exp(-dt*colony.rain*.7); colony.moist = Math.min(100, colony.moist + dt * 0.5); }
+  if (colony.rain > 0.3) { for(let x=0;x<GW;x++)trail[x]*=Math.exp(-dt*colony.rain*.7); colony.moist = Math.min(100, colony.moist + dt * .26 * colony.rain * (1-colony.moist/100)); }
   // umidade cai devagar; câmaras fundas seguram melhor
   const g = world.stats.gardenCells;
   let depth = 0; for (const i of g) depth += cy(i) - SURF; depth = g.length ? depth / g.length : 0;
   const keep = clamp(depth / 50, 0, 0.7);
-  colony.moist = Math.max(0, colony.moist - dt * 0.028 * ECO.dryMult() * (1 - keep) * (dayFactor() > 0.6 ? 1.3 : 0.8));
+  const season=ECO.seasonInfo().season.id, drought=ECO.droughtActive();
+  const equilibrium=drought?18:({primavera:48,verao:41,outono:37,inverno:31}[season]||40);
+  // Solo muito úmido seca mais depressa; solo seco não perde água indefinidamente.
+  const dryRate=.0042*ECO.dryMult()*(1-keep*.55)*(dayFactor()>.6?1.3:.85);
+  colony.moist=clamp(colony.moist-dt*dryRate*Math.max(0,colony.moist-equilibrium),0,100);
   for (let x = 0; x < GW; x++) trail[x] *= Math.pow(0.97, dt);
   // água
   colony.waterT -= dt;
   if (colony.waterT <= 0) {
     colony.waterT = 1 / 15;
     const soaked = waterStep(colony.rain > 0.1 ? colony.rain : 0);
-    colony.moist = Math.min(100, colony.moist + soaked * 0.4);
+    // waterStep soma todas as células: normalizar para não premiar ninho grande com umidade infinita.
+    const area=Math.max(12,world.stats.dug||0);
+    colony.moist=clamp(colony.moist+Math.min(.12,soaked*12/area)*(1-colony.moist/100),0,100);
     ART.waterNeeds = true;
   }
 }
