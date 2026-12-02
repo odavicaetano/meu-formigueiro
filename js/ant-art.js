@@ -386,7 +386,9 @@ function plantLeafDisplayColor(L){
   const col=L.petal?L.col:seasonalLeafColor(L.col,L.x*13+L.y*7);
   const tint=Math.min(1,ECO_VIS.autumn*.8+ECO_VIS.winter*.35+(ECO_VIS.dry>.6?.1:0));
   const hv=hash1(L.x*13+L.y*7);
-  return tint>.04?mixHex(col,hv>.5?'#cc9234':'#a8964a',hv>.5?tint*(.25+hv*.45):tint*.35):col;
+  if(tint<=.04||!/^#[0-9a-f]{6}$/i.test(col))return col;
+  const from=parseInt(col.slice(1),16),to=hv>.5?0xcc9234:0xa8964a,q=hv>.5?tint*(.25+hv*.45):tint*.35;
+  return '#'+[16,8,0].map(s=>Math.round(lerp((from>>s)&255,(to>>s)&255,q)).toString(16).padStart(2,'0')).join('');
 }
 function drawPlant(g, p, t, wind) {
   const b = plantBase(p), s = p.grow;
