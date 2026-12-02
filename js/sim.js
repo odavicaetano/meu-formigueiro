@@ -250,7 +250,7 @@ function thinkAnt(a){
     if(sap&&b.hydration<.95&&now>(b.sapAt||0)){b.sapAt=now+20;recordEcoAchievement('sapDrinks');unlockFact('seiva_vegetal',false);}
   }
   localSignals(a);
-  if(a.job==='idle'&&b.energy<.55&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.restVisit&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)&&restCenter(a.ci)&&now>(b.microRestAt||0)&&Math.random()<.25){b.microRestUntil=now+rr(3,7);b.microRestAt=now+rr(18,32);a.wp=false;}
+  if(!a.socialActivity&&a.job==='idle'&&b.energy<.55&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.restVisit&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT&&restCell(a.ci)&&restCenter(a.ci)&&now>(b.microRestAt||0)&&Math.random()<.25){b.microRestUntil=now+rr(3,7);b.microRestAt=now+rr(18,32);a.wp=false;}
 }
 function swarmJobScore(a,k,deficit){
   const b=brainOf(a),i=a.ci,fields=world.fields;
@@ -922,13 +922,15 @@ function rememberBody(a){
 }
 function socialStep(){
   if(colony.time<socialScanAt)return;socialScanAt=colony.time+rr(2.8,4.5);
-  for(const list of [colonyBodies,newbornVisits,trailDebris])for(let i=list.length-1;i>=0;i--)if(list[i].until<colony.time&&!list[i].claim)list.splice(i,1);
+  for(let i=newbornVisits.length-1;i>=0;i--)if(newbornVisits[i].claim||newbornVisits[i].ant.dead||newbornVisits[i].until<colony.time)newbornVisits.splice(i,1);
+  for(const list of [colonyBodies,trailDebris])for(let i=list.length-1;i>=0;i--)if(list[i].until<colony.time&&!list[i].claim)list.splice(i,1);
   if(colony.founding||colony.alarm>0||colony.starveT>0||ants.length<8)return;
   const max=Math.min(8,Math.max(1,Math.floor(ants.length/45)));
   let count=0;for(const a of ants)if(a.socialActivity?.leader===a)count++;
   if(count>=max)return;
   // Amostra rotativa limitada; procura parceiros apenas em células próximas.
-  const pool=[],buckets=new Map(),n=ants.length,start=socialCursor%n;
+  const pool=[],buckets=new Map(),carriers=new Map(),n=ants.length,start=socialCursor%n;
+  for(const w of ants)if(w.caste==='med'&&w.job==='forage'&&w.state==='home'&&w.carry==='leaf'&&socialSafe(w)&&!w.socialActivity&&colony.time>=(w.socialAt||0)){let list=carriers.get(w.ci);if(!list)carriers.set(w.ci,list=[]);list.push(w);}
   socialCursor=(start+Math.min(n,160))%n;
   for(let k=0;k<Math.min(n,160);k++){
     const a=ants[(start+k)%n];if(!socialAvailable(a))continue;pool.push(a);let list=buckets.get(a.ci);if(!list)buckets.set(a.ci,list=[]);list.push(a);
@@ -963,9 +965,9 @@ function socialStep(){
     else if(b&&r<.55){startSocial('signal',a,b);count++;}
     else if(x.hygiene<.86&&r<.72){startSocial('groom',a);count++;}
     else if(a.job==='garden'&&world.room[a.ci]===ROOM_GARDEN&&world.fungus[a.ci]>.04&&r<.82){startSocial('inspect',a);count++;}
-    else if(r<.9){
+    else if(r<.9&&a.caste==='min'&&a.job==='forage'&&colony.weights.forage>0){
       // Uma cortadeira média entrega sua carga real à mínima, sem duplicar o alimento.
-      const carrier=ants.find(w=>w.caste==='med'&&w.job==='forage'&&w.state==='home'&&w.carry==='leaf'&&socialSafe(w)&&!w.socialActivity&&colony.time>=(w.socialAt||0)&&socialNearby(w,a));
+      let carrier=null;for(const i of [a.ci,a.ci-1,a.ci+1,a.ci-GW,a.ci+GW]){carrier=(carriers.get(i)||[]).find(w=>!w.socialActivity&&socialSafe(w)&&socialNearby(w,a));if(carrier)break;}
       if(carrier&&a.caste==='min'&&a.job==='forage'&&colony.weights.forage>0){startSocial('relay',carrier,a);count++;}
     }
   }
@@ -1002,6 +1004,7 @@ function socialAI(a,dt){
   return true;
 }
 function updateAnt(a, dt) {
+  if(a.socialActivity&&(!socialSafe(a)||colony.alarm>0||colony.starveT>0))finishSocial(a.socialActivity);
   if(a.webTrap){a.age+=dt;a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.lastStepAt=-Infinity;return;}
   if(a.hitchHost){
     const h=a.hitchHost;
