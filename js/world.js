@@ -58,6 +58,69 @@ const diggable = i => { const t = world.cell[i]; return t === SOIL || t === MOUN
 const cellAt = (x, y) => idx(clamp((x / CS) | 0, 0, GW - 1), clamp((y / CS) | 0, 0, GH - 1));
 const depthCm = y => Math.max(0, (y - SURF)) * CM_PER_CELL;
 
+const SURFACE_ROWS=SURF+8;
+let surfaceTerrainDirty=true;
+function invalidateSurfaceTerrain(i){
+  if(cy(i)<SURFACE_ROWS){surfaceTerrainDirty=true;}
+}
+// Fundo de corte: espaços entre duas paredes, conectados a uma galeria.
+// O céu permanece céu nas encostas abertas; nenhuma célula sólida é inventada.
+function surfaceVoidMap(){
+  const h=SURFACE_ROWS,n=h*GW,candidate=new Uint8Array(n),inside=new Uint8Array(n),q=new Int32Array(n);
+  let head=0,tail=0;
+  const add=i=>{if(candidate[i]&&!inside[i]){inside[i]=1;q[tail++]=i;}};
+  for(let y=0;y<h;y++){
+    let left=-1;
+    for(let x=0;x<GW;x++){
+      if(!isSolidT(world.cell[idx(x,y)]))continue;
+      if(left>=0&&x-left<=10)for(let j=left+1;j<x;j++)candidate[idx(j,y)]=1;
+      left=x;
+    }
+  }
+  for(let x=0;x<GW;x++){
+    let roof=false;
+    for(let y=0;y<h;y++){
+      const i=idx(x,y),t=world.cell[i];
+      if(isSolidT(t)){roof=true;continue;}
+      if(y>=(world.naturalTop[x]||SURF)||roof)candidate[i]=1;
+      if(t===DUG&&(candidate[i]||world.room[i])){candidate[i]=1;add(i);}
+    }
+  }
+  while(head<tail){
+    const i=q[head++],x=cx(i),y=cy(i);
+    if(x>0)add(i-1);if(x<GW-1)add(i+1);if(y>0)add(i-GW);if(y<h-1)add(i+GW);
+  }
+  return inside;
+}
+// Só retira terra realmente solta, sem conexão sólida com o solo natural.
+function repairSurfaceTerrain(protectedCells=new Set()){
+  if(!surfaceTerrainDirty)return 0;
+  surfaceTerrainDirty=false;
+  const h=SURFACE_ROWS,n=h*GW,seen=new Uint8Array(n),q=new Int32Array(n);
+  let head=0,tail=0,changed=0;
+  const add=i=>{if(!seen[i]&&isSolidT(world.cell[i])){seen[i]=1;q[tail++]=i;}};
+  for(let x=0;x<GW;x++)for(let y=world.naturalTop[x]||SURF;y<h;y++)add(idx(x,y));
+  while(head<tail){
+    const i=q[head++],x=cx(i),y=cy(i);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const xx=x+dx,yy=y+dy;if(xx>=0&&xx<GW&&yy>=0&&yy<h)add(idx(xx,yy));
+    }
+  }
+  const preserve=i=>protectedCells.has(i)||world.room[i]||world.fungus[i]||world.junk[i]||world.water[i]>.01||world.infect[i]||world.plan[i]||world.treasure.has(i)||world.block[i];
+  const clear=i=>{
+    world.cell[i]=AIR;world.prog[i]=0;changed++;
+    if(typeof ART!=='undefined'&&ART.sg&&typeof markDirty==='function'){markDirty(i,CS*12);ART.grassDirty=true;}
+  };
+  for(let i=0;i<n;i++)if(cy(i)<(world.naturalTop[cx(i)]||SURF)&&!seen[i]&&(world.cell[i]===MOUND||world.cell[i]===SOIL)&&!preserve(i))clear(i);
+  const inside=surfaceVoidMap();
+  for(let i=0;i<n;i++)if(cy(i)<(world.naturalTop[cx(i)]||SURF)&&world.cell[i]===DUG&&!inside[i]&&!preserve(i))clear(i);
+  if(changed){
+    for(let x=0;x<GW;x++)recalcTop(x);
+    for(let i=0;i<n;i++)world.walk[i]=computeWalk(i);
+    world.fieldsDirty=world.roomsDirty=world.planDirty=true;
+  }
+  return changed;
+}
 function computeWalk(i) {
   if (world.block[i]) return 0;
   const t = world.cell[i];
@@ -66,7 +129,7 @@ function computeWalk(i) {
     const y = cy(i);
     if (y >= GH - 1 || y < 1) return 0;
     const b = world.cell[i + GW];
-    if (b !== AIR || world.block[i + GW]) return 1;
+    if (isSolidT(b) || world.block[i + GW] || (b===DUG&&y+1>=(world.naturalTop[cx(i)]||SURF))) return 1;
     // escalar paredes: ar ao lado de terra sólida
     const x = i % GW;
     if (y > MOUND_LIMIT - 2 && ((x > 0 && isSolidT(world.cell[i - 1])) || (x < GW - 1 && isSolidT(world.cell[i + 1])))) return 1;
@@ -75,7 +138,11 @@ function computeWalk(i) {
   return 0;
 }
 function refreshWalkAround(i) {
-  for (const j of [i, i - GW, i + GW, i - 1, i + 1]) if (j >= 0 && j < NCELL) world.walk[j] = computeWalk(j);
+  const x=cx(i),y=cy(i);
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const xx=x+dx,yy=y+dy;if(xx>=0&&xx<GW&&yy>=0&&yy<GH){const j=idx(xx,yy);world.walk[j]=computeWalk(j);}
+  }
+  invalidateSurfaceTerrain(i);
 }
 function recalcTop(x) {
   let y = 0; while (y < GH && world.cell[idx(x, y)] === AIR) y++;
@@ -84,7 +151,7 @@ function recalcTop(x) {
 
 // ---------- geração ----------
 function generateWorld(seed) {
-  world.seed = seed; srand(seed);
+  surfaceTerrainDirty=true; world.seed = seed; srand(seed);
   const { cell, room, plan, prog, water, fungus } = world;
   cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); fungus.fill(0); world.junk.fill(0); world.block.fill(0); world.infect.fill(0);
   world.treasure.clear();
@@ -137,7 +204,7 @@ function digCell(i) {
 }
 function fillCell(i) {
   if (world.cell[i] !== DUG) return false;
-  world.cell[i] = SOIL; world.room[i] = 0; world.water[i] = 0; world.fungus[i] = 0; world.junk[i] = 0; world.infect[i] = 0;
+  world.cell[i] = cy(i)<(world.naturalTop[cx(i)]||SURF)?MOUND:SOIL; world.room[i] = 0; world.water[i] = 0; world.fungus[i] = 0; world.junk[i] = 0; world.infect[i] = 0;
   refreshWalkAround(i);
   const x = cx(i); if (cy(i) <= world.top[x] + 1) recalcTop(x);
   terrainHooks.fill && terrainHooks.fill(i);
@@ -177,6 +244,7 @@ function depositSoil(x, depth = 0) {
     }
     return false;
   }
+  if(t<1||!isSolidT(world.cell[idx(x,t)]))return false;
   const i = idx(x, t - 1);
   if (world.cell[i] !== AIR) return false;
   world.cell[i] = MOUND;
@@ -233,15 +301,12 @@ function validPlantGround(x){
   return x>=3&&x<GW-3&&world.cell[idx(x,world.top[x])]===SOIL&&world.top[x]>=(world.naturalTop[x]||SURF)-1&&!holeNear(x);
 }
 function repairPlantGrounds(){
-  const used=new Set(plants.filter(p=>validPlantGround(p.x)).map(p=>p.x));
-  for(const p of plants){
-    if(validPlantGround(p.x))continue;
-    let best=-1;
-    for(let d=1;d<GW&&best<0;d++)for(const x of [p.x-d,p.x+d]){
-      if(validPlantGround(x)&&![...used].some(j=>Math.abs(j-x)<3)){best=x;break;}
-    }
-    if(best>=0){p.x=best;used.add(best);}
+  let removed=0;
+  for(let j=plants.length-1;j>=0;j--){
+    const p=plants[j];if(validPlantGround(p.x))continue;
+    ECO.discardPlant(p);removed++;
   }
+  return removed;
 }
 function holeNear(x) {
   for (let k = 0; k <= 0; k++) {
