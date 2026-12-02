@@ -482,5 +482,5 @@ GOALS.push(
   ec('social_birth','Boas-vindas à colônia','Vida social','Complete 3 cuidados com recém-nascidas',3,metric('assistedBirths'),'cuidados','cuidados_nascimento'),
   ec('social_signal','Rede de informações','Vida social','Complete 10 encontros de comunicação',10,metric('antennaMeetings'),'encontros','comunicacao_antenas'),
   ec('social_inspect','Jardineiras observadoras','Vida social','Complete 5 inspeções do jardim',5,metric('gardenInspections'),'inspeções','inspecao_fungo'),
-  ec('social_experience','Mestras do ofício','Vida social','Alcance experiência 20 em uma atividade, com 5 formigas',5,metric('experiencedWorkers'),'especializações','experiencia_individual')
+  ec('social_experience','Mestras do ofício','Vida social','Alcance experiência 20 em 5 especializações individuais',5,metric('experiencedWorkers'),'especializações','experiencia_individual')
 );
