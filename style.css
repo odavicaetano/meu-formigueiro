@@ -1551,3 +1551,37 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #toast button.toast-action:hover { background: rgba(255,255,255,.85); opacity: 1; }
 #tools #tool-inspect span { white-space: normal; line-height: 1.02; text-align: center; max-width: 100%; }
 @media (max-width: 700px) { #tools #tool-inspect span { font-size: 8.5px; } }
+
+/* Divisão de tarefas: prioridade, população e ação recomendada no mesmo cartão. */
+#btnTasks{position:relative;overflow:visible}
+#btnTasks.task-alert::after{content:'';position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#b94e38;border:1.5px solid #f8f0dc;box-shadow:0 1px 3px #68382855;pointer-events:none}
+#sheet .task-panel{display:grid;gap:10px}
+#sheet .task-heading{display:flex;align-items:center;gap:11px;padding-right:24px}
+#sheet .task-heading h2{margin:0;font-size:clamp(20px,5.3vw,27px);line-height:1.15}
+#sheet .task-heading .small-note{margin:4px 0 0}
+#sheet .task-heading-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;background:#e9ddc5;color:#8b6843;border:1px solid #cdb795;border-radius:13px}
+#sheet .task-heading-icon svg{width:23px;height:23px}
+#sheet .task-list{display:grid;gap:7px}
+#sheet .task-row.task-card{display:grid;grid-template-columns:1fr;gap:7px;border:1px solid #d9cbb1;border-radius:13px;padding:9px 10px;margin:0;background:#fffbef80}
+#sheet .task-card.task-suggested{border-color:#c6a475;background:#f9efd9}
+#sheet .task-card-head{display:flex;align-items:center;gap:9px;min-width:0}
+#sheet .task-symbol{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border:1px solid color-mix(in srgb,var(--task-color) 38%,transparent);border-radius:10px;color:var(--task-color);background:color-mix(in srgb,var(--task-color) 13%,#faf3df)}
+#sheet .task-symbol svg{width:20px;height:20px}
+#sheet .task-card-head>div{flex:1;min-width:0}
+#sheet .task-card-head b{font-size:14px;display:block;line-height:1.2}
+#sheet .task-card-head small{display:block;font-size:11px;color:var(--ink-soft);margin-top:2px}
+#sheet .task-count{font-weight:800;color:var(--task-color);font-size:15px;font-variant-numeric:tabular-nums}
+#sheet .task-priority{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#sheet .task-priority>span{font-size:11px;color:var(--ink-soft)}
+#sheet .task-priority>span b{color:var(--task-color)}
+#sheet .task-card .dots{display:flex;gap:4px}
+#sheet .task-card .dots button{width:31px;height:30px;min-height:30px;border-radius:8px;font-size:12px}
+#sheet .task-card .dots button.on{background:var(--task-color);border-color:var(--task-color);color:white}
+#sheet .task-card .dots button.task-next:not(.on){outline:2px solid var(--task-color);outline-offset:-2px;color:var(--task-color)}
+#sheet .task-advice{font-size:11px;line-height:1.35;margin:0;padding:6px 8px;border-left:2px solid var(--task-color);color:#705333;background:#f0dfbd80;border-radius:5px}
+#sheet .task-summary{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#sheet .task-summary>div{display:flex;align-items:center;gap:7px;padding:8px 9px;border-radius:10px;background:#ede3cc;color:#69543d;font-size:12px}
+#sheet .task-summary svg{width:20px;height:20px;flex:0 0 20px}
+#sheet .task-summary small{display:block;font-size:10px;line-height:1.25}
+#sheet .task-panel .task-guidance{margin:0}
+@media(max-width:370px){#sheet .task-card .dots{gap:2px}#sheet .task-card .dots button{width:27px}#sheet .task-card{padding:8px}#sheet .task-priority>span{font-size:10px}}
