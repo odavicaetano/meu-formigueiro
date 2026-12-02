@@ -497,7 +497,7 @@ GOALS.push(
   ec('manual_cut10','Mãos de cortadeira','Cuidados com a colônia','Recorte 10 folhas ou pétalas',10,metric('manualCuts'),'cortes','cuidado_corte'),
   ec('manual_colors','Arco-íris vegetal','Cuidados com a colônia','Recorte material vegetal de 4 grupos de cores',4,()=>manualBitCount(achievementMetric('manualColors')),'cores'),
   ec('manual_brood10','Cuidando do futuro','Cuidados com a colônia','Conclua 10 cuidados com as crias',10,metric('manualBrood'),'cuidados','cuidado_cria'),
-  ec('manual_clean5','Lar bem cuidado','Cuidados com a colônia','Encaminhe 5 unidades de resíduos para lixeiras',5,metric('manualClean'),'unidades','cuidado_limpeza'),
+  ec('manual_clean5','Lar bem cuidado','Cuidados com a colônia','Limpe 5 unidades de resíduos da colônia',5,metric('manualClean'),'unidades','cuidado_limpeza'),
   ec('manual_garden10','Cultivando a vida','Cuidados com a colônia','Ajude a preparar 10 lotes de substrato',10,metric('manualGarden'),'lotes','cuidado_substrato'),
   ec('manual_all','Parte da colônia','Cuidados com a colônia','Experimente os quatro tipos de cuidado',4,()=>manualBitCount(achievementMetric('manualKinds')&15),'atividades')
 );
