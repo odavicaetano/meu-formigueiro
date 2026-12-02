@@ -267,7 +267,7 @@ function loadGame(str) {
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
   Object.assign(colony, data.colony); colony.raid = null;
-  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0,typeof b[4]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[4])?b[4]:'#6f9a3c',Number.isFinite(b[5])?clamp(b[5],.7,2):1.15,['leaf','petal','seed','morsel'].includes(b[6])?b[6]:'leaf',Number.isFinite(b[7])?clamp(b[7],0,1):hash1(b[0]),['head','leg','wing','body'].includes(b[8])?b[8]:null,b[9]===1?1:0]);
+  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0,typeof b[4]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[4])?b[4]:'#6f9a3c',Number.isFinite(b[5])?clamp(b[5],.7,2):1.15,['leaf','petal','seed','fruit','morsel'].includes(b[6])?b[6]:'leaf',Number.isFinite(b[7])?clamp(b[7],0,1):hash1(b[0]),['head','leg','wing','body'].includes(b[8])?b[8]:null,b[9]===1?1:0]);
   colony.leafStockArt=(Array.isArray(colony.leafStockArt)?colony.leafStockArt:[]).filter(b=>Array.isArray(b)&&typeof b[0]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[0])).slice(0,Math.min(128,Math.max(0,colony.leaves||0)));
   colony.lifeBalanceVersion=2;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
@@ -999,7 +999,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
 function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
   const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
   const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8; if (sleeping) f = 8;
-  const spr = antSprite(type, f, a.carry, ['leaf','petal','morsel'].includes(a.carry)?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
+  const spr = antSprite(type, f, a.carry, ['leaf','petal','fruit','morsel'].includes(a.carry)?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
   const drift=careAntOffset(a);
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x+Math.cos(a.h)*drift - cam.x) * sc), DPR * (SH / 2 + (a.y+Math.sin(a.h)*drift - cam.y) * sc));
@@ -1028,7 +1028,7 @@ function drawAntFast(a, type, sc, leafCol) {
   // Subindo ou descendo (túneis, paredes, rampas): a cabeça aponta para onde ela anda, em 360°.
   if(!a.turning&&antClimbsVisually(a))return drawAntRotated(a,type,sc,a.h,Math.cos(a.h)<0,undefined,sleeping);
   const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
-  const spr = antSprite(type, f, a.carry, ['leaf','petal','morsel'].includes(a.carry) ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
+  const spr = antSprite(type, f, a.carry, ['leaf','petal','fruit','morsel'].includes(a.carry) ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
   const h=turning?0:ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=turning?1:ground?(facing<0?-1:1):1;
@@ -2304,7 +2304,7 @@ function nestInfo(o){
     return {title:L.petal?'Pétala':'Folha',icon:'leaf',role:'Vegetação da superfície',action:'Disponível para corte',desc:'Recorte livremente ou deixe as cortadeiras trabalharem naturalmente.',detail:'Material da própria planta',metrics:[['Integridade',L.hp*100,'hygiene']],art:L.petal?'petal':'leaf',col:plantLeafDisplayColor(L),cutLeaf:L,plant:p};
   }
   if(o.kind==='eco')return ECO.observeInfo(o.ref);
-  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':p.kind==='petala'?'Pétalas':'Folhas',icon:'leaf',role:'Recurso da superfície',action:p.prepared?'Preparada para coleta':'Disponível para coleta',desc:p.prepared?'Este fragmento já foi preparado. As operárias podem transportá-lo ao jardim.':'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':p.kind==='petala'?'petal':'leaf',col:p.col};}
+  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':p.kind==='petala'?'Pétalas':'Folhas',icon:'leaf',role:'Recurso da superfície',action:p.prepared?'Preparada para coleta':'Disponível para coleta',desc:p.prepared?'Este fragmento já foi preparado. As operárias podem transportá-lo ao jardim.':'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':p.kind==='semente'||(colony.sprouts||[]).includes(p)?'seed':p.kind==='fruta'?'fruit':p.kind==='petala'?'petal':'leaf',col:p.col};}
   if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
   if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
   const b=o.ref;if((o.kind==='brood'||o.kind==='reproPupa')&&b&&Number.isInteger(b.ci))o.i=b.ci;
@@ -2325,9 +2325,9 @@ function nestInfo(o){
   if(o.kind==='leaf'){
     if(!(colony.leafCulture||[]).includes(b))return null;
     const ready=b[0]<=colony.time,kind=b[6]||'leaf';
-    return {title:({leaf:'Fragmento de folha',petal:'Pétala',seed:'Semente',morsel:'Fragmento de alimento'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
+    return {title:({leaf:'Fragmento de folha',petal:'Pétala',seed:'Semente',fruit:'Fruto',morsel:'Fragmento de alimento'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
   }
-  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',morsel:'Alimento em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
+  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva',morsel:'Alimento em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
   if(o.kind==='fungus'){
     const f=world.fungus[i];if(f<.04)return null;
     return {title:'Fungo cultivado',icon:'fungus',role:'Leucoagaricus gongylophorus',action:world.infect[i]>20?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam este fungo com material vegetal. Ele nutre a colônia e suas larvas.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
@@ -2366,7 +2366,7 @@ function drawNestPortrait(canvas,d){
   if(['egg','larva','pupa'].includes(d.art))fitPortrait(g,'brood-'+d.art,m=>drawBroodShape(m,d.art,80,80,d.art==='egg'?22:14,S.t,false),1.9);
   else if(d.art==='fungus'&&ART.fungus?.length)g.drawImage(ART.fungus[0],18,18,124,124);
   else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);drawLeafFragment(g,d.col||(d.art==='petal'?'#e98aa0':'#6f9a3c'));g.restore();}
-  else if(['seed','morsel'].includes(d.art)){g.save();g.translate(65,80);g.scale(10,10);drawCargo(g,d.art,0,0,0,{});g.restore();}
+  else if(['seed','fruit','morsel'].includes(d.art)){g.save();g.translate(65,80);g.scale(10,10);drawCargo(g,d.art,0,0,0,{leafCol:d.col});g.restore();}
   else if(d.art==='junk'){g.save();g.translate(80,84);drawJunkArt(g);g.restore();}
   else if(d.art==='water'){g.save();g.translate(80,82);drawWaterArt(g,S.t);g.restore();}
   else{g.save();g.translate(80,80);drawChamberArt(g,d.icon,S.t);g.restore();}
@@ -2427,7 +2427,7 @@ function showInspect(a) {
   S.inspectT=now;
   const cast=royal?'Rainha':male?'Bitu':repro?'Içá':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
   const job=JOBS[a.job]||JOBS.idle,brain=brainOf(a),sleeping=antSleeping(a);
-  const carry={seed:'Carregando uma semente',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
+  const carry={seed:'Carregando uma semente',fruit:'Carregando um fruto',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
   const state=a.webTrap?'Presa na teia':sleeping?(a.reserveHidden?'Em repouso · reserva':'Dormindo'):a.guardReserve?'Indo descansar':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='post'?'Indo ao posto de vigia':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
   const activity=socialLabel(a),actionIcon=sleeping?'sleep':activity&&['groom','mutual','birth','newborn'].includes(a.socialActivity?.kind)?'hygiene':roleIcon;
