@@ -245,7 +245,7 @@ const ECO = (() => {
   function spawnHopper(kind) {
     if(hoppers.length>=3)return false;
     const night=dayFactor()<.45;
-    kind=kind||(night||Math.random()<.5?'grilo':'gafanhoto');
+    kind=(C&&C.winter>.6)?'grilo':kind||(night||Math.random()<.5?'grilo':'gafanhoto');
     const col=freeSurfaceCol(8,80,0);if(col<0)return false;
     const h={kind,x:col*CS+4,y:groundAt(col)-1,vx:0,vy:0,air:false,dir:Math.random()<.5?-1:1,jumpT:rr(1,4),life:DAY*rr(.6,1.6),t:0,chirpT:rr(2,6),leaving:false,foodT:rr(1,4),meals:0,hp:kind==='gafanhoto'?7:5.5,max:kind==='gafanhoto'?7:5.5,marked:0,dmg:0};
     hoppers.push(h);
@@ -1414,13 +1414,13 @@ const ECO = (() => {
   // =====================================================================
   const EVENTS = [
     { id: 'folhas', tier: 'common', w: c => 0.3 + c.autumn * 3, run: leafFall },
-    { id: 'grilo', tier: 'common', w: c => hoppers.length < 3 ? 1.1 * c.insects : 0, run: () => spawnHopper() },
+    { id: 'grilo', tier: 'common', w: c => hoppers.length < 3 ? 1.1 * c.insects * (1 - 0.6 * c.winter) : 0, run: () => spawnHopper() },
     { id: 'semente', tier: 'common', w: c => plants.length < 26 ? 0.4 + c.bloom * 0.5 + (1 - c.winter) * 0.3 : 0, run: windSeed },
     { id: 'brisa', tier: 'common', w: c => 0.7, run: () => gust(rr(0.3, 0.5), rr(20, 40)) },
     { id: 'pulgoes', tier: 'common', w:c=>aphidPlants().length<2&&plants.some(eligiblePlant)? .55*c.insects:0, run:spawnAphids },
-    { id: 'borboleta', tier: 'common', w:c=>butterflies.length<3&&dayFactor()>.48&&colony.rain<.25?(.8+c.bloom*.6)*c.insects:0, run:spawnButterfly },
+    { id: 'borboleta', tier: 'common', w:c=>butterflies.length<3&&dayFactor()>.48&&colony.rain<.25&&c.winter<.6?(.8+c.bloom*.6)*c.insects:0, run:spawnButterfly },
     { id: 'joaninha', tier: 'common', w: c => ladybugs.length < 3 ? (aphidPlants().length?2.0:.45) * c.insects * (1-.7*c.winter) : 0, run:()=>spawnLadybug() },
-    { id: 'minhoca', tier: 'occasional', w: c => worms.length < 2 ? 1 + (colony.moist > 60 ? 0.5 : 0) : 0, run: spawnWorm },
+    { id: 'minhoca', tier: 'occasional', w: c => worms.length < 2 ? (1 + (colony.moist > 60 ? 0.5 : 0)) * (1 + c.winter) : 0, run: spawnWorm },
     { id: 'aranha', tier: 'occasional', threat: true, w: c => spiders.length < 1 && plants.length ? 0.8 * c.insects : 0, run: spawnSpider },
     { id: 'chuvaforte', tier: 'occasional', w: c => colony.rainLeft <= 0 && !droughtActive() ? 0.6 * c.rain : 0, run: () => startRain(0.95, rr(40, 65), 'Chuva forte! A água pode entrar pelos olheiros.') },
     { id: 'galho', tier: 'occasional', threat: true, w: c => branches.length < 2 ? 0.6 + (colony.windPow > 0.5 ? 1 : 0) : 0, run: dropBranch },
@@ -1624,11 +1624,12 @@ const ECO = (() => {
       log(`início ${s.art} ${s.name.toLowerCase()}`);
       toast(`Começou ${s.art === 'da' ? 'a' : 'o'} ${s.name.toLowerCase()}. ${s.desc}`, 'good', 6);
       unlockFact('estacoes');
+      seasonTip(s.id);
     }
     // visual sazonal
     ECO_VIS.autumn = C.autumn; ECO_VIS.winter = C.winter; ECO_VIS.bloom = C.bloom;
     ECO_VIS.dry = clamp(C.autumn * 0.6 + C.winter * 0.5 + (droughtActive() ? 0.3 : 0), 0, 1);
-    const key = Math.round(ECO_VIS.dry * 10) + Math.round(ECO_VIS.bloom * 4) * 100;
+    const key = Math.round(ECO_VIS.dry * 10) + Math.round(ECO_VIS.bloom * 4) * 100 + Math.round(ECO_VIS.winter * 5) * 1000;
     if (key !== ECO_VIS.tintKey) { ECO_VIS.tintKey = key; ART.grassDirty = true; }
     // histórico populacional (um ponto por dia)
     const d = dayNum();
@@ -1678,8 +1679,9 @@ const ECO = (() => {
     for (const w of worms) if (w.marked > 0) w.marked -= dt;
     // tarefas e verificações periódicas
     choreT -= dt; if (choreT <= 0) { choreT = 1; assignChores(); }
+    rainTips(); winterCold(dt);
     slowT -= dt;
-    if (slowT <= 0) { slowT = 2; infectionStep(2); checkIsolated(); }
+    if (slowT <= 0) { slowT = 2; winterShed(); infectionStep(2); checkIsolated(); }
     // diretor de eventos
     if (colony.time >= colony.ecoNext) { colony.ecoNext = colony.time + rr(30, 50); director(); }
   }
@@ -1726,6 +1728,60 @@ const ECO = (() => {
     if(best)return best;
     for(const p of plants){const base=plantBase(p);offer(p,base.x,base.y-4,5,9);for(const L of p.leaves){if(L.hp<.15)continue;const q=leafWorld(p,L);offer(p,q.x,q.y,Math.min(12,L.len*p.grow*.6),5);}}
     return best;
+  }
+  // ---------- dicas com atalho para a divisão de tarefas ----------
+  const forageHint = (target, text) => ({ job: 'forage', target, text });
+  // Com estoque bom, o melhor é recolher todas; com pouco, coletar só um pouco, de dia.
+  const stocked = () => (colony.leaves || 0) + fungusTotal() > ants.length * 0.6;
+  const winterAdvice = () => stocked() ? [0, 'coloque a <b>coleta de folhas em 0</b>; o estoque alimenta o jardim', 'Inverno com estoque bom: coloque a coleta de folhas em 0.'] : [1, 'o estoque está baixo: deixe a <b>coleta de folhas em 1</b> para buscar só o essencial durante o dia', 'Estoque baixo: deixe a coleta de folhas em 1 e aumente a jardinagem.'];
+  function seasonTip(id) {
+    const w = colony.weights || {};
+    if (id === 'outono') toast('O inverno está chegando: encha o estoque de folhas, plante mudas e amplie o jardim. No frio as cortadeiras não devem ficar lá fora.', '', 9, null, 'tasks', null, { job: 'forage' });
+    else if (id === 'inverno') { colony.winterForageWas = w.forage || colony.winterForageWas || 2; const [v, msg, text] = winterAdvice(); if ((w.forage || 0) > v) toast('Inverno: lá fora as cortadeiras sofrem com o frio. Toque aqui: ' + msg + '.', 'alert', 9, null, 'tasks', null, forageHint(v, text)); }
+    else if (id === 'primavera' && (w.forage || 0) === 0) toast('Primavera! As plantas rebrotam: toque aqui e volte a <b>coleta de folhas</b>.', 'good', 8, null, 'tasks', null, forageHint(Math.max(1, colony.winterForageWas || 2), 'Primavera: volte a coleta de folhas para reabastecer o jardim.'));
+  }
+  function rainTips() {
+    const raining = colony.rainLeft > 0, w = colony.weights || {};
+    if (raining && !colony.rainTipOn) {
+      colony.rainTipOn = 1;
+      if ((w.forage || 0) > 0 && (C.winter || 0) < 0.6) { colony.rainForageWas = w.forage; toast('Começou a chover: recolha as cortadeiras. Toque aqui e coloque a <b>coleta de folhas em 0</b>.', 'alert', 8, null, 'tasks', null, forageHint(0, 'Está chovendo: coloque a coleta de folhas em 0 para as cortadeiras ficarem no ninho.')); }
+    } else if (!raining && colony.rainTipOn) {
+      colony.rainTipOn = 0;
+      if (colony.rainForageWas && (w.forage || 0) === 0 && (C.winter || 0) < 0.6) toast('A chuva passou: toque aqui e volte a <b>coleta de folhas</b>.', 'good', 7, null, 'tasks', null, forageHint(colony.rainForageWas, 'A chuva passou: volte a coleta de folhas.'));
+      colony.rainForageWas = 0;
+    }
+  }
+  // ---------- frio do inverno: quem fica do lado de fora perde força ----------
+  const HP_BASE = { min: 2, med: 2.5, sol: 7 };
+  function winterCold(dt) {
+    const cold = clamp((22 - C.temp) / 7, 0, 1) * clamp((C.winter - 0.75) / 0.2, 0, 1);
+    colony.coldOut = cold;
+    // dentro do ninho, aquecidas, as feridas e o frio se recuperam devagar
+    for (const a of ants) if (!a.dead && a.caste !== 'queen' && !onSurface(a)) { const max = HP_BASE[a.caste]; if (max && a.hp < max) a.hp = Math.min(max, a.hp + dt * 0.012); }
+    if (cold < 0.05) return;
+    let hurt = 0;
+    for (const a of ants) {
+      if (a.dead || a.caste === 'queen' || a.reserveHidden || !onSurface(a)) continue;
+      a.hp -= dt * 0.026 * cold * (a.caste === 'sol' ? 0.6 : 1); a.lastAttackCause = 'frio'; a.coldAt = colony.time; hurt++;
+    }
+    if (hurt && colony.time > (colony.coldTipAt || 0)) {
+      colony.coldTipAt = colony.time + DAY * 0.5;
+      const [v, , text] = winterAdvice();
+      toast(`Frio intenso: ${hurt} formiga(s) lá fora estão perdendo força e podem morrer de frio. Algumas folhas chegam, mas o custo é alto. Toque aqui para ajustar a coleta.`, 'alert', 8, null, 'tasks', null, forageHint(v, text));
+      unlockFact('estacoes');
+    }
+  }
+  // plantas perdem as folhas aos poucos no inverno; as que caem viram montinhos coletáveis
+  function winterShed() {
+    if (C.winter < 0.6) return;
+    for (const p of plants) {
+      if (p.kind === 'capim' || p.grow < 0.5 || Math.random() > 0.06 * C.winter) continue;
+      const live = p.leaves.filter(L => !L.petal && L.hp > 0.2); if (live.length <= Math.ceil(p.leaves.length * 0.12)) continue;
+      const L = pick(live); L.hp = 0; L.regrow = rr(DAY * 0.4, DAY * 0.8);
+      const gx = p.x * CS + 4, gy = groundAt(p.x); const f = addFx('leaffall', gx + rr(-10, 10), gy - rr(30, 70)); f.gy = gy - 2; f.col = pick(['#a8823a', '#b8743a', '#8c7a48']);
+      const col = clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), near = piles.find(q => !q.kind && Math.abs(q.x - col) <= 3 && q.n < 8);
+      if (near) near.n++; else if (piles.length < 14) piles.push({ x: col, n: 1 });
+    }
   }
   function observeInfo(a){
     if(!a||a.gone)return null;
@@ -1894,6 +1950,9 @@ const ECO = (() => {
     // usado em testes: dispara um evento específico
     // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
     drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.1); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false }, seed); g.restore(); },
+    regrowFactor: () => { const w = (C || climate()).winter; return w > 0.6 ? 0.12 : 1; },
+    leafToolMult: () => 1 + 1.3 * (C || climate()).winter,
+    winterActive: () => (C || climate()).winter > 0.6,
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
   };
 })();

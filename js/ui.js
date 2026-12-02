@@ -16,7 +16,7 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 
 // ---------- ícones ----------
 const ICON = {
-  inspect:'<circle class="f" cx="10.3" cy="10.3" r="6.4"/><circle cx="10.3" cy="10.3" r="6.4"/><path d="m15 15 5.5 5.5M7 10.3a3.3 3.3 0 0 1 3.3-3.3"/>',
+  inspect:'<circle class="f" cx="10.3" cy="10.3" r="6.6"/><circle cx="10.3" cy="10.3" r="6.6"/><path d="m15.1 15.1 5.4 5.4M8.4 8.6a2 2 0 1 1 2.8 1.8c-.6.3-.9.8-.9 1.4v.4"/><circle cx="10.3" cy="14.2" r=".35" fill="currentColor"/>',
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
   dig: '<g transform="translate(1.3 1.2) scale(.9)" stroke-width="2.111"><path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/></g>',
   room: '<g transform="translate(2.5 2.5) scale(.04948)" stroke-width="34" stroke-linejoin="round" stroke-linecap="round" fill="currentColor" fill-opacity=".14"><path d="M264.45,151.93l-7.98-7.77-28.3-27.83L4.82,339.92l-2.61,5.15c-.9,1.77-1.14,3.63-2.21,5.25v11.97c3.02,10.67,11.03,18.74,21.75,21.71h12c3.11-1.69,8.44-2.84,11.91-6.3l222.34-221.66L264.45,151.93Z"/><path d="M330.36,117.21l-14.69,14.43-24.86,24.71c1.94-.05,2.15,1.27,3.24,2.44,21.95,23.55,43.1,47.51,62.62,72.72l23.27,30.03c1.04,1.36,3.56-.33,4.06-1.05v-8.23C378.16,203.16,359.73,157.72,330.36,117.21Z"/><path d="M123,1.74c-.74.65-.64,1.02-.17,1.99.57,1.19.61,1.69,2.08,2.79,36.12,27.03,70.47,55.85,103.59,86.63l28.35-28.06,10.42-10.44C225.77,24.05,177.9,5.06,126.09.52,124.82.41,123.78,1.06,123,1.74Z"/><path d="M336.54,99.01l-10.03-10-41.71-41.48c-3.47-3.45-8.71-1.68-11.59,1.2l-5.94,5.92-10.42,10.44-28.35,28.06c-1.31,1.3-2.39,3.16-4.08,4.36-4.4,3.14-5.44,8.54-2.07,13.04l5.82,5.78,28.3,27.83,7.98,7.77,3.55,4.11c2.2,2.55,4.4,5.09,7.32,7.13,1.88,1.31,6.44,1.53,8.1,0l7.39-6.82,24.86-24.71,14.69-14.43c1.4-1.38,2.77-3.64,4.65-5.1C339.38,108.68,340.51,102.97,336.54,99.01Z"/></g>',
@@ -493,7 +493,7 @@ function render(dt) {
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
-    if(a.hitchHost||a.reserveHidden)continue;
+    if(a.hitchHost)continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
     else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a)&&!a.chew&&!a.headOffset)drawAntRotated(a,type,sc,a.h,a.surfaceSide!=null?a.surfaceSide<0:Math.cos(a.h)<0);
     else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a)){
@@ -501,6 +501,11 @@ function render(dt) {
       const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
       const h=climbing?a.h:(facing<0?Math.PI:0)+Math.atan2(Math.sin(a.h)*.28,Math.abs(facing))*(facing<0?-1:1);
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),antVisualGait(a),antLegsActive(a),a.carry,type,t+a.id,{surfaceSide:climbing?a.surfaceSide:null,turnScale:climbing?1:Math.max(.28,Math.abs(facing)),headOffset:a.headOffset,leafCol:a.leafCol,chew:a.chew,sleep:!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)});
+    }else if(type==='queen'&&!antLegsActive(a)){
+      // rainha parada: desenho vetorial com respiração lenta (uma só formiga, custo mínimo)
+      ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
+      const facing=Math.cos(a.h),h=(facing<0?Math.PI:0);
+      drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),0,false,a.carry,type,t+a.id,{breath:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
     }else drawAntFast(a, type, sc, a.leafCol);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
@@ -873,7 +878,7 @@ function drawBroodFast(b, t, sc) {
 }
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
-function antSleeping(a){return !!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);}
+function antSleeping(a){return !!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);}
 function antLegsActive(a){return !S.paused&&!a.webTrap&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
 function antVisualGait(a) {
   const now=S.t, raw=Number.isFinite(a.gait)?a.gait:0;
@@ -1335,7 +1340,9 @@ function surfaceTool(w) {
   if (w.y > gy + 60) return rejectSurface(w, 'surface', 'Use essa ferramenta na superfície, sobre a grama.');
   
   if (S.tool === 'leaf') {
-    piles.push({ x, n: 7 }); colony.leafPileT = now + TOOL_CD.leaf; sfx('leaf');
+    colony.leafCdDur = TOOL_CD.leaf * ECO.leafToolMult(); // no inverno as folhas demoram mais para chegar
+    piles.push({ x, n: 7 }); colony.leafPileT = now + colony.leafCdDur; sfx('leaf');
+    if (ECO.winterActive() && !colony.leafWinterTip) { colony.leafWinterTip = 1; toast('No inverno há poucas folhas: a ferramenta Folhas demora mais para recarregar.', '', 6); }
     for (let k = 0; k < 9; k++) { const f = addFx('leaffall', x * CS + rr(-26, 26), gy - rr(110, 190)); f.gy = gy - rr(1, 5); f.col = pick(LEAF_COLS); f.life = 3.2; }
     for (let k = 0; k < 5; k++) addFx('sparkle', x * CS + rr(-8, 8), gy - rr(2, 10));
   } else if (S.tool === 'water') {
@@ -1775,7 +1782,8 @@ const TOOL_CD = { leaf: 25, water: 12, plant: 20 };
 function toolCharge(id) {
   const until = id === 'leaf' ? colony.leafPileT : id === 'water' ? colony.waterToolT : id === 'plant' ? colony.plantT : 0;
   if (!TOOL_CD[id]) return 1;
-  return clamp(1 - ((until || 0) - colony.time) / TOOL_CD[id], 0, 1);
+  const dur = id === 'leaf' ? (colony.leafCdDur || TOOL_CD.leaf) : TOOL_CD[id];
+  return clamp(1 - ((until || 0) - colony.time) / dur, 0, 1);
 }
 function updateToolCharges() {
   for (const id of ['leaf', 'water', 'plant']) {
@@ -2436,10 +2444,13 @@ $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') c
 function openTasks(taskHint=null) {
   const cnt={};for(const a of ants)if(!a.dead)cnt[a.job]=(cnt[a.job]||0)+1;
   const rows=[['forage','Coleta de folhas','cortam e trazem folhas'],['dig','Escavação','cavam o que você desenhar'],['garden','Jardinagem','transformam folhas em fungo'],['nurse','Cuidado da cria','alimentam larvas e levam ovos']];
-  const hint=rows.find(r=>r[0]===taskHint);
+  // A dica pode pedir um valor exato (ex.: coleta em 0 na chuva ou no frio) ou apenas "aumentar".
+  const spec=taskHint&&typeof taskHint==='object'?taskHint:taskHint?{job:taskHint}:null;
+  const hint=spec&&rows.find(r=>r[0]===spec.job);
   const current=hint?Number(colony.weights[hint[0]]):0;
-  const recommended=hint&&current<4?Math.min(4,current+1):null;
-  const guidance=hint?(recommended!==null?'Aumente a prioridade de '+hint[1].toLowerCase()+' para '+recommended+'.':'A prioridade de '+hint[1].toLowerCase()+' já está no máximo. Se necessário, reduza a prioridade de tarefas menos urgentes para liberar operárias.'):'';
+  const exact=hint&&Number.isInteger(spec.target);
+  const recommended=exact?(current===spec.target?null:spec.target):hint&&current<4?Math.min(4,current+1):null;
+  const guidance=!hint?'':exact?(recommended===null?'Pronto: '+hint[1].toLowerCase()+' está em '+spec.target+'.':(spec.text||'Coloque '+hint[1].toLowerCase()+' em '+spec.target+'.')):(recommended!==null?'Aumente a prioridade de '+hint[1].toLowerCase()+' para '+recommended+'.':'A prioridade de '+hint[1].toLowerCase()+' já está no máximo. Se necessário, reduza a prioridade de tarefas menos urgentes para liberar operárias.');
   openModal(`<h2>Divisão de tarefas</h2><p class="small-note">As formigas se organizam sozinhas conforme a necessidade. Aqui você dá mais ou menos prioridade a cada trabalho.</p>
     ${hint?`<div class="task-guidance"><span class="task-guidance-icon">${svg('tasks')}</span><div><strong>Ajuste recomendado</strong><p>${esc(guidance)}</p></div></div>`:''}
     ${rows.map(([k,n,d])=>`<div class="task-row${hint&&k===hint[0]?' task-suggested':''}"><span class="name">${n}</span><span class="count">${cnt[k]||0} formigas · ${d}</span><div class="dots">${[0,1,2,3,4].map(v=>`<button data-job="${k}" data-v="${v}" aria-pressed="${colony.weights[k]===v}" aria-label="${n}: prioridade ${v}${hint&&k===hint[0]&&v===recommended?', recomendada':''}" class="${colony.weights[k]===v?'on':''}${hint&&k===hint[0]&&v===recommended?' task-next':''}">${v}</button>`).join('')}</div></div>`).join('')}
@@ -2449,7 +2460,7 @@ function openTasks(taskHint=null) {
     for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{
       const job=b.dataset.job,value=+b.dataset.v,old=colony.weights[job];
       colony.weights[job]=value;colony.assignT=0;saveSoon();
-      const applied=hint&&(job===hint[0]&&value>old||recommended===null&&job!==hint[0]&&value<old);
+      const applied=hint&&(exact?job===hint[0]&&value===spec.target:job===hint[0]&&value>old||recommended===null&&job!==hint[0]&&value<old);
       openTasks(applied?null:taskHint);sfx('click');
     };
     $('mClose').onclick=closeModal;

@@ -1065,7 +1065,8 @@ function forageAI(a, dt) {
     }
     if(st==='carcShelter'){a.state='walk';a.wp=false;return;}
   }
-  if ((colony.rain > 0.35 || a.fearT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
+  // Chuva, moscas ou frio extremo (noites de inverno): as cortadeiras sem carga esperam no ninho.
+  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > 0.75) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // Solta reservas quando o clima interrompe a expedição.
     if(st!=='start'&&st!=='out'){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.state='out';a.wp=false;}
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
@@ -1643,12 +1644,16 @@ function updateSoldierReserve(){
   });
   const active=new Set(ranked.slice(0,limit));
   const cells=[...world.stats.royalCells,...world.stats.nurseryCells,...world.stats.gardenCells].filter(i=>world.walk[i]&&world.water[i]<.2&&world.fields.out[i]!==UNREACH);
-  const stations=Array.from({length:Math.min(8,cells.length)},(_,k)=>cells[Math.floor(k*cells.length/Math.min(8,cells.length))]);
+  // Cada soldado de reserva tem um posto fixo e só seu; o posto só muda se deixar de existir.
+  const valid=new Set(cells),used=new Set();
+  for(const a of soldiers)if(a.guardReserve&&valid.has(a.reserveCell))used.add(a.reserveCell);
+  const step=Math.max(1,Math.floor(cells.length/Math.max(1,soldiers.length)));
+  let cursor=0;const freeStation=()=>{for(let n=0;n<cells.length;n++){const i=cells[(cursor+n*step)%cells.length];if(!used.has(i)){cursor=(cursor+(n+1)*step)%cells.length;used.add(i);return i;}}return -1;};
   for(const a of soldiers){
-    const reserve=!active.has(a)&&stations.length>0&&!a.webTrap&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
-    if(!reserve){if(a.guardReserve){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';}if(target&&active.has(a))a.alarmT=Math.max(a.alarmT||0,4);continue;}
-    if(!a.guardReserve){a.guardReserve=true;a.reserveHidden=false;a.wp=false;a.state='reserve';}
-    const i=stations[a.id%stations.length];if(a.reserveCell!==i){a.reserveCell=i;a.wp=false;a.reserveHidden=false;}
+    const reserve=!active.has(a)&&cells.length>0&&!a.webTrap&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
+    if(!reserve){if(a.guardReserve){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';used.delete(a.reserveCell);}if(target&&active.has(a))a.alarmT=Math.max(a.alarmT||0,4);continue;}
+    if(!a.guardReserve){a.guardReserve=true;a.reserveHidden=false;a.wp=false;a.state='reserve';a.reserveCell=-1;}
+    if(!valid.has(a.reserveCell)){const i=freeStation();if(i<0){a.guardReserve=false;a.state='start';continue;}a.reserveCell=i;a.wp=false;a.reserveHidden=false;}
     a.alarmT=0;
   }
 }
@@ -2142,7 +2147,7 @@ function updateEvents(dt) {
     }
     colony.sprouts = colony.sprouts.filter(s => !s.done);
   }
-  if (!birds.some(b => b.kind !== 'sabia') && colony.time > colony.nextBird && dayFactor() > 0.55 && colony.rain < 0.2) {
+  if (!birds.some(b => b.kind !== 'sabia') && colony.time > colony.nextBird && dayFactor() > 0.55 && colony.rain < 0.2 && !ECO.winterActive()) {
     spawnBird(); colony.nextBird = colony.time + DAY * rr(1.2, 2.2);
   }
   // plantas rebrotam e mudas crescem
@@ -2154,8 +2159,9 @@ function updateEvents(dt) {
     if (p.wetT > 0) p.wetT -= dt;
     if (p.grow < 1) p.grow = Math.min(1, p.grow + dt * boost / (DAY * 0.6));
     for (const L of p.leaves) if (L.hp < 1 && L.regrow !== undefined) {
-      if (L.hp <= 0) { L.regrow -= dt * boost; if (L.regrow <= 0) L.hp = 0.06; }
-      else L.hp = Math.min(1, L.hp + dt * boost / (DAY * 0.35));
+      const rg = ECO.regrowFactor(); // no inverno as folhas quase não rebrotam
+      if (L.hp <= 0) { L.regrow -= dt * boost * rg; if (L.regrow <= 0) L.hp = 0.06; }
+      else L.hp = Math.min(1, L.hp + dt * boost * rg / (DAY * 0.35));
     }
   }
   piles = piles.filter(p => p.n > 0);

@@ -325,7 +325,7 @@ function grassBlade(g, px, gy, len, bend, w, col, tip) {
 }
 function paintGrass() {
   ensureGrassTiles();
-  const oy = ART.grassTop, dry = typeof ECO_VIS !== 'undefined' ? ECO_VIS.dry : 0, bloom = typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0;
+  const oy = ART.grassTop, dry = typeof ECO_VIS !== 'undefined' ? ECO_VIS.dry : 0, bloom = typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0, winterV = typeof ECO_VIS !== 'undefined' ? ECO_VIS.winter : 0;
   const back = ['#4f6e30', '#5b7a35', '#4a662c'], front = ['#6f8d3e', '#86a24a', '#7a9a42', '#93ad52'], tips = ['#a9c46a', '#b8cf78', '#9fbb5e'];
   const dryB = ['#7f7a45', '#8b8450'], dryF = ['#a39a55', '#b3a463', '#c2b070'], dryT = ['#d6c78e', '#cdbb7c'];
   const bare = x => { const tc = world.cell[idx(x, world.top[x])]; return tc === MOUND || tc === DUG || (x > 0 && world.cell[idx(x - 1, world.top[x - 1])] === DUG) || (x < GW - 1 && world.cell[idx(x + 1, world.top[x + 1])] === DUG); };
@@ -351,7 +351,7 @@ function paintGrass() {
         g.strokeStyle = '#4f7030'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px + 0.5, py - 2); g.stroke();
         g.fillStyle = isDryCol(dry, x) ? '#9a9250' : '#6a9a3e'; for (let q = 0; q < 3; q++) { ellipse(g, px + 0.5 + Math.cos(q * 2.09 - 1.57) * 1.5, py - 2 + Math.sin(q * 2.09 - 1.57) * 1.5, 1.4, 1.1, q * 2.09); g.fill(); }
       }
-      if (layer && hash1(x * 77) > 0.93 - bloom * 0.07) { // florzinha
+      if (layer && hash1(x * 77) > 0.93 - bloom * 0.07 + winterV * 0.1) { // florzinha (some no inverno)
         const gy = groundSmooth(x * CS + 4) - oy + 2, px = x * CS + 4, py = gy - 10 - hash1(x) * 6;
         g.strokeStyle = '#4f7030'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(px, gy); g.quadraticCurveTo(px + 1.5, (gy + py) / 2, px, py); g.stroke();
         const pc = hash1(x * 5) > 0.66 ? '#f3d36b' : hash1(x * 5) > 0.33 ? '#f2efe6' : '#e9a3b4';

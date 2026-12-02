@@ -101,7 +101,9 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
   }
   // ---- gáster com segmentos e tubérculos ----
   const gx = queen ? -6.4 : male ? -5 : army ? -4.3 : -4.6, gy = queen ? -1.3 : male ? -0.9 : army ? -0.7 : -0.9;
-  const grx = queen ? 5.2 : male ? 3.1 : army ? 2.45 : 2.7, gry = queen ? 3.5 : male ? 1.65 : army ? 1.7 : 2.15;
+  // respiração: o gáster se expande e recolhe devagar (visível sobretudo na rainha parada)
+  const br = opts?.breath || 0;
+  const grx = (queen ? 5.2 : male ? 3.1 : army ? 2.45 : 2.7) * (1 + br * 0.018), gry = (queen ? 3.5 : male ? 1.65 : army ? 1.7 : 2.15) * (1 + br * 0.045);
   add(near(gx, 0), () => {
     part(gx, gy, grx, gry, gry * 0.95, -0.12, gpal);
     g.strokeStyle = rgb(gpal.dark, 0.55); g.lineWidth = queen ? 0.32 : 0.22;
