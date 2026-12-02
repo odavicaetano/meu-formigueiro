@@ -112,7 +112,7 @@ const PASTIMES=(()=>{
     leaf.hp=Math.max(0,leaf.hp-loss);if(leaf.hp<=.05)leaf.hp=0;
     leaf.regrow=rr(DAY*.25,DAY*.5);
     const p={x:col,n:units,col:color,...(leaf.petal?{kind:'petala'}:{})};
-    piles.push(p);prioritizeFood(p);saveSoon();
+    piles.push(p);saveSoon();
     sfx('leaf');
   }
   function drawTreasure(o){
