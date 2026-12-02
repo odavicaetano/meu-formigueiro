@@ -280,7 +280,7 @@ function loadGame(str) {
   for (let x = 0; x < GW; x++) recalcTop(x);
   ECO.load(data.eco, off, mapI);
   // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
-  { rebuildStats(); const hook = terrainHooks.mound; terrainHooks.mound = null; reshapeMounds(); terrainHooks.mound = hook; }   // saves antigos não têm "eco": começa vazio, sem inventar nada
+  { rebuildStats(); if(!colony.moundRepairV1){const protectedCells=new Set([...data.ants.map(a=>mapI(a[5])),...data.brood.map(b=>mapI(b[1])),...(data.reproductives||[]).map(a=>mapI(a[2]))]);repairExposedMoundTunnels(protectedCells);colony.moundRepairV1=1;} }   // saves antigos não têm "eco": começa vazio, sem inventar nada
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
   rebuildFields();
   if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras
@@ -300,6 +300,7 @@ function loadGame(str) {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
   ECO.loadPlantEcology(data.eco,off);
+  repairPlantGrounds();
   piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: k===2?'semente':'fruta' } : { x: x + off, n }));
   carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
@@ -508,7 +509,7 @@ function render(dt) {
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const facing=Math.cos(a.h),h=(facing<0?Math.PI:0);
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),0,false,a.carry,type,t+a.id,{breath:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
-    }else drawAntFast(a, type, sc, a.leafCol);
+    }else drawAntFast(a, type, sc, a.carry==='leaf'?seasonalLeafColor(a.leafCol||'#6f9a3c',a.id):a.leafCol);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   for(const h of ants){const a=h.hitchRider;if(!a||a.dead||h.dead||h.x<V.x0||h.x>V.x1||h.y<V.y0||h.y>V.y1)continue;
@@ -535,7 +536,7 @@ function render(dt) {
     const reduced=restReducedMotion.matches;
     ctx.save();
     for(const a of ants){
-      if(a.dead||!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
+      if(a.dead||!antSleeping(a)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
       const focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
       if(reduced){ctx.globalAlpha=.75;ctx.drawImage(getRestZzzSprite(),a.x+1,a.y-26,24,24);continue;}
       // Zzz de desenho animado: cada letra nasce perto da cabeça, sobe balançando, cresce e some.
@@ -830,15 +831,15 @@ function drawThreatReticle(){
   }
   ctx.restore();
 }
-function navigateToEvent(m,prioritize=false){
+function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
-  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();if(m.plant)selectTool('hand');S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.plant?Math.max(cam.z,1.8):m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.plant?Math.max(cam.z,1.8):m.icon==='ladybug'?Math.max(cam.z,2.5):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
-  if(prioritize&&m.food&&(carcasses.includes(m.item)||piles.includes(m.item)))prioritizeFood(m.item);
+  // A câmera não modifica tarefas, alvos ou prioridade de coleta.
   // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
   audioInit();sfx('uiDrop');return true;
 }
-function focusEnvironmentalEvent(b){const m=b._marker;if(m)navigateToEvent(m,true);}
+function focusEnvironmentalEvent(b){const m=b._marker;if(m)navigateToEvent(m);}
 function resetEventMarkers(){
   toastQ=toastQ.filter(q=>!q.target);for(const m of $('toast').querySelectorAll('.locatable'))m.remove();
   S.eventCamera=null;clearEventFocus();S.handPulse=null;eventMarkersNow=[];eventRefreshAt=0;
@@ -989,8 +990,9 @@ function drawFungus(V, t) {
     const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
     if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
     const s=(7+f*13)*(.91+hash1(i*71)*.22),w=s*(.86+hash1(i*107)*.25),h=s*(.82+hash1(i*137)*.24);
-    const n=ART.fungus.length,k=Math.floor(hash1(i*293+7)*n)%n;
-    ctx.drawImage(ART.fungus[k],x-w*.5+(hash1(i*13)-.5)*2,y-h*.55+(hash1(i*31)-.5)*2,w,h);
+    const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
+    const n=set.length,k=Math.floor(hash1(i*293+7)*n)%n;
+    ctx.drawImage(set[k],x-w*.5+(hash1(i*13)-.5)*2,y-h*.55+(hash1(i*31)-.5)*2,w,h);
   }
 }
 function drawRoomStuff(t,V) {
@@ -1007,7 +1009,7 @@ function drawRoomStuff(t,V) {
     ctx.save();ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
     if(kind==='leaf'||kind==='petal'){
-      ctx.translate(-5.25,0);drawLeafFragment(ctx,kind==='petal'?'#e98aa0':col);
+      ctx.translate(-5.25,0);drawLeafFragment(ctx,kind==='petal'?'#e98aa0':seasonalLeafColor(col,i*13+k));
       if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+k)-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
     }else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
@@ -1040,7 +1042,7 @@ function drawPile(p,g=ctx) {
     g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
     if(p.kind==='semente'){g.fillStyle='#875b36';ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle='#bb9463';ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
     if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
-    g.fillStyle = LEAF_COLS[k % LEAF_COLS.length]; leafShape(g, 11, 4.5, 0); g.fill();
+    g.fillStyle = seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k); leafShape(g, 11, 4.5, 0); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(1, 0); g.lineTo(9, 0); g.stroke();
     g.restore();
   }
@@ -1285,7 +1287,7 @@ function antHitAt(w,queenOnly=false){
   const sc=Math.max(.2,scale()),pad=clamp(9/sc,2.5,10);
   let best=null,score=Infinity;
   const test=(a,royal)=>{
-    if(a.dead||a.reserveHidden||a.state==='pupa'||a.state==='flying')return;
+    if(a.dead||a.state==='pupa'||a.state==='flying')return;
     const type=royal?'queen':a.caste==='sol'?'soldier':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker';
     const size=antDrawScale(a,type),face=Math.cos(a.h||0)<0?-1:1;
     const x=(w.x-a.x)*face,y=w.y-a.y;
@@ -1365,7 +1367,7 @@ function surfaceTool(w) {
     colony.leafCdDur = TOOL_CD.leaf * ECO.leafToolMult(); // no inverno as folhas demoram mais para chegar
     piles.push({ x, n: 7 }); colony.leafPileT = now + colony.leafCdDur; sfx('leaf');
     if (ECO.winterActive() && !colony.leafWinterTip) { colony.leafWinterTip = 1; toast('No inverno há poucas folhas: a ferramenta Folhas demora mais para recarregar.', '', 6); }
-    for (let k = 0; k < 9; k++) { const f = addFx('leaffall', x * CS + rr(-26, 26), gy - rr(110, 190)); f.gy = gy - rr(1, 5); f.col = pick(LEAF_COLS); f.life = 3.2; }
+    for (let k = 0; k < 9; k++) { const f = addFx('leaffall', x * CS + rr(-26, 26), gy - rr(110, 190)); f.gy = gy - rr(1, 5); f.col = seasonalLeafColor(pick(LEAF_COLS),x*13+k); f.life = 3.2; }
     for (let k = 0; k < 5; k++) addFx('sparkle', x * CS + rr(-8, 8), gy - rr(2, 10));
   } else if (S.tool === 'water') {
     const wasWet = colony.moist > 92;
@@ -1380,7 +1382,7 @@ function surfaceTool(w) {
     if (plants.length >= plantCapacity()) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
     const near = plants.find(p => Math.abs(p.x - x) < 4);
     if (near) return rejectSurface(w, 'plant-near', 'Já tem uma planta bem aqui. Tente um pouco mais para o lado.');
-    if (holeNear(x) || world.cell[idx(x, world.top[x])] === MOUND) return rejectSurface(w, 'plant-hole', 'Plante sobre a grama, longe dos olheiros e do monte de terra.');
+    if (!validPlantGround(x)) return rejectSurface(w, 'plant-hole', 'Plante sobre a grama, longe dos olheiros e do monte de terra.');
     plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + TOOL_CD.plant; sfx('sprout');
     ECO.ensureStats(); colony.stats.plantsPlanted++;
     addFx('poof', x * CS + CS / 2, gy - 2); for (let k = 0; k < 8; k++) addFx('sparkle', x * CS + rr(-10, 10), gy - rr(4, 22));
@@ -2046,7 +2048,7 @@ function updateHUD() {
   updateGoals();
   updateDiaryMilestones();
   if(nestInspect)refreshNestInspect();
-  if (S.follow) { if(S.follow.reserveHidden){hideInspect();}else if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
+  if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
 // a barra de indicadores rola na horizontal; o esmaecido só aparece onde há mais conteúdo
 function statsFade() {
@@ -2248,7 +2250,7 @@ function showInspect(a) {
   const cast=royal?'Rainha':male?'Bitu':repro?'Içá':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
   const job=JOBS[a.job]||JOBS.idle,brain=brainOf(a),sleeping=antSleeping(a);
   const carry={seed:'Carregando uma semente',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
-  const state=a.webTrap?'Presa na teia':sleeping?'Dormindo':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='post'?'Indo ao posto de vigia':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
+  const state=a.webTrap?'Presa na teia':sleeping?(a.reserveHidden?'Em repouso · reserva':'Dormindo'):a.guardReserve?'Indo descansar':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='post'?'Indo ao posto de vigia':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
   const actionIcon=sleeping?'sleep':roleIcon;
   const put=(key,value)=>{const node=el.querySelector('[data-i="'+key+'"]');if(node.textContent!==value)node.textContent=value;};
@@ -2257,7 +2259,7 @@ function showInspect(a) {
   put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
   put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(a.royalActivity||'Em repouso'):state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?'Descansando':carry||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':carry||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
@@ -2301,12 +2303,7 @@ const TIP_GLYPHS={
 };
 const toastCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 // Rótulo da ação direta de cada tipo de evento
-function eventAction(t){
-  if(birds.includes(t))return {label:'Espantar',hit:true};
-  if(invaders.includes(t))return {label:'Defender',hit:true};
-  const map={branch:['Chamar ajuda',true],pit:['Aterrar',true],spider:['Defender',true],worm:['Expulsar',true],swarm:['Espantar',true],grilo:['Expulsar',true],gafanhoto:['Expulsar',true]};
-  const k=map[t?.kind];return k?{label:k[0],hit:k[1]}:{label:'Ver',hit:false};
-}
+function eventAction(t){return {label:'Ver',hit:false};}
 // tira do texto as instruções "toque nele/nela..." quando há um botão de ação
 function stripTouchHint(html){
   const out=html.replace(/\s*(?:Localize-a e )?[Tt]oque (?:n[ao]s?|nel[ae]s?)\b[^.!]*[.!]?/g,'').trim();
@@ -2335,7 +2332,7 @@ function pumpToasts() {
     if(act){
       const copy=m.querySelector('.event-toast-copy'),row=m.querySelector('.event-toast');
       if(copy&&row){
-        copy.innerHTML=stripTouchHint(q.html);m.classList.add('tip-toast');
+        copy.innerHTML=q.html;m.classList.add('tip-toast');
         const gk=birds.includes(q.target)?'bird':invaders.includes(q.target)?'invader':EVENT_GLYPHS[q.target?.kind]?q.target.kind:null;
         const ic=row.querySelector('.event-toast-icon');if(gk&&ic)ic.innerHTML=eventGlyph(gk);
         row.insertAdjacentHTML('beforeend','<button type="button" class="toast-action">'+act.label+'</button><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>');
@@ -2344,7 +2341,7 @@ function pumpToasts() {
         row.querySelector('.toast-action').onclick=e=>{
           e.stopPropagation();audioInit();
           const mk=eventMarkerFor(q.target,environmentalMarkers())||q.lastMarker;
-          if(mk){navigateToEvent(mk);if(act.hit)tryHit({x:mk.x,y:mk.y},'touch');}
+          if(mk)navigateToEvent(mk);
           close();
         };
       }
