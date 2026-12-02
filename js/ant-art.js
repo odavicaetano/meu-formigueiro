@@ -373,6 +373,11 @@ function plantClimbPoint(p,r,u){
   const x=lerp(a.x,b.x,v),y=lerp(a.y,b.y,v);
   return{x:base.x+(x+sw*y/-80)*p.grow,y:base.y+y*p.grow,h:Math.atan2(b.y-a.y,b.x-a.x+sw*(b.y-a.y)/-80)};
 }
+const AUTUMN_LEAVES=['#c88036','#c46a32','#dca047','#b66b36','#bd8c40'];
+function seasonalLeafColor(col,seed=0){
+  const autumn=typeof ECO_VIS!=='undefined'?ECO_VIS.autumn:0,winter=typeof ECO_VIS!=='undefined'?ECO_VIS.winter:0;
+  return autumn>.45||winter>.6?AUTUMN_LEAVES[Math.floor(hash1(seed+73)*AUTUMN_LEAVES.length)%AUTUMN_LEAVES.length]:col;
+}
 function drawPlant(g, p, t, wind) {
   const b = plantBase(p), s = p.grow;
   g.save(); g.translate(b.x, b.y); g.scale(s, s);
@@ -386,7 +391,7 @@ function drawPlant(g, p, t, wind) {
     g.strokeStyle = 'rgba(160,140,90,0.35)'; g.lineWidth = br.w * 0.35; g.stroke();
   }
   for (const L of p.leaves) {
-    if (L.hp <= 0.02) continue;
+    if (L.hp <= 0.02||typeof ECO_VIS!=='undefined'&&ECO_VIS.winter>.6) continue;
     const k = L.y / -80;
     g.save(); g.translate(L.x + sw * k, L.y); g.rotate(L.a + Math.sin(t * 2 + L.x) * 0.05 * (1 + wind * 3));
     const sc = 0.45 + 0.55 * L.hp;
@@ -397,16 +402,16 @@ function drawPlant(g, p, t, wind) {
       g.strokeStyle = 'rgba(230,240,180,0.25)'; g.lineWidth = L.wid * 0.3; g.stroke();
     } else {
       g.fillStyle = 'rgba(30,40,10,0.2)'; leafShape(g, L.len * sc, L.wid * 0.5 * sc, 0); g.translate(0.8, 1); g.fill(); g.translate(-0.8, -1);
-      g.fillStyle = L.col; leafShape(g, L.len * sc, L.wid * 0.5 * sc, 1 - L.hp); g.fill();
+      g.fillStyle = L.petal?L.col:seasonalLeafColor(L.col,L.x*13+L.y*7); leafShape(g, L.len * sc, L.wid * 0.5 * sc, 1 - L.hp); g.fill();
       if (tint > 0.04) { const hv = hash1(L.x * 13 + L.y * 7); g.fillStyle = hv > 0.5 ? `rgba(204,146,52,${tint * (0.25 + hv * 0.45)})` : `rgba(168,150,74,${tint * 0.35})`; g.fill(); }
       if (!L.petal) { g.strokeStyle = 'rgba(235,245,190,0.45)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(1, 0); g.lineTo(L.len * sc * 0.85, 0); g.stroke(); }
       g.fillStyle = 'rgba(255,255,220,0.15)'; ellipse(g, L.len * 0.45 * sc, -L.wid * 0.18 * sc, L.len * 0.25 * sc, L.wid * 0.12 * sc); g.fill();
     }
     g.restore();
   }
-  if ((p.wetT || 0) > 0) { g.fillStyle = 'rgba(160,205,235,0.55)'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
+  if ((p.wetT || 0) > 0&&(typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)) { g.fillStyle = 'rgba(160,205,235,0.55)'; for (let k = 0; k < 4; k++) { const L = p.leaves[(k * 5) % p.leaves.length]; if (L && L.hp > 0.1) { ellipse(g, L.x + Math.cos(L.a) * L.len * 0.5, L.y + Math.sin(L.a) * L.len * 0.5 + 1.5, 1.1, 1.5); g.fill(); } } }
   const blos = (p.bloomT || 0) > 0 ? 1 : (typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0);
-  if (blos > 0.3 && p.kind !== 'capim' && p.grow > 0.5) {
+  if ((typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)&&blos > 0.3 && p.kind !== 'capim' && p.grow > 0.5) {
     const n = Math.round(blos * (p.bloomT > 0 ? 7 : 4));
     for (let k = 0; k < n && k < p.leaves.length; k++) {
       const L = p.leaves[(k * 7 + 3) % p.leaves.length]; if (!L || L.hp < 0.3) continue;
@@ -416,7 +421,7 @@ function drawPlant(g, p, t, wind) {
       g.fillStyle = '#c98a2e'; ellipse(g, fx, fy, 0.8, 0.8); g.fill();
     }
   }
-  if (p.flowers) for (const f of p.flowers) { const k = f.y / -80; g.fillStyle = '#f6d56a'; ellipse(g, f.x + sw * k, f.y, 2.2, 2.2); g.fill(); }
+  if (p.flowers&&(typeof ECO_VIS==='undefined'||ECO_VIS.winter<=.6)) for (const f of p.flowers) { const k = f.y / -80; g.fillStyle = '#f6d56a'; ellipse(g, f.x + sw * k, f.y, 2.2, 2.2); g.fill(); }
   g.restore();
 }
 
@@ -614,7 +619,7 @@ function antThumb(canvas,a){
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(cx,cy,Math.min(cx,cy),0,TAU);g.fill();
   const type=a.caste==='sol'?'soldier':a.caste==='queen'?'queen':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker',layout=antPortraitLayout(type);
   const sc=Math.min(cx,cy)*.88/layout.r;
-  const sleep=!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
+  const sleep=!!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
   const moving=!sleep&&!!(a.moving||a.turning)&&!S.paused;
   drawAnt(g,cx-layout.x*sc,cy-layout.y*sc,0,sc,a.gait||0,moving,null,type,sleep?0:S.t,{sleep});
 }
