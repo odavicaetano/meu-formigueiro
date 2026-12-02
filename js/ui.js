@@ -558,8 +558,8 @@ function render(dt) {
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) {
-    const a = S.follow; ctx.strokeStyle = 'rgba(255,240,190,0.85)'; ctx.lineWidth = 1.2 / sc * 1.5; ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.arc(a.x, a.y - 2, 9 * antDrawScale(a,a.caste==='queen'?'queen':a.caste==='sol'?'soldier':'worker') + 3, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    const a = S.follow;
+    drawSelectionRing(ctx,a.x,a.y-2,9*antDrawScale(a,a.caste==='queen'?'queen':a.caste==='sol'?'soldier':'worker')+3,sc,.85);
   }
   for (const b of birds) {const r=22*birdDrawScale(b);if(b.x>V.x0-r&&b.x<V.x1+r&&b.y>V.y0-r&&b.y<V.y1+r)drawFocusedObject(ctx,b,g=>drawBird(g,b,t));}
   drawFx(t);
@@ -716,6 +716,12 @@ function eventFocusSize(m,sc){
   // Mínimo em pixels CSS: pequeno no cenário, legível em qualquer zoom.
   return clamp(Math.max(rx,ry)*sc+5,14,Math.max(14,Math.min(100,SW*.22,SH*.22)));
 }
+// Anel comum a todas as seleções: sem preenchimento, amarelo e tracejado.
+function drawSelectionRing(g,x,y,r,sc=1,alpha=.82,offset=0){
+  g.save();g.globalAlpha*=alpha;g.strokeStyle='#ffe8a4';g.lineWidth=1.5/sc;
+  g.lineCap='round';g.setLineDash([3/sc,3/sc]);g.lineDashOffset=offset/sc;
+  g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();g.restore();
+}
 function drawEventFocus(now){
   const f=S.eventFocus;if(!f)return;
   const m=eventMarkerFor(f.item);
@@ -733,11 +739,9 @@ function drawEventFocus(now){
   const pulse=reduced?0:(1-Math.cos(elapsed/1000*Math.PI*2/1.65))*.5;
   const alpha=Math.min(1,elapsed/180,Math.max(0,(5000-elapsed)/650))*(.58+.20*pulse);
   const radius=eventFocusSize(m,scale());
-  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=alpha;
-  // Mesmo anel tracejado das ferramentas: somente o traço, sem sombra ou preenchimento.
-  ctx.setLineDash([3,3]);ctx.lineDashOffset=reduced?0:-elapsed*.004;
-  ctx.lineCap='round';ctx.beginPath();ctx.arc(p.x,p.y,radius,0,TAU);
-  ctx.strokeStyle='#ffe8a4';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+  drawSelectionRing(ctx,p.x,p.y,radius,1,alpha,reduced?0:-elapsed*.004);
+  ctx.restore();
 }
 // Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
 // O balanço do vento é um cisalhamento proporcional à altura (o mesmo do desenho vetorial).
@@ -1045,7 +1049,9 @@ function drawRoomStuff(t,V) {
   }
 }
 function drawTrail(V) {
-  const strong = S.showTrail;
+  // A simulação de feromônios permanece ativa, mas o desenho é opcional.
+  if(!S.showTrail)return;
+  const strong = true;
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   ctx.lineWidth=strong?1.6:.8;
   for(let x=Math.max(1,Math.floor(V.x0/CS)-1);x<Math.min(GW-1,Math.ceil(V.x1/CS)+1);x++){
@@ -1142,9 +1148,7 @@ function drawBrushPreview() {
   if (!S.hover || !['dig', 'room', 'fill'].includes(S.tool) || S.mode !== 'play') return;
   const p = S.hover, r = (S.brush + 0.5) * CS;
   if (hostileAt(p, 'mouse', r)) return;
-  ctx.strokeStyle = S.tool === 'fill' ? 'rgba(80,40,20,0.8)' : S.tool === 'room' ? rgb(roomChoice().color, 0.95) : 'rgba(255,240,200,0.9)';
-  ctx.lineWidth = 1.2 / scale() * 1.5; ctx.setLineDash([3, 3]);
-  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  drawSelectionRing(ctx,p.x,p.y,r,scale(),.85);
 }
 
 // ---------- entrada ----------
@@ -1875,16 +1879,14 @@ function updateToolCharges() {
 }
 // cursor desenhado: nuvem enche de água, folha fica verde, muda cresce
 function drawToolCursor(t) {
-  // Mesma linguagem do Cavar: anel tracejado na cor da ferramenta, mais forte quando carregada.
+  // Mesmo anel amarelo tracejado do Cavar, sem preenchimento.
   if (!S.hover || !['leaf', 'water', 'plant'].includes(S.tool) || S.mode !== 'play') return;
   const sc = scale(), p = S.hover, ready = toolCharge(S.tool) >= 1;
-  const col = { leaf: [111, 154, 60], water: [79, 155, 211], plant: [160, 112, 58] }[S.tool];
   const r = S.tool === 'water' ? 7 * CS : 1.6 * CS;
+  ctx.save();
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
-  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU);
-  ctx.fillStyle = rgb(col, ready ? 0.12 : 0.05); ctx.fill();
-  ctx.strokeStyle = rgb(col, ready ? 0.95 : 0.45); ctx.lineWidth = 1.8 / sc; ctx.setLineDash([3, 3]); ctx.lineDashOffset = ready ? -t * 4 : 0;
-  ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  drawSelectionRing(ctx,p.x,p.y,r,sc,ready?.85:.40,ready&&!matchMedia('(prefers-reduced-motion: reduce)').matches?-t*4:0);
+  ctx.restore();
 }
 // Posiciona o seletor junto ao botão real; nada de medições por quadro.
 function positionToolOptions(){
