@@ -6,6 +6,7 @@ const COLONY_CARE=(()=>{
   const trash=i=>cell(i)?world.stats.trashCells.find(j=>j!==i&&cell(j)&&world.junk[j]<4&&world.water[j]<.3&&sameWalkRegion(i,j)):undefined;
   const food=i=>world.stats.gardenCells.find(j=>cell(j)&&world.fungus[j]>=.12&&sameWalkRegion(i,j));
   const validBatch=b=>!!b&&(colony.leafCulture||[]).includes(b)&&!b[9]&&b[1]>.05&&cell(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.water[b[2]]<.3;
+  const canCutGarden=a=>a?.kind==='garden'&&validBatch(a.ref)&&['leaf','petal'].includes(a.ref[6]||'leaf');
   function wetPool(i){
     if(!Number.isInteger(i)||i<0||i>=NCELL||world.cell[i]!==DUG||world.water[i]<=.05)return [];
     const queue=[i],seen=new Set(queue);
@@ -32,7 +33,7 @@ const COLONY_CARE=(()=>{
     if(['junk','room'].includes(o.kind)&&cleanTargets(o.i).length)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
     if(['leaf','fungus'].includes(o.kind)){
       const b=o.kind==='leaf'?o.ref:(colony.leafCulture||[]).find(b=>b[2]===o.i&&validBatch(b))||(colony.leafCulture||[]).find(b=>validBatch(b)&&cell(o.i)&&world.chamberAt[o.i]>=0&&world.chamberAt[b[2]]===world.chamberAt[o.i]);
-      if(validBatch(b))return {kind:'garden',label:'Preparar substrato',ref:b,i:b[2]};
+      if(validBatch(b))return {kind:'garden',label:['leaf','petal'].includes(b[6]||'leaf')?'Recortar no jardim':'Preparar substrato',ref:b,i:b[2]};
     }return null;
   }
   function colorBit(hex){
@@ -102,6 +103,7 @@ const COLONY_CARE=(()=>{
     if(a.kind==='pile'||a.kind==='plantLeaf')return startCare('cut',a,cutTargets(a));
     if(a.kind==='garden'){
       if(!validBatch(a.ref))return false;
+      if(canCutGarden(a))return PASTIMES.cutGarden(a);
       const item=gardenSubstrateLayout().find(p=>p.ref===a.ref),pos=item?substratePosition(item.i,item.seed):{x:cx(a.i)*CS+CS/2,y:cy(a.i)*CS+CS/2};
       return startCare('garden',a,[-4,0,4].map(dx=>({x:pos.x+dx,y:pos.y})));
     }
@@ -225,7 +227,7 @@ const COLONY_CARE=(()=>{
       if(type!=='move'){
         q.pointer=null;q.last=null;
         if(type==='up'&&cleaning===q){
-          if(q.kind==='cut'&&q.removed){q.applied=applyContextCut(q.action,q.removed/q.targets.length);q.finishAt=performance.now()+220;if(!q.applied)toast('Esta folha não está mais disponível para corte.','',4);}
+          if(q.kind==='cut'&&q.removed===q.targets.length){q.applied=applyContextCut(q.action,1);q.finishAt=performance.now()+220;if(!q.applied)toast('Esta folha não está mais disponível para corte.','',4);}
           else if((q.kind==='garden'||q.kind==='brood')&&q.removed===q.targets.length){q.applied=complete(q.action);q.finishAt=performance.now()+220;if(!q.applied)toast('Este cuidado não está mais disponível.','',4);}
           updateCleanProgress();
         }
@@ -263,5 +265,5 @@ const COLONY_CARE=(()=>{
     if(tip){colony.manualTips.push(tip[0]);colony.manualTipAt=colony.time+DAY*.75;toast(tip[1],'',7,null,tip[2]);saveSoon();}
     else colony.manualTipAt=colony.time+DAY*.25;
   }
-  return {action,open,record,tips,leafPile,colorBit,complete,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,cleanPointer,cleanMarker,isCleaning:()=>!!cleaning};
+  return {action,open,record,tips,leafPile,colorBit,complete,canCutGarden,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,cleanPointer,cleanMarker,isCleaning:()=>!!cleaning};
 })();
