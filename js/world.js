@@ -143,7 +143,16 @@ function fillCell(i) {
   return true;
 }
 // deposita uma porção de terra na superfície, perto da coluna x (forma o murundum)
-function depositSoil(x) {
+// Altura máxima do monte em cada coluna: perto do olheiro é mais alto e cai em curva,
+// formando um cone arredondado (sem topo reto).
+function moundCap(x) {
+  let d = 99; for (const e of world.entrances) d = Math.min(d, Math.abs(e - x));
+  if (d === 99) d = 0;
+  // topo arredondado (parábola suave) que encontra a encosta natural de 45°
+  const scar = typeof colony !== "undefined" && colony.moundScar > 0 ? Math.round(colony.moundScar * Math.max(0, 1 - d / 6)) : 0;
+  return MOUND_LIMIT + scar + (d <= 6 ? Math.floor(d * d * 0.12) : d - 2);
+}
+function depositSoil(x, depth = 0) {
   x = clamp(x | 0, 2, GW - 3);
   for (let step = 0; step < 10; step++) {
     const t = world.top[x];
@@ -155,7 +164,17 @@ function depositSoil(x) {
     if (!moved) break;
   }
   const t = world.top[x];
-  if (t - 1 < MOUND_LIMIT || holeNear(x)) return false;
+  if (holeNear(x)) return false;
+  if (t - 1 < moundCap(x)) {
+    // o topo chegou ao limite: a terra escorre para a encosta mais próxima
+    if (depth > 0) return false;
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    for (const s of [dir, -dir]) for (let k = 1; k < 16; k++) {
+      const nx = x + s * k; if (nx < 2 || nx > GW - 3) break;
+      if (!holeNear(nx) && world.top[nx] - 1 >= moundCap(nx)) return depositSoil(nx, depth + 1);
+    }
+    return false;
+  }
   const i = idx(x, t - 1);
   if (world.cell[i] !== AIR) return false;
   world.cell[i] = MOUND;
@@ -165,6 +184,24 @@ function depositSoil(x) {
   terrainHooks.mound && terrainHooks.mound(i);
   world.fieldsDirty = true;
   return true;
+}
+// Saves antigos: apara topos acima da curva e devolve a terra às encostas (sem perder terra).
+function reshapeMounds() {
+  let moved = 0;
+  for (let x = 2; x < GW - 2; x++) {
+    while (world.cell[idx(x, world.top[x])] === MOUND && world.top[x] < moundCap(x)) {
+      const i = idx(x, world.top[x]); world.cell[i] = AIR; world.top[x]++; moved++;
+    }
+  }
+  let lost = 0;
+  for (let k = 0; k < moved; k++) {
+    const e = world.entrances.length ? world.entrances[k % world.entrances.length] : GW >> 1;
+    let ok = false;
+    for (let r = 3; r < 40 && !ok; r++) for (const s of k % 2 ? [1, -1] : [-1, 1]) if (!ok && depositSoil(e + s * r, 0)) ok = true;
+    if (!ok) lost++;
+  }
+  return moved - lost;
+  return moved;
 }
 function holeNear(x) {
   for (let k = 0; k <= 0; k++) {

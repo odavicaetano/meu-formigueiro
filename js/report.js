@@ -28,7 +28,7 @@ const SEASON_IC = {
 };
 const seasonSvg = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SEASON_IC[id]}</svg>`;
 
-const DEATH_LABEL = { frio: 'Frio', velhice: 'Velhice', fome: 'Fome', 'pássaro': 'Pássaros', luta: 'Combate', correicao:'Formigas-correição', ataque:'Ataques inimigos', aranha: 'Aranhas', 'formiga-leão': 'Formiga-leão', alagamento: 'Alagamento (cria)', outras: 'Outras causas' };
+const DEATH_LABEL = { granizo: 'Granizo', frio: 'Frio', velhice: 'Velhice', fome: 'Fome', 'pássaro': 'Pássaros', luta: 'Combate', correicao:'Formigas-correição', ataque:'Ataques inimigos', aranha: 'Aranhas', 'formiga-leão': 'Formiga-leão', alagamento: 'Alagamento (cria)', outras: 'Outras causas' };
 
 function popChartSvg(hist) {
   const pts = hist.slice();

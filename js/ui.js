@@ -16,7 +16,7 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 
 // ---------- ícones ----------
 const ICON = {
-  inspect:'<circle class="f" cx="10.3" cy="10.3" r="6.6"/><circle cx="10.3" cy="10.3" r="6.6"/><path d="m15.1 15.1 5.4 5.4M8.4 8.6a2 2 0 1 1 2.8 1.8c-.6.3-.9.8-.9 1.4v.4"/><circle cx="10.3" cy="14.2" r=".35" fill="currentColor"/>',
+  inspect:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/>',
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
   dig: '<g transform="translate(1.3 1.2) scale(.9)" stroke-width="2.111"><path class="f" d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9z"/><path d="M5.1 12.8l6.1 6.1-3.4 2.1a2.4 2.4 0 0 1-2.9-.4l-1.5-1.5a2.4 2.4 0 0 1-.4-2.9zM8.15 15.85 18.6 5.4M16.1 2.9l5 5"/></g>',
   room: '<g transform="translate(2.5 2.5) scale(.04948)" stroke-width="34" stroke-linejoin="round" stroke-linecap="round" fill="currentColor" fill-opacity=".14"><path d="M264.45,151.93l-7.98-7.77-28.3-27.83L4.82,339.92l-2.61,5.15c-.9,1.77-1.14,3.63-2.21,5.25v11.97c3.02,10.67,11.03,18.74,21.75,21.71h12c3.11-1.69,8.44-2.84,11.91-6.3l222.34-221.66L264.45,151.93Z"/><path d="M330.36,117.21l-14.69,14.43-24.86,24.71c1.94-.05,2.15,1.27,3.24,2.44,21.95,23.55,43.1,47.51,62.62,72.72l23.27,30.03c1.04,1.36,3.56-.33,4.06-1.05v-8.23C378.16,203.16,359.73,157.72,330.36,117.21Z"/><path d="M123,1.74c-.74.65-.64,1.02-.17,1.99.57,1.19.61,1.69,2.08,2.79,36.12,27.03,70.47,55.85,103.59,86.63l28.35-28.06,10.42-10.44C225.77,24.05,177.9,5.06,126.09.52,124.82.41,123.78,1.06,123,1.74Z"/><path d="M336.54,99.01l-10.03-10-41.71-41.48c-3.47-3.45-8.71-1.68-11.59,1.2l-5.94,5.92-10.42,10.44-28.35,28.06c-1.31,1.3-2.39,3.16-4.08,4.36-4.4,3.14-5.44,8.54-2.07,13.04l5.82,5.78,28.3,27.83,7.98,7.77,3.55,4.11c2.2,2.55,4.4,5.09,7.32,7.13,1.88,1.31,6.44,1.53,8.1,0l7.39-6.82,24.86-24.71,14.69-14.43c1.4-1.38,2.77-3.64,4.65-5.1C339.38,108.68,340.51,102.97,336.54,99.01Z"/></g>',
@@ -95,7 +95,7 @@ const TOOLS = [
   { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
-  { id:'inspect',label:'Lupa',tip:'Observe animais, plantas, fungos, resíduos e câmaras sem interferir. Toque novamente para voltar ao modo normal.' },
+  { id:'inspect',label:'Que é isso?',tip:'Observe animais, plantas, fungos, resíduos e câmaras sem interferir. Toque novamente para voltar ao modo normal.' },
 ];
 
 // ---------- inicialização ----------
@@ -278,7 +278,9 @@ function loadGame(str) {
     for (let i = 0; i < ow * oh; i++) if (oi[i]) { const j = mapI(i); if (j >= 0 && j < NCELL && world.cell[j] === DUG) world.infect[j] = oi[i]; }
   }
   for (let x = 0; x < GW; x++) recalcTop(x);
-  ECO.load(data.eco, off, mapI);   // saves antigos não têm "eco": começa vazio, sem inventar nada
+  ECO.load(data.eco, off, mapI);
+  // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
+  { rebuildStats(); const hook = terrainHooks.mound; terrainHooks.mound = null; reshapeMounds(); terrainHooks.mound = hook; }   // saves antigos não têm "eco": começa vazio, sem inventar nada
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
   rebuildFields();
   if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras

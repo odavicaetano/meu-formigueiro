@@ -1066,7 +1066,7 @@ function forageAI(a, dt) {
     if(st==='carcShelter'){a.state='walk';a.wp=false;return;}
   }
   // Chuva, moscas ou frio extremo (noites de inverno): as cortadeiras sem carga esperam no ninho.
-  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > 0.75) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
+  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > 0.75 || colony.hailT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // Solta reservas quando o clima interrompe a expedição.
     if(st!=='start'&&st!=='out'){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.state='out';a.wp=false;}
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);

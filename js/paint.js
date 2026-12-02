@@ -549,3 +549,10 @@ function drawSoilGrain(g, V, sc) {
   }
   g.fill(); g.restore();
 }
+// terra arrancada do topo do monte (granizo): apaga a pintura daquela célula
+function moundErodeVisual(i) {
+  const sg = ART.sg; if (!sg) return;
+  sg.globalCompositeOperation = 'destination-out'; blobPath(sg, i, 1.15); sg.fillStyle = '#000'; sg.fill(); sg.globalCompositeOperation = 'source-over';
+  const below = i + GW; if (world.cell[below] === MOUND && typeof moundVisual === 'function') moundVisual(below, true);
+  markDirty(i, 18); ART.grassDirty = true;
+}

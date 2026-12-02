@@ -1435,6 +1435,7 @@ const ECO = (() => {
     { id: 'infeccao', tier: 'rare', threat: true, w: c => world.stats.gardenCells.length >= 8 && !colony.infectionOn ? 1 + (colony.moist > 85 ? 1 : 0) : 0, run: infect },
     { id: 'seca', tier: 'rare', w: c => !droughtActive() ? c.drought * 2 : 0, run: drought },
     { id: 'tempestade', tier: 'rare', threat: true, w: c => colony.rainLeft <= 0 ? c.storm * 2 : 0, run: storm },
+    { id: 'granizo', tier: 'rare', threat: true, w: c => colony.rainLeft <= 0 && c.winter < 0.4 ? c.storm * 1.4 + c.bloom * 0.35 : 0, run: hailStorm },
     { id: 'formigaleao', tier: 'rare', threat: true, w: c => pits.length < 1 && c.winter < 0.7 ? 1 : 0, run: spawnPit },
   ];
   const TIER_CD = { common: 0.25, occasional: 1, rare: 3 };
@@ -1679,7 +1680,9 @@ const ECO = (() => {
     for (const w of worms) if (w.marked > 0) w.marked -= dt;
     // tarefas e verificações periódicas
     choreT -= dt; if (choreT <= 0) { choreT = 1; assignChores(); }
-    rainTips(); winterCold(dt);
+    rainTips(); winterCold(dt); hailStep(dt);
+    // a cicatriz do granizo no topo do monte some aos poucos: as operárias reconstroem
+    if (colony.moundScar > 0) colony.moundScar = Math.max(0, colony.moundScar - dt / (DAY * 0.35));
     slowT -= dt;
     if (slowT <= 0) { slowT = 2; winterShed(); infectionStep(2); checkIsolated(); }
     // diretor de eventos
@@ -1753,6 +1756,69 @@ const ECO = (() => {
   }
   // ---------- frio do inverno: quem fica do lado de fora perde força ----------
   const HP_BASE = { min: 2, med: 2.5, sol: 7 };
+  // ---------- granizo: pedras de gelo derrubam folhas e plantas e lascam o topo do monte ----------
+  let hail = [];
+  function hailStorm() {
+    if (colony.rainLeft > 0 || (C && C.winter > 0.5)) return false;
+    colony.rainLeft = rr(40, 60); colony.stormPow = 1; colony.hailT = rr(18, 28); colony.hailHits = 0;
+    toast('<b>Granizo!</b>Pedras de gelo caem sobre o terreno: as cortadeiras se abrigam.', 'alert', 7);
+    log('uma chuva de granizo atingiu o terreno'); unlockFact('chuva');
+    return true;
+  }
+  function erodeMoundTop() {
+    // a coluna mais alta do monte perde o topo; a terra escorre pela encosta
+    let best = -1, bt = GH;
+    for (const e of world.entrances) for (let x = e - 12; x <= e + 12; x++) { if (x < 2 || x > GW - 3) continue; const t = world.top[x]; if (world.cell[idx(x, t)] === MOUND && t < bt) { bt = t; best = x; } }
+    if (best < 0) return false;
+    // lasca o pico e a coluna vizinha; a terra rola para o pé da encosta
+    for (const c of [best, best + (Math.random() < 0.5 ? -1 : 1)]) {
+      const t = world.top[c], i = idx(c, t); if (world.cell[i] !== MOUND) continue;
+      world.cell[i] = AIR; world.top[c]++; refreshWalkAround(i); world.fieldsDirty = true;
+      if (typeof moundErodeVisual === 'function') moundErodeVisual(i);
+      addFx('dust', c * CS + 4, t * CS);
+      const e = world.entrances.reduce((p, q) => Math.abs(q - c) < Math.abs(p - c) ? q : p, world.entrances[0] ?? c);
+      depositSoil(c + (c >= e ? 1 : -1) * Math.round(rr(9, 16)));
+    }
+    return true;
+  }
+  function hailStep(dt) {
+    if (!(colony.hailT > 0)) { if (hail.length) hail = hail.filter(h => (h.life -= dt) > 0); return; }
+    colony.hailT -= dt;
+    const V = typeof visibleRect === 'function' ? visibleRect() : null;
+    if (V && !S.lowFx) for (let k = 0; k < (dt * 70 | 0) + (Math.random() < (dt * 70) % 1 ? 1 : 0) && hail.length < 90; k++)
+      hail.push({ x: rr(V.x0, V.x1), y: V.y0 - 10, vx: rr(-12, 12), vy: rr(160, 230), r: rr(0.9, 2), life: 2.4, b: 0 });
+    for (const h of hail) {
+      h.life -= dt; h.vy += 400 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
+      const gy = groundAt(colOf(h.x)) - 1;
+      if (h.y >= gy && h.vy > 0) { h.y = gy; if (h.b < 2) { h.vy *= -0.32; h.vx *= 0.5; h.b++; } else { h.vy = 0; h.vx = 0; } }
+    }
+    hail = hail.filter(h => h.life > 0);
+    // danos a cada meio segundo, contidos
+    colony.hailTick = (colony.hailTick || 0) - dt;
+    if (colony.hailTick > 0) return;
+    colony.hailTick = 0.5;
+    const grown = plants.filter(p => p.grow > 0.4 && p.kind !== 'capim');
+    if (grown.length) { const p = pick(grown); let n = 0; for (const L of p.leaves) if (L.hp > 0.3 && Math.random() < 0.35 && n < 3) { L.hp = 0; L.regrow = rr(DAY * 0.3, DAY * 0.6); n++; } if (n) { const gx = p.x * CS + 4, gy = groundAt(p.x); for (let k = 0; k < n; k++) { const f = addFx('leaffall', gx + rr(-10, 10), gy - rr(25, 60)); f.gy = gy - 2; f.col = pick(LEAF_COLS); } } }
+    // no máximo uma planta derrubada por granizo; mudas jovens quebram mais fácil
+    if (!colony.hailToppled && plants.length > 4 && Math.random() < 0.06) {
+      const cand = plants.filter(p => p.kind !== 'capim').sort((a, b) => a.grow - b.grow);
+      const p = cand[Math.random() < 0.6 ? 0 : (Math.random() * cand.length) | 0];
+      if (p) { colony.hailToppled = 1; plants.splice(plants.indexOf(p), 1); const gx = p.x * CS + 4, gy = groundAt(p.x); addFx('poof', gx, gy - 2); piles.push({ x: clamp(p.x, 3, GW - 4), n: Math.min(8, 2 + (p.leaves.filter(L => L.hp > 0.2).length >> 1)) }); toast('O granizo derrubou uma planta. Replante com Plantar quando passar.', 'alert', 6); log('o granizo derrubou uma planta'); }
+    }
+    if (Math.random() < 0.6 && (colony.hailHits || 0) < 12 && erodeMoundTop()) { colony.hailHits = (colony.hailHits || 0) + 1; colony.moundScar = Math.min(4, (colony.moundScar || 0) + 0.4); }
+    for (const a of ants) if (!a.dead && a.caste !== 'queen' && !a.reserveHidden && onSurface(a) && Math.random() < 0.15) { a.hp -= 0.22 * (a.caste === 'sol' ? 0.5 : 1); a.lastAttackCause = 'granizo'; }
+    if (colony.hailT <= 0) { colony.hailToppled = 0; if (colony.hailHits) { log('o granizo lascou o topo do formigueiro'); toast('O granizo lascou o topo do formigueiro; a terra escorreu pelas encostas.', '', 6); } }
+  }
+  function drawHail(g, V) {
+    for (const h of hail) {
+      if (h.x < V.x0 || h.x > V.x1 || h.y < V.y0 - 20 || h.y > V.y1) continue;
+      g.globalAlpha = Math.min(1, h.life * 1.5);
+      g.fillStyle = 'rgba(120,140,160,.35)'; ellipse(g, h.x + 0.4, h.y + 0.5, h.r, h.r * 0.9); g.fill();
+      g.fillStyle = '#eef6fb'; ellipse(g, h.x, h.y, h.r, h.r * 0.9); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.9)'; ellipse(g, h.x - h.r * 0.3, h.y - h.r * 0.3, h.r * 0.35, h.r * 0.3); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
   function winterCold(dt) {
     const cold = clamp((22 - C.temp) / 7, 0, 1) * clamp((C.winter - 0.75) / 0.2, 0, 1);
     colony.coldOut = cold;
@@ -1829,6 +1895,7 @@ const ECO = (() => {
     for (const w of worms) if (w.x > V.x0 - 112 && w.x < V.x1 + 112 && w.y > V.y0 - 112 && w.y < V.y1 + 112) drawFocusedObject(g,w,layer=>drawWorm(layer,w));
   }
   function drawSurface(g, V, t) {
+    drawHail(g, V);
     for(const p of puddles){const x=p.x*CS+4,y=groundAt(p.x)-1;if(x<V.x0-30||x>V.x1+30)continue;g.save();g.globalAlpha*=Math.min(.65,p.life/15);g.fillStyle='#719caa';ellipse(g,x,y,19,2.8);g.fill();g.strokeStyle='#bcd8dc';g.lineWidth=.6;ellipse(g,x,y,13,1.4);g.stroke();g.restore();}
     for(const d of flyingDebris){if(d.x<V.x0-100||d.x>V.x1+100||d.y<V.y0-120||d.y>V.y1+120)continue;
       g.save();g.globalAlpha*=clamp(d.life/1.5,0,1);g.translate(d.x,d.y);g.rotate(d.a);
