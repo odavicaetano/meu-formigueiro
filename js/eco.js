@@ -1953,6 +1953,18 @@ const ECO = (() => {
     regrowFactor: () => { const w = (C || climate()).winter; return w > 0.6 ? 0.12 : 1; },
     leafToolMult: () => 1 + 1.3 * (C || climate()).winter,
     winterActive: () => (C || climate()).winter > 0.6,
+    // easter egg: tocar numa borboleta (fora da lupa) faz ela levantar voo, assustada
+    startleButterfly: (w, tol) => {
+      let hit = null, bd = Infinity;
+      for (const b of butterflies) { if (b.gone || b.state === 'emerge') continue; const d = Math.hypot(b.x - w.x, b.y - 4 - w.y); if (d < tol + 16 && d < bd) { bd = d; hit = b; } }
+      if (!hit) return false;
+      const dir = w.x < hit.x ? 1 : w.x > hit.x ? -1 : (Math.random() < 0.5 ? -1 : 1);
+      hit.state = 'fly'; hit.target = null; hit.land = false; hit.purpose = 'explore'; hit.laidHere = false; hit.perchAction = false;
+      hit.tx = clamp(hit.x + dir * rr(110, 190), CS * 2, WW - CS * 2); hit.ty = groundAt(colOf(hit.tx)) - rr(80, 130);
+      hit.tripT = 0; hit.vx = dir * 55; hit.vy = -70; hit.dir = dir; hit.activity = 'Assustada, voando para longe';
+      for (let k = 0; k < 3; k++) { const f = addFx('sparkle', hit.x + rr(-6, 6), hit.y + rr(-6, 4)); if (f) f.life = 0.6; }
+      return true;
+    },
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
   };
 })();

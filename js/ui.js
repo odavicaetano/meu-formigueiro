@@ -1263,6 +1263,7 @@ function tryHit(w, ptype) {
     return true;
   }
   if (ECO.hit(w, (ptype === 'touch' ? 20 : 12) / scale() + 4)) { saveSoon(); return true; }
+  if (ECO.startleButterfly(w, (ptype === 'touch' ? 22 : 12) / scale() + 2)) return true;
   return false;
 }
 // Quatro toques rápidos na mesma região: um chamado intencional, não um toque casual.
