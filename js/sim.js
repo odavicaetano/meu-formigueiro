@@ -1034,7 +1034,7 @@ function broodGrowthNotice(){
   else if(world.stats.gardenCells.length<ants.length*.4)msg='A população está crescendo. Amplie os jardins de fungos para sustentar mais formigas.';
   else if(n>=c.space*.82)msg='O berçário está ficando cheio. Amplie-o ou construa outro para acolher mais crias.';
   else if(f<Math.max(.6,ants.length*.012))msg='A reprodução precisa de alimento. Ofereça folhas e mantenha o jardim de fungos abastecido.';
-  else if(n>=c.care*.85||brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length>Math.max(3,n*.25))msg='As babás estão ocupadas. Aumente a prioridade do cuidado das crias na divisão de tarefas.';
+  else if(colony.weights.nurse<4&&(n>=c.care*.85||brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length>Math.max(3,n*.25)))msg='As babás estão ocupadas. Aumente a prioridade do cuidado das crias na divisão de tarefas.';
   if(msg){const needsCare=msg.includes('divisão de tarefas');toast(msg,'',6,null,needsCare?'tasks':null,null,needsCare?'nurse':null);colony.broodNoticeT=colony.time+DAY*.85;}
   else colony.broodNoticeT=colony.time+15;
 }
