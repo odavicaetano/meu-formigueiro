@@ -496,6 +496,17 @@ function render(dt) {
   for(const seed of colony.sprouts||[])if(seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
   for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
   ECO.drawSurface(ctx, V, t);
+  // Resíduos e corpos são leves e limitados; o mesmo desenho acompanha o transporte.
+  for(const o of trailDebris){
+    const carrier=o.claim?.phase==='carry'?o.claim.leader:null,x=carrier?carrier.x+Math.cos(carrier.h)*6:o.x,y=carrier?carrier.y-2:o.y;
+    if(x<V.x0||x>V.x1||y<V.y0||y>V.y1)continue;
+    ctx.save();ctx.strokeStyle='#805d37';ctx.lineWidth=1.2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-2,y+1);ctx.lineTo(x+3,y-1);ctx.stroke();ctx.restore();
+  }
+  for(const o of colonyBodies){
+    const carrier=o.claim?.phase==='carry'?o.claim.leader:null,x=carrier?carrier.x+Math.cos(carrier.h)*7:o.x,y=carrier?carrier.y-2:o.y;
+    if(x<V.x0-15||x>V.x1+15||y<V.y0-15||y>V.y1+15)continue;
+    ctx.save();ctx.globalAlpha=.72;drawAnt(ctx,x,y,carrier?carrier.h:o.h,o.s*.84,0,false,null,o.caste==='sol'?'soldier':'worker',0,{sleep:true});ctx.restore();
+  }
   // formigas
   for (const a of ants) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
@@ -508,6 +519,10 @@ function render(dt) {
       const climbing=['climb','down','cut'].includes(a.state),facing=Math.cos(a.h);
       const h=climbing?a.h:(facing<0?Math.PI:0)+Math.atan2(Math.sin(a.h)*.28,Math.abs(facing))*(facing<0?-1:1);
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),antVisualGait(a),antLegsActive(a),a.carry,type,t+a.id,{surfaceSide:climbing?a.surfaceSide:null,turnScale:climbing?1:Math.max(.28,Math.abs(facing)),headOffset:a.headOffset,leafCol:a.leafCol,chew:a.chew,sleep:!!(a.restVisit?.arrived||a.brain?.microRestUntil>colony.time)});
+    }else if(a.socialActivity&&!['body','debris'].includes(a.socialActivity.kind)){
+      ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
+      const h=Math.cos(a.h)<0?Math.PI:0;
+      drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),t*4,true,a.carry,type,t+a.id,{tap:true,chew:a.chew,headOffset:Math.sin(t*5)*.15,leafCol:a.leafCol});
     }else if(type==='queen'&&!antLegsActive(a)){
       // rainha parada: desenho vetorial com respiração lenta (uma só formiga, custo mínimo)
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
@@ -2361,14 +2376,14 @@ function showInspect(a) {
   const carry={seed:'Carregando uma semente',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
   const state=a.webTrap?'Presa na teia':sleeping?(a.reserveHidden?'Em repouso · reserva':'Dormindo'):a.guardReserve?'Indo descansar':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='post'?'Indo ao posto de vigia':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
-  const actionIcon=sleeping?'sleep':roleIcon;
+  const activity=socialLabel(a),actionIcon=sleeping?'sleep':activity&&['groom','mutual','birth','newborn'].includes(a.socialActivity?.kind)?'hygiene':roleIcon;
   const put=(key,value)=>{const node=el.querySelector('[data-i="'+key+'"]');if(node.textContent!==value)node.textContent=value;};
   put('name',String(a.name||cast));put('role',cast+(repro?(male?' · Macho alado':' · Fêmea alada'):royal?'':' · '+job.name));
   put('age',(a.age/DAY).toFixed(1).replace('.',',')+' dias de vida');const depth=depthCm(cy(a.ci));put('depth',depth?depth+' cm de profundidade':'Na superfície');
-  put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
-  put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(sleeping?'Dormindo':a.royalActivity||'Em repouso'):state);
+  put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a)+(jobExperience(a)>0?' · Experiência '+jobExperience(a)+'/100':''));
+  put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(sleeping?'Dormindo':a.royalActivity||'Em repouso'):activity||state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':carry||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':activity||carry||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
