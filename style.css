@@ -883,10 +883,10 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 .stats.fade-start { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22px); mask-image: linear-gradient(90deg, transparent, #000 22px); }
 .stats.fade-start.fade-end { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); }
 .stat.season b { font-size: 13.5px; letter-spacing: .01em; }
-.stat.season.s-primavera i { color: #a86a7a; }
-.stat.season.s-verao i { color: #b9862a; }
-.stat.season.s-outono i { color: #a8642e; }
-.stat.season.s-inverno i { color: #6c7f8f; }
+.stat.season.s-primavera i { color: #c06f8c; }
+.stat.season.s-verao i { color: #d39a1f; }
+.stat.season.s-outono i { color: #d0662a; }
+.stat.season.s-inverno i { color: #5f8fb4; }
 @media (max-width: 700px) { .stat.season b { font-size: 12.5px; } }
 /* celular deitado: mesma barra rolável em uma linha */
 @media (max-height: 520px) and (min-width: 701px) {

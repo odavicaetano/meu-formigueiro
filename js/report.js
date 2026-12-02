@@ -21,10 +21,10 @@ const REPORT_IC = {
 };
 const ric = k => `<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${REPORT_IC[k]}</svg>`;
 const SEASON_IC = {
-  primavera: '<circle cx="12" cy="11" r="2"/><path d="M12 9c-1.6-2.4-1-4.6 0-5.6 1 1 1.6 3.2 0 5.6ZM13.9 10.4c1.2-2.6 3.3-3.4 4.7-3-.1 1.4-1.8 3-4.7 3ZM13.2 12.8c2.7.6 3.8 2.6 3.6 4-1.4.3-3.3-.9-3.6-4ZM10.8 12.8c-.3 3.1-2.2 4.3-3.6 4-.2-1.4.9-3.4 3.6-4ZM10.1 10.4c-2.9 0-4.6-1.6-4.7-3 1.4-.4 3.5.4 4.7 3ZM12 13.2V21M12 18c1.6-1.6 3.4-1.8 4.6-1.2"/>',
-  verao: '<circle cx="12" cy="9.5" r="3.6"/><path d="M12 2.2v1.8M5.2 9.5H3.4M20.6 9.5h-1.8M6.9 4.4l1.3 1.3M17.1 4.4l-1.3 1.3M4 16.2c1.6-1.2 3.2-1.2 4.8 0s3.2 1.2 4.8 0 3.2-1.2 4.8 0M6 20c1.4-1 2.8-1 4.2 0s2.8 1 4.2 0"/>',
-  outono: '<path d="M12 21v-5M12 16c-5 0-8-3.5-8-8 3 0 5 1 6 3 0-3 1-5.5 2-7 1 1.5 2 4 2 7 1-2 3-3 6-3 0 4.5-3 8-8 8z"/>',
-  inverno: '<path d="M4 9h10.5a2.5 2.5 0 1 0-2.5-2.5M3 13h15a3 3 0 1 1-3 3M5 17h6"/>',
+  primavera: '<circle cx="12" cy="12" r="2.1"/><ellipse cx="12" cy="5.4" rx="2.3" ry="3.4" transform="rotate(0 12 5.4)"/><ellipse cx="18.28" cy="9.96" rx="2.3" ry="3.4" transform="rotate(72 18.28 9.96)"/><ellipse cx="15.88" cy="17.34" rx="2.3" ry="3.4" transform="rotate(144 15.88 17.34)"/><ellipse cx="8.12" cy="17.34" rx="2.3" ry="3.4" transform="rotate(216 8.12 17.34)"/><ellipse cx="5.72" cy="9.96" rx="2.3" ry="3.4" transform="rotate(288 5.72 9.96)"/>',
+  verao: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12H5M19 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M5.4 18.6l1.7-1.7M16.9 7.1l1.7-1.7"/>',
+  outono: '<path d="M12 2.8l1.5 3.6 2.7-1.2-.5 3.7 3.6-.9-1.4 3.3 2.7 1.5-3.7 1.6.7 2.6-3.6-.9L12 19.6l-1.9-3.9-3.6.9.7-2.6-3.7-1.6 2.7-1.5-1.4-3.3 3.6.9-.5-3.7 2.7 1.2Z"/><path d="M12 19.6v2"/>',
+  inverno: '<path d="M12 12L12 3.2M12 6.4L10.23 4.63M12 6.4L13.77 4.63M12 12L19.62 7.6M16.85 9.2L17.5 6.79M16.85 9.2L19.26 9.85M12 12L19.62 16.4M16.85 14.8L19.26 14.15M16.85 14.8L17.5 17.21M12 12L12 20.8M12 17.6L13.77 19.37M12 17.6L10.23 19.37M12 12L4.38 16.4M7.15 14.8L6.5 17.21M7.15 14.8L4.74 14.15M12 12L4.38 7.6M7.15 9.2L4.74 9.85M7.15 9.2L6.5 6.79"/>',
 };
 const seasonSvg = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SEASON_IC[id]}</svg>`;
 

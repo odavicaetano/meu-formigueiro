@@ -44,7 +44,7 @@ const ICON = {
 const STAT_ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
-  ant: '<ellipse cx="5.4" cy="13.4" rx="3.1" ry="2.5" transform="rotate(-10 5.4 13.4)"/><ellipse cx="11" cy="12.7" rx="1.9" ry="1.3"/><circle cx="16.3" cy="11.6" r="2.1"/><path d="M10 13.9 8.2 18M11.2 14l.2 4.2M12.3 13.6l2.6 3.6M17.4 9.7l.9-3.1 2.8.9M18.4 12.4l2 .6"/>',
+  ant: '<g fill="currentColor" stroke="none"><ellipse cx="5.3" cy="13.6" rx="3.3" ry="2.5" transform="rotate(-12 5.3 13.6)"/><circle cx="9.1" cy="12.6" r="1"/><ellipse cx="12" cy="12.1" rx="2" ry="1.4" transform="rotate(-10 12 12.1)"/><ellipse cx="16.8" cy="11.3" rx="2.2" ry="1.9"/></g><path stroke-width="1.3" d="M11 13.3 8.6 17.6M12.1 13.4l.4 4.4M13.2 13l2.9 3.9M17.6 9.6l.6-3.4 2.9 1M18.8 12.6l2.2.9"/>',
   fungus: '<path d="M3.5 13.5a8.5 6 0 0 1 17 0z"/><path d="M9.5 13.5v5.5h5v-5.5M8 10.5h.01M12.5 8.5h.01M16 10.5h.01"/>',
   leaf: '<path d="M19.5 4.5C9.5 3.5 4 8.5 5.8 15c1.8 6.3 13 4.5 13.7-10.5z"/><path d="M4 20l4.5-4.5M8.5 15.5c3.2-3.2 6.2-6.4 8.5-8.8"/>',
   drop: '<path d="M12 3.5c-3 4.8-6.5 8.4-6.5 12a6.5 6.5 0 0 0 13 0c0-3.6-3.5-7.2-6.5-12z"/>',
@@ -1976,6 +1976,7 @@ function setGoalPanel(mode) {
   if (mode === 'auto') goalPanelTimer = setTimeout(() => { if(goalPanelMode==='auto') setGoalPanel('closed'); }, 7000);
 }
 function previewGoals() {
+  if(performance.now() < (S.goalQuietUntil || 0)) return;
   if(S.mode==='play' && goalPanelMode!=='manual' && $('quickMenu').hidden && $('modal').hidden) setGoalPanel('auto');
 }
 document.addEventListener('pointerdown', e => {
@@ -2846,7 +2847,8 @@ function enterPlay() {
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
   selectTool('hand'); refreshAccountBtn(); closeQuickMenu();
   resetEventMarkers();S.invalidToolTap = null; updateToolCharges();
-  setGoalPanel('closed'); updateGoals(); previewGoals();
+  // Ao abrir o jogo os objetivos ficam fechados; só aparecem sozinhos quando um é concluído jogando.
+  S.goalQuietUntil = performance.now() + 4000; setGoalPanel('closed'); updateGoals();
 }
 function startColony(kind) {
   ensureGameArt();
