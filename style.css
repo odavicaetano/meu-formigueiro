@@ -1554,7 +1554,9 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 
 /* Divisão de tarefas: prioridade, população e ação recomendada no mesmo cartão. */
 #btnTasks{position:relative;overflow:visible}
-#btnTasks.task-alert::after{content:'';position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#b94e38;border:1.5px solid #f8f0dc;box-shadow:0 1px 3px #68382855;pointer-events:none}
+#btnTasks.task-alert::after{content:'';position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#668745;border:1.5px solid #f8f0dc;box-shadow:0 0 0 0 rgba(102,135,69,.28);pointer-events:none;animation:taskLivePulse 2.6s ease-out infinite}
+@keyframes taskLivePulse{0%,100%{box-shadow:0 0 0 0 rgba(102,135,69,0)}20%{box-shadow:0 0 0 0 rgba(102,135,69,.28)}75%{box-shadow:0 0 0 5px rgba(102,135,69,0)}}
+@media(prefers-reduced-motion:reduce){#btnTasks.task-alert::after{animation:none}}
 #sheet .task-panel{display:grid;gap:10px}
 #sheet .task-heading{display:flex;align-items:center;gap:11px;padding-right:24px}
 #sheet .task-heading h2{margin:0;font-size:clamp(20px,5.3vw,27px);line-height:1.15}
