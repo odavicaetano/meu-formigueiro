@@ -1277,7 +1277,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='fruta'?'fruit':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.cargoAmount=a.pile.fragmented?.8:2.4; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='fruta'?'fruit':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -1301,7 +1301,7 @@ function forageAI(a, dt) {
     if (Math.random() < dt * 3) sfx('cut');
     if (a.t <= 0) {
       const c = a.carc;
-      if (c && c.amount > 0 && carcasses.includes(c)) { a.morselPart=carcassNextPiece(c);a.leafCol=carcassCargoColor(c);c.amount--; a.carry = 'morsel'; }
+      if (c && c.amount > 0 && carcasses.includes(c)) { a.cargoAmount=2.4;a.morselPart=carcassNextPiece(c);a.leafCol=carcassCargoColor(c);c.amount--; a.carry = 'morsel'; }
       dropCarc(a); a.state = a.carry ? 'home' : 'out';
     }
   } else if (st === 'cut') {
@@ -1309,7 +1309,7 @@ function forageAI(a, dt) {
     if (Math.random() < dt * 4) sfx('cut');
     if (a.t <= 0) {
       const L = a.leaf;
-      if (L && L.hp > 0.05) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = plantLeafDisplayColor(L); }
+      if (L && L.hp > 0.05) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.cargoAmount=2.4;a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = plantLeafDisplayColor(L); }
       a.state = 'down';
     }
   } else if (st === 'home') {
@@ -1566,12 +1566,17 @@ function depositLeafCulture(ci,fromStock=false,carrier=null){
   const q=colony.leafCulture;
   const kind=carrier?.carry||'leaf',col=carrier?.leafCol||'#6f9a3c',size=carrier?antDrawScale(carrier,'worker'):1.15;
   if(!Array.isArray(colony.leafStockArt))colony.leafStockArt=[];
-  let art=[col,size,kind,Math.random(),carrier?.morselPart||null];
+  let art=[col,size,kind,Math.random(),carrier?.morselPart||null,carrier?.cargoAmount===.8?.8:2.4];
+  if(carrier)carrier.cargoAmount=null;
   if(!Number.isInteger(ci)||world.room[ci]!==ROOM_GARDEN||world.cell[ci]!==DUG||q.length>=64){
-    if(!fromStock){colony.leaves++;if(colony.leafStockArt.length<128)colony.leafStockArt.push(art);}return false;
+    if(!fromStock){
+      if(colony.leafStockArt.length<128){colony.leaves++;colony.leafStockArt.push(art);}
+      else if(art[5]===.8){colony.fragmentReserve=(colony.fragmentReserve||0)+1;if(colony.fragmentReserve>=3){colony.fragmentReserve-=3;colony.leaves++;}}
+      else colony.leaves++;
+    }return false;
   }
   if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;art=colony.leafStockArt.shift()||art;}
-  q.push([colony.time+rr(45,65),2.4,ci,0,...art]);return true;
+  q.push([colony.time+rr(45,65),art[5]===.8?.8:2.4,ci,0,...art.slice(0,5),0,0]);return true;
 }
 function processLeafCulture(ci,amount){
   const q=colony.leafCulture||[];
