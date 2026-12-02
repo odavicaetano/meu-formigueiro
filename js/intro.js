@@ -86,7 +86,6 @@ function setTitleStage(st) {
   const m = $('menu');
   m.classList.toggle('stage-wander', st === 'wander');
   m.classList.toggle('stage-ready', st === 'ready');
-  const skip=$('skipIntro');if(skip)skip.hidden=st!=='form';
   if(st!=='ready')$('mainMenu').inert=true;
 }
 function titleForm(fromEdges = false) {
