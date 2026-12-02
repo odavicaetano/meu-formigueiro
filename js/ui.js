@@ -1131,7 +1131,8 @@ canvas.addEventListener('pointerdown', e => {
   if (pointers.size === 2) { resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
   const w = toWorld(e.clientX, e.clientY);
   if(S.tool==='inspect')return;
-  if(S.tool==='hand'&&antHitAt(w,true))return;
+  // Mover só executa ações ao soltar um toque, não ao começar a arrastar.
+  if(S.tool==='hand')return;
   const resource=e.button===0?resourceAt(w,e.pointerType):null;
   if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
@@ -1177,10 +1178,18 @@ function endPointer(e) {
     const w = toWorld(e.clientX, e.clientY);
     if(S.tool==='inspect'){onTap(w);return;}
     if(S.tool==='hand'&&antHitAt(w,true)){onTap(w);return;}
-    // O pássaro pode entrar na área entre pressionar e soltar.
+    // Primeiro seres e objetos interativos; a coleta não engole cliques.
+    if(S.tool==='hand'){
+      const plant=ECO.plantAt(w,clamp((e.pointerType==='touch'?11:7)/Math.max(.2,scale()),3,10),true);
+      // Ameaças diretamente sob o toque mantêm prioridade, não as de longe.
+      if(plant&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,2)?.kind?.match(/^(spider|grilo|gafanhoto|worm|pit|swarm|branch)$/)){
+        resetHandTaps();hideInspect();openPlantEcology(plant);return;
+      }
+    }
+    if(tryHit(w,e.pointerType)){resetHandTaps();return;}
     const item=p.resource||(S.tool==='hand'?resourceAt(w,e.pointerType):null);
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
-    if (!tryHit(w, e.pointerType)) onTap(w);else resetHandTaps();
+    onTap(w);
   }
 }
 canvas.addEventListener('pointerup', endPointer);
