@@ -45,7 +45,7 @@ const STAT_ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
   ant: '<g fill="currentColor" stroke="none"><ellipse cx="5.4" cy="13.3" rx="3.7" ry="2.9" transform="rotate(-14 5.4 13.3)"/><circle cx="9.4" cy="12.7" r="1"/><path d="M10.3 12.9c0-1.7 1.3-2.6 2.9-2.4 1.3.1 1.9 1 1.7 2-.2 1-1.4 1.4-2.8 1.3-1-.1-1.8-.3-1.8-.9Z"/><path d="M14.2 11.3c.7-.4 1.4-.5 1.9-.4l.2 1.7c-.6.1-1.4.2-2.1 0Z"/><path d="M8.6 12.4c.5-.3 1.3-.4 1.9-.1v.9c-.6.2-1.4.2-1.9-.1Z"/><ellipse cx="17.5" cy="11.2" rx="2.5" ry="2.15" transform="rotate(-12 17.5 11.2)"/><path d="M19.6 12.2q1.3.1 1.8.8-1 .2-1.9-.3Z"/></g><g fill="#fff" fill-opacity=".3" stroke="none"><ellipse cx="4.4" cy="12" rx="1.6" ry=".7" transform="rotate(-14 4.4 12)"/><ellipse cx="16.9" cy="10.2" rx=".9" ry=".45"/></g><g stroke-linecap="round" stroke-linejoin="round"><path stroke-width="1.45" d="M14.1 13.2 15.9 15.3M12.8 13.6 12.9 15.9M11.4 13.4 9.7 15.4"/><path stroke-width="1" d="M15.9 15.3 17.4 18.5M12.9 15.9 14.1 18.7M9.7 15.4 8 18.4"/><path stroke-width=".7" d="M17.7 9.3 18.6 6.3 21.3 5.4"/></g>',
-  fungus: '<path d="M3.5 13.5a8.5 6 0 0 1 17 0z"/><path d="M9.5 13.5v5.5h5v-5.5M8 10.5h.01M12.5 8.5h.01M16 10.5h.01"/>',
+  fungus: '<path d="M3.5 13.5a8.5 6 0 0 1 17 0z"/><path d="M9.5 13.5v4.5q0 1 1 1h3q1 0 1-1v-4.5M8 10.5h.01M12.5 8.5h.01M16 10.5h.01"/>',
   leaf: '<path d="M19.5 4.5C9.5 3.5 4 8.5 5.8 15c1.8 6.3 13 4.5 13.7-10.5z"/><path d="M4 20l4.5-4.5M8.5 15.5c3.2-3.2 6.2-6.4 8.5-8.8"/>',
   drop: '<path d="M12 3.5c-3 4.8-6.5 8.4-6.5 12a6.5 6.5 0 0 0 13 0c0-3.6-3.5-7.2-6.5-12z"/>',
   egg: '<path d="M12 3.5c3.6 0 6.5 5.4 6.5 9.6a6.5 6.5 0 0 1-13 0C5.5 8.9 8.4 3.5 12 3.5z"/>',
@@ -1692,7 +1692,7 @@ function fillSafely(cells,wx,wy){
 const ROOM_MENU_ICONS={
   0:'<path d="M3 7h18M3 12h18M3 17h18M7 5v2m9 5v2m-6 3v2"/><path d="M7 10h.01M17 15h.01"/>',
   1:'<path d="m3 6 4.5 4L12 3l4.5 7L21 6l-2 12H5z"/><path d="M5 21h14"/>',
-  2:'<path d="M3 13a9 9 0 0 1 18 0H3zM10 13v6h4v-6"/><path d="M7 9h.1M12 6h.1M17 10h.1"/>',
+  2:'<path d="M3 13a9 9 0 0 1 18 0H3zM10 13v5q0 1 1 1h2q1 0 1-1v-5"/><path d="M7 9h.1M12 6h.1M17 10h.1"/>',
   3:'<ellipse cx="8" cy="12.5" rx="4" ry="6" transform="rotate(-18 8 12.5)"/><ellipse cx="17" cy="14" rx="3.5" ry="5" transform="rotate(20 17 14)"/>',
   4:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'
 };
