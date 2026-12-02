@@ -16,7 +16,7 @@ const COLONY_CARE=(()=>{
     }
     if(['junk','room'].includes(o.kind)&&cell(o.i)&&world.room[o.i]!==ROOM_TRASH&&world.water[o.i]<.3&&(world.junk[o.i]>0||colony.waste>=1)&&trash(o.i)!==undefined)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
     if(['leaf','fungus'].includes(o.kind)){
-      const b=o.kind==='leaf'?o.ref:(colony.leafCulture||[]).find(b=>b[2]===o.i&&validBatch(b));
+      const b=o.kind==='leaf'?o.ref:(colony.leafCulture||[]).find(b=>b[2]===o.i&&validBatch(b))||(colony.leafCulture||[]).find(b=>validBatch(b)&&cell(o.i)&&world.chamberAt[o.i]>=0&&world.chamberAt[b[2]]===world.chamberAt[o.i]);
       if(validBatch(b))return {kind:'garden',label:'Preparar substrato',ref:b,i:b[2]};
     }return null;
   }
@@ -56,8 +56,8 @@ const COLONY_CARE=(()=>{
     if(S.mode!=='play'||!$('modal').hidden)return;
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     const [title,desc,note]={
-      brood:['Pequena babá','Deslize suavemente sobre as partículas para cuidar da cria.','Até 2 segundos de auxílio, sem pular etapas.'],
-      clean:['Faxina subterrânea','Arraste os resíduos até o círculo claro à direita.','Uma unidade real de resíduo será levada à lixeira.'],
+      brood:['Pequena babá','Deslize suavemente sobre as partículas para cuidar da cria.','Até 2 segundos de auxílio, sem pular etapas. Nas larvas, o cuidado usa alimento do jardim quando necessário.'],
+      clean:['Faxina subterrânea','Arraste os resíduos até o círculo claro à direita.','Uma unidade de resíduo pendente será encaminhada à lixeira, se houver espaço.'],
       garden:['Pequena jardineira','Passe sobre os fragmentos para preparar o substrato.','Ajuda a preparar o lote real, sem criar alimento extra.']
     }[a.kind];
     openModal('<h2>'+title+'</h2><p class="small-note">'+desc+'</p><canvas class="care-stage" id="careStage" width="480" height="280" tabindex="0" aria-label="'+desc+'"></canvas><div class="care-foot"><span id="careStatus" role="status">0 de 8 cuidados</span><button id="careDone" class="primary" disabled>Concluir</button></div><p class="small-note">'+note+' Totalmente opcional.</p>',()=>{
