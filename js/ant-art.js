@@ -217,7 +217,7 @@ function drawCargo(g, carry, x, y, t, opts) {
   if (carry === 'leaf' || carry === 'petal') {
     const sway = Math.sin(t * 3) * 0.06;
     g.rotate(-1.45 + sway);
-    const col = carry === 'petal' ? '#e98aa0' : (opts && opts.leafCol) || '#6f9a3c';
+    const col = opts?.leafCol || (carry === 'petal' ? '#e98aa0' : '#6f9a3c');
     drawLeafFragment(g,col);
   } else if (carry === 'seed') {
     g.rotate(-.35+Math.sin(t*3)*.045);
@@ -381,6 +381,12 @@ function seasonalLeafColor(col,seed=0){
   if(!q||!/^#[0-9a-f]{6}$/i.test(col))return col;
   const from=parseInt(col.slice(1),16),to=parseInt(target.slice(1),16);
   return '#'+[16,8,0].map(s=>Math.round(lerp((from>>s)&255,(to>>s)&255,q)).toString(16).padStart(2,'0')).join('');
+}
+function plantLeafDisplayColor(L){
+  const col=L.petal?L.col:seasonalLeafColor(L.col,L.x*13+L.y*7);
+  const tint=Math.min(1,ECO_VIS.autumn*.8+ECO_VIS.winter*.35+(ECO_VIS.dry>.6?.1:0));
+  const hv=hash1(L.x*13+L.y*7);
+  return tint>.04?mixHex(col,hv>.5?'#cc9234':'#a8964a',hv>.5?tint*(.25+hv*.45):tint*.35):col;
 }
 function drawPlant(g, p, t, wind) {
   const b = plantBase(p), s = p.grow;
