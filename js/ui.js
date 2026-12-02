@@ -723,7 +723,7 @@ function plantSwayDX(p,y){
   return -sw*(y-b.y)/80;
 }
 function plantSignature(p){
-  let s=(p.grow*60|0)*7+((p.wetT||0)>0?3:0)+((p.bloomT||0)>0?5:0)+(ECO_VIS.tintKey|0)*11+(ECO_VIS.bloom>.3?13:0)+(p.flowers?.length||0)*17+p.leaves.length*19;
+  let s=(p.grow*60|0)*7+((p.wetT||0)>0?3:0)+((p.bloomT||0)>0?5:0)+(ECO_VIS.tintKey|0)*11+(ECO_VIS.bloom>.3?13:0)+(ECO_VIS.winter>.6?29:0)+(ECO_VIS.autumn>.45?37:0)+(p.flowers?.length||0)*17+p.leaves.length*19;
   for(const L of p.leaves)s=(s*31+(L.hp*8|0)+(L.petal?1:0))|0;
   return s;
 }
@@ -774,7 +774,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
   if(item.eventCell!=null){const i=item.eventCell;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
   if(item.kind==='worm'&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
   const found=list.find(m=>m.item===item);if(found)return found;
-  if(item.restVisit?.arrived&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
+  if(antSleeping(item)&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};
   if(birds.includes(item)&&!item.gone&&item.state!=='leave')return {item,x:item.x,y:item.y-10*birdDrawScale(item),icon:'bird'};
   if(plants.includes(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-20,icon:'leaf'};
@@ -935,7 +935,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
 function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
   const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
   const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8; if (sleeping) f = 8;
-  const spr = antSprite(type, f, a.carry, a.carry === 'leaf' || a.carry === 'morsel' ? a.leafCol : null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
+  const spr = antSprite(type, f, a.carry, a.carry==='leaf'?seasonalLeafColor(a.leafCol||'#6f9a3c',a.id):a.carry==='morsel'?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
