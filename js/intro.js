@@ -115,8 +115,8 @@ function titleSnap() {
 }
 function titleTap(x, y) {
   if (title.stage === 'ready') { if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
-  if (title.stage === 'form') { return; }
-  if (title.stage === 'wander') { audioInit(); titleForm(); }
+  if (title.stage === 'form') { titleSnap();setTitleStage('ready');title.readyT=0;title.menuShown=true;MENU.show();return; }
+  if (title.stage === 'wander') { audioInit(); titleForm();titleSnap();setTitleStage('ready');title.readyT=0;title.menuShown=true;MENU.show(); }
 }
 // Pequeno susto local; os destinos originais do título (tx, ty) nunca mudam.
 function titleScatter(x,y) {
@@ -182,7 +182,7 @@ function titleResize() {
   if (title.lastW === SW && title.lastH === SH) return;
   title.lastW = SW; title.lastH = SH;
   if (title.stage === 'wander') { titleLayout(); const pts = titleTargets(); fitAntCount(Math.max(pts.length, 200), false); }
-  else titleForm(false);
+  else {const ready=title.stage==='ready';titleForm(false);if(ready){titleSnap();setTitleStage('ready');title.menuShown=true;}}
 }
 
 function updateTitle(dt) {
