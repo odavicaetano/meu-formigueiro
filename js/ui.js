@@ -1082,6 +1082,7 @@ function gardenSubstrateLayout(){
 function drawRoomStuff(t,V) {
   // Substrato verde visível sobre o fungo, no ponto real de entrega.
   const drawSubstrate=({i,seed,amount,ready,art,kind:entryKind,ref})=>{
+    if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.lensSource()===ref)return;
     if(!Number.isInteger(i)||world.room[i]!==ROOM_GARDEN||world.cell[i]!==DUG)return;
     const kind=art?.[2]||'leaf';
     const {x,y}=substratePosition(i,seed);
@@ -1137,7 +1138,8 @@ function drawTrail(V) {
 }
 function drawPile(p,g=ctx) {
   const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
-  for (let k = 0; k < p.n; k++) {
+  const count=p.n-(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.lensSource()===p?1:0);
+  for (let k = 0; k < count; k++) {
     g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
     if(p.kind==='semente'){g.fillStyle='#875b36';ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle='#bb9463';ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
     if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
