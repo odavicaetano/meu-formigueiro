@@ -10,7 +10,7 @@ const PASTIMES=(()=>{
   };
   const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
   let root,stage,g,base,mask,layer,mode='',open=false,previousPause=false,previousFocus=null,raf=0,last=0,elapsed=0,down=false,pointer=null,prev=null,keyboard=false,ant={x:240,y:150,h:0},particles=[],pieces=[],treasures=[],count=0,soundAt=0,variant=0;
-  let source=null,initialArea=0,detachedArea=0;
+  let source=null,initialArea=0,detachedArea=0,detachAt=0;
   const config={
     leaf:{title:'Cortadeira',desc:'Deslize sobre a folha para recortar. Ligue dois pontos da borda ou feche um contorno para soltar um pedaço.',button:'Nova folha',unit:'fragmentos'},
     dig:{title:'Pequena escavadora',desc:'Deslize para escavar a terra e descobrir pequenas sementes, raízes e pedras escondidas.',button:'Novo terreno',unit:'descobertas'}
@@ -72,10 +72,11 @@ const PASTIMES=(()=>{
     const q=mask.getContext('2d',{willReadFrequently:true}),radius=mode==='leaf'?2.4:12;
     if(Math.hypot(b.x-a.x,b.y-a.y)>.1)ant.h=Math.atan2(b.y-a.y,b.x-a.x);
     ant.x=b.x;ant.y=b.y;
+    const over=mode!=='leaf'||q.getImageData(clamp(Math.floor(b.x),0,W-1),clamp(Math.floor(b.y),0,H-1),1,1).data[3]>60;
     q.save();q.globalCompositeOperation='destination-out';q.lineCap='round';q.lineJoin='round';q.lineWidth=radius*2;q.beginPath();q.moveTo(a.x,a.y);q.lineTo(b.x,b.y);q.stroke();q.beginPath();q.arc(b.x,b.y,radius,0,TAU);q.fill();q.restore();
     if(mode==='dig'){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const o of treasures){const t=len?clamp(((o.x-a.x)*dx+(o.y-a.y)*dy)/len,0,1):0;if(!o.found&&Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<radius){o.found=true;count++;updateCount();}}}
-    if(!reduce()&&particles.length<100)for(let i=0;i<3;i++)particles.push({x:b.x,y:b.y,vx:rr(-20,20),vy:rr(-35,-8),life:rr(.3,.7),s:rr(.7,2.2)});
-    const now=performance.now();if(now-soundAt>120){sfx(mode==='leaf'?'cut':'dig');soundAt=now;}
+    if(over&&!reduce()&&particles.length<100)for(let i=0;i<3;i++)particles.push({x:b.x,y:b.y,vx:rr(-20,20),vy:rr(-35,-8),life:rr(.3,.7),s:rr(.7,2.2)});
+    const now=performance.now();if(over&&now-soundAt>85){sfx(mode==='leaf'?'careCrumb':'dig');soundAt=now;}if(mode==='leaf'&&now-detachAt>180){detachAt=now;detach();}
   }
   // Identifica componentes realmente separados da folha; somente os fragmentos soltos caem.
   function components(data,w,h){
@@ -89,10 +90,12 @@ const PASTIMES=(()=>{
     if(!mask||mode!=='leaf')return;const q=mask.getContext('2d'),img=q.getImageData(0,0,W,H),d=img.data,{labels,sizes}=components(d,W,H);
     let main=0;for(let i=1;i<sizes.length;i++)if(sizes[i]>sizes[main])main=i;
     const selected=new Set(sizes.map((v,i)=>i!==main&&v>=18?i:0).filter(Boolean));if(!selected.size)return;
-    const fragment=canvas(),fq=fragment.getContext('2d'),fi=fq.createImageData(W,H);
-    for(let i=0;i<labels.length;i++)if(selected.has(labels[i])){fi.data[i*4+3]=255;d[i*4+3]=0;}
-    fq.putImageData(fi,0,0);fq.globalCompositeOperation='source-in';fq.drawImage(base,0,0);fq.globalCompositeOperation='source-over';q.putImageData(img,0,0);
-    if(!reduce())pieces.push({cv:fragment,t:0,dx:rr(-18,18)});if(pieces.length>6)pieces.shift();
+    const fragments=new Map();for(const id of selected)fragments.set(id,{x0:W,y0:H,x1:0,y1:0});
+    for(let i=0;i<labels.length;i++){const r=fragments.get(labels[i]);if(!r)continue;const x=i%W,y=Math.floor(i/W);r.x0=Math.min(r.x0,x);r.y0=Math.min(r.y0,y);r.x1=Math.max(r.x1,x);r.y1=Math.max(r.y1,y);}
+    for(const [id,r] of fragments){const w=r.x1-r.x0+1,h=r.y1-r.y0+1,cv=makeCanvas(w,h),fq=cv.getContext('2d'),fi=fq.createImageData(w,h);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(r.y0+y)*W+r.x0+x;if(labels[i]===id){fi.data[(y*w+x)*4+3]=255;d[i*4+3]=0;}}
+      if(!reduce()){fq.putImageData(fi,0,0);fq.globalCompositeOperation='source-in';fq.drawImage(base,-r.x0,-r.y0);fq.globalCompositeOperation='source-over';pieces.push({cv,t:0,x:r.x0+w/2,y:r.y0+h/2,dx:rr(-30,30),spin:rr(-1.2,1.2)});}
+    }q.putImageData(img,0,0);while(pieces.length>8)pieces.shift();sfx('careDrop');
     count+=selected.size;for(const i of selected)detachedArea+=sizes[i];updateCount();
   }
   function cutYield(hp,fraction){
@@ -128,7 +131,7 @@ const PASTIMES=(()=>{
     if(mode==='dig')for(const o of treasures)drawTreasure(o);
     const l=layer.getContext('2d');l.globalCompositeOperation='source-over';l.clearRect(0,0,W,H);l.drawImage(base,0,0);l.globalCompositeOperation='destination-in';l.drawImage(mask,0,0);l.globalCompositeOperation='source-over';
     g.drawImage(layer,0,0);
-    for(const p of pieces){p.t+=dt;g.save();g.globalAlpha=Math.max(0,1-p.t/1.5);g.drawImage(p.cv,p.dx*p.t,30*p.t+100*p.t*p.t);g.restore();}pieces=pieces.filter(p=>p.t<1.5);
+    for(const p of pieces){p.t+=dt;g.save();g.globalAlpha=Math.max(0,1-p.t/1.5);g.translate(p.x+p.dx*p.t,p.y+24*p.t+85*p.t*p.t);g.rotate(p.spin*p.t);g.drawImage(p.cv,-p.cv.width/2,-p.cv.height/2);g.restore();}pieces=pieces.filter(p=>p.t<1.5);
     for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*65;g.save();g.globalAlpha=Math.max(0,p.life);g.fillStyle=mode==='leaf'?(source?.color||'#718a49'):'#c2976a';ellipse(g,p.x,p.y,p.s,p.s*.7);g.fill();g.restore();}particles=particles.filter(p=>p.life>0);
     drawAnt(g,ant.x,ant.y,ant.h,2.05,elapsed*9,down&&!reduce(),null,'worker',reduce()?0:elapsed,{tap:down,chew:down});
     if(down){g.save();g.strokeStyle='rgba(255,232,164,.85)';g.lineWidth=1.25;g.setLineDash([3,3]);g.beginPath();g.arc(ant.x,ant.y,mode==='leaf'?9:12,0,TAU);g.stroke();g.restore();}
