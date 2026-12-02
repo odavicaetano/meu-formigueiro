@@ -280,6 +280,9 @@ function composite(rect) {
   g.globalCompositeOperation = 'source-over';
   g.clearRect(x0, y0, w, h);
   g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
+  // Limita a textura escura à geometria real: não deixa a borda arredondada vazar no céu.
+  g.globalCompositeOperation='destination-out';
+  for(let x=Math.max(0,Math.floor(x0/CS));x<Math.min(GW,Math.ceil(x1/CS));x++){const top=world.top[x]*CS;if(top>y0)g.fillRect(x*CS,y0,CS,Math.min(y1,top)-y0);}
   g.globalCompositeOperation = 'source-in';
   if (!ART.interPat) ART.interPat = g.createPattern(ART.inter, 'repeat');
   g.fillStyle = ART.interPat; g.fillRect(x0, y0, w, h);
@@ -346,12 +349,12 @@ function paintGrass() {
         const col = layer ? (isDry ? dryF : front)[(h * 3) | 0] : (isDry ? dryB : back)[(h * 2) | 0];
         grassBlade(g, px, gy, len, bend, (layer ? 0.75 : 0.6) + h * 0.5, col, isDry ? dryT[k % 2] : tips[k % 3]);
       }
-      if (layer && hash1(x * 53) > 0.9) { // trevinho
+      if (layer && winterV<=.6 && hash1(x * 53) > 0.9) { // trevinho
         const px = x * CS + 3, py = groundSmooth(px) - oy - 1;
         g.strokeStyle = '#4f7030'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px + 0.5, py - 2); g.stroke();
         g.fillStyle = isDryCol(dry, x) ? '#9a9250' : '#6a9a3e'; for (let q = 0; q < 3; q++) { ellipse(g, px + 0.5 + Math.cos(q * 2.09 - 1.57) * 1.5, py - 2 + Math.sin(q * 2.09 - 1.57) * 1.5, 1.4, 1.1, q * 2.09); g.fill(); }
       }
-      if (layer && hash1(x * 77) > 0.93 - bloom * 0.07 + winterV * 0.1) { // florzinha (some no inverno)
+      if (layer && winterV<=.6 && hash1(x * 77) > 0.93 - bloom * 0.07 + winterV * 0.1) { // florzinha (some no inverno)
         const gy = groundSmooth(x * CS + 4) - oy + 2, px = x * CS + 4, py = gy - 10 - hash1(x) * 6;
         g.strokeStyle = '#4f7030'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(px, gy); g.quadraticCurveTo(px + 1.5, (gy + py) / 2, px, py); g.stroke();
         const pc = hash1(x * 5) > 0.66 ? '#f3d36b' : hash1(x * 5) > 0.33 ? '#f2efe6' : '#e9a3b4';
@@ -471,7 +474,7 @@ function buildPaper() {
 
 // ---------- sprites (fungo, folhas) ----------
 function buildSprites() {
-  ART.fungus=[];
+  ART.fungus=[];ART.fungusAutumn=[];
   // Cache de 18 massas irregulares: borda porosa, fibras e restos de substrato.
   for(let k=0;k<18;k++){
     const c=makeCanvas(64,64),g=c.getContext('2d'),rnd=n=>hash1(k*17389+n*719+83);
@@ -501,6 +504,9 @@ function buildSprites() {
       g.strokeStyle='rgba(222,218,165,.55)';g.lineWidth=.45;g.beginPath();g.moveTo(.4,0);g.lineTo(len*.8,0);g.stroke();g.restore();
     }
     g.restore();ART.fungus.push(c);
+    // Mesma massa branca, apenas os fragmentos vegetais ganham tons de outono.
+    const ac=makeCanvas(64,64),ag=ac.getContext('2d');ag.drawImage(c,0,0);
+    const img=ag.getImageData(0,0,64,64),d=img.data;for(let p=0;p<d.length;p+=4){const r=d[p],g=d[p+1],b=d[p+2];if(d[p+3]>0&&g>b+18&&g>=r*.93&&r<170){d[p]=Math.min(255,r+45);d[p+1]=Math.max(0,g-20);d[p+2]=Math.max(0,b-12);}}ag.putImageData(img,0,0);ART.fungusAutumn.push(ac);
   }
 }
 
