@@ -76,13 +76,18 @@ const PASTIMES=(()=>{
     q.save();q.globalCompositeOperation='destination-out';q.lineCap='round';q.lineJoin='round';q.lineWidth=radius*2;q.beginPath();q.moveTo(a.x,a.y);q.lineTo(b.x,b.y);q.stroke();q.beginPath();q.arc(b.x,b.y,radius,0,TAU);q.fill();q.restore();
     if(mode==='dig'){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const o of treasures){const t=len?clamp(((o.x-a.x)*dx+(o.y-a.y)*dy)/len,0,1):0;if(!o.found&&Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<radius){o.found=true;count++;updateCount();}}}
     if(over&&!reduce()&&particles.length<100)for(let i=0;i<3;i++)particles.push({x:b.x,y:b.y,vx:rr(-20,20),vy:rr(-35,-8),life:rr(.3,.7),s:rr(.7,2.2)});
-    const now=performance.now();if(over&&now-soundAt>85){sfx(mode==='leaf'?'careCrumb':'dig');soundAt=now;}if(mode==='leaf'&&now-detachAt>180){detachAt=now;detach();}
+    const now=performance.now();if(over&&now-soundAt>85){sfx(mode==='leaf'?'careCrumb':'dig');soundAt=now;}if(mode==='leaf'&&over&&now-detachAt>240){detachAt=now;detach();}
   }
   // Identifica componentes realmente separados da folha; somente os fragmentos soltos caem.
   function components(data,w,h){
     const labels=new Int32Array(w*h),queue=new Int32Array(w*h),sizes=[0];let id=0;
     for(let i=0;i<labels.length;i++){if(labels[i]||data[i*4+3]<100)continue;id++;let read=0,end=1;queue[0]=i;labels[i]=id;
-      while(read<end){const j=queue[read++],x=j%w;for(const k of [x?j-1:-1,x<w-1?j+1:-1,j>=w?j-w:-1,j+w<labels.length?j+w:-1])if(k>=0&&!labels[k]&&data[k*4+3]>=100){labels[k]=id;queue[end++]=k;}}
+      while(read<end){const j=queue[read++],x=j%w;
+        let k=j-1;if(x&&!labels[k]&&data[k*4+3]>=100){labels[k]=id;queue[end++]=k;}
+        k=j+1;if(x<w-1&&!labels[k]&&data[k*4+3]>=100){labels[k]=id;queue[end++]=k;}
+        k=j-w;if(k>=0&&!labels[k]&&data[k*4+3]>=100){labels[k]=id;queue[end++]=k;}
+        k=j+w;if(k<labels.length&&!labels[k]&&data[k*4+3]>=100){labels[k]=id;queue[end++]=k;}
+      }
       sizes[id]=end;
     }return {labels,sizes};
   }
