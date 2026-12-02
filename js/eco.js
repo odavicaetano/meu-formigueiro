@@ -1730,24 +1730,24 @@ const ECO = (() => {
     return best;
   }
   // ---------- dicas com atalho para a divisão de tarefas ----------
-  const forageHint = (target, text) => ({ job: 'forage', target, text });
+  const forageHint = (target, text, icon) => ({ job: 'forage', target, text, icon });
   // Com estoque bom, o melhor é recolher todas; com pouco, coletar só um pouco, de dia.
   const stocked = () => (colony.leaves || 0) + fungusTotal() > ants.length * 0.6;
-  const winterAdvice = () => stocked() ? [0, 'coloque a <b>coleta de folhas em 0</b>; o estoque alimenta o jardim', 'Inverno com estoque bom: coloque a coleta de folhas em 0.'] : [1, 'o estoque está baixo: deixe a <b>coleta de folhas em 1</b> para buscar só o essencial durante o dia', 'Estoque baixo: deixe a coleta de folhas em 1 e aumente a jardinagem.'];
+  const winterAdvice = () => stocked() ? [0, 'Recolha as cortadeiras: coleta em 0.', 'Inverno com estoque bom: coloque a coleta de folhas em 0.'] : [1, 'Estoque baixo: coleta em 1, só de dia.', 'Estoque baixo: deixe a coleta de folhas em 1 e aumente a jardinagem.'];
   function seasonTip(id) {
     const w = colony.weights || {};
-    if (id === 'outono') toast('O inverno está chegando: encha o estoque de folhas, plante mudas e amplie o jardim. No frio as cortadeiras não devem ficar lá fora.', '', 9, null, 'tasks', null, { job: 'forage' });
-    else if (id === 'inverno') { colony.winterForageWas = w.forage || colony.winterForageWas || 2; const [v, msg, text] = winterAdvice(); if ((w.forage || 0) > v) toast('Inverno: lá fora as cortadeiras sofrem com o frio. Toque aqui: ' + msg + '.', 'alert', 9, null, 'tasks', null, forageHint(v, text)); }
-    else if (id === 'primavera' && (w.forage || 0) === 0) toast('Primavera! As plantas rebrotam: toque aqui e volte a <b>coleta de folhas</b>.', 'good', 8, null, 'tasks', null, forageHint(Math.max(1, colony.winterForageWas || 2), 'Primavera: volte a coleta de folhas para reabastecer o jardim.'));
+    if (id === 'outono') toast('<b>O inverno está chegando</b>Encha o estoque e plante mudas.', '', 9, null, 'tasks', null, { job: 'forage', icon: 'season' });
+    else if (id === 'inverno') { colony.winterForageWas = w.forage || colony.winterForageWas || 2; const [v, msg, text] = winterAdvice(); if ((w.forage || 0) > v) toast('<b>Inverno</b>' + msg, 'alert', 9, null, 'tasks', null, forageHint(v, text, 'cold')); }
+    else if (id === 'primavera' && (w.forage || 0) === 0) toast('<b>Primavera</b>As plantas rebrotam: volte a coleta.', 'good', 8, null, 'tasks', null, forageHint(Math.max(1, colony.winterForageWas || 2), 'Primavera: volte a coleta de folhas para reabastecer o jardim.', 'season'));
   }
   function rainTips() {
     const raining = colony.rainLeft > 0, w = colony.weights || {};
     if (raining && !colony.rainTipOn) {
       colony.rainTipOn = 1;
-      if ((w.forage || 0) > 0 && (C.winter || 0) < 0.6) { colony.rainForageWas = w.forage; toast('Começou a chover: recolha as cortadeiras. Toque aqui e coloque a <b>coleta de folhas em 0</b>.', 'alert', 8, null, 'tasks', null, forageHint(0, 'Está chovendo: coloque a coleta de folhas em 0 para as cortadeiras ficarem no ninho.')); }
+      if ((w.forage || 0) > 0 && (C.winter || 0) < 0.6) { colony.rainForageWas = w.forage; toast('<b>Chuva</b>Recolha as cortadeiras: coleta em 0.', 'alert', 8, null, 'tasks', null, forageHint(0, 'Está chovendo: coloque a coleta de folhas em 0 para as cortadeiras ficarem no ninho.', 'rain')); }
     } else if (!raining && colony.rainTipOn) {
       colony.rainTipOn = 0;
-      if (colony.rainForageWas && (w.forage || 0) === 0 && (C.winter || 0) < 0.6) toast('A chuva passou: toque aqui e volte a <b>coleta de folhas</b>.', 'good', 7, null, 'tasks', null, forageHint(colony.rainForageWas, 'A chuva passou: volte a coleta de folhas.'));
+      if (colony.rainForageWas && (w.forage || 0) === 0 && (C.winter || 0) < 0.6) toast('<b>A chuva passou</b>Volte a coleta de folhas.', 'good', 7, null, 'tasks', null, forageHint(colony.rainForageWas, 'A chuva passou: volte a coleta de folhas.', 'rain'));
       colony.rainForageWas = 0;
     }
   }
@@ -1767,7 +1767,7 @@ const ECO = (() => {
     if (hurt && colony.time > (colony.coldTipAt || 0)) {
       colony.coldTipAt = colony.time + DAY * 0.5;
       const [v, , text] = winterAdvice();
-      toast(`Frio intenso: ${hurt} formiga(s) lá fora estão perdendo força e podem morrer de frio. Algumas folhas chegam, mas o custo é alto. Toque aqui para ajustar a coleta.`, 'alert', 8, null, 'tasks', null, forageHint(v, text));
+      toast('<b>Frio intenso</b>' + hurt + (hurt === 1 ? ' formiga lá fora perdendo força.' : ' formigas lá fora perdendo força.'), 'alert', 8, null, 'tasks', null, forageHint(v, text, 'cold'));
       unlockFact('estacoes');
     }
   }

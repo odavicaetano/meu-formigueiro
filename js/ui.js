@@ -2272,10 +2272,17 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
   pumpToasts();
 }
+const TIP_GLYPHS={
+  cold:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M12 6.2 10 4.4M12 6.2l2-1.8M12 17.8l-2 1.8M12 17.8l2 1.8"/>',
+  rain:'<path d="M7 14.5h10a3.6 3.6 0 0 0 .4-7.2A5 5 0 0 0 7.6 8a3.3 3.3 0 0 0-.6 6.5zM9 17.5l-1 2.5M13 17.5l-1 2.5M17 17.5l-1 2.5"/>',
+  season:'<path d="M12 16.6c-2.5.3-4.4-.3-5.4-1.5l1.2-1.4c-2.2-.2-4-1.4-4.6-3.2l2-.5-.6-2.3c1.8.2 3.4 1 4.2 2.2l.4-3.6 1.2.8L12 3l1.6 4.1 1.2-.8.4 3.6c.8-1.2 2.4-2 4.2-2.2l-.6 2.3 2 .5c-.6 1.8-2.4 3-4.6 3.2l1.2 1.4c-1 1.2-2.9 1.8-5.4 1.5ZM12 16.6V21"/>',
+};
+const toastCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 function eventToastIcon(kind,iconKey){
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';
+  if(TIP_GLYPHS[iconKey])return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+TIP_GLYPHS[iconKey]+'</svg></span>';
   const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
   return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
 }
@@ -2286,7 +2293,9 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
-    const m = document.createElement('div'); m.className = 'msg ' + q.kind; m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div></div>'; m.dataset.html = q.html;
+    const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
+    const m = document.createElement('div'); m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
+    if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
     m.setAttribute('role','status');
     if(q.factId&&FACTS[q.factId]&&colony.found.includes(q.factId)&&S.mode==='play'){
       const read=e=>{
