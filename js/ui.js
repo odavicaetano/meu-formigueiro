@@ -44,7 +44,7 @@ const ICON = {
 const STAT_ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
-  ant: '<ellipse cx="6.5" cy="13" rx="3.2" ry="2.6"/><circle cx="11.6" cy="12.4" r="1.6"/><circle cx="16.4" cy="11.6" r="2.3"/><path d="M10.5 14l-2 4M12 14l.5 4.2M13 13.4l3 3.6M17.6 9.6 19 6.5M18.4 10.5l3-1.6"/>',
+  ant: '<ellipse cx="5.4" cy="13.4" rx="3.1" ry="2.5" transform="rotate(-10 5.4 13.4)"/><ellipse cx="11" cy="12.7" rx="1.9" ry="1.3"/><circle cx="16.3" cy="11.6" r="2.1"/><path d="M10 13.9 8.2 18M11.2 14l.2 4.2M12.3 13.6l2.6 3.6M17.4 9.7l.9-3.1 2.8.9M18.4 12.4l2 .6"/>',
   fungus: '<path d="M3.5 13.5a8.5 6 0 0 1 17 0z"/><path d="M9.5 13.5v5.5h5v-5.5M8 10.5h.01M12.5 8.5h.01M16 10.5h.01"/>',
   leaf: '<path d="M19.5 4.5C9.5 3.5 4 8.5 5.8 15c1.8 6.3 13 4.5 13.7-10.5z"/><path d="M4 20l4.5-4.5M8.5 15.5c3.2-3.2 6.2-6.4 8.5-8.8"/>',
   drop: '<path d="M12 3.5c-3 4.8-6.5 8.4-6.5 12a6.5 6.5 0 0 0 13 0c0-3.6-3.5-7.2-6.5-12z"/>',
@@ -411,7 +411,10 @@ function drawSky(day, rain) {
   const hsc = clamp(sc * 0.7 + 0.3, 0.6, 1.6);
   ART.hills.forEach((h, k) => {
     const par = k === 0 ? 0.15 : 0.35, w = h.width * hsc, hh = h.height * hsc;
-    let ox = -((cam.x * sc * par) % w); if (ox > 0) ox -= w;
+    // Fase da paralaxe em unidades da imagem, ancorada no centro da tela: o zoom
+    // apenas aproxima as colinas, sem fazê-las deslizar; o arrasto as move devagar.
+    const phase = ((cam.x * par) % h.width + h.width) % h.width;
+    let ox = SW / 2 - phase * hsc; while (ox > 0) ox -= w;
     const y = groundS - hh + (k === 0 ? 10 : 22) * hsc;
     // Aplica o clima apenas aos pixels opacos das colinas e árvores.
     // A área transparente acima das copas nunca deve produzir uma faixa no céu.
@@ -477,7 +480,7 @@ function render(dt) {
   // cria
   for (const b of brood) if (!b.carried && b.x > V.x0 && b.x < V.x1 && b.y > V.y0 && b.y < V.y1) drawBroodFast(b, t, sc);
   // superfície
-  ctx.drawImage(ART.grass, 0, ART.grassTop);
+  drawGrass(ctx, V);
   drawTrail(V);
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
@@ -1725,6 +1728,14 @@ function buildHUD() {
   statsBar.addEventListener('scroll',()=>{statsFade();if(hudStatId&&!positionHudStat())closeHudStat(false);},{passive:true});
   addEventListener('resize',()=>{if(hudStatId&&!positionHudStat())closeHudStat(false);});
   addEventListener('resize', statsFade);
+  // No computador: arrastar com o mouse ou usar a roda também rola os indicadores.
+  let statsDrag = null;
+  statsBar.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0 || statsBar.scrollWidth <= statsBar.clientWidth + 2) return; statsDrag = { x: e.clientX, s: statsBar.scrollLeft, moved: false }; });
+  addEventListener('pointermove', e => { if (!statsDrag) return; const dx = e.clientX - statsDrag.x; if (!statsDrag.moved && Math.abs(dx) > 4) { statsDrag.moved = true; statsBar.classList.add('dragging'); } if (statsDrag.moved) statsBar.scrollLeft = statsDrag.s - dx; });
+  let statsDragEnd = 0;
+  addEventListener('pointerup', () => { if (statsDrag?.moved) statsDragEnd = performance.now(); statsDrag = null; statsBar.classList.remove('dragging'); });
+  statsBar.addEventListener('click', ev => { if (performance.now() - statsDragEnd < 80) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+  statsBar.addEventListener('wheel', e => { if (statsBar.scrollWidth <= statsBar.clientWidth + 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; statsBar.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
   $('btnPause').innerHTML = svg('pause');
   $('btnTasks').innerHTML = svg('tasks');
   $('btnMenu').insertAdjacentHTML('afterbegin', svg('menu'));
@@ -1778,55 +1789,20 @@ function updateToolCharges() {
     b.dataset.ready = now ? '1' : '0';
   }
   const item = ['leaf', 'water', 'plant'].includes(S.tool);
-  canvas.style.cursor = S.mode !== 'play' ? 'default' : item ? (S.mouse ? 'none' : 'pointer') : ['dig', 'room', 'fill'].includes(S.tool) ? 'crosshair' : 'grab';
+  canvas.style.cursor = S.mode !== 'play' ? 'default' : item || ['dig', 'room', 'fill'].includes(S.tool) ? 'crosshair' : 'grab';
 }
 // cursor desenhado: nuvem enche de água, folha fica verde, muda cresce
 function drawToolCursor(t) {
-  if (!S.mouse || !['leaf', 'water', 'plant'].includes(S.tool) || S.mode !== 'play') return;
-  const g = ctx, c = toolCharge(S.tool), ready = c >= 1, x = S.mouse.x, y = S.mouse.y;
-  g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  g.save(); g.translate(x, y); g.scale(1.4, 1.4);
-  const bob = ready ? Math.sin(t * 5) * 1.5 : 0;
-  g.translate(0, bob);
-  g.fillStyle = 'rgba(40,20,5,0.18)'; ellipse(g, 2, 22, 16, 4); g.fill();
-  if (S.tool === 'water') {
-    // silhueta de nuvem: um só contorno, base reta, topo com três "bolhas"
-    const cloud = (grow = 0) => {
-      const e = grow;
-      g.beginPath();
-      g.moveTo(-15 - e, 8 + e);
-      g.bezierCurveTo(-22 - e, 8 + e, -22 - e, -2 - e, -14, -2 - e * 0.5);
-      g.bezierCurveTo(-14, -11 - e, -3, -14 - e, 1, -8 - e * 0.5);
-      g.bezierCurveTo(4, -17 - e, 18 + e, -15 - e, 16 + e * 0.5, -4);
-      g.bezierCurveTo(23 + e, -4, 24 + e, 8 + e, 16 + e, 8 + e);
-      g.closePath();
-    };
-    cloud(1.6); g.fillStyle = 'rgba(60,72,92,0.45)'; g.fill();
-    cloud(); const cg = g.createLinearGradient(0, -16, 0, 9); cg.addColorStop(0, '#ffffff'); cg.addColorStop(1, '#dfe6ec'); g.fillStyle = cg; g.fill();
-    g.save(); cloud(); g.clip();
-    const top = 9 - c * 25, wave = Math.sin(t * 4) * 1.2;
-    g.fillStyle = ready ? '#4f9bd3' : '#74b3e0';
-    g.beginPath(); g.moveTo(-26, top + wave); g.quadraticCurveTo(0, top - wave * 2, 26, top + wave); g.lineTo(26, 20); g.lineTo(-26, 20); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(-26, top - 0.5, 52, 1.5);
-    g.restore();
-    g.fillStyle = 'rgba(255,255,255,0.8)'; ellipse(g, -6, -6, 5, 2.2, -0.3); g.fill();
-    if (ready) { g.strokeStyle = '#5ea6d8'; g.lineWidth = 2; g.lineCap = 'round'; for (let k = 0; k < 3; k++) { const ph = (t * 1.8 + k / 3) % 1; g.globalAlpha = 1 - ph; g.beginPath(); g.moveTo(-8 + k * 8, 11 + ph * 12); g.lineTo(-9 + k * 8, 15 + ph * 12); g.stroke(); } g.globalAlpha = 1; }
-  } else if (S.tool === 'leaf') {
-    g.rotate(-0.6 + (ready ? Math.sin(t * 4) * 0.12 : 0));
-    g.translate(-12, 0);
-    leafShape(g, 26, 11, 0); g.fillStyle = '#e9e2c9'; g.fill();
-    g.save(); leafShape(g, 26, 11, 0); g.clip(); g.fillStyle = ready ? '#6f9a3c' : '#9bbd6a'; g.fillRect(0, -12, 26 * c, 24); g.restore();
-    leafShape(g, 26, 11, 0); g.strokeStyle = 'rgba(50,70,20,0.7)'; g.lineWidth = 1.3; g.stroke();
-    g.strokeStyle = 'rgba(245,250,220,0.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(2, 0); g.lineTo(23, 0); g.stroke();
-  } else {
-    g.fillStyle = '#8a5a33'; ellipse(g, 0, 14, 12, 5); g.fill();
-    const h = 4 + c * 16;
-    g.strokeStyle = '#4f7d2f'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 12); g.quadraticCurveTo(2, 12 - h * 0.5, 0, 12 - h); g.stroke();
-    if (c > 0.35) { g.save(); g.translate(0, 12 - h * 0.7); g.rotate(-2.4); leafShape(g, 9 * c, 4 * c, 0); g.fillStyle = '#7fae45'; g.fill(); g.restore(); }
-    if (c > 0.6) { g.save(); g.translate(0, 12 - h * 0.85); g.rotate(-0.6); leafShape(g, 10 * c, 4.5 * c, 0); g.fillStyle = '#6f9a3c'; g.fill(); g.restore(); }
-  }
-  g.restore();
-
+  // Mesma linguagem do Cavar: anel tracejado na cor da ferramenta, mais forte quando carregada.
+  if (!S.hover || !['leaf', 'water', 'plant'].includes(S.tool) || S.mode !== 'play') return;
+  const sc = scale(), p = S.hover, ready = toolCharge(S.tool) >= 1;
+  const col = { leaf: [111, 154, 60], water: [79, 155, 211], plant: [160, 112, 58] }[S.tool];
+  const r = S.tool === 'water' ? 7 * CS : 1.6 * CS;
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU);
+  ctx.fillStyle = rgb(col, ready ? 0.12 : 0.05); ctx.fill();
+  ctx.strokeStyle = rgb(col, ready ? 0.95 : 0.45); ctx.lineWidth = 1.8 / sc; ctx.setLineDash([3, 3]); ctx.lineDashOffset = ready ? -t * 4 : 0;
+  ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
 }
 // Posiciona o seletor junto ao botão real; nada de medições por quadro.
 function positionToolOptions(){
@@ -2238,7 +2214,7 @@ function showInspect(a) {
   const cast=royal?'Rainha':male?'Bitu':repro?'Içá':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
   const job=JOBS[a.job]||JOBS.idle,brain=brainOf(a),sleeping=antSleeping(a);
   const carry={seed:'Carregando uma semente',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
-  const state=a.webTrap?'Presa na teia':sleeping?'Dormindo':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
+  const state=a.webTrap?'Presa na teia':sleeping?'Dormindo':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='post'?'Indo ao posto de vigia':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
   const actionIcon=sleeping?'sleep':roleIcon;
   const put=(key,value)=>{const node=el.querySelector('[data-i="'+key+'"]');if(node.textContent!==value)node.textContent=value;};
@@ -2641,26 +2617,7 @@ function openDiary(focusId=null) {
       if(focusCat){const entry=$('sheet').querySelector('.fact-focused');if(entry)requestAnimationFrame(()=>{if(entry.isConnected)entry.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});}
     });
 }
-function openHow() {
-  openModal(`<h2>Como jogar</h2>
-  <p>Você cuida de uma colônia de <b>saúvas</b>, as formigas-cortadeiras que cultivam fungo.</p>
-  <h3>O ciclo da colônia</h3>
-  <ul><li><b>Cortadeiras</b> sobem nas plantas, cortam folhas e trazem para o ninho.</li>
-  <li><b>Jardineiras</b> transformam as folhas em <b>fungo</b> — a comida de todas.</li>
-  <li><b>Babás</b> levam fungo às larvas. A <b>rainha</b> põe ovos se houver comida.</li>
-  <li><b>Escavadeiras</b> cavam o que você desenhar e levam a terra para fora, formando o monte.</li></ul>
-  <h3>Suas ferramentas</h3>
-  <ul><li><b>Cavar</b>: desenhe túneis na terra.</li><li><b>Câmara</b>: pinte jardim, berçário, câmara real ou lixeira.</li>
-  <li><b>Aterrar</b>: fecha túneis (ótimo para barrar invasores) e cancela planos.</li>
-  <li><b>Folhas, Regar, Plantar</b>: toque na superfície para ajudar.</li></ul>
-  <h3>Perigos</h3>
-  <ul><li><b>Chuva</b> entra pelos olheiros e escorre para o fundo. Deixe a cria em câmaras acima de um "poço".</li>
-  <li><b>Formigas-de-correição</b> invadem para roubar a cria: toque nelas!</li>
-  <li><b>Bem-te-vis</b> caçam cortadeiras na superfície: toque para espantar.</li>
-  <li>Pouca <b>umidade</b> seca o fungo; sem <b>lixeira</b> o jardim adoece.</li></ul>
-  <p class="small-note">Mouse: arraste para mover, roda para zoom, botão direito para mover com qualquer ferramenta. Toque: um dedo pinta/move, dois dedos movem e dão zoom. Teclas 1–7 trocam a ferramenta; espaço pausa.</p>
-  <div class="actions"><button class="primary" id="mClose">Entendi</button></div>`, () => { $('mClose').onclick = closeModal; });
-}
+// "Como jogar" fica em howto.js (carrossel ilustrado).
 function openSettings() {
   openModal(`<h2>Configurações</h2>
   <label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(S.volume * 100)}"></label>

@@ -115,7 +115,8 @@ function localSeparation(a,dt){
       let vx=a.x-(slotX[q]-(self?a.crowdX:0))/n,vy=a.y-(slotY[q]-(self?a.crowdY:0))/n,d=Math.hypot(vx,vy);
       if(d<.15){const angle=(a.id*2.399963)%TAU;vx=Math.cos(angle);vy=Math.sin(angle);d=1;}
       const radius=4.5+a.s*1.3;if(d>=radius)continue;
-      const strength=(1-d/radius)*Math.min(3,n);fx+=vx/d*strength;fy+=vy/d*strength;
+      // Etiqueta de tráfego: quem carrega tem preferência; formigas sem carga dão passagem.
+      const strength=(1-d/radius)*Math.min(3,n)*(a.carry?.55:1.3);fx+=vx/d*strength;fy+=vy/d*strength;
     }
     if(a.moving&&a.wp){const dx=a.wx-a.x,dy=a.wy-a.y,d=Math.hypot(dx,dy);
       if(d>.2){const ux=dx/d,uy=dy/d,dot=fx*ux+fy*uy;fx-=dot*ux*.85;fy-=dot*uy*.85;}}
@@ -605,7 +606,7 @@ function patrolNest(a,dt){
 function wander(a, dt, roomId) {
   if (a.wp) { if (stepMove(a, dt, 0.45)) onCellEnter(a); return; }
   if (a.pause > 0) { a.pause -= dt; a.moving = false; return; }
-  if (Math.random() < 0.14) { a.pause = rr(0.3, 1.1); return; }
+  if (Math.random() < 0.14 && (nestTraffic[a.ci]||0) < 3) { a.pause = rr(0.3, 1.1); return; }
   const i = a.ci, x = i % GW, opts = [];
   for (let k = 0; k < 8; k++) {
     const nx = x + NB[k][0]; if (nx < 1 || nx >= GW - 1) continue;
@@ -618,7 +619,7 @@ function wander(a, dt, roomId) {
   }
   if(opts.length){
     let best=-Infinity,dest=opts[0];
-    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=Math.random()*1.8-Math.abs(angDiff(a.h,angle))*.36-Math.min(6,nestTraffic[j])*.26-(j===a.wanderPrev?1.8:0);if(score>best){best=score;dest=j;}}
+    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=Math.random()*1.8-Math.abs(angDiff(a.h,angle))*.36-Math.min(6,nestTraffic[j])*.85-(j===a.wanderPrev?1.8:0);if(score>best){best=score;dest=j;}}
     a.wanderPrev=i;setWp(a,dest);
   }
 }
@@ -1667,7 +1668,13 @@ function guardAI(a, dt) {
     a.state = 'go';
     const r=reachExit(a,dt);
     if(r===2){patrolNest(a,dt);return;}
-    if(r===1){a.state='watch';a.t=rr(9,18);a.exitCol=null;recordEcoAchievement('sentinelVisits');unlockFact('sentinelas',false);}
+    if(r===1){a.exitCol=null;recordEcoAchievement('sentinelVisits');unlockFact('sentinelas',false);
+      if(onSurface(a)){a.postX=pickGuardPost(a);a.state='post';a.t=16;a.postTries=0;}else{a.state='watch';a.t=rr(9,18);}}
+  } else if (a.state === 'post') {
+    a.t-=dt;
+    const arrived=walkSurface(a,dt,a.postX,.8);
+    if(!arrived&&a.t<=0&&a.postTries<2&&ants.some(o=>o!==a&&o.job==='guard'&&o.state==='watch'&&Math.abs(cx(o.ci)-cx(a.ci))<=1)){a.postTries++;a.postX=pickGuardPost(a);a.t=12;return;}
+    if(arrived||a.t<=0){a.state='watch';a.t=rr(9,18);const e=nearestEntrance(cx(a.ci));a.h=cx(a.ci)<e?Math.PI:0;}
   } else if (a.state === 'watch') {
     a.t -= dt; a.wp=false;a.moving=false;a.tap=true;
     if (a.t <= 0) { a.state = Math.random() < 0.65 ? 'patrol' : 'go'; a.t = rr(8, 14); }
@@ -1679,6 +1686,26 @@ function guardAI(a, dt) {
     }else patrolNest(a,dt);
     if(a.t<=0){a.state='go';a.exitCol=null;a.guardTrail=null;}
   }
+}
+function nearestEntrance(x){let best=world.entrances[0]??x;for(const e of world.entrances)if(Math.abs(e-x)<Math.abs(best-x))best=e;return best;}
+// Postos de vigia: colunas livres de 2 a 8 células do olheiro, sem repetir as de outras sentinelas.
+function pickGuardPost(a){
+  const x=cx(a.ci),e=nearestEntrance(x),taken=new Set();
+  for(const o of ants)if(o!==a&&o.job==='guard'&&(o.state==='post'||o.state==='watch'))taken.add(o.state==='post'?o.postX:cx(o.ci));
+  for(const d of [3,-3,5,-5,2,-2,7,-7,4,-4,8,-8,6,-6]){const c=clamp(e+d,2,GW-3);if(!taken.has(c)&&!taken.has(c+1)&&!taken.has(c-1)&&world.cell[idx(c,world.top[c])]!==DUG)return c;}
+  return clamp(e+(a.id%2?6:-6)+((a.id*7)%5)-2,2,GW-3);
+}
+// Formigas tentando andar sem sair do lugar por ~10 s são liberadas (desvio de impasses e quinas).
+const WATCHDOG_SKIP=new Set(['tend','rest','watch','nibble','cut','climb','down','feed','dig','landing','pupa','emerging','web']);
+function antWatchdog(a){
+  if(colony.time<(a.wdAt||0))return;a.wdAt=colony.time+2.5;
+  if(a.caste==='queen'||a.webTrap||a.hitchHost||a.reserveHidden||a.restVisit?.arrived||a.royalVisit||WATCHDOG_SKIP.has(a.state)||!(a.moving||a.turning)){a.wdN=0;a.wdX=a.x;a.wdY=a.y;return;}
+  if(a.wdX==null||Math.hypot(a.x-a.wdX,a.y-a.wdY)>8){a.wdX=a.x;a.wdY=a.y;a.wdN=0;return;}
+  if(++a.wdN<4)return;
+  a.wdN=0;a.wp=false;a.pause=0;a.dest=null;a.exitCol=null;a.workSpread=null;if(a.leaf)releaseClaim(a);
+  const opts=[];for(const [dx,dy] of NB){const j=a.ci+dy*GW+dx;if(j>=0&&j<NCELL&&world.walk[j]&&(nestTraffic[j]||0)<2)opts.push(j);}
+  if(opts.length){const j=pick(opts);a.ci=j;a.x=cx(j)*CS+CS/2;a.y=antFloorY(j);}
+  if(!a.carry)a.state='start';
 }
 function combatMove(a, dt) {
   const f = world.fields.inv, rally = colony.rallyT > 0;
@@ -2231,7 +2258,7 @@ function simStep(dt) {
   socialCastesStep();
   nestTraffic.fill(0);for(const a of ants)if(!a.dead&&!a.reserveHidden&&world.cell[a.ci]===DUG)nestTraffic[a.ci]++;
   refreshCrowding();
-  for (const a of ants) { a.chew = false; const ox=a.x,oy=a.y,oldGait=a.gait; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt);
+  for (const a of ants) { a.chew = false; const ox=a.x,oy=a.y,oldGait=a.gait; updateAnt(a, dt); if(!a.hopperGrip)localSeparation(a,dt); antWatchdog(a);
     const moved=Math.hypot(a.x-ox,a.y-oy),resting=a.hitchHost||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time;
     if(!resting&&moved>.008&&moved<Math.max(2,a.spd*dt*3)){if(a.gait===oldGait)a.gait+=moved*.55/a.s;a.moving=true;}
     if(!resting&&(a.moving||a.turning)&&a.gait!==oldGait)a.lastStepAt=colony.time;else if(resting)a.lastStepAt=-Infinity; if (!a.dead && a.age > a.life && a.caste !== 'queen') { a.dead = true; a.cause = 'velhice'; } if (!a.dead && a.hp <= 0 && a.caste !== 'queen') { a.dead = true; a.cause = a.lastAttackCause||'luta'; } }
