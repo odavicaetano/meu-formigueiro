@@ -225,9 +225,9 @@ function saveGame() {
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h]),
       reproductives:saveReproductives(),
-      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy]),
+      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
-      piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,...(p.col?[p.col]:[])]),
+      piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,p.col||null,p.prepared?1:0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
       eco: ECO.serialize(),
     };
@@ -266,7 +266,7 @@ function loadGame(str) {
     for (const k of [...world.treasure.keys()]) if (world.cell[k] !== SOIL) world.treasure.delete(k);
   }
   Object.assign(colony, data.colony); colony.raid = null;
-  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0,typeof b[4]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[4])?b[4]:'#6f9a3c',Number.isFinite(b[5])?clamp(b[5],.7,2):1.15,['leaf','petal','seed','morsel'].includes(b[6])?b[6]:'leaf',Number.isFinite(b[7])?clamp(b[7],0,1):hash1(b[0]),['head','leg','wing','body'].includes(b[8])?b[8]:null]);
+  colony.leafCulture=(Array.isArray(colony.leafCulture)?colony.leafCulture:[]).filter(b=>Array.isArray(b)&&Number.isFinite(b[0])&&Number.isFinite(b[1])&&b[1]>0).slice(0,64).map(b=>[b[0],Math.min(2.4,b[1]),Number.isInteger(b[2])&&b[2]>=0&&b[2]<ow*oh?mapI(b[2]):null,Number.isFinite(b[3])?b[3]:0,typeof b[4]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[4])?b[4]:'#6f9a3c',Number.isFinite(b[5])?clamp(b[5],.7,2):1.15,['leaf','petal','seed','morsel'].includes(b[6])?b[6]:'leaf',Number.isFinite(b[7])?clamp(b[7],0,1):hash1(b[0]),['head','leg','wing','body'].includes(b[8])?b[8]:null,b[9]===1?1:0]);
   colony.leafStockArt=(Array.isArray(colony.leafStockArt)?colony.leafStockArt:[]).filter(b=>Array.isArray(b)&&typeof b[0]==='string'&&/^#[0-9a-f]{3,8}$/i.test(b[0])).slice(0,Math.min(128,Math.max(0,colony.leaves||0)));
   colony.lifeBalanceVersion=2;
   colony.found = data.colony.found || []; colony.goalsDone = data.colony.goalsDone || [];
@@ -297,13 +297,13 @@ function loadGame(str) {
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
   loadReproductives(data.reproductives,mapI,off);
-  for(const [type,ci,t,fed,hunger,hp,ox,oy] of data.brood){const b=newBrood(type,mapI(ci));b.t=t;b.fed=fed;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3,3);if(Number.isFinite(oy))b.oy=clamp(oy,-1,1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
+  for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare] of data.brood){const b=newBrood(type,mapI(ci));b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3,3);if(Number.isFinite(oy))b.oy=clamp(oy,-1,1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
   ECO.loadPlantEcology(data.eco,off);
   repairPlantGrounds();
-  piles = (data.piles || []).map(([x,n,k,col])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{})}));
+  piles = (data.piles || []).map(([x,n,k,col,prepared])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{}),...(prepared===1?{prepared:true}:{})}));
   carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
@@ -1262,6 +1262,7 @@ function endPointer(e) {
     if(tryHit(w,e.pointerType)){resetHandTaps();return;}
     const at=resourceAt(w,e.pointerType);
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
+    if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();openNestInspect({kind:'resource',ref:item});return;}
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
     onTap(w);
   }
@@ -1391,8 +1392,8 @@ function onTap(w) {
   }
   if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
   if (S.tool !== 'hand') return;
-  const royal=antHitAt(w,true),hit=royal||antHitAt(w),local=royal?null:nestObjectAt(w,true);
-  if(local&&(!hit||local.d<hit.d)){resetHandTaps();openNestInspect(local);return;}
+  const royal=antHitAt(w,true),hit=royal||antHitAt(w),local=royal?null:nestObjectAt(w,false);
+  if(local&&(!hit||local.d<hit.d)&&(['brood','reproPupa'].includes(local.kind)||COLONY_CARE.action(local))){resetHandTaps();openNestInspect(local);return;}
   if(hit){resetHandTaps();S.follow=hit.ant;showInspect(hit.ant);if(hit.ant.caste==='queen')unlockFact('rainha');return;}
   const preferred=ants.includes(S.follow)?S.follow:null;hideInspect(!!S.follow||!!nestInspect);
   if(!registerHandTap(w,performance.now(),scale()))return;
@@ -2174,7 +2175,7 @@ function updateHUD() {
   refreshHudStat();
   updateGoals();
   refreshMenuNotices();
-  updateDiaryMilestones();
+  updateDiaryMilestones();COLONY_CARE.tips();
   if(nestInspect)refreshNestInspect();
   if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
@@ -2359,12 +2360,17 @@ function refreshNestInspect(){
   if(m.dataset.signature!==signature){m.dataset.signature=signature;m.innerHTML=d.metrics.map(([label,value,color])=>'<div class="inspect-meter meter-'+color+'"><div class="inspect-meter-label">'+inspectIcon(color)+'<span>'+esc(label)+'</span><b></b></div><div class="inspect-track" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100"><span></span></div></div>').join('');}
   d.metrics.forEach(([label,value],i)=>{const n=m.children[i],v=Math.round(clamp(Number(value)||0,0,100));n.querySelector('b').textContent=v+'%';const bar=n.querySelector('.inspect-track');bar.setAttribute('aria-valuenow',v);bar.firstElementChild.style.width=v+'%';});
   drawNestPortrait(el.querySelector('canvas'),d);
+  const care=COLONY_CARE.action(nestInspect);let careBtn=el.querySelector('.inspect-care-action');
+  if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';node('desc').after(careBtn);}careBtn.textContent=care.label;careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
+  else careBtn?.remove();
+  const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
+  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';collect.textContent='Pedir coleta';node('desc').after(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('click');saveSoon();hideInspect();}};}else collect?.remove();
   let cut=el.querySelector('.inspect-cut-action');
   if(d.cutLeaf){
     if(!cut){cut=document.createElement('button');cut.className='inspect-plant-action inspect-cut-action';cut.innerHTML=eventGlyph('leaf')+'<span>Recortar '+(d.cutLeaf.petal?'pétala':'folha')+'</span>';node('desc').after(cut);}
     cut.onclick=()=>{const p=d.plant,L=d.cutLeaf;if(ECO.cuttableLeaf(p,L)){hideInspect();PASTIMES.cut(p,L);}};
   }else cut?.remove();
-  let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action)');if(d.plant&&(!d.cutLeaf||ECO.attractionInfo(d.plant).count)){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
+  let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action)');if(d.plant&&(!d.cutLeaf||ECO.attractionInfo(d.plant).count)){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
 }
 function showInspect(a) {
   nestInspect=null;
