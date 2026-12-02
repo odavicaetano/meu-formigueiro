@@ -466,6 +466,7 @@ function paintGrass() {
   const oy = ART.grassTop, dry = typeof ECO_VIS !== 'undefined' ? ECO_VIS.dry : 0, bloom = typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0, winterV = typeof ECO_VIS !== 'undefined' ? ECO_VIS.winter : 0;
   const back = ['#4f6e30', '#5b7a35', '#4a662c'], front = ['#6f8d3e', '#86a24a', '#7a9a42', '#93ad52'], tips = ['#a9c46a', '#b8cf78', '#9fbb5e'];
   const dryB = ['#7f7a45', '#8b8450'], dryF = ['#a39a55', '#b3a463', '#c2b070'], dryT = ['#d6c78e', '#cdbb7c'];
+  const autumn=ECO_VIS.autumn,orange=smooth(clamp(autumn,0,1)),frost=smooth(clamp(winterV,0,1));
   const bare = x => !validPlantGround(x);
   for (const T of ART.grassTiles) {
     const g = T.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T.c.width, T.c.height);
@@ -479,23 +480,25 @@ function paintGrass() {
       const n = (layer ? 4 : 5) + ((hash1(x * 91 + layer) * 4) | 0);
       for (let k = 0; k < n; k++) {
         const h = hash1(x * 131 + k * 17 + layer * 7), px = x * CS + h * CS, gy = groundSmooth(px) - oy + 2;
-        const len = (layer ? 6 : 4) + hash1(x * 7 + k + layer) * (layer ? 13 : 9), bend = (hash1(x * 3 + k * 5 + layer) - 0.5) * 9;
-        const isDry = hash1(x * 17 + k * 29) < dry * 0.75;
-        const col = layer ? (isDry ? dryF : front)[(h * 3) | 0] : (isDry ? dryB : back)[(h * 2) | 0];
-        grassBlade(g, px, gy, len, bend, (layer ? 0.75 : 0.6) + h * 0.5, col, isDry ? dryT[k % 2] : tips[k % 3]);
+        const len = ((layer ? 6 : 4) + hash1(x * 7 + k + layer) * (layer ? 13 : 9))*(1-.40*frost), bend = (hash1(x * 3 + k * 5 + layer) - 0.5) * 9;
+        const green=layer?front[(h*3)|0]:back[(h*2)|0],warm=layer?'#bb8246':'#966737';
+        const amount=clamp(orange*.85+frost*.25+dry*.16,0,1);
+        const col=mixHex(green,warm,amount),tip=mixHex(tips[k%3],'#d4aa70',amount);
+        g.save();g.globalAlpha=1-frost*(.25+.6*hash1(x*17+k*29));
+        grassBlade(g,px,gy,len,bend,((layer?.75:.6)+h*.5)*(1-frost*.28),col,tip);g.restore();
       }
-      if (layer && winterV<=.6 && hash1(x * 53) > 0.9) { // trevinho
+      if (layer && frost<.99 && hash1(x * 53) > 0.9) { g.save();g.globalAlpha=1-frost; // trevinho
         const px = x * CS + 3, py = groundSmooth(px) - oy - 1;
         g.strokeStyle = '#4f7030'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px + 0.5, py - 2); g.stroke();
-        g.fillStyle = isDryCol(dry, x) ? '#9a9250' : '#6a9a3e'; for (let q = 0; q < 3; q++) { ellipse(g, px + 0.5 + Math.cos(q * 2.09 - 1.57) * 1.5, py - 2 + Math.sin(q * 2.09 - 1.57) * 1.5, 1.4, 1.1, q * 2.09); g.fill(); }
+        g.fillStyle = isDryCol(dry, x) ? '#9a9250' : '#6a9a3e'; for (let q = 0; q < 3; q++) { ellipse(g, px + 0.5 + Math.cos(q * 2.09 - 1.57) * 1.5, py - 2 + Math.sin(q * 2.09 - 1.57) * 1.5, 1.4, 1.1, q * 2.09); g.fill(); }g.restore();
       }
-      if (layer && winterV<=.6 && hash1(x * 77) > 0.93 - bloom * 0.07 + winterV * 0.1) { // florzinha (some no inverno)
+      if (layer && bloom>.01 && hash1(x * 77) > .85) { g.save();g.globalAlpha=smooth(bloom)*(1-frost); // florzinha (some no inverno)
         const gy = groundSmooth(x * CS + 4) - oy + 2, px = x * CS + 4, py = gy - 10 - hash1(x) * 6;
         g.strokeStyle = '#4f7030'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(px, gy); g.quadraticCurveTo(px + 1.5, (gy + py) / 2, px, py); g.stroke();
         const pc = hash1(x * 5) > 0.66 ? '#f3d36b' : hash1(x * 5) > 0.33 ? '#f2efe6' : '#e9a3b4';
         g.fillStyle = 'rgba(80,60,30,.25)'; for (let p = 0; p < 5; p++) { ellipse(g, px + Math.cos(p * 1.26) * 2 + 0.3, py + Math.sin(p * 1.26) * 2 + 0.4, 1.5, 1.5); g.fill(); }
         g.fillStyle = pc; for (let p = 0; p < 5; p++) { ellipse(g, px + Math.cos(p * 1.26) * 2, py + Math.sin(p * 1.26) * 2, 1.5, 1.5); g.fill(); }
-        g.fillStyle = '#d0902f'; ellipse(g, px, py, 0.9, 0.9); g.fill();
+        g.fillStyle = '#d0902f'; ellipse(g, px, py, 0.9, 0.9); g.fill();g.restore();
       }
       if (layer && hash1(x * 211) > 0.95) { const px = x * CS + 5, py = groundSmooth(px) - oy + 1.5; g.fillStyle = '#8c8170'; ellipse(g, px, py, 1.8, 1.1); g.fill(); g.fillStyle = 'rgba(255,250,235,.5)'; ellipse(g, px - 0.5, py - 0.4, 0.7, 0.35); g.fill(); }
     }
@@ -545,12 +548,21 @@ function paintWater() {
 function buildSkyArt() {
   srand(99);
   // colinas distantes em duas camadas
-  ART.hills = [];
+  ART.hills = []; ART.seasonHills=[]; ART.seasonMix=[]; ART.hillBases=[];
   const specs = [
     { h: 260, base: [150, 172, 160], top: [176, 196, 182], trees: 34, treeCol: [[120, 146, 132], [136, 160, 140], [110, 136, 124]] },
     { h: 230, base: [104, 136, 84], top: [128, 156, 92], trees: 22, treeCol: [[78, 108, 60], [92, 124, 66], [104, 132, 70], [70, 96, 56]] },
   ];
-  for (const s of specs) {
+  for (const spec of specs) {
+    const index=ART.hills.length,seed=_seed,variants=[],bases=[];
+    let endSeed=seed;
+    for(let season=0;season<4;season++){
+    _seed=seed;
+    const tone=[[[158,184,162],[187,208,177]],[[150,172,160],[176,196,182]],[[185,151,104],[211,174,121]],[[151,151,132],[176,176,153]]][season];
+    const nearTone=[[[111,154,86],[148,181,107]],[[104,136,84],[128,156,92]],[[159,112,60],[190,147,80]],[[136,130,94],[161,151,111]]][season];
+    const cols=[spec.treeCol.map(v=>mixRGB(v,[118,172,95],.28)),spec.treeCol,[[183,116,57],[206,151,75],[157,98,52],[192,139,65]],spec.treeCol][season];
+    const [base,top]=(index?nearTone:tone);
+    const s={...spec,base,top,treeCol:cols};bases.push(base);
     const PAD = 150; // espaço para as copas das árvores
     const c = makeCanvas(2400, s.h + PAD), g = c.getContext('2d');
     g.translate(0, PAD);
@@ -566,10 +578,12 @@ function buildSkyArt() {
     for (let k = 0; k < s.trees; k++) {
       const x = srr(0, 2400), y = s.h * 0.45 + 34 * Math.sin(x * TAU / 2400 * 3 + ph) + 16 * Math.sin(x * TAU / 2400 * 10 + ph * 2) + 6;
       const th = srr(40, 90) * (s === specs[0] ? 0.7 : 1), st = _seed;
-      paintTree(g, x, y, th, s.treeCol);
-      if (x < 120 || x > 2280) { const keep = _seed; _seed = st; paintTree(g, x < 120 ? x + 2400 : x - 2400, y, th, s.treeCol); _seed = keep; }
+      paintTree(g, x, y, th, s.treeCol,season,index);
+      if (x < 120 || x > 2280) { const keep = _seed; _seed = st; paintTree(g, x < 120 ? x + 2400 : x - 2400, y, th, s.treeCol,season,index); _seed = keep; }
     }
-    ART.hills.push(c);
+    variants.push(c);if(season===1)endSeed=_seed;
+    }
+    _seed=endSeed;ART.hills.push(variants[1]);ART.seasonHills.push(variants);ART.hillBases.push(bases);
   }
   // nuvens
   ART.clouds = [];
@@ -586,14 +600,40 @@ function buildSkyArt() {
   }
   ART.cloudPos = Array.from({ length: 7 }, (_, k) => ({ x: srr(0, 3000), y: srr(30, 220), s: srr(0.6, 1.3), v: srr(4, 10), k: k % 5 }));
 }
-function paintTree(g, x, y, h, cols) {
+function paintTree(g, x, y, h, cols,season=1,layer=0) {
   g.strokeStyle = 'rgba(70,52,38,0.55)'; g.lineWidth = h * 0.06; g.lineCap = 'round';
   g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + h * 0.05, y - h * 0.5, x - h * 0.02, y - h * 0.7); g.stroke();
+  // Galhos persistem nas quatro estações; nenhuma chamada aleatória extra muda a posição das árvores.
+  g.strokeStyle=layer?'rgba(77,55,38,.58)':'rgba(86,83,67,.47)';
+  for(const side of [-1,1])for(let j=0;j<3;j++){
+    const bx=x+h*.025,by=y-h*(.40+j*.13),ex=x+side*h*(.22-j*.035),ey=y-h*(.63+j*.115);
+    g.lineWidth=h*(.027-j*.004);g.beginPath();g.moveTo(bx,by);g.quadraticCurveTo(bx+side*h*.08,ey+h*.08,ex,ey);g.stroke();
+    g.lineWidth=h*.012;g.beginPath();g.moveTo(ex-side*h*.06,ey+h*.06);g.lineTo(ex-side*h*.025,ey-h*.085);g.moveTo(ex,ey);g.lineTo(ex+side*h*.06,ey-h*.04);g.stroke();
+  }
   for (let k = 0; k < 26; k++) {
     const a = srr(0, TAU), r = Math.sqrt(srnd()) * h * 0.38;
-    g.fillStyle = rgb(pick(cols), srr(0.5, 0.85), srr(-10, 14));
-    ellipse(g, x + Math.cos(a) * r, y - h * 0.78 + Math.sin(a) * r * 0.62, h * srr(0.1, 0.2), h * srr(0.08, 0.15), srr(0, TAU)); g.fill();
+    const color=pick(cols),alpha=srr(.5,.85),shade=srr(-10,14),rx=h*srr(.1,.2),ry=h*srr(.08,.15),rot=srr(0,TAU);
+    const px=x+Math.cos(a)*r,py=y-h*.78+Math.sin(a)*r*.62;
+    if(season!==3){
+      g.fillStyle=rgb(color,alpha,shade);ellipse(g,px,py,rx,ry,rot);g.fill();
+      if(season===0&&k%3===0){
+        g.fillStyle=layer?(k%2?'rgba(250,206,215,.8)':'rgba(255,238,197,.83)'):'rgba(242,223,216,.62)';
+        for(let j=0;j<4;j++){const angle=j*TAU/4;ellipse(g,px+Math.cos(angle)*h*.018,py+Math.sin(angle)*h*.018,h*.023,h*.019);g.fill();}
+      }
+    }
   }
+}
+// Mistura premultiplicada em canvas reutilizável: folhas desaparecem sem duplicar a paisagem.
+function seasonalHill(index,info){
+  const set=ART.seasonHills[index],q=Math.round(info.blend*40)/40,first=info.idx,next=(first+1)%4;
+  if(q<=0)return set[first];if(q>=1)return set[next];
+  let b=ART.seasonMix[index];if(!b){const canvas=makeCanvas(set[0].width,set[0].height);b={canvas,g:canvas.getContext('2d'),key:''};ART.seasonMix[index]=b;}
+  const key=first+':'+q;if(b.key!==key){
+    const g=b.g;g.clearRect(0,0,b.canvas.width,b.canvas.height);
+    g.globalCompositeOperation='source-over';g.globalAlpha=1-q;g.drawImage(set[first],0,0);
+    g.globalCompositeOperation='lighter';g.globalAlpha=q;g.drawImage(set[next],0,0);
+    g.globalCompositeOperation='source-over';g.globalAlpha=1;b.key=key;
+  }return b.canvas;
 }
 function buildPaper() {
   const c = makeCanvas(256, 256), g = c.getContext('2d');
