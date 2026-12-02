@@ -1028,15 +1028,37 @@ const ECO = (() => {
     toast('Pulgões apareceram em uma planta. Localize-a e toque nela para atrair joaninhas.','alert',5,p);
     log('pulgões colonizaram uma planta');unlockFact('pulgoes',false);return true;
   }
-  function plantAt(w,r){
-    let best=null,bd=Infinity;
-    for(const p of plants){
-      if(!eligiblePlant(p)&&!aphidCount(p)&&!(p.attractUntil>colony.time))continue;
-      for(const L of p.leaves){
-        if(L.hp<.15)continue;
-        const q=leafWorld(p,L),d=Math.hypot(q.x-w.x,q.y-w.y);
-        if(d<r+Math.min(8,L.len*p.grow*.4)&&d<bd){bd=d;best=p;}
+  function segmentDistance(px,py,ax,ay,bx,by){
+    const dx=bx-ax,dy=by-ay,t=clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1),0,1);
+    return Math.hypot(px-ax-dx*t,py-ay-dy*t);
+  }
+  // Madeira e folhas acompanham o mesmo balanço do desenho.
+  function plantHitDistance(p,w){
+    const base=plantBase(p),grow=p.grow,sw=Math.sin(S.t*1.3+(p.sway||0))*(1.5+(S.plantWind||0)*4);
+    const point=(x,y)=>[base.x+(x-sw*y/80)*grow,base.y+y*grow];
+    let best=Infinity;
+    const line=(a,b,r)=>{best=Math.min(best,Math.max(0,segmentDistance(w.x,w.y,a[0],a[1],b[0],b[1])-r));};
+    for(const br of p.branches||[]){
+      let prev=point(br.x0,br.y0);
+      for(let j=1;j<=8;j++){
+        const t=j/8,v=1-t,q=point(v*v*br.x0+2*v*t*((br.x0+br.x1)/2+2)+t*t*br.x1,lerp(br.y0,br.y1,t));
+        line(prev,q,br.w*grow*.5);prev=q;
       }
+    }
+    if(ECO_VIS.winter<=.6)for(const L of p.leaves){
+      if(L.hp<=.02)continue;
+      const a=point(L.x,L.y),angle=L.a+Math.sin(S.t*2+L.x)*.05*(1+(S.plantWind||0)*3),sc=.45+.55*L.hp;
+      const b=[a[0]+Math.cos(angle)*L.len*sc*grow,a[1]+Math.sin(angle)*L.len*sc*grow];
+      line(a,b,Math.max(1,L.wid*.5*sc*grow));
+    }
+    return best;
+  }
+  function plantAt(w,r,infestedOnly=false){
+    let best=null,bd=r;
+    for(const p of plants){
+      if(p.departing||infestedOnly&&!aphidCount(p))continue;
+      const d=plantHitDistance(p,w);
+      if(d<bd){bd=d;best=p;}
     }return best;
   }
   function attractionInfo(p){
@@ -1044,7 +1066,7 @@ const ECO = (() => {
       active:(p.attractUntil||0)>colony.time,cooldown:Math.max(0,(p.attractCooldown||0)-colony.time)};
   }
   function attractLadybugs(p){
-    if(!plants.includes(p)||!eligiblePlant(p)||!aphidCount(p)||(p.attractCooldown||0)>colony.time)return false;
+    if(!plants.includes(p)||p.departing||!aphidCount(p)||(p.attractCooldown||0)>colony.time)return false;
     // Atração é um estímulo temporário, não teletransporte. A chegada depende
     // do clima e de espaço para visitantes; joaninhas presentes podem migrar.
     p.attractUntil=colony.time+DAY*.75;p.attractCooldown=colony.time+DAY;
@@ -1557,18 +1579,22 @@ const ECO = (() => {
   function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
   function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const geom=webGeometry(s),x=geom.x,y=geom.y+(s.fight||0)*(s.large?19:11);if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
   function branchHit(b, x, y, r) {
-    if (b.state !== 'rest' || !b.cells.length) return false;
+    if (b.gone || b.state !== 'rest' || !b.cells.length) return false;
     let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
-    const x0 = c0 * CS, x1 = (c1 + 1) * CS, gy = b.ry ?? restTop(b) * CS;
-    return x > x0 - r && x < x1 + r && y > gy - 14 - r && y < gy + 4 + r;
+    const x0 = c0 * CS, x1 = (c1 + 1) * CS, gy = (b.ry ?? restTop(b) * CS)-4+(b.fy||0);
+    const ang=(b.ang||0)+Math.sin(b.seed||0)*.04,dx=x-(x0+x1)/2,dy=y-gy,L=(x1-x0)/2;
+    const px=dx*Math.cos(ang)+dy*Math.sin(ang),py=-dx*Math.sin(ang)+dy*Math.cos(ang);
+    if(segmentDistance(px,py,-L,0,L,0)<r+3.5)return true;
+    for(let k=0;k<3;k++){const bx=-L+(k+.6)*(2*L/3.2);if(segmentDistance(px,py,bx,-1,bx+5,-7-(k%2)*3)<r+1)return true;}
+    return false;
   }
   function entityAt(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r + 4)) return w;
     for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 7*FAUNA_VISUAL.spider*(s.large?3.35:1.6)) return s; }
-    for (const b of branches) if (branchHit(b, x, y, r)) return b;
     for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 10 && Math.abs(groundAt(p.col) - y) < r + 8) return p;
     for (const s of swarms) if (!s.leaving&&Math.abs(s.x-x)<r+30&&Math.abs(swarmY(s)-y)<r+18)return s;
-    for (const h of hoppers) {const s=hopperDrawScale(h.kind);if(((h.x-x)/(11*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
+    for (const h of hoppers) {if(h.gone||h.leaving)continue;const s=hopperDrawScale(h.kind);if(((h.x-x)/(11*s+r))**2+((h.y-3.5*s-y)/(5*s+r))**2<1)return h;}
+    for (const b of branches) if (branchHit(b, x, y, Math.min(r,8))) return b;
     return null;
   }
   function rallyFoe(f) {
@@ -1736,10 +1762,9 @@ const ECO = (() => {
     for(const s of swarms)offer(s,s.x,swarmY(s),28,13);
     for(const p of pits)offer(p,p.col*CS+4,groundAt(p.col)-4,10,6);
     for(const w0 of worms){if(w0.state==='gone'||w0.alpha<.3)continue;offer(w0,w0.x,w0.y,4);for(const p of w0.pts||[])offer(w0,p[0],p[1],3);}
-    for(const b of branches)if(branchHit(b,w.x,w.y,tol))offer(b,w.x,w.y,1);
     if(best)return best;
-    for(const p of plants){const base=plantBase(p);offer(p,base.x,base.y-4,5,9);for(const L of p.leaves){if(L.hp<.15)continue;const q=leafWorld(p,L);offer(p,q.x,q.y,Math.min(12,L.len*p.grow*.6),5);}}
-    return best;
+    for(const b of branches)if(branchHit(b,w.x,w.y,Math.min(tol,5)))return b;
+    return plantAt(w,tol);
   }
   // ---------- dicas com atalho para a divisão de tarefas ----------
   const forageHint = (target, text, icon) => ({ job: 'forage', target, text, icon });
