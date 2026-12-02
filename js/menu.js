@@ -220,7 +220,6 @@ const MENU = (() => {
     if (['account','switch','login'].includes(act)) {
       return act==='account'?openAccount():openAccount('login');
     }
-    if (act === 'pastimes') return PASTIMES.open();
     if (act === 'how') return openHow(0);
     if (act === 'cfg') return openSettings();
     if (act === 'saves') return openSaveTransfer();
