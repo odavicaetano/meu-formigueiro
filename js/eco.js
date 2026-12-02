@@ -74,7 +74,7 @@ const ECO = (() => {
   const groundAt = col => world.top[clamp(col | 0, 0, GW - 1)] * CS;
   const colOf = x => clamp(Math.round((x - CS / 2) / CS), 1, GW - 2);
   const isHoleCol = c => world.cell[idx(c, world.top[c])] === DUG;
-  const isMoundCol = c => world.cell[idx(c, world.top[c])] === MOUND;
+  const isMoundCol = c => !validPlantGround(c);
   function freeSurfaceCol(minD, maxD, avoidPlants = 3) {
     const e = nestCol();
     for (let k = 0; k < 40; k++) {
@@ -1838,15 +1838,12 @@ const ECO = (() => {
     }
   }
   // plantas perdem as folhas aos poucos no inverno; as que caem viram montinhos coletáveis
-  function winterShed() {
-    if (C.winter < 0.6) return;
-    for (const p of plants) {
-      if (p.kind === 'capim' || p.grow < 0.5 || Math.random() > 0.06 * C.winter) continue;
-      const live = p.leaves.filter(L => !L.petal && L.hp > 0.2); if (live.length <= Math.ceil(p.leaves.length * 0.12)) continue;
-      const L = pick(live); L.hp = 0; L.regrow = rr(DAY * 0.4, DAY * 0.8);
-      const gx = p.x * CS + 4, gy = groundAt(p.x); const f = addFx('leaffall', gx + rr(-10, 10), gy - rr(30, 70)); f.gy = gy - 2; f.col = pick(['#a8823a', '#b8743a', '#8c7a48']);
-      const col = clamp(p.x + (Math.random() < 0.5 ? -2 : 2), 3, GW - 4), near = piles.find(q => !q.kind && Math.abs(q.x - col) <= 3 && q.n < 8);
-      if (near) near.n++; else if (piles.length < 14) piles.push({ x: col, n: 1 });
+  function winterShed(){
+    if(C.winter<.6)return;
+    for(const p of plants){
+      for(const L of p.leaves){
+        if(L.hp<=0)continue;L.hp=0;L.regrow=Math.max(L.regrow||0,rr(DAY*.08,DAY*.35));
+      }
     }
   }
   function observeInfo(a){
@@ -2017,7 +2014,7 @@ const ECO = (() => {
     // usado em testes: dispara um evento específico
     // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
     drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.1); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false }, seed); g.restore(); },
-    regrowFactor: () => { const w = (C || climate()).winter; return w > 0.6 ? 0.12 : 1; },
+    regrowFactor: () => { const w = (C || climate()).winter; return w > 0.6 ? 0 : 1; },
     leafToolMult: () => 1 + 1.3 * (C || climate()).winter,
     winterActive: () => (C || climate()).winter > 0.6,
     // easter egg: tocar numa borboleta (fora da lupa) faz ela levantar voo, assustada
