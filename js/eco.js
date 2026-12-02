@@ -1079,6 +1079,10 @@ const ECO = (() => {
     return best;
   }
   function cuttableLeaf(p,L){return !!p&&plants.includes(p)&&!p.departing&&p.kind!=='capim'&&p.grow>.2&&ECO_VIS.winter<.56&&p.leaves.includes(L)&&L.hp>.05;}
+  function nearestCutLeaf(p,w){
+    if(!p)return null;const b=plantBase(p);let best=null,bd=Infinity;
+    for(const L of p.leaves){if(!cuttableLeaf(p,L))continue;const x=b.x+(L.x+Math.cos(L.a)*L.len*.45)*p.grow,y=b.y+(L.y+Math.sin(L.a)*L.len*.45)*p.grow,d=Math.hypot(w.x-x,w.y-y);if(d<bd){bd=d;best=L;}}return best;
+  }
   function leafAt(w,r=3){
     let hit=null,bd=r;
     for(const p of plants){
@@ -2069,7 +2073,7 @@ const ECO = (() => {
   return {
     seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
-    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
+    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, nearestCutLeaf, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
     focusMarker:item=>{
       if(!item||item.gone||item.leaving)return null;
