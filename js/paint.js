@@ -266,7 +266,10 @@ function blobPath(g, i, scale = 1) {
 }
 function markDirty(i, pad = 16) {
   const x = cx(i) * CS, y = cy(i) * CS;
-  const r = { x0: x - pad, y0: y - pad, x1: x + CS + pad, y1: y + CS + pad };
+  // Uma mudança no pé do funil também pode mudar a sua boca.
+  const surface=cy(i)<SURFACE_ROWS;
+  if(surface)pad=Math.max(pad,MOUND_VIS_PAD);
+  const r = { x0: x - pad, y0: surface?0:y-pad, x1: x + CS + pad, y1: surface?Math.max(y+CS+pad,(SURF+6)*CS):y+CS+pad };
   const d = ART.dirty;
   ART.dirty = d ? { x0: Math.min(d.x0, r.x0), y0: Math.min(d.y0, r.y0), x1: Math.max(d.x1, r.x1), y1: Math.max(d.y1, r.y1) } : r;
 }
@@ -347,11 +350,52 @@ function composite(rect) {
 // Reconstitui o corte superficial em pixels, usando a mesma grade que move as formigas.
 // Três classes: solo real, fundo de galeria/funil e ar exterior. A interpolação
 // dos centros das células arredonda as bordas sem linhas retas nem manchas antigas.
+// A borda do fundo de um funil aberto não é um teto plano: segue os
+// ombros do monte e desce suavemente ao centro. Galerias cobertas não mudam.
+function surfaceOpeningRim(inside,solid){
+  const rim=new Float32Array(GW).fill(-1),top=new Int16Array(GW).fill(-1);
+  for(let x=0;x<GW;x++){
+    for(let y=0;y<SURFACE_ROWS;y++){
+      const i=idx(x,y);
+      if(solid[i])break;
+      if(inside[i]){top[x]=y;break;}
+    }
+  }
+  let start=0;
+  while(start<GW){
+    if(top[start]<0){start++;continue;}
+    let end=start+1;
+    while(end<GW&&top[end]>=0&&Math.abs(top[end]-top[end-1])<=2)end++;
+    const width=end-start;
+    for(let x=start;x<end;x++){
+      const t=(x-start+.5)/width, y=top[x], i=idx(x,y);
+      // Preserve o espaço de circulação e a água real na boca da galeria.
+      const occupied=world.cell[i]===DUG;
+      const depth=world.water[i]>.03?.20:occupied?.55:1.15;
+      const sag=Math.min(depth,width*.20)*CS*Math.pow(Math.sin(Math.PI*t),1.5);
+      const left=x>start?top[x-1]:y,right=x+1<end?top[x+1]:y;
+      const base=(left+2*y+right)*CS*.25;
+      const irregular=(Math.sin(x*1.83+world.seed*.13)*.14+Math.sin(x*.61+1.2)*.12)*CS;
+      rim[x]=clamp(base+sag+irregular,y*CS-CS*.32,y*CS+depth*CS);
+    }
+    start=end;
+  }
+  return rim;
+}
 function repaintSurfaceStrip(x0,y0,x1,y1){
   const limit=(SURF+6)*CS;
   y1=Math.min(y1,limit);if(y1<=y0||x1<=x0)return;
   const w=x1-x0,h=y1-y0,inside=surfaceVoidMap(),solid=new Uint8Array(SURFACE_ROWS*GW);
   for(let i=0;i<solid.length;i++)solid[i]=isSolidT(world.cell[i])?1:0;
+  const rim=surfaceOpeningRim(inside,solid);
+  // Calculado por coluna de pixels, sem degraus na transição entre células.
+  const lip=new Float32Array(w).fill(-1);
+  for(let x=x0;x<x1;x++){
+    const u=clamp(x/CS-.5,0,GW-1),a=Math.floor(u),b=Math.min(a+1,GW-1),t=u-a;
+    if(rim[a]>=0&&rim[b]>=0)lip[x-x0]=lerp(rim[a],rim[b],smooth(t));
+    else if(rim[a]>=0&&t<.5)lip[x-x0]=rim[a];
+    else if(rim[b]>=0&&t>=.5)lip[x-x0]=rim[b];
+  }
   const g=ART.cg,src=ART.sg.getImageData(x0,y0,w,h).data,out=g.getImageData(x0,y0,w,h),d=out.data;
   if(!ART.interPixels)ART.interPixels=ART.ig.getImageData(0,0,512,512).data;
   const tex=ART.interPixels;
@@ -363,10 +407,15 @@ function repaintSurfaceStrip(x0,y0,x1,y1){
       const wa=(1-fx)*(1-fy),wb=fx*(1-fy),wk=(1-fx)*fy,wl=fx*fy;
       const sp=solid[a]*wa+solid[b]*wb+solid[k]*wk+solid[l]*wl;
       const dp=inside[a]*wa+inside[b]*wb+inside[k]*wk+inside[l]*wl;
-      const noise=(hash1((x>>1)*7349+(y>>1)*1931)-.5)*.14;
+      // Ruído contínuo de baixa amplitude: evita segmentos artificiais
+      // alinhados à grade, sem alterar os centros das células.
+      const organic=.065*Math.sin(x*.29+y*.19)+.045*Math.sin(x*.53-y*.37);
+      const noise=organic+(hash1((x>>1)*7349+(y>>1)*1931)-.5)*.08;
       const sa=clamp((sp-.38+noise)*4,0,1);
       const coverage=clamp((sp+dp-.38+noise)*4,0,1);
-      const da=Math.max(0,coverage-sa);
+      const edge=lip[x-x0];
+      const mouth=edge<0?1:smooth(clamp((y-edge+CS*.18+organic*CS)/(CS*.48),0,1));
+      const da=Math.max(0,coverage-sa)*mouth;
       const alpha=sa+da,off=((y-y0)*w+x-x0)*4,ti=((y&511)*512+(x&511))*4;
       const base=y<naturalGroundSmooth(x)?MOUND_RGB:soilColorAt(y-SURF*CS);
       const grain=(hash1(x*7349+y*1931)-.5)*12;
