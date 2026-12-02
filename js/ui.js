@@ -546,12 +546,14 @@ function render(dt) {
     for(const a of ants){
       if(a.dead||!antSleeping(a)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
       const focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
-      if(reduced){ctx.globalAlpha=.75;ctx.drawImage(getRestZzzSprite(),a.x+1,a.y-26,24,24);continue;}
+      const queen=a.caste==='queen',sleepScale=queen?Math.max(1,antDrawScale(a,'queen')/2):1;
+      const direction=queen&&Math.cos(a.h)<0?-1:1;
+      if(reduced){ctx.globalAlpha=.75;ctx.drawImage(getRestZzzSprite(),a.x+(direction<0?-23:1)*sleepScale,a.y-26*sleepScale,24*sleepScale,24*sleepScale);continue;}
       // Zzz de desenho animado: cada letra nasce perto da cabeça, sobe balançando, cresce e some.
       for(let k=0;k<3;k++){
         const ph=(t*.32+(a.id*.137)%1+k/3)%1,fade=Math.sin(Math.PI*ph)**1.4;
         if(fade<.03)continue;
-        const s=1.5+ph*2.4,x=a.x+3+ph*7+Math.sin(ph*TAU*1.3+k+a.id)*2.2,y=a.y-9-ph*15;
+        const s=1.5+ph*2.4,x=a.x+direction*(3+ph*7)*sleepScale+Math.sin(ph*TAU*1.3+k+a.id)*2.2,y=a.y-(9+ph*15)*sleepScale;
         ctx.save();ctx.globalAlpha=Math.min(1,fade*(.9+focus*.1));ctx.translate(x,y);ctx.rotate(Math.sin(t*2.6+k*1.7+a.id)*.28);
         ctx.beginPath();ctx.moveTo(-s,-s);ctx.lineTo(s,-s);ctx.lineTo(-s,s);ctx.lineTo(s,s);
         ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='rgba(70,44,24,.85)';ctx.lineWidth=1.9;ctx.stroke();
@@ -928,7 +930,18 @@ function drawBroodFast(b, t, sc) {
 }
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
-function antSleeping(a){return !!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);}
+function antSleeping(a){
+  if(!a||a.dead)return false;
+  // A rainha não usa as filas de repouso das operárias: seu próprio estado real
+  // decide a pose. Pausar o jogo, por si só, nunca faz a rainha dormir.
+  if(a.caste==='queen')return !colony.founding&&!a.wings&&
+    a.state!=='landing'&&a.state!=='shed'&&a.royalActivity==='Em repouso'&&
+    !a.wp&&!a.moving&&!a.turning&&!a.chew&&!a.tap&&!a.carry&&
+    a.royalEscape==null&&!(a.alarmT>0)&&!(colony.alarm>0)&&
+    colony.time>=(a.royalActivityUntil||0)&&
+    colony.time-(a.lastStepAt??-Infinity)>=.3;
+  return !!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
+}
 function antLegsActive(a){return !S.paused&&!a.webTrap&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
 function antVisualGait(a) {
   const now=S.t, raw=Number.isFinite(a.gait)?a.gait:0;
@@ -2353,9 +2366,9 @@ function showInspect(a) {
   put('name',String(a.name||cast));put('role',cast+(repro?(male?' · Macho alado':' · Fêmea alada'):royal?'':' · '+job.name));
   put('age',(a.age/DAY).toFixed(1).replace('.',',')+' dias de vida');const depth=depthCm(cy(a.ci));put('depth',depth?depth+' cm de profundidade':'Na superfície');
   put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a));
-  put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(a.royalActivity||'Em repouso'):state);
+  put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(sleeping?'Dormindo':a.royalActivity||'Em repouso'):state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':carry||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':carry||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
