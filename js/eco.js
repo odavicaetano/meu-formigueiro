@@ -1632,9 +1632,9 @@ const ECO = (() => {
   }
   function protects(x, y, r) {
     for (const w of worms) if (nearWorm(w, x, y, r)) return true;
-    for (const s of spiders) { const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 6) return true; }
+    for (const s of spiders) { if(s.gone||s.state==='leave')continue; const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 6) return true; }
     for (const b of branches) if (branchHit(b, x, y, r * 0.5)) return true;
-    for (const p of pits) if (Math.abs(p.col * CS + 4 - x) < r + 6 && Math.abs(groundAt(p.col) - y) < r + 6) return true;
+    for (const p of pits) if (!p.gone&&Math.abs(p.col * CS + 4 - x) < r + 6 && Math.abs(groundAt(p.col) - y) < r + 6) return true;
     return false;
   }
 
@@ -1754,9 +1754,9 @@ const ECO = (() => {
   function observeAt(w,tol,includePlants=true){
     let best=null,bd=Infinity;
     const offer=(obj,x,y,rx,ry=rx)=>{if(!obj||obj.gone)return;const d=Math.hypot((w.x-x)/(rx+tol),(w.y-y)/(ry+tol));if(d<=1&&d<bd){best=obj;bd=d;}};
-    for(const b of butterflies)offer(b,b.x,b.y,10*FAUNA_VISUAL.borboleta,9*FAUNA_VISUAL.borboleta);
+    for(const b of butterflies)offer(b,b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y,10*FAUNA_VISUAL.borboleta,9*FAUNA_VISUAL.borboleta);
     for(const e of butterflyBrood)if(!e.gone&&plants.includes(e.p))offer(e,e.x+plantSwayDX(e.p,e.y),e.y,4);
-    for(const l of ladybugs)offer(l,l.x,l.y,5*FAUNA_VISUAL.ladybug);
+    for(const l of ladybugs)offer(l,l.x+(l.state!=='fly'&&l.state!=='leave'&&l.p?plantSwayDX(l.p,l.y):0),l.y,5*FAUNA_VISUAL.ladybug);
     for(const s of spiders){const [x,y]=spiderPos(s);offer(s,x,y,7*FAUNA_VISUAL.spider*(s.large?3.35:1.6));}
     for(const h of hoppers)offer(h,h.x,h.y-2.5*hopperDrawScale(h.kind),11*hopperDrawScale(h.kind),5*hopperDrawScale(h.kind));
     for(const s of swarms)offer(s,s.x,swarmY(s),28,13);
@@ -2036,8 +2036,8 @@ const ECO = (() => {
         if(!plants.includes(item.p))return null;
         return {item,x:item.x+plantSwayDX(item.p,item.y),y:item.y,icon:'borboleta',priority:1};
       }
-      if(butterflies.includes(item))return {item,x:item.x,y:item.y,icon:'borboleta',priority:1};
-      if(ladybugs.includes(item)&&item.state!=='leave')return {item,x:item.x,y:item.y,icon:'ladybug',priority:1};
+      if(butterflies.includes(item))return {item,x:item.x+(item.state==='rest'&&item.target?.p?plantSwayDX(item.target.p,item.y):0),y:item.y,icon:'borboleta',priority:1};
+      if(ladybugs.includes(item)&&item.state!=='leave')return {item,x:item.x+(item.state!=='fly'&&item.p?plantSwayDX(item.p,item.y):0),y:item.y,icon:'ladybug',priority:1};
       if(hoppers.includes(item))return {item,x:item.x,y:item.y-4*hopperDrawScale(item.kind),icon:item.kind,priority:item.feeding?3:1};
       if(spiders.includes(item)&&item.state!=='leave'){const [x,y]=spiderPos(item);return {item,x,y,icon:'spider',priority:item.large?4:3};}
       if(swarms.includes(item))return {item,x:item.x,y:swarmY(item),icon:'fly',priority:2};
@@ -2055,10 +2055,10 @@ const ECO = (() => {
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});
       for(const w of worms)if(w.state!=='gone')marks.push({item:w,x:w.x,y:w.y,label:w.inGallery?'Minhoca na galeria':'Minhoca no solo',icon:'worm',priority:w.inGallery?3:2});
       for(const s of swarms)if(!s.leaving&&s.life>1.2)marks.push({item:s,x:s.x,y:swarmY(s),label:'Moscas',icon:'fly',priority:2});
-      for(const h of hoppers)if(!h.gone)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:(h.kind==='grilo'?'Grilo':'Gafanhoto')+(h.feeding?' comendo folhas':''),icon:h.kind,priority:h.feeding?3:1});
+      for(const h of hoppers)if(!h.gone&&!h.leaving)marks.push({item:h,x:h.x,y:h.y-4*hopperDrawScale(h.kind),label:(h.kind==='grilo'?'Grilo':'Gafanhoto')+(h.feeding?' comendo folhas':''),icon:h.kind,priority:h.feeding?3:1});
       for(const p of aphidPlants()){const li=aphidLeaf(p),q=li>=0?leafWorld(p,p.leaves[li]):plantBase(p);marks.push({item:p,x:q.x,y:q.y,label:'Infestação de pulgões',icon:'attention',priority:2,plant:true});}
       for(const l of ladybugs)if(l.state!=='leave')marks.push({item:l,x:l.x,y:l.y,label:'Joaninha',icon:'ladybug',priority:1});
-      for(const e of butterflyBrood)marks.push({item:e,x:e.x,y:e.y,label:({egg:'Ovo de borboleta',larva:'Lagarta',pupa:'Crisálida'})[e.stage],icon:'attention',priority:1});
+      for(const e of butterflyBrood)if(!e.gone&&plants.includes(e.p))marks.push({item:e,x:e.x,y:e.y,label:({egg:'Ovo de borboleta',larva:'Lagarta',pupa:'Crisálida'})[e.stage],icon:'attention',priority:1});
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
