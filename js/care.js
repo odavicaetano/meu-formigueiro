@@ -188,12 +188,12 @@ const COLONY_CARE=(()=>{
   }
   function cleanNotice(){
     if(noticeOwner!==colony){noticeOwner=colony;noticeAt=colony.time+25;}
-    if(cleaning||S.paused||colony.founding||colony.alarm>0||colony.starveT>0||colony.time<noticeAt||!$('modal').hidden)return;
-    noticeAt=colony.time+DAY*.75;
+    if(cleaning||S.paused||colony.founding||colony.alarm>0||colony.time<noticeAt||!$('modal').hidden)return;
+    noticeAt=colony.time+DAY*.25;
     if(!world.stats.trashCells.some(j=>world.junk[j]<4&&world.water[j]<.3))return;
     const loose=(world.stats.looseTrashCells||[]).filter(i=>world.junk[i]>0&&world.room[i]!==ROOM_TRASH);
-    const garden=colony.waste>=2?world.stats.gardenCells:[];
-    const i=[...loose,...garden.slice(0,80)].find(j=>cleanEligible(j)&&cleanTargets(j).length>0);
+    const garden=colony.waste>=1?world.stats.gardenCells:[];
+    const i=[...loose,...garden].find(j=>cleanEligible(j)&&cleanTargets(j).length>0);
     if(i!==undefined)toast('<b>Uma pequena faxina</b>Há resíduos para organizar. Ajude as formigas passando o dedo pela câmara.','',9,{eventCell:i,icon:'dig',cleanEvent:true},'dig');
   }
   function startClean(i){
@@ -217,13 +217,13 @@ const COLONY_CARE=(()=>{
     const z=clamp(Math.min(SW*.72/q.spanX,SH*.57/q.spanY)/baseScale(),camZMin(),Math.max(camZMin(),4)),k=reduced?1:1-Math.exp(-dt*10);
     cam.z=lerp(cam.z,z,k);cam.x=lerp(cam.x,q.x,k);cam.y=lerp(cam.y,q.y,k);clampCam();
     // The target may be near a map edge; clamp rather than waiting forever.
-    if(reduced||performance.now()-q.at>650)q.ready=true;
+    if(reduced||performance.now()-q.at>220)q.ready=true;
     if(q.finishAt&&performance.now()>=q.finishAt)stopClean(true);
     return true;
   }
   function cleanSweep(from,to){
     const q=cleaning;if(!q||!q.ready||q.finishAt)return;
-    const r=clamp(19/Math.max(.2,scale()),3,8),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
+    const r=clamp(30/Math.max(.2,scale()),5,15),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
     for(const p of q.targets){
       if(p.done)continue;const t=len?clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/len,0,1):0;
       if(Math.hypot(p.x-from.x-t*dx,p.y-from.y-t*dy)>r)continue;
@@ -239,7 +239,7 @@ const COLONY_CARE=(()=>{
   }
   function cleanPointer(e,type){
     const q=cleaning;if(!q)return false;
-    if(type==='down'){if(e.button!==0||q.pointer!==null)return true;q.pointer=e.pointerId;canvas.setPointerCapture(e.pointerId);q.last=toWorld(e.clientX,e.clientY);cleanSweep(q.last,q.last);}
+    if(type==='down'){if(e.button>0||q.pointer!==null)return true;e.preventDefault();q.pointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId);}catch{}q.last=toWorld(e.clientX,e.clientY);cleanSweep(q.last,q.last);}
     else if(q.pointer===e.pointerId){if(type==='move'||type==='up'){const p=toWorld(e.clientX,e.clientY);cleanSweep(q.last||p,p);q.last=p;}if(type!=='move'){q.pointer=null;q.last=null;}}
     return true;
   }
@@ -250,8 +250,8 @@ const COLONY_CARE=(()=>{
     ctx.save();ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
     for(const p of q.targets){
       const fade=p.done?clamp(1-(now-p.doneAt)/380,0,1):1;if(!fade)continue;
-      ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);ctx.scale(.13*fade,.13*fade);drawJunkArt(ctx);ctx.restore();
-      if(!p.done)drawSelectionRing(ctx,p.x,p.y,3.4,sc,.42);
+      ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);ctx.scale(.22*fade,.22*fade);drawJunkArt(ctx);ctx.restore();
+      if(!p.done)drawSelectionRing(ctx,p.x,p.y,7.5,sc,.78);
     }
     for(const p of q.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=28*dt;ctx.save();ctx.globalAlpha=clamp(p.life*2,0,1);ctx.fillStyle='#e3c69c';ellipse(ctx,p.x,p.y,.6,.4);ctx.fill();ctx.restore();}
     q.particles=q.particles.filter(p=>p.life>0);ctx.restore();
