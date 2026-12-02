@@ -960,13 +960,18 @@ function antSleeping(a){
     colony.time-(a.lastStepAt??-Infinity)>=.3;
   return !!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
 }
-function antLegsActive(a){return !S.paused&&!a.webTrap&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
+function careAntMotion(){return S.paused&&typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning()&&!restReducedMotion.matches;}
+function antLegsActive(a){return (!S.paused||careAntMotion())&&!a.webTrap&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
+// Movimento só de apresentação: não altera posição, rotas, relógio ou save.
+function careAntOffset(a){return careAntMotion()&&a.moving&&antLegsActive(a)?Math.sin(S.t*3.1+(a.id||0)*.7)*.8:0;}
 function antVisualGait(a) {
   const now=S.t, raw=Number.isFinite(a.gait)?a.gait:0;
   let pose=antVisualGaits.get(a);
   if(!pose){pose={phase:raw,last:now,raw};antVisualGaits.set(a,pose);}
   const dt=clamp(now-pose.last,0,.08),delta=Math.max(0,raw-pose.raw);
-  if(!S.paused&&antLegsActive(a)){
+  if(careAntMotion()&&antLegsActive(a)){
+    pose.phase+=dt*clamp(pose.rate||13,5,24);
+  }else if(!S.paused&&antLegsActive(a)){
     // Maintain the measured stride phase; bridge short waypoint pauses.
     const rate=delta>0&&dt>0?clamp(delta/dt,2,30):0;
     if(rate>0)pose.rate=rate;
@@ -996,7 +1001,8 @@ function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
   const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8; if (sleeping) f = 8;
   const spr = antSprite(type, f, a.carry, ['leaf','petal','morsel'].includes(a.carry)?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
-  ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
+  const drift=careAntOffset(a);
+  ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x+Math.cos(a.h)*drift - cam.x) * sc), DPR * (SH / 2 + (a.y+Math.sin(a.h)*drift - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
 }
 // Usa a direção real do deslocamento (waypoint) para não inclinar a formiga durante giros no plano.
@@ -1026,7 +1032,8 @@ function drawAntFast(a, type, sc, leafCol) {
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
   const h=turning?0:ground?Math.atan2(Math.sin(a.h)*.28,Math.abs(facing)):a.h,co=Math.cos(h)*k,si=Math.sin(h)*k,fl=turning?1:ground?(facing<0?-1:1):1;
-  ctx.setTransform(co*fl*(turning?1:turnScale),si*fl*(turning?1:turnScale),-si,co, DPR * (SW / 2 + (a.x - cam.x) * sc), DPR * (SH / 2 + (a.y - cam.y) * sc));
+  const drift=careAntOffset(a);
+  ctx.setTransform(co*fl*(turning?1:turnScale),si*fl*(turning?1:turnScale),-si,co, DPR * (SW / 2 + (a.x+Math.cos(a.h)*drift - cam.x) * sc), DPR * (SH / 2 + (a.y+Math.sin(a.h)*drift - cam.y) * sc));
   ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
 }
 function drawPlanOutline(V) {
@@ -2393,7 +2400,7 @@ function refreshNestInspect(){
   let cut=el.querySelector('.inspect-cut-action');
   if(d.cutLeaf){
     if(!cut){cut=document.createElement('button');cut.className='inspect-plant-action inspect-cut-action';cut.innerHTML=eventGlyph('leaf')+'<span>Recortar '+(d.cutLeaf.petal?'pétala':'folha')+'</span>';node('desc').after(cut);}
-    cut.onclick=()=>{const p=d.plant,L=d.cutLeaf;if(ECO.cuttableLeaf(p,L)){hideInspect();PASTIMES.cut(p,L);}};
+    cut.onclick=()=>{const p=d.plant,L=d.cutLeaf;if(ECO.cuttableLeaf(p,L)){hideInspect();COLONY_CARE.open({kind:'plantLeaf',plant:p,ref:L});}};
   }else cut?.remove();
   let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action):not(.inspect-drain-action)');if(d.plant&&(!d.cutLeaf||ECO.attractionInfo(d.plant).count)){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
 }
