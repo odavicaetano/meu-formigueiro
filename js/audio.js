@@ -107,6 +107,11 @@ function sfx(kind) {
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
+    case 'careBrush': noiseBurst(.065,rr(1400,2100),.025);tone(rr(520,610),.075,'sine',.018,-100);break;
+    case 'careCrumb': noiseBurst(.042,rr(2700,3900),.034,'highpass');tone(rr(310,400),.06,'triangle',.012,-55);break;
+    case 'careDrop': tone(430,.10,'sine',.048,190);tone(760,.085,'sine',.018,-160,.04);break;
+    case 'careWater': tone(rr(380,470),.13,'sine',.052,280);tone(950,.08,'sine',.012,-240,.035);break;
+    case 'careDone': tone(440,.16,'sine',.044);tone(554,.18,'sine',.036,0,.075);tone(659,.22,'sine',.028,0,.15);break;
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
