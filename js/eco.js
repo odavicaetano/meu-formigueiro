@@ -486,7 +486,9 @@ const ECO = (() => {
     const kick=flying?clamp((h.vy+115)/170,0,1):0;
     const extension=rising?Math.sin(Math.PI*u):h.air?Math.sin(Math.PI*(.2+.8*kick)):0;
     const tilt=falling?.18*Math.sin(h.t*15)+.25:flying?clamp(h.vy/340,-.40,.36):0;
-    g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);if(h.dir<0)g.scale(-1,1);g.scale(size,size);
+    if(h.vd==null||!h.live)h.vd=h.dir;else{h.vd+=(h.dir-h.vd)*Math.min(1,Math.max(0,t-(h.vdT??t))*9);}h.vdT=t;
+    const face=Math.abs(h.vd)<.999?Math.sign(h.vd||h.dir)*Math.max(.16,Math.abs(h.vd)):h.dir;
+    g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);g.scale(face,1);g.scale(size,size);
     if(!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,7,1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
     // Pernas saltatórias: fêmur robusto, tíbia e tarso articulados.
@@ -1780,7 +1782,7 @@ const ECO = (() => {
     for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawFocusedObject(g,p,layer=>drawPit(layer,p, t));
     for (const b of branches) drawFocusedObject(g,b,layer=>drawBranch(layer,b, t));
     for (const s of spiders) drawFocusedObject(g,s,layer=>drawSpider(layer,s, t));
-    for (const h of hoppers) if (h.x > V.x0 - 15*hopperDrawScale(h.kind) && h.x < V.x1 + 15*hopperDrawScale(h.kind)) drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));
+    for (const h of hoppers) if (h.x > V.x0 - 15*hopperDrawScale(h.kind) && h.x < V.x1 + 15*hopperDrawScale(h.kind)) {h.live=true;drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));}
     for(const p of plants)if(p.aphids&&p.x*CS>V.x0-100&&p.x*CS<V.x1+100)drawAphids(g,p,t);
     for(const l of ladybugs)if(l.x>V.x0-20&&l.x<V.x1+20&&l.y>V.y0-20&&l.y<V.y1+20)drawFocusedObject(g,l,layer=>drawLadybug(layer,l,t));
     for(const e of butterflyBrood)if(e.x>V.x0-15&&e.x<V.x1+15&&e.y>V.y0-15&&e.y<V.y1+15)drawButterflyBrood(g,e);
@@ -1890,6 +1892,8 @@ const ECO = (() => {
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
     // usado em testes: dispara um evento específico
+    // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
+    drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.1); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false }, seed); g.restore(); },
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
   };
 })();

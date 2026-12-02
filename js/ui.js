@@ -44,7 +44,7 @@ const ICON = {
 const STAT_ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
-  ant: '<g fill="currentColor" stroke="none"><ellipse cx="5.3" cy="13.6" rx="3.3" ry="2.5" transform="rotate(-12 5.3 13.6)"/><circle cx="9.1" cy="12.6" r="1"/><ellipse cx="12" cy="12.1" rx="2" ry="1.4" transform="rotate(-10 12 12.1)"/><ellipse cx="16.8" cy="11.3" rx="2.2" ry="1.9"/></g><path stroke-width="1.3" d="M11 13.3 8.6 17.6M12.1 13.4l.4 4.4M13.2 13l2.9 3.9M17.6 9.6l.6-3.4 2.9 1M18.8 12.6l2.2.9"/>',
+  ant: '<g fill="currentColor" stroke="none"><circle cx="12" cy="5.8" r="2.3"/><ellipse cx="12" cy="10.7" rx="1.6" ry="2.1"/><ellipse cx="12" cy="17.2" rx="3.1" ry="4.1"/></g><path stroke-width="1.4" d="M10.9 4 9.3 1.6M13.1 4l1.6-2.4M10.6 9.7 6.8 7.6 5.6 8.6M10.5 11.1H5.4M10.7 12.3 7.6 15.6 7.8 17.4M13.4 9.7l3.8-2.1 1.2 1M13.5 11.1h5.1M13.3 12.3l3.1 3.3-.2 1.8"/>',
   fungus: '<path d="M3.5 13.5a8.5 6 0 0 1 17 0z"/><path d="M9.5 13.5v5.5h5v-5.5M8 10.5h.01M12.5 8.5h.01M16 10.5h.01"/>',
   leaf: '<path d="M19.5 4.5C9.5 3.5 4 8.5 5.8 15c1.8 6.3 13 4.5 13.7-10.5z"/><path d="M4 20l4.5-4.5M8.5 15.5c3.2-3.2 6.2-6.4 8.5-8.8"/>',
   drop: '<path d="M12 3.5c-3 4.8-6.5 8.4-6.5 12a6.5 6.5 0 0 0 13 0c0-3.6-3.5-7.2-6.5-12z"/>',
@@ -462,7 +462,8 @@ function render(dt) {
   // solo + túneis
   const sx = clamp(V.x0, 0, WW), sy = clamp(V.y0, 0, WH), sw = clamp(V.x1, 0, WW) - sx, sh = clamp(V.y1, 0, WH) - sy;
   if (sw > 0 && sh > 0) ctx.drawImage(ART.comp, sx, sy, sw, sh, sx, sy, sw, sh);
-  if(V.x0<0)ctx.drawImage(ART.comp,0,0,1,WH,V.x0,0,-V.x0,WH);if(V.x1>WW)ctx.drawImage(ART.comp,WW-1,0,1,WH,WW,0,V.x1-WW,WH);
+  if(V.x0<0)ctx.drawImage(ART.comp,0,0,1,WH,V.x0,0,-V.x0,WH);
+  drawSoilGrain(ctx, V, sc);if(V.x1>WW)ctx.drawImage(ART.comp,WW-1,0,1,WH,WW,0,V.x1-WW,WH);
   // salas e plano (baixa resolução ampliada = manchas suaves)
   const lx = clamp(Math.floor(V.x0 / CS) - 2, 0, GW), ly = clamp(Math.floor(V.y0 / CS) - 2, 0, GH);
   const lw = clamp(Math.ceil(V.x1 / CS) + 2, 0, GW) - lx, lh = clamp(Math.ceil(V.y1 / CS) + 2, 0, GH) - ly;
@@ -915,9 +916,11 @@ function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
 // Usa a direção real do deslocamento (waypoint) para não inclinar a formiga durante giros no plano.
 function antClimbsVisually(a){
   const s=Math.abs(Math.sin(a.h));if(s<.3)return false;
-  if(world.cell[a.ci]===DUG)return true;
-  if(a.wp){const dx=a.wx-a.x,dy=a.wy-a.y;if(dx*dx+dy*dy>.01)return Math.abs(dy)>Math.abs(dx)*.45;}
-  return s>.8;
+  // Parada (comendo, cortando, tocando antenas), fica de pé no chão; só gira quando anda.
+  // Dentro dos túneis a última pose é mantida nas pausas curtas, sem "pular" de desenho.
+  if(!a.wp||!a.moving)return world.cell[a.ci]===DUG&&!!a.climbVis;
+  const dx=a.wx-a.x,dy=a.wy-a.y;if(dx*dx+dy*dy<=.01)return world.cell[a.ci]===DUG&&!!a.climbVis;
+  return a.climbVis=world.cell[a.ci]===DUG||Math.abs(dy)>Math.abs(dx)*.45;
 }
 function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * antDrawScale(a,type);                       // pixels de tela por unidade da formiga

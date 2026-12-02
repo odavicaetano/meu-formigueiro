@@ -583,20 +583,10 @@ function drawCarcass(g, c, t) {
     drawButterflyBody(g,c.palette??0,falling?.66+.28*Math.sin(phase*1.7):.85,t,false);
   } else {
     const s=carcassDrawScale(c);
-    g.translate(bx, gy - 2.2*s - c.drop * (c.state === 'falling' ? 1 : 0));
-    g.rotate(0.12); g.scale(s,s);clipCarcassPieces(g,c);
-    g.fillStyle = 'rgba(40,20,5,.14)'; ellipse(g, 0, 2, 10, 1.4); g.fill();
-    const cr = c.kind === 'grilo';
-    g.fillStyle = cr ? '#4b3a2c' : '#7f8a48'; ellipse(g, -1, -1.2, 7.5, 2.3, -0.05); g.fill();
-    faunaOval(g,cr?'#6b5642':'#96a058',-1.5,-2,6,1.1,-.05);
-    g.strokeStyle=cr?'#382d24':'#626c38';g.lineWidth=.30;g.beginPath();
-    for(let k=0;k<6;k++){const x=-6.5+k*1.65;g.moveTo(x,-2.8);g.quadraticCurveTo(x+.55,-1.4,x,.65);}
-    g.stroke();faunaOval(g,cr?'#544333':'#798749',3.1,-1.9,2.2,2.4,-.12);
-    g.fillStyle = cr ? '#3d2f24' : '#6f7a40'; ellipse(g, 6.8, -1.6, 2.4, 2.1); g.fill();
-    g.fillStyle = '#2d2a20'; ellipse(g, 7.6, -2.2, 0.55, 0.55); g.fill();
-    g.strokeStyle = cr?'#3d2f24':'#6a7438'; g.lineWidth = 1.1; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(-1, 0); g.lineTo(-5.5, -4.5); g.lineTo(-9, 1.2); g.stroke();
-    g.lineWidth = 0.6; g.beginPath(); g.moveTo(3, 0.6); g.lineTo(4.5, 2.2); g.moveTo(5, 0.5); g.lineTo(6.5, 2); g.moveTo(8.4, -3.2); g.quadraticCurveTo(11, -7, 13.5, -6.2); g.stroke();
+    g.translate(bx, gy - 1.2*s - c.drop * (c.state === 'falling' ? 1 : 0));
+    g.rotate(0.04); g.scale(s,s);clipCarcassPieces(g,c);
+    // mesmo modelo do inseto vivo, deitado; as porções coletadas somem pela máscara
+    if (typeof ECO !== 'undefined' && ECO.drawHopperDead) { g.globalAlpha *= .96; ECO.drawHopperDead(g, c.kind === 'grilo' ? 'grilo' : 'gafanhoto', c.seed || 0); }
   }
   g.restore();
 }

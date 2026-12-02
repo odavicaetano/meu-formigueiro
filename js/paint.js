@@ -517,3 +517,35 @@ function leafShape(g, len, wid, cut) {
   g.bezierCurveTo(len * 0.7, wid * 0.95, len * 0.25, wid * 0.9, 0, 0);
   g.closePath();
 }
+
+// ---------- detalhe fino do solo (só de perto) ----------
+// Um ladrilho de grãos, seixos e radicelas, pintado uma vez em 4x e aplicado como padrão
+// apenas sobre a terra sólida visível. Longe do zoom não custa nada.
+const SOIL_TILE = 96, SOIL_RES = 4;
+function soilGrainPattern(g) {
+  if (ART.soilGrain) return ART.soilGrain;
+  const c = makeCanvas(SOIL_TILE * SOIL_RES, SOIL_TILE * SOIL_RES), q = c.getContext('2d');
+  q.scale(SOIL_RES, SOIL_RES); srand(4242);
+  const wrap = (f) => { for (const ox of [-SOIL_TILE, 0, SOIL_TILE]) for (const oy of [-SOIL_TILE, 0, SOIL_TILE]) { q.save(); q.translate(ox, oy); f(); q.restore(); } };
+  for (let k = 0; k < 420; k++) { const x = srr(0, SOIL_TILE), y = srr(0, SOIL_TILE), r = srr(0.18, 0.55), dark = srr(0, 1) < 0.62; wrap(() => { q.fillStyle = dark ? `rgba(40,18,8,${srr(.18, .38)})` : `rgba(255,214,170,${srr(.12, .28)})`; ellipse(q, x, y, r, r * srr(.6, 1)); q.fill(); }); }
+  for (let k = 0; k < 9; k++) { const x = srr(0, SOIL_TILE), y = srr(0, SOIL_TILE), r = srr(0.9, 1.8), a = srr(0, 3); wrap(() => { q.fillStyle = 'rgba(60,32,18,.35)'; ellipse(q, x + .25, y + .35, r, r * .7, a); q.fill(); q.fillStyle = `rgba(${srr(150, 190) | 0},${srr(120, 150) | 0},${srr(96, 120) | 0},.55)`; ellipse(q, x, y, r, r * .7, a); q.fill(); q.fillStyle = 'rgba(255,240,220,.35)'; ellipse(q, x - r * .3, y - r * .3, r * .35, r * .2, a); q.fill(); }); }
+  for (let k = 0; k < 4; k++) { let x = srr(0, SOIL_TILE), y = srr(0, SOIL_TILE), a = srr(0, TAU); const pts = [[x, y]]; for (let s = 0; s < 6; s++) { a += srr(-.6, .6); x += Math.cos(a) * 2.2; y += Math.sin(a) * 2.2; pts.push([x, y]); } wrap(() => { q.strokeStyle = 'rgba(214,170,120,.22)'; q.lineWidth = .35; q.lineCap = 'round'; q.beginPath(); pts.forEach(([px, py], i) => i ? q.lineTo(px, py) : q.moveTo(px, py)); q.stroke(); }); }
+  const p = g.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix([1 / SOIL_RES, 0, 0, 1 / SOIL_RES, 0, 0]));
+  return (ART.soilGrain = p);
+}
+function drawSoilGrain(g, V, sc) {
+  const a = clamp((sc - 1.3) / 0.9, 0, 1); if (a <= 0.02) return;
+  const x0 = clamp(Math.floor(V.x0 / CS), 1, GW - 2), x1 = clamp(Math.ceil(V.x1 / CS), 1, GW - 2);
+  const y0 = clamp(Math.floor(V.y0 / CS), 1, GH - 2), y1 = clamp(Math.ceil(V.y1 / CS), 1, GH - 2);
+  const solid = i => { const t = world.cell[i]; return t === SOIL || t === MOUND; };
+  g.save(); g.globalAlpha = a; g.fillStyle = soilGrainPattern(g); g.beginPath();
+  for (let y = y0; y <= y1; y++) {
+    let run = -1;
+    for (let x = x0; x <= x1 + 1; x++) {
+      const i = y * GW + x, ok = x <= x1 && solid(i) && solid(i - 1) && solid(i + 1) && solid(i - GW) && solid(i + GW);
+      if (ok && run < 0) run = x;
+      else if (!ok && run >= 0) { g.rect(run * CS, y * CS, (x - run) * CS, CS); run = -1; }
+    }
+  }
+  g.fill(); g.restore();
+}
