@@ -1960,6 +1960,41 @@ function refreshTools() {
   for (const b of $('brushSeg').querySelectorAll('button')) { const on = +b.dataset.brush === S.brush; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 // ---------- menu compacto (funções secundárias) ----------
+// Notificações por colônia: apenas lotes de novidades, nunca status da conta.
+// Campos escalares opcionais, salvos junto à colônia (saves anteriores começam em zero).
+const MENU_ACH_BATCH=3,MENU_REPORT_BATCH=5,MENU_REPORT_INTERVAL=DAY*2;
+function initMenuNotices(){
+  if(!Number.isFinite(colony.menuAchUnread))colony.menuAchUnread=0;
+  if(!Number.isFinite(colony.menuReportUnread))colony.menuReportUnread=0;
+  if(!Number.isFinite(colony.menuReportReadAt))colony.menuReportReadAt=colony.time;
+}
+function menuNoticeFlags(){
+  initMenuNotices();
+  return {achievements:colony.menuAchUnread>=MENU_ACH_BATCH,
+    report:colony.menuReportUnread>=MENU_REPORT_BATCH&&colony.time-colony.menuReportReadAt>=MENU_REPORT_INTERVAL};
+}
+function refreshMenuNotices(){
+  const btn=$('btnMenu');if(!btn)return;
+  const flags=S.mode==='play'?menuNoticeFlags():{achievements:false,report:false};
+  const any=flags.achievements||flags.report;
+  btn.classList.toggle('menu-alert',any);
+  const label=any?'Abrir menu: novidades na colônia':'Abrir menu';
+  if(btn.getAttribute('aria-label')!==label)btn.setAttribute('aria-label',label);
+  btn.title=any?'Menu · novidades na colônia':'Menu';
+  for(const k of ['achievements','report']){
+    const item=$('quickMenu').querySelector('[data-q="'+k+'"]');if(!item)continue;
+    item.classList.toggle('menu-item-alert',flags[k]);
+    const dot=item.querySelector('.menu-notice-dot');if(dot)dot.hidden=!flags[k];
+    const name=k==='achievements'?'Conquistas':'Relatório da colônia';
+    item.setAttribute('aria-label',flags[k]?name+' · novidades':name);
+  }
+}
+function readMenuNotice(kind){
+  initMenuNotices();
+  if(kind==='achievements')colony.menuAchUnread=0;
+  else if(kind==='report'){colony.menuReportUnread=0;colony.menuReportReadAt=colony.time;}
+  refreshMenuNotices();saveSoon();
+}
 function buildQuickMenu() {
   const items = [
     ['achievements', 'achievement', 'Conquistas', ''],
@@ -1973,7 +2008,7 @@ function buildQuickMenu() {
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
   $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div>'+items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
-    `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span></button>`).join('');
+    `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
@@ -1985,7 +2020,7 @@ function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true'
 let quickCloseTimer=null;
 function openQuickMenu() {
   clearTimeout(quickCloseTimer);quickCloseTimer=null;
-  audioInit();sfx('uiDrop');refreshAccountBtn();refreshDiaryCount();
+  audioInit();sfx('uiDrop');refreshAccountBtn();refreshDiaryCount();refreshMenuNotices();
   const m=$('quickMenu'),wasHidden=m.hidden;
   m.hidden=false;m.inert=false;
   $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
@@ -2048,6 +2083,7 @@ function updateHUD() {
   }
   refreshHudStat();
   updateGoals();
+  refreshMenuNotices();
   updateDiaryMilestones();
   if(nestInspect)refreshNestInspect();
   if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
@@ -2095,11 +2131,13 @@ const ACHIEVEMENT_TITLES = {
 function achievementTitle(g){return g.title || ACHIEVEMENT_TITLES[g.id] || g.text.replace(/<[^>]+>/g,'');}
 function achievementBadge(){return '<span class="achievement-badge" aria-hidden="true">'+svg('achievement')+'</span>';}
 function openAchievements(){
+  readMenuNotice('achievements');
   const done=new Set(colony.goalsDone), completed=GOALS.filter(g=>done.has(g.id)), pending=GOALS.filter(g=>!done.has(g.id));
   const entry=(g,unlocked)=>`<div class="achievement-entry ${unlocked?'unlocked':'locked'}">${unlocked?achievementBadge():'<span class="achievement-badge" aria-hidden="true">'+svg('objectives')+'</span>'}<div class="achievement-copy"><small>${unlocked?'Desbloqueada':'A conquistar'}${g.category?' · '+esc(g.category):''}</small><b>${esc(achievementTitle(g))}</b><span>${g.text}</span>${unlocked?'':`<small>${g.prog()}</small>`}</div></div>`;
   openModal(`<div class="achievement-heading">${achievementBadge()}<div><h2>Conquistas</h2><p class="small-note">${completed.length} de ${GOALS.length} desbloqueadas</p></div></div><progress class="achievement-progress" aria-label="Conquistas desbloqueadas" value="${completed.length}" max="${GOALS.length}"></progress><div class="achievement-gallery">${completed.length?'<h3>Desbloqueadas</h3>'+completed.map(g=>entry(g,true)).join(''):'<p class="small-note">Complete os objetivos da colônia para conquistar seus primeiros escudos.</p>'}${pending.length?'<h3>A conquistar</h3>'+pending.map(g=>entry(g,false)).join(''):''}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`,()=>{$('mClose').onclick=closeModal;});
 }
 function onGoal(g) {
+  initMenuNotices();colony.menuAchUnread++;
   saveSoon();
   const freshFact=g.fact && FACTS[g.fact] && !colony.found.includes(g.fact);
   if (g.fact) unlockFact(g.fact,false);
@@ -2767,13 +2805,10 @@ function openPauseMenu() {
 
 // ---------- conta e nuvem ----------
 function refreshAccountBtn() {
-  const dot = document.querySelector('#btnMenu .sync-dot'); if (!dot) return;
   const on = CLOUD.enabled && CLOUD.loggedIn, st = SLOTS.status;
-  dot.hidden = !on;
-  dot.className = 'sync-dot ' + (st === 'saving' ? 'saving' : st === 'offline' ? 'offline' : 'ok');
   const txt = !CLOUD.enabled ? '' : !on ? 'entrar para salvar na nuvem' : st === 'offline' ? 'sem conexão · salvo no aparelho' : st === 'saving' ? 'salvando…' : '@' + CLOUD.user + ' · salvo na nuvem';
   const q = $('qmSync'); if (q) q.textContent = txt;
-  $('btnMenu').title = on ? 'Menu · ' + txt : 'Menu';
+  // Sincronização continua visível em Conta e nuvem, sem acionar a bolinha.
 }
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function formMsg(text, kind = 'alert') { const m = $('accMsg'); if (m) { m.className = 'form-msg ' + kind; m.textContent = text; } }
