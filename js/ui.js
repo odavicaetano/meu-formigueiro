@@ -227,7 +227,7 @@ function saveGame() {
       reproductives:saveReproductives(),
       brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
-      piles: piles.map(p => [p.x, p.n, p.kind === 'semente' ? 2 : p.kind === 'fruta' ? 1 : 0]),
+      piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,...(p.col?[p.col]:[])]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
       eco: ECO.serialize(),
     };
@@ -303,7 +303,7 @@ function loadGame(str) {
   });
   ECO.loadPlantEcology(data.eco,off);
   repairPlantGrounds();
-  piles = (data.piles || []).map(([x, n, k]) => (k ? { x: x + off, n, kind: k===2?'semente':'fruta' } : { x: x + off, n }));
+  piles = (data.piles || []).map(([x,n,k,col])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{})}));
   carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
@@ -1066,7 +1066,7 @@ function drawRoomStuff(t,V) {
     ctx.save();ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
     if(kind==='leaf'||kind==='petal'){
-      ctx.translate(-5.25,0);drawLeafFragment(ctx,kind==='petal'?'#e98aa0':seasonalLeafColor(col,i*13+k));
+      ctx.translate(-5.25,0);drawLeafFragment(ctx,col || (kind==='petal'?'#e98aa0':seasonalLeafColor('#6f9a3c',i*13+k)));
       if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+k)-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
     }else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
@@ -1113,7 +1113,7 @@ function drawPile(p,g=ctx) {
     g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
     if(p.kind==='semente'){g.fillStyle='#875b36';ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle='#bb9463';ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
     if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
-    g.fillStyle = seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k); leafShape(g, 11, 4.5, 0); g.fill();
+    g.fillStyle = p.col || seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k); leafShape(g, 11, 4.5, 0); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(1, 0); g.lineTo(9, 0); g.stroke();
     g.restore();
   }
@@ -1248,6 +1248,11 @@ function endPointer(e) {
     if(S.tool==='hand'&&antHitAt(w,true)){onTap(w);return;}
     // Primeiro seres e objetos interativos; a coleta não engole cliques.
     if(S.tool==='hand'){
+      const tol=clamp((e.pointerType==='touch'?7:4)/Math.max(.2,scale()),1.5,5);
+      const leaf=ECO.leafAt(w,tol);
+      if(leaf&&!antHitAt(w)&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,2,false)){
+        resetHandTaps();openNestInspect({kind:'plantLeaf',ref:leaf.leaf,plant:leaf.plant});return;
+      }
       const plant=ECO.plantAt(w,clamp((e.pointerType==='touch'?11:7)/Math.max(.2,scale()),3,10),true);
       // Ameaças diretamente sob o toque mantêm prioridade, não as de longe.
       if(plant&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,2)?.kind?.match(/^(spider|grilo|gafanhoto|worm|pit|swarm|branch)$/)){
@@ -1410,6 +1415,7 @@ function observationAt(w){
   const inv=invaderAt(w,'mouse');if(inv)return {kind:'invader',ref:inv};
   const resource=resourceAt(w,'mouse');if(resource)return {kind:'resource',ref:resource};
   if(ant)return {kind:'ant',ref:ant.ant};
+  const leaf=ECO.leafAt(w,Math.min(tol,5));if(leaf)return {kind:'plantLeaf',ref:leaf.leaf,plant:leaf.plant};
   const plant=ECO.plantAt(w,tol);return plant?{kind:'eco',ref:plant}:null;
 }
 // Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
@@ -2085,7 +2091,6 @@ function buildQuickMenu() {
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
     ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
-    ['pastimes', 'pastimes', 'Passatempos', '<small>jogue no seu ritmo</small>'],
     ['how', 'howto', 'Como jogar', ''],
     ['cfg', 'gear', 'Configurações', ''],
     ['saves', 'saves', 'Importar e exportar saves', ''],
@@ -2098,7 +2103,7 @@ function buildQuickMenu() {
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
     if (q === 'achievements') openAchievements(); else if (q === 'diary') openDiary(); else if (q === 'report') openReport(); else if (q === 'account') openAccount();
-    else if (q === 'pastimes') PASTIMES.open(); else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'saves') openSaveTransfer(); else if (q === 'home') goMenu();
+    else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'saves') openSaveTransfer(); else if (q === 'home') goMenu();
   };
 }
 function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }
@@ -2264,8 +2269,12 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
 const nestTime=sec=>sec<=0?'Agora':sec<60?'~'+Math.ceil(sec)+' s de jogo':'~'+Math.ceil(sec/60)+' min de jogo';
 function nestInfo(o){
   if(!o)return null;
+  if(o.kind==='plantLeaf'){
+    const p=o.plant,L=o.ref;if(!ECO.cuttableLeaf(p,L))return null;
+    return {title:L.petal?'Pétala':'Folha',icon:'leaf',role:'Vegetação da superfície',action:'Disponível para corte',desc:'Recorte livremente ou deixe as cortadeiras trabalharem naturalmente.',detail:'Material da própria planta',metrics:[['Integridade',L.hp*100,'hygiene']],art:L.petal?'petal':'leaf',col:plantLeafDisplayColor(L),cutLeaf:L,plant:p};
+  }
   if(o.kind==='eco')return ECO.observeInfo(o.ref);
-  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':'leaf'};}
+  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':p.kind==='petala'?'Pétalas':'Folhas',icon:'leaf',role:'Recurso da superfície',action:'Disponível para coleta',desc:'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':p.kind==='petala'?'petal':'leaf',col:p.col};}
   if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
   if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
   const b=o.ref;if((o.kind==='brood'||o.kind==='reproPupa')&&b&&Number.isInteger(b.ci))o.i=b.ci;
@@ -2326,7 +2335,7 @@ function drawNestPortrait(canvas,d){
   if(d.art==='invader'){const a=d.subject;fitPortrait(g,'invader',m=>drawAnt(m,80,84,0,9,S.t*10,true,a.carry&&['egg','larva','pupa'].includes(a.carry)?a.carry:null,'army',S.t,{}));return;}
   if(['egg','larva','pupa'].includes(d.art))fitPortrait(g,'brood-'+d.art,m=>drawBroodShape(m,d.art,80,80,d.art==='egg'?22:14,S.t,false),1.9);
   else if(d.art==='fungus'&&ART.fungus?.length)g.drawImage(ART.fungus[0],18,18,124,124);
-  else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);drawLeafFragment(g,d.art==='petal'?'#e98aa0':d.col||'#6f9a3c');g.restore();}
+  else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);drawLeafFragment(g,d.col||(d.art==='petal'?'#e98aa0':'#6f9a3c'));g.restore();}
   else if(['seed','morsel'].includes(d.art)){g.save();g.translate(65,80);g.scale(10,10);drawCargo(g,d.art,0,0,0,{});g.restore();}
   else if(d.art==='junk'){g.save();g.translate(80,84);drawJunkArt(g);g.restore();}
   else if(d.art==='water'){g.save();g.translate(80,82);drawWaterArt(g,S.t);g.restore();}
@@ -2350,7 +2359,12 @@ function refreshNestInspect(){
   if(m.dataset.signature!==signature){m.dataset.signature=signature;m.innerHTML=d.metrics.map(([label,value,color])=>'<div class="inspect-meter meter-'+color+'"><div class="inspect-meter-label">'+inspectIcon(color)+'<span>'+esc(label)+'</span><b></b></div><div class="inspect-track" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100"><span></span></div></div>').join('');}
   d.metrics.forEach(([label,value],i)=>{const n=m.children[i],v=Math.round(clamp(Number(value)||0,0,100));n.querySelector('b').textContent=v+'%';const bar=n.querySelector('.inspect-track');bar.setAttribute('aria-valuenow',v);bar.firstElementChild.style.width=v+'%';});
   drawNestPortrait(el.querySelector('canvas'),d);
-  let btn=el.querySelector('.inspect-plant-action');if(d.plant){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
+  let cut=el.querySelector('.inspect-cut-action');
+  if(d.cutLeaf){
+    if(!cut){cut=document.createElement('button');cut.className='inspect-plant-action inspect-cut-action';cut.innerHTML=eventGlyph('leaf')+'<span>Recortar '+(d.cutLeaf.petal?'pétala':'folha')+'</span>';node('desc').after(cut);}
+    cut.onclick=()=>{const p=d.plant,L=d.cutLeaf;if(ECO.cuttableLeaf(p,L)){hideInspect();PASTIMES.cut(p,L);}};
+  }else cut?.remove();
+  let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action)');if(d.plant&&(!d.cutLeaf||ECO.attractionInfo(d.plant).count)){if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';btn.textContent='Ver cuidados da planta';node('desc').after(btn);}btn.onclick=()=>{const p=d.plant;hideInspect();openPlantEcology(p);};}else btn?.remove();
 }
 function showInspect(a) {
   nestInspect=null;
