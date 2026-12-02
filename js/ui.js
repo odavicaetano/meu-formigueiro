@@ -280,7 +280,8 @@ function loadGame(str) {
   for (let x = 0; x < GW; x++) recalcTop(x);
   ECO.load(data.eco, off, mapI);
   // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
-  { rebuildStats(); if(!colony.moundRepairV1){const protectedCells=new Set([...data.ants.map(a=>mapI(a[5])),...data.brood.map(b=>mapI(b[1])),...(data.reproductives||[]).map(a=>mapI(a[2]))]);repairExposedMoundTunnels(protectedCells);colony.moundRepairV1=1;} }   // saves antigos não têm "eco": começa vazio, sem inventar nada
+  // Repara também partidas existentes sem alterar câmaras ou conteúdo.
+  {const protectedCells=new Set([...data.brood.map(b=>mapI(b[1])),...(data.reproductives||[]).map(a=>mapI(a[2]))]);surfaceTerrainDirty=true;repairSurfaceTerrain(protectedCells);colony.moundRepairV1=1;rebuildStats();}
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
   rebuildFields();
   if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras
