@@ -1277,7 +1277,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.carry = a.pile.kind==='semente'?'seed':'leaf'; a.leafCol = a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : seasonalLeafColor(pick(LEAF_COLS),a.id); a.pile=null;sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -1309,7 +1309,7 @@ function forageAI(a, dt) {
     if (Math.random() < dt * 4) sfx('cut');
     if (a.t <= 0) {
       const L = a.leaf;
-      if (L && L.hp > 0.05) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = seasonalLeafColor(L.col,a.id); }
+      if (L && L.hp > 0.05) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = plantLeafDisplayColor(L); }
       a.state = 'down';
     }
   } else if (st === 'home') {
