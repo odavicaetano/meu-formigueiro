@@ -1078,6 +1078,25 @@ const ECO = (() => {
     }
     return best;
   }
+  function cuttableLeaf(p,L){return !!p&&plants.includes(p)&&!p.departing&&p.kind!=='capim'&&p.grow>.2&&ECO_VIS.winter<.56&&p.leaves.includes(L)&&L.hp>.05;}
+  function leafAt(w,r=3){
+    let hit=null,bd=r;
+    for(const p of plants){
+      if(p.departing||p.kind==='capim'||p.grow<=.2)continue;
+      const base=plantBase(p),grow=p.grow,sw=Math.sin(S.t*1.3+(p.sway||0))*(1.5+(S.plantWind||0)*4);
+      if(Math.abs(w.x-base.x)>120*grow+r||w.y>base.y+r||w.y<base.y-220*grow-r)continue;
+      for(const L of p.leaves){
+        if(!cuttableLeaf(p,L))continue;
+        const x=base.x+(L.x-sw*L.y/80)*grow,y=base.y+L.y*grow,angle=L.a+Math.sin(S.t*2+L.x)*.05*(1+(S.plantWind||0)*3),sc=(.45+.55*L.hp)*grow;
+        const dx=w.x-x,dy=w.y-y,c=Math.cos(angle),s=Math.sin(angle),lx=(dx*c+dy*s)/sc,ly=(-dx*s+dy*c)/sc,len=L.len,width=L.wid*.5;
+        // The leafShape cubic bulges to about 70% of its width, narrow at both ends.
+        const t=clamp(lx/Math.max(.1,len),0,1),half=width*3*t*(1-t)*.95;
+        const dist=Math.hypot(Math.max(0,-lx,lx-len),Math.max(0,Math.abs(ly)-half))*sc;
+        const score=dist+Math.abs(ly)*sc*.025;
+        if(score<bd){bd=score;hit={plant:p,leaf:L};}
+      }
+    }return hit;
+  }
   function plantAt(w,r,infestedOnly=false){
     let best=null,bd=r;
     for(const p of plants){
@@ -2050,7 +2069,7 @@ const ECO = (() => {
   return {
     seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
-    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
+    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
     focusMarker:item=>{
       if(!item||item.gone||item.leaving)return null;
