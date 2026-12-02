@@ -118,7 +118,7 @@ const SKY_TOP = -260; // quanto de céu acima do mundo pode aparecer
 const VIEW_LEFT=CS,VIEW_RIGHT=WW-CS,VIEW_BOTTOM=WH-2*CS;
 function clampCam() {
   const zMin=camZMin();
-  cam.z=clamp(cam.z,zMin,Math.max(zMin,4));
+  cam.z=clamp(cam.z,zMin,Math.max(zMin,typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning()?7:4));
   const sc=scale(),hw=SW/2/sc,hh=SH/2/sc;
   cam.x=clamp(cam.x,VIEW_LEFT+hw,VIEW_RIGHT-hw);
   cam.y=clamp(cam.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
@@ -1262,14 +1262,15 @@ function endPointer(e) {
   if(e.type==='pointercancel')resetHandTaps();
   if (p.paint) { S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
-    const w = toWorld(e.clientX, e.clientY);
+    const w = toWorld(e.clientX, e.clientY),ci=cellAt(w.x,w.y);
+    if(['hand','inspect'].includes(S.tool)&&world.cell[ci]===DUG&&world.junk[ci]>0&&COLONY_CARE.action({kind:'junk',i:ci})){resetHandTaps();openNestInspect({kind:'junk',i:ci});return;}
     if(S.tool==='inspect'){onTap(w);return;}
     if(S.tool==='hand'&&antHitAt(w,true)){onTap(w);return;}
     // Primeiro seres e objetos interativos; a coleta não engole cliques.
     if(S.tool==='hand'){
       const tol=clamp((e.pointerType==='touch'?7:4)/Math.max(.2,scale()),1.5,5);
-      const leaf=ECO.leafAt(w,tol);
-      if(leaf&&!antHitAt(w)&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,2,false)){
+      const leaf=ECO.leafAt(w,Math.max(tol,e.pointerType==='touch'?8:5));
+      if(leaf&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,0,false)){
         resetHandTaps();openNestInspect({kind:'plantLeaf',ref:leaf.leaf,plant:leaf.plant});return;
       }
       const plant=ECO.plantAt(w,clamp((e.pointerType==='touch'?11:7)/Math.max(.2,scale()),3,10),true);
@@ -1283,11 +1284,13 @@ function endPointer(e) {
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
     if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();openNestInspect({kind:'resource',ref:item});return;}
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
+    if(S.tool==='hand'){const p=ECO.plantAt(w,10),L=p&&ECO.nearestCutLeaf(p,w);if(L){resetHandTaps();openNestInspect({kind:'plantLeaf',ref:L,plant:p});return;}if(world.cell[ci]===DUG&&!antHitAt(w)&&COLONY_CARE.action({kind:'room',i:ci})){openNestInspect({kind:'room',i:ci});return;}}
     onTap(w);
   }
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('lostpointercapture',e=>{if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())COLONY_CARE.cleanPointer(e,'cancel');});
 canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (S.mode !== 'play'||COLONY_CARE.isCleaning()) return;
@@ -1436,8 +1439,8 @@ function observationAt(w){
   const inv=invaderAt(w,'mouse');if(inv)return {kind:'invader',ref:inv};
   const resource=resourceAt(w,'mouse');if(resource)return {kind:'resource',ref:resource};
   if(ant)return {kind:'ant',ref:ant.ant};
-  const leaf=ECO.leafAt(w,Math.min(tol,5));if(leaf)return {kind:'plantLeaf',ref:leaf.leaf,plant:leaf.plant};
-  const plant=ECO.plantAt(w,tol);return plant?{kind:'eco',ref:plant}:null;
+  const leaf=ECO.leafAt(w,Math.min(tol,10));if(leaf)return {kind:'plantLeaf',ref:leaf.leaf,plant:leaf.plant};
+  const plant=ECO.plantAt(w,tol),L=plant&&ECO.nearestCutLeaf(plant,w);return L?{kind:'plantLeaf',ref:L,plant}:plant?{kind:'eco',ref:plant}:null;
 }
 // Feedback local: sem empilhar avisos de recarga nem interromper o jogo.
 function openPlantEcology(p){
@@ -2558,7 +2561,7 @@ function pumpToasts() {
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
         const target=eventMarkerFor(q.target);
         if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
-        navigateToEvent(target);
+        if(q.target.cleanEvent){if(COLONY_CARE.startClean(q.target.eventCell)){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else navigateToEvent(target);
       };
       m.classList.add('locatable');m._eventTarget=q.target;
       m.setAttribute('role','button');m.tabIndex=0;
@@ -3161,7 +3164,8 @@ function resumeColony() {
 let saveSoonT = null;
 function saveSoon() { clearTimeout(saveSoonT); saveSoonT = setTimeout(saveGame, 600); }
 
-$('menu').addEventListener('pointerdown', e => { if (!e.target.closest('#mainMenu')) titleTap(e.clientX, e.clientY); });
+$('menu').addEventListener('pointerdown', e => { if (!e.target.closest('#mainMenu,#skipIntro')) titleTap(e.clientX, e.clientY); });
+$('skipIntro').addEventListener('click',e=>{e.stopPropagation();audioInit();sfx('uiDrop');titleSkip();});
 
 // rainha pousando (fundação)
 function updateLanding(dt) {
