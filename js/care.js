@@ -170,8 +170,9 @@ const COLONY_CARE=(()=>{
   }
   function updateCleanProgress(){
     const q=cleaning;if(!q)return;const n=q.removed,total=q.targets.length,names=careNames[q.kind];
-    $('cleanCareText').textContent=q.applied||n===total?names[2]:n+' de '+total+' '+names[1]+' · toque ou deslize';
-    $('cleanCareProgress').style.width=(100*n/total)+'%';
+    const finished=q.finishAt&&(q.applied||q.kind==='clean'||q.kind==='water');
+    $('cleanCareText').textContent=finished?names[2]:q.finishAt?'Cuidado indisponível':n+' de '+total+' '+names[1]+' · toque ou deslize';
+    $('cleanCareProgress').style.width=(finished?100:100*n/total)+'%';
   }
   function stopClean(done=false){
     const q=cleaning;if(!q)return;cleaning=null;panel.hidden=true;document.body.classList.remove('cleaning-active');$('hud').inert=false;
@@ -224,8 +225,8 @@ const COLONY_CARE=(()=>{
       if(type!=='move'){
         q.pointer=null;q.last=null;
         if(type==='up'&&cleaning===q){
-          if(q.kind==='cut'&&q.removed){q.applied=applyContextCut(q.action,q.removed/q.targets.length);q.finishAt=performance.now()+220;}
-          else if((q.kind==='garden'||q.kind==='brood')&&q.removed===q.targets.length){q.applied=complete(q.action);q.finishAt=performance.now()+220;}
+          if(q.kind==='cut'&&q.removed){q.applied=applyContextCut(q.action,q.removed/q.targets.length);q.finishAt=performance.now()+220;if(!q.applied)toast('Esta folha não está mais disponível para corte.','',4);}
+          else if((q.kind==='garden'||q.kind==='brood')&&q.removed===q.targets.length){q.applied=complete(q.action);q.finishAt=performance.now()+220;if(!q.applied)toast('Este cuidado não está mais disponível.','',4);}
           updateCleanProgress();
         }
       }
