@@ -714,7 +714,7 @@ function eventFocusSize(m,sc){
   else if(m.pile||m.food){rx=9;ry=5;}
   else if(m.icon==='spider'){rx=item.large?24:12;ry=rx;}
   // Mínimo em pixels CSS: pequeno no cenário, legível em qualquer zoom.
-  return {rx:clamp(rx*sc+5,14,Math.max(14,Math.min(100,SW*.22))),ry:clamp(ry*sc+5,14,Math.max(14,Math.min(85,SH*.22)))};
+  return clamp(Math.max(rx,ry)*sc+5,14,Math.max(14,Math.min(100,SW*.22,SH*.22)));
 }
 function drawEventFocus(now){
   const f=S.eventFocus;if(!f)return;
@@ -731,14 +731,13 @@ function drawEventFocus(now){
   f.marker=m;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pulse=reduced?0:(1-Math.cos(elapsed/1000*Math.PI*2/1.65))*.5;
-  const alpha=Math.min(1,elapsed/180,Math.max(0,(5000-elapsed)/650))*(.80+.14*pulse);
-  const size=eventFocusSize(m,scale());
+  const alpha=Math.min(1,elapsed/180,Math.max(0,(5000-elapsed)/650))*(.58+.20*pulse);
+  const radius=eventFocusSize(m,scale());
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=alpha;
-  ctx.setLineDash([4,4]);ctx.lineDashOffset=reduced?0:-elapsed*.005;
-  ctx.lineCap='round';ctx.beginPath();ctx.ellipse(p.x,p.y,size.rx+pulse*2,size.ry+pulse*2,0,0,TAU);
-  // Sombra fininha no mesmo traçado garante contraste sobre céu e terra.
-  ctx.strokeStyle='rgba(59,43,25,.62)';ctx.lineWidth=2.8;ctx.stroke();
-  ctx.strokeStyle='#fff0bd';ctx.lineWidth=1.35;ctx.stroke();ctx.restore();
+  // Mesmo anel tracejado das ferramentas: somente o traço, sem sombra ou preenchimento.
+  ctx.setLineDash([3,3]);ctx.lineDashOffset=reduced?0:-elapsed*.004;
+  ctx.lineCap='round';ctx.beginPath();ctx.arc(p.x,p.y,radius,0,TAU);
+  ctx.strokeStyle='#ffe8a4';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
 }
 // Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
 // O balanço do vento é um cisalhamento proporcional à altura (o mesmo do desenho vetorial).
@@ -1047,12 +1046,24 @@ function drawRoomStuff(t,V) {
 }
 function drawTrail(V) {
   const strong = S.showTrail;
-  for (let x = Math.max(0, (V.x0 / CS) | 0); x < Math.min(GW, (V.x1 / CS) | 0); x++) {
-    const v = trail[x]; if (v < 0.15) continue;
-    const y = world.top[x] * CS - 1.5;
-    ctx.fillStyle = strong ? `rgba(255,120,200,${Math.min(0.85, v * 0.12)})` : `rgba(240,225,170,${Math.min(0.35, v * 0.05)})`;
-    ctx.fillRect(x * CS, y, CS, strong ? 2.4 : 1.4);
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.lineWidth=strong?1.6:.8;
+  for(let x=Math.max(1,Math.floor(V.x0/CS)-1);x<Math.min(GW-1,Math.ceil(V.x1/CS)+1);x++){
+    const v=trail[x];if(v<.15)continue;
+    // Não desenhar marcas suspensas em aberturas de galerias nem degraus verticais.
+    const y=world.top[x],left=world.top[x-1],right=world.top[x+1];
+    if(!isSolidT(world.cell[idx(x,y)]))continue;
+    if(!strong&&world.cell[idx(x,y)]===MOUND)continue;
+    const a=x*CS+1.6,b=(x+1)*CS-1.6;
+    const sample=px=>groundSmooth(px)+.65;
+    const lo=Math.abs(y-left)<=2?a:x*CS+CS*.42,hi=Math.abs(y-right)<=2?b:x*CS+CS*.58;
+    if(hi<=lo)continue;
+    ctx.strokeStyle=strong?`rgba(255,120,200,${Math.min(.85,v*.12)})`:`rgba(240,225,170,${Math.min(.17,v*.026)})`;
+    ctx.beginPath();ctx.moveTo(lo,sample(lo));
+    for(let j=1;j<=4;j++){const px=lerp(lo,hi,j/4);ctx.lineTo(px,sample(px));}
+    ctx.stroke();
   }
+  ctx.restore();
 }
 function drawPile(p,g=ctx) {
   const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
