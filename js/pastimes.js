@@ -59,6 +59,7 @@ const PASTIMES=(()=>{
   function home(){mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.querySelector('.past-home').hidden=false;root.querySelector('.past-play').hidden=true;root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('h2').textContent='Passatempos';preview();root.querySelector('[data-past="leaf"]').focus({preventScroll:true});}
   function close(){if(!open)return;if(source){if(mode==='leaf')detach();applyCut();source=null;}open=false;mode='';down=false;pointer=null;cancelAnimationFrame(raf);root.hidden=true;if(S.mode==='play')S.paused=previousPause;if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});else if(S.mode==='play')$('btnMenu').focus({preventScroll:true});}
   function cut(plant,leaf){if(open||S.mode!=='play'||!ECO.cuttableLeaf(plant,leaf))return;build();source={plant,leaf,hp:leaf.hp,color:plantLeafDisplayColor(leaf)};previousFocus=document.activeElement;previousPause=S.paused;S.paused=true;closeQuickMenu();closeHudStat(false);root.hidden=false;open=true;select('leaf');root.querySelector('h2').textContent=leaf.petal?'Recortar pétala':'Recortar folha';root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('[data-past="reset"]').hidden=true;root.querySelector('.past-play .past-note').textContent='Ao sair, os fragmentos separados ficam no terreno para as formigas recolherem.';}
+  function cutPile(pile){if(open||S.mode!=='play'||!COLONY_CARE.leafPile(pile))return;build();const k=Math.max(0,pile.n-1),color=pile.col||seasonalLeafColor(LEAF_COLS[k%LEAF_COLS.length],pile.x*13+k);source={pile,leaf:{petal:pile.kind==='petala',wid:9,len:11},hp:1,color};previousFocus=document.activeElement;previousPause=S.paused;S.paused=true;closeQuickMenu();closeHudStat(false);root.hidden=false;open=true;select('leaf');root.querySelector('h2').textContent='Recortar folha avulsa';root.querySelector('[data-past="back"]').style.visibility='hidden';root.querySelector('[data-past="reset"]').hidden=true;root.querySelector('.past-play .past-note').textContent='Os fragmentos preparados facilitam a coleta, sem aumentar a quantidade de alimento.';}
   function select(id){if(!config[id])return;mode=id;root.querySelector('.past-home').hidden=true;root.querySelector('.past-play').hidden=false;root.querySelector('[data-past="back"]').style.visibility='visible';root.querySelector('h2').textContent=config[id].title;root.querySelector('.past-help').textContent=config[id].desc;root.querySelector('[data-past="reset"]').hidden=!!source;root.querySelector('[data-past="reset"] span').textContent=config[id].button;root.querySelector('.past-play .past-note').textContent='Sem tempo limite. Use o dedo, mouse ou setas e espaço.';reset();stage.focus({preventScroll:true});}
   function reset(){
     down=false;pointer=null;prev=null;count=0;elapsed=0;initialArea=0;detachedArea=0;variant++;particles=[];pieces=[];treasures=[];base=canvas();mask=canvas();layer=canvas();ant={x:mode==='leaf'?100:240,y:mode==='leaf'?150:80,h:0};
@@ -101,7 +102,8 @@ const PASTIMES=(()=>{
     return {units,loss};
   }
   function applyCut(){
-    const {plant,leaf,color,hp}=source;
+    const {plant,leaf,color,hp,pile}=source;
+    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||detachedArea/initialArea<.07)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('leaf');return;}
     if(!ECO.cuttableLeaf(plant,leaf)||!initialArea)return;
     const {units,loss}=cutYield(Math.min(hp,leaf.hp),detachedArea/initialArea);
     if(!units)return;
@@ -112,7 +114,7 @@ const PASTIMES=(()=>{
     leaf.hp=Math.max(0,leaf.hp-loss);if(leaf.hp<=.05)leaf.hp=0;
     leaf.regrow=rr(DAY*.25,DAY*.5);
     const p={x:col,n:units,col:color,...(leaf.petal?{kind:'petala'}:{})};
-    piles.push(p);saveSoon();
+    piles.push(p);if(colony.weights.forage>0)prioritizeFood(p);COLONY_CARE.record('cut',color);
     sfx('leaf');
   }
   function drawTreasure(o){
@@ -132,5 +134,5 @@ const PASTIMES=(()=>{
     if(down){g.save();g.strokeStyle='rgba(255,232,164,.85)';g.lineWidth=1.25;g.setLineDash([3,3]);g.beginPath();g.arc(ant.x,ant.y,mode==='leaf'?9:12,0,TAU);g.stroke();g.restore();}
     raf=requestAnimationFrame(tick);
   }
-  return {open:show,cut,close,components,cutYield};
+  return {open:show,cut,cutPile,close,components,cutYield};
 })();
