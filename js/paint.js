@@ -577,7 +577,7 @@ function buildSkyArt() {
     g.globalCompositeOperation = 'source-over';
     for (let k = 0; k < s.trees; k++) {
       const x = srr(0, 2400), y = s.h * 0.45 + 34 * Math.sin(x * TAU / 2400 * 3 + ph) + 16 * Math.sin(x * TAU / 2400 * 10 + ph * 2) + 6;
-      const th = srr(40, 90) * (s === specs[0] ? 0.7 : 1), st = _seed;
+      const th = srr(40, 90) * (index===0 ? 0.7 : 1), st = _seed;
       paintTree(g, x, y, th, s.treeCol,season,index);
       if (x < 120 || x > 2280) { const keep = _seed; _seed = st; paintTree(g, x < 120 ? x + 2400 : x - 2400, y, th, s.treeCol,season,index); _seed = keep; }
     }
@@ -612,7 +612,7 @@ function paintTree(g, x, y, h, cols,season=1,layer=0) {
   }
   for (let k = 0; k < 26; k++) {
     const a = srr(0, TAU), r = Math.sqrt(srnd()) * h * 0.38;
-    const color=pick(cols),alpha=srr(.5,.85),shade=srr(-10,14),rx=h*srr(.1,.2),ry=h*srr(.08,.15),rot=srr(0,TAU);
+    const color=cols[Math.floor(hash1(_seed)*cols.length)],alpha=srr(.5,.85),shade=srr(-10,14),rx=h*srr(.1,.2),ry=h*srr(.08,.15),rot=srr(0,TAU);
     const px=x+Math.cos(a)*r,py=y-h*.78+Math.sin(a)*r*.62;
     if(season!==3){
       g.fillStyle=rgb(color,alpha,shade);ellipse(g,px,py,rx,ry,rot);g.fill();
