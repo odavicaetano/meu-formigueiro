@@ -2596,7 +2596,7 @@ function revoada() {
 }
 
 // ---------- modais ----------
-const cozyCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+const cozyCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg>';
 function installModalClose(sheet){
   let b=sheet.querySelector('#mClose');
   if(b&&b.closest('.rp-head,.howto')){
