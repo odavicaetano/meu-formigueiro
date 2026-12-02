@@ -34,6 +34,43 @@ function groundSmooth(x) {
 }
 const MOUND_RGB = [184, 96, 52];
 
+// A pintura da terra original independe dos túneis e dos montes construídos.
+function naturalGroundSmooth(x) {
+  const u = clamp(x / CS - 0.5, 0, GW - 1);
+  const a = Math.floor(u), b = Math.min(a + 1, GW - 1);
+  return lerp(world.naturalTop[a] || SURF, world.naturalTop[b] || SURF, smooth(u - a)) * CS;
+}
+// Envoltória visual apoiada em terra sólida, jamais em células DUG expostas.
+// Calculada só na faixa do repaint; não altera a grade nem os saves.
+const MOUND_VIS_RADIUS = SURF - MOUND_LIMIT;
+const MOUND_VIS_PAD = (MOUND_VIS_RADIUS + 3) * CS;
+function moundBackgroundProfile(x0, x1) {
+  const first = Math.max(0, Math.floor(x0 / CS) - 2);
+  const last = Math.min(GW - 1, Math.ceil(x1 / CS) + 2);
+  const lo = Math.max(0, first - MOUND_VIS_RADIUS);
+  const hi = Math.min(GW - 1, last + MOUND_VIS_RADIUS);
+  const solid = new Int16Array(hi - lo + 1);
+  for (let x = lo; x <= hi; x++) {
+    const natural = world.naturalTop[x] || SURF;
+    let y = Math.max(0, world.top[x]);
+    while (y < natural && !isSolidT(world.cell[idx(x, y)])) y++;
+    solid[x - lo] = y < natural ? y : natural;
+  }
+  const profile = new Float32Array(last - first + 1);
+  for (let x = first; x <= last; x++) {
+    let top = world.naturalTop[x] || SURF;
+    for (let j = Math.max(lo, x - MOUND_VIS_RADIUS); j <= Math.min(hi, x + MOUND_VIS_RADIUS); j++) {
+      top = Math.min(top, solid[j - lo] + Math.abs(j - x));
+    }
+    profile[x - first] = top * CS;
+  }
+  return px => {
+    const u = clamp(px / CS - 0.5 - first, 0, profile.length - 1);
+    const a = Math.floor(u), b = Math.min(a + 1, profile.length - 1);
+    return lerp(profile[a], profile[b], u - a);
+  };
+}
+
 function initArt() {
   if(!ART.paper)ART.paper=buildPaper();
 }
@@ -75,7 +112,7 @@ function paintSoil() {
   // camada base por pixel com ondulação dos estratos
   const img = g.createImageData(WW, WH), d = img.data;
   const gTop = new Float32Array(WW);
-  for (let x = 0; x < WW; x++) gTop[x] = groundSmooth(x);
+  for (let x = 0; x < WW; x++) gTop[x] = naturalGroundSmooth(x);
   srand(world.seed * 7 + 3);
   const ph = [srr(0, 9), srr(0, 9), srr(0, 9)];
   const waveX = new Float32Array(WW);
@@ -83,8 +120,7 @@ function paintSoil() {
   for (let y = 0; y < WH; y++) {
     for (let x = 0; x < WW; x++) {
       const p = (y * WW + x) * 4;
-      const c = world.cell[idx((x / CS) | 0, (y / CS) | 0)];
-      if (y < gTop[x] || (c === AIR && y < SURF * CS - 4 * CS)) { d[p + 3] = 0; continue; }
+      if (y < gTop[x]) { d[p + 3] = 0; continue; }
       const wave = waveX[x];
       const col = soilColorAt(y - SURF * CS + wave);
       const n = (hash1(x * 7349 + y * 1931) - 0.5) * 16 + (hash1(((x >> 2) * 131) ^ ((y >> 2) * 977)) - 0.5) * 12;
@@ -134,7 +170,10 @@ function paintSoil() {
   for (const [i, id] of world.treasure) paintTreasure(g, i, id);
   // células já escavadas/monte (ao carregar jogo salvo)
   g.globalCompositeOperation = 'source-over';
-  for (let i = 0; i < NCELL; i++) if (world.cell[i] === MOUND) moundVisual(i, true);
+  for (let i = 0; i < NCELL; i++) {
+    const t = world.cell[i];
+    if (t === MOUND || (t === SOIL && cy(i) < (world.naturalTop[cx(i)] || SURF))) moundVisual(i, true);
+  }
   for (let i = 0; i < NCELL; i++) if (world.cell[i] === DUG) carveVisual(i, true);
 }
 function paintRocks(g) {
@@ -237,13 +276,14 @@ function carveVisual(i, bulk = false) {
   blobPath(sg, i); sg.fillStyle = '#000'; sg.fill();
   sg.globalCompositeOperation = 'source-over';
   mg.fillStyle = '#fff'; blobPath(mg, i, 1.02); mg.fill();
-  if (!bulk) { markDirty(i); ART.grassDirty = true; }
+  if (!bulk) { markDirty(i, cy(i) < (world.naturalTop[cx(i)] || SURF) ? MOUND_VIS_PAD : 16); ART.grassDirty = true; }
 }
 function fillVisual(i) {
   const sg = ART.sg, mg = ART.mg;
   const y = cy(i) * CS + CS / 2;
   mg.globalCompositeOperation = 'destination-out'; blobPath(mg, i, 1.05); mg.fill(); mg.globalCompositeOperation = 'source-over';
-  const base = soilColorAt(y - SURF * CS);
+  const above = cy(i) < (world.naturalTop[cx(i)] || SURF);
+  const base = above ? MOUND_RGB : soilColorAt(y - SURF * CS);
   sg.fillStyle = rgb(base, 1, -6); blobPath(sg, i, 1.05); sg.fill();
   for (let k = 0; k < 6; k++) {
     sg.fillStyle = rgb(base, 0.35, rr(-25, 20));
@@ -253,7 +293,7 @@ function fillVisual(i) {
   for (const [dx, dy] of NB) {
     const j = i + dy * GW + dx; if (j >= 0 && j < NCELL && world.cell[j] === DUG) carveVisual(j, true);
   }
-  markDirty(i, 24); ART.grassDirty = true;
+  markDirty(i, above ? MOUND_VIS_PAD : 24); ART.grassDirty = true;
 }
 function moundVisual(i, bulk = false) {
   const sg = ART.sg;
@@ -267,7 +307,16 @@ function moundVisual(i, bulk = false) {
     sg.fillStyle = h < 0.5 ? 'rgba(120,52,24,0.45)' : 'rgba(230,160,100,0.4)';
     ellipse(sg, x + (hash1(i * 5 + k) - 0.5) * 12, y + (hash1(i * 9 + k) - 0.5) * 10, 1 + h * 2.2, 0.8 + h * 1.4); sg.fill();
   }
-  if (!bulk) { markDirty(i); ART.grassDirty = true; }
+  if (!bulk) {
+    // O novo depósito não pode pintar por cima da boca de um túnel existente.
+    for (const [dx, dy] of NB) {
+      const nx = cx(i) + dx, ny = cy(i) + dy;
+      if (nx < 0 || nx >= GW || ny < 0 || ny >= GH) continue;
+      const j = idx(nx, ny);
+      if (world.cell[j] === DUG) carveVisual(j, true);
+    }
+    markDirty(i, MOUND_VIS_PAD); ART.grassDirty = true;
+  }
 }
 // composição: interior (só onde escavado) + solo com sombra interna
 function composite(rect) {
@@ -280,9 +329,16 @@ function composite(rect) {
   g.globalCompositeOperation = 'source-over';
   g.clearRect(x0, y0, w, h);
   g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
-  // Limita a textura escura à geometria real: não deixa a borda arredondada vazar no céu.
-  g.globalCompositeOperation='destination-out';g.fillStyle='#000';
-  for(let x=Math.max(0,Math.floor(x0/CS));x<Math.min(GW,Math.ceil(x1/CS));x++){const top=world.top[x]*CS;if(top>y0)g.fillRect(x*CS,y0,CS,Math.min(y1,top)-y0);}
+  // Recorte contínuo da terra de fundo, acompanhando as encostas de terra sólida.
+  // A máscara orgânica de escavação continua definindo as paredes dos túneis.
+  if (y0 < (SURF + 4) * CS) {
+    const surface = moundBackgroundProfile(x0, x1);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0);
+    g.lineTo(x1, Math.max(y0, surface(x1)));
+    for (let x = x1 - 2; x > x0; x -= 2) g.lineTo(x, Math.max(y0, surface(x)));
+    g.lineTo(x0, Math.max(y0, surface(x0))); g.closePath(); g.fill();
+  }
   g.globalCompositeOperation = 'source-in';
   if (!ART.interPat) ART.interPat = g.createPattern(ART.inter, 'repeat');
   g.fillStyle = ART.interPat; g.fillRect(x0, y0, w, h);
@@ -560,5 +616,5 @@ function moundErodeVisual(i) {
   const sg = ART.sg; if (!sg) return;
   sg.globalCompositeOperation = 'destination-out'; blobPath(sg, i, 1.15); sg.fillStyle = '#000'; sg.fill(); sg.globalCompositeOperation = 'source-over';
   const below = i + GW; if (world.cell[below] === MOUND && typeof moundVisual === 'function') moundVisual(below, true);
-  markDirty(i, 18); ART.grassDirty = true;
+  markDirty(i, MOUND_VIS_PAD); ART.grassDirty = true;
 }
