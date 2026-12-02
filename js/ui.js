@@ -1209,7 +1209,7 @@ let gesture = null;
 canvas.addEventListener('pointerdown', e => {
   audioInit();
   if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,'down'))return;
-  if (S.mode === 'menu') { titleTap(e.clientX, e.clientY); return; }
+  if (S.mode === 'menu') return; // a abertura usa click, depois de soltar o toque
   S.eventCamera=null;clearEventFocus();
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
@@ -3164,7 +3164,8 @@ function resumeColony() {
 let saveSoonT = null;
 function saveSoon() { clearTimeout(saveSoonT); saveSoonT = setTimeout(saveGame, 600); }
 
-$('menu').addEventListener('pointerdown', e => { if (!e.target.closest('#mainMenu,#skipIntro')) titleTap(e.clientX, e.clientY); });
+canvas.addEventListener('click', e => { if(S.mode==='menu')titleTap(e.clientX,e.clientY); });
+$('menu').addEventListener('click', e => { if (S.mode==='menu'&&!e.target.closest('#mainMenu,#skipIntro')) titleTap(e.clientX, e.clientY); });
 $('skipIntro').addEventListener('click',e=>{e.stopPropagation();audioInit();sfx('uiDrop');titleSkip();});
 
 // rainha pousando (fundação)
