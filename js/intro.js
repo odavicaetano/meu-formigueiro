@@ -87,12 +87,13 @@ function setTitleStage(st) {
   m.classList.toggle('stage-wander', st === 'wander');
   m.classList.toggle('stage-ready', st === 'ready');
   const skip=$('skipIntro');if(skip)skip.hidden=st!=='form';
+  if(st!=='ready')$('mainMenu').inert=true;
 }
 function titleForm(fromEdges = false) {
   if (typeof MENU !== 'undefined') MENU.render(); // layout final antes de calcular as posições
   titleLayout();
   const pts = titleTargets();
-  if (!pts.length) { setTitleStage('ready'); return; }
+  if (!pts.length) { titleReady(); return; }
   fitAntCount(pts.length, fromEdges);
   // emparelha formigas e alvos pela posição, para os caminhos não se cruzarem demais
   const A = [...title.ants].sort((p, q) => p.x - q.x), P = [...pts].sort((p, q) => p[0] - q[0]);
@@ -114,14 +115,30 @@ function titleForm(fromEdges = false) {
 function titleSnap() {
   for (const a of title.ants) if (a.state === 'go') { a.x = a.tx; a.y = a.ty; a.s = a.ts; a.state = 'hold'; a.moving = false; }
 }
+// O título fica pronto antes de os cartões subirem. Nenhum toque da abertura entra no menu.
+function titleReady(){
+  title.formT2=0;title.readyT=0;title.menuShown=false;
+  $('mainMenu').inert=true;
+  setTitleStage('ready');
+}
 function titleSkip(){
   if(S.mode!=='menu'||title.stage!=='form')return false;
-  titleSnap();title.formT2=0;setTitleStage('ready');title.readyT=0;
-  if(!title.menuShown){title.menuShown=true;MENU.show();}
+  titleSnap();titleReady();
   return true;
 }
+function titleMenuStep(dt){
+  if(title.stage!=='ready'||S.mode!=='menu')return;
+  title.readyT=(title.readyT||0)+dt;
+  if(!title.menuShown){
+    if(title.readyT<.4)return;
+    title.menuShown=true;title.readyT=0;MENU.show();
+  }else if(title.readyT>=.7){
+    // A transição CSS dura .6s; sobra uma margem antes de habilitar slots e teclado.
+    $('mainMenu').inert=false;
+  }
+}
 function titleTap(x, y) {
-  if (title.stage === 'ready') { if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
+  if (title.stage === 'ready') { if($('mainMenu').inert)return; if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
   if (title.stage === 'form') { audioInit();sfx('uiDrop');titleSkip();return; }
   if (title.stage === 'wander') { audioInit(); titleForm(); return; }
 }
@@ -189,7 +206,11 @@ function titleResize() {
   if (title.lastW === SW && title.lastH === SH) return;
   title.lastW = SW; title.lastH = SH;
   if (title.stage === 'wander') { titleLayout(); const pts = titleTargets(); fitAntCount(Math.max(pts.length, 200), false); }
-  else {const ready=title.stage==='ready';titleForm(false);if(ready){titleSnap();setTitleStage('ready');title.menuShown=true;}}
+  else {
+    const ready=title.stage==='ready',shown=title.menuShown,t=title.readyT,locked=$('mainMenu').inert;
+    titleForm(false);
+    if(ready){titleSnap();setTitleStage('ready');title.menuShown=shown;title.readyT=t;$('mainMenu').inert=locked;}
+  }
 }
 
 function updateTitle(dt) {
@@ -246,9 +267,9 @@ function updateTitle(dt) {
   }
   if (title.stage === 'form') {
     title.formT += dt;
-    if (!pending) { title.formT2 = (title.formT2 || 0) + dt; if (title.formT2 > 0.5) { title.formT2 = 0; setTitleStage('ready'); title.readyT = 0; } }
+    if (!pending) { title.formT2 = (title.formT2 || 0) + dt; if (title.formT2 > 0.5) { titleReady(); } }
   }
-  if (title.stage === 'ready' && S.mode === 'menu' && !title.menuShown) { title.menuShown = true; MENU.show(); }
+  titleMenuStep(dt);
   if (title.exitT > 0) title.exitT = Math.max(0, title.exitT - dt * 0.8);
   if (A.some(a => a.gone)) {
     title.ants = A.filter(a => !a.gone);
