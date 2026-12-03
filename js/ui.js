@@ -2007,7 +2007,7 @@ function hudStatInfo(id){
   const info=(icon,value,status,tone,meaning,tip,extra='')=>({icon,value,status,tone,meaning,tip,extra});
   switch(id){
     case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Mostra quantos dias se passaram desde a fundação da colônia. O ciclo de luz influencia o ambiente.','Observe o ritmo da colônia. Você pode acelerar ou pausar o tempo nos controles do jogo.');
-    case 'season':return info('season',si.season.name,'Ciclo natural','neutral',si.season.desc,'Observe a umidade, as chuvas e a disponibilidade de folhas durante cada estação.','Próxima estação: '+si.next.name+' em cerca de '+Math.max(1,Math.ceil(si.daysLeft))+' dia(s). · Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');
+    case 'season':{const remaining=Math.max(1,Math.ceil(si.daysLeft));return info('season',si.season.name,remaining===1?'Falta 1 dia para '+(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase():'Faltam '+remaining+' dias para '+(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase(),'neutral',si.season.desc,'Observe a umidade, as chuvas e a disponibilidade de folhas durante cada estação.','Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');}
     case 'pop':return info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','Número de formigas da colônia, incluindo rainha, operárias e soldados. Não existe uma quantidade ideal fixa.','Mantenha alimento disponível, câmaras acessíveis e proteja as formigas de predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias');
     case 'fungus':{
       const hungry=colony.starveT>0,low=gc&&f<1.5;
@@ -2426,7 +2426,7 @@ function updateHUD() {
   if (di.dataset.ic !== dayIc) { di.dataset.ic = dayIc; di.innerHTML = statSvg(dayIc); }
   const si = ECO.seasonInfo(), se = $('stSeason'), sic = se.querySelector('i');
   if (sic.dataset.ic !== si.season.id) { sic.dataset.ic = si.season.id; sic.innerHTML = seasonSvg(si.season.id); $('vSeason').textContent = si.season.name; se.className = 'stat season s-' + si.season.id; }
-  hudText('vSeason',si.season.id==='inverno'?si.season.name+' · '+Math.max(1,Math.ceil(si.daysLeft))+'d':si.season.name);
+  hudText('vSeason',si.season.name);
   se.title = `${si.season.name} · ${Math.max(1, Math.ceil(si.daysLeft))} dia(s) para ${si.next.art === 'da' ? 'a' : 'o'} ${si.next.name.toLowerCase()}`;
   hudText('vPop',ants.length);
   const pct=gc?f/gc*100:0;
