@@ -100,10 +100,14 @@ const TOOLS = [
 ];
 
 // ---------- inicialização ----------
+const QUALITY_CAP={auto:2,eco:1.25,balanced:1.5,high:2};
+function qualityMode(){return Object.hasOwn(QUALITY_CAP,S.quality)?S.quality:'auto';}
+function graphicsLOD(sc=scale()){const px=sc*DPR;return px<.85?0:px<1.65?1:2;}
+function spritePPU(px){const cap=qualityMode()==='eco'?8:16;return Math.min(cap,Math.pow(2,Math.ceil(Math.log2(Math.max(1,px)))));}
 function resize() {
-  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, S.renderDprCap || 2);
+  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'?(S.renderDprCap||2):2);
   canvas.width = Math.round(SW * DPR); canvas.height = Math.round(SH * DPR);
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = qualityMode()==='high'?'high':'medium';
   S.vignette = null;
 }
 const onResize = () => { resize(); if (typeof titleResize === 'function') titleResize(); };
@@ -235,7 +239,7 @@ function saveGame() {
     data.invaders=invaders.filter(v=>!v.dead).map(v=>[v.ci,v.hp,v.state,v.carry||null]);
     data.offlineSince=Date.now();
     const str = JSON.stringify(data);
-    SLOTS.save(str);
+    SLOTS.save(str,{day:Math.floor(colony.time/DAY)+1,ants:ants.length});
     return str;
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
@@ -342,7 +346,7 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx, offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
 function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } audioVolume(S.volume); }
 
 // ---------- renderização ----------
@@ -464,13 +468,14 @@ function render(dt) {
   if (world.planDirty) paintPlan();
   if (ART.waterNeeds) { paintWater(); ART.waterNeeds = false; }
   flushArt();
-  const sc = scale(), V = visibleRect();
+  const sc = scale(), V = visibleRect(), lod=graphicsLOD(sc);
+  ctx.imageSmoothingQuality=lod===0?'low':qualityMode()==='high'?'high':'medium';
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   // Continuação visual do solo além dos limites simulados, sem células extras.
   if(V.x0<0||V.x1>WW||V.y1>WH){ctx.fillStyle='#392419';if(V.x0<0)ctx.fillRect(V.x0,world.top[0]*CS,-V.x0,Math.max(0,V.y1-world.top[0]*CS));if(V.x1>WW)ctx.fillRect(WW,world.top[GW-1]*CS,V.x1-WW,Math.max(0,V.y1-world.top[GW-1]*CS));if(V.y1>WH)ctx.fillRect(V.x0,WH,V.x1-V.x0,V.y1-WH);}
   // solo + túneis
   const sx = clamp(V.x0, 0, WW), sy = clamp(V.y0, 0, WH), sw = clamp(V.x1, 0, WW) - sx, sh = clamp(V.y1, 0, WH) - sy;
-  if (sw > 0 && sh > 0) ctx.drawImage(ART.comp, sx, sy, sw, sh, sx, sy, sw, sh);
+  if (sw > 0 && sh > 0) drawTerrainView(ctx,sx,sy,sw,sh,lod===0);
   if(V.x0<0)ctx.drawImage(ART.comp,0,0,1,WH,V.x0,0,-V.x0,WH);
   drawSoilGrain(ctx, V, sc);if(V.x1>WW)ctx.drawImage(ART.comp,WW-1,0,1,WH,WW,0,V.x1-WW,WH);
   // salas e plano (baixa resolução ampliada = manchas suaves)
@@ -494,8 +499,8 @@ function render(dt) {
   drawTrail(V);
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2; S.plantWind = wind;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
-  for (const p of piles) drawFocusedObject(ctx,p,g=>drawPile(p,g));
-  for(const seed of colony.sprouts||[])if(seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
+  for (const p of piles) {const x=p.x*CS+CS/2,y=world.top[p.x]*CS;if(x>V.x0-22&&x<V.x1+22&&y>V.y0-14&&y<V.y1+8)drawFocusedObject(ctx,p,g=>drawPile(p,g));}
+  for(const seed of colony.sprouts||[])if(seed.x*CS>V.x0-16&&seed.x*CS<V.x1+16&&world.top[seed.x]*CS>V.y0-12&&world.top[seed.x]*CS<V.y1+12&&seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
   for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
   ECO.drawSurface(ctx, V, t);
   // Resíduos e corpos são leves e limitados; o mesmo desenho acompanha o transporte.
@@ -591,11 +596,12 @@ function render(dt) {
   drawFx(t);
   drawBrushPreview();
   // céu noturno e vaga-lumes (coordenadas de mundo)
-  if (day < 0.4) {
+  if (day < 0.4 && !S.lowFx && V.y0<SURF*CS) {
     ctx.globalCompositeOperation = 'lighter';
     const ffB = ECO.fireflyBoost();
     for (const f of fireflies) {
       const fx2 = f.x + Math.sin(t * 0.7 + f.p) * 30, fy = SURF * CS - 30 + f.y * 0.5 + Math.cos(t * 0.9 + f.p) * 14;
+      if(fx2<V.x0-6||fx2>V.x1+6||fy<V.y0-6||fy>V.y1+6)continue;
       const a = Math.min(1, (0.4 - day) * 2 * ffB) * (0.5 + 0.5 * Math.sin(t * 3 + f.p * 5));
       const gg = ctx.createRadialGradient(fx2, fy, 0, fx2, fy, 6); gg.addColorStop(0, `rgba(230,255,140,${a})`); gg.addColorStop(1, 'rgba(230,255,140,0)');
       ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(fx2, fy, 6, 0, TAU); ctx.fill();
@@ -930,7 +936,8 @@ function screenOverlay() {
   return c;
 }
 // formigas do jogo: cada pose é desenhada uma vez e depois só carimbada
-const antCache = new Map();
+const antCache = new Map();let antCacheBytes=0;
+function antCacheLimit(){return (qualityMode()==='eco'?10:qualityMode()==='high'?32:20)*1048576;}
 // Cria em sprites: poucas variações (tipo, fome, 6 quadros de respiração) por nível de zoom.
 const broodCache = new Map();
 function drawBroodFast(b, t, sc) {
@@ -985,19 +992,19 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
   const key = type + '|' + frame + (sleeping?'|sleep':'') + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'');
   let c = antCache.get(key);
   if (c) {antCache.delete(key);antCache.set(key,c);return c;}
-  // Evita recriar de uma só vez centenas de sprites ao cruzar um nível de zoom.
-  if(antCache.size>=600){let n=0;for(const key of antCache.keys()){antCache.delete(key);if(++n>=60)break;}}
+  const bytes=SPR_W*SPR_H*ppu*ppu*4;
+  while(antCache.size&&(antCache.size>=600||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);}
   c = makeCanvas(SPR_W * ppu, SPR_H * ppu);
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
   const moving = frame < 8;
   if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart,sleeping);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart,sleep:sleeping });
-  antCache.set(key, c);
+  antCache.set(key, c);antCacheBytes+=c.width*c.height*4;
   return c;
 }
 // Formiga em qualquer ângulo (subindo nas plantas) reaproveitando os sprites de perfil.
 function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
-  const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
+  const px = DPR * sc * (scale ?? antDrawScale(a,type)), ppu = spritePPU(px);
   const active = antLegsActive(a); let f = ((Math.floor(antVisualGait(a) / TAU * 8) % 8) + 8) % 8; if (!active) f += 8; if (sleeping) f = 8;
   const spr = antSprite(type, f, a.carry, ['leaf','petal','fruit','morsel'].includes(a.carry)?a.leafCol:null, ppu, a.carry === 'morsel' ? a.morselPart : null, sleeping);
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
@@ -1016,9 +1023,9 @@ function antClimbsVisually(a){
 }
 function drawAntFast(a, type, sc, leafCol) {
   const px = DPR * sc * antDrawScale(a,type);                       // pixels de tela por unidade da formiga
-  const ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))));
+  const ppu = spritePPU(px);
   const gait = antVisualGait(a);
-  const distant=px<2.3&&ants.length>700;
+  const distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&px<2.3)||(px<2.3&&ants.length>700);
   let f = ((Math.floor(gait / TAU * (distant?4:8)) % (distant?4:8)) + (distant?4:8)) % (distant?4:8);
   if(distant)f*=2;
   const active=antLegsActive(a);
@@ -1027,7 +1034,7 @@ function drawAntFast(a, type, sc, leafCol) {
   const sleeping=antSleeping(a);if(sleeping)f=8;
   // Subindo ou descendo (túneis, paredes, rampas): a cabeça aponta para onde ela anda, em 360°.
   if(!a.turning&&antClimbsVisually(a))return drawAntRotated(a,type,sc,a.h,Math.cos(a.h)<0,undefined,sleeping);
-  const turning=Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
+  const turning=!distant&&Math.abs(Math.cos(a.h))<.96; if(turning)f=16+Math.round(Math.acos(clamp(Math.cos(a.h),-1,1))/Math.PI*8)*9+phase;
   const spr = antSprite(type, f, a.carry, ['leaf','petal','fruit','morsel'].includes(a.carry) ? leafCol : null, ppu,a.carry==='morsel'?a.morselPart:null,sleeping);
   const k=px/ppu,ground=onSurface(a)||world.cell[a.ci]===DUG;
   const facing=Math.cos(a.h),turnScale=ground?Math.max(.28,Math.abs(facing)):1;
@@ -1067,8 +1074,11 @@ function substratePosition(i,seed){
   return {x:cx(i)*CS+CS/2+(hash1(n+17)-.5)*5.4,y:cy(i)*CS+CS/2-3.7+(hash1(n+31)-.5)*2.6};
 }
 function substrateCell(cells,seed){return cells[Math.floor(hash1(Math.floor(seed*1e8)+51)*cells.length)%cells.length];}
-function gardenSubstrateLayout(){
+let substrateCache=null;
+function gardenSubstrateLayout(fresh=false){
   const cells=world.stats.gardenCells,items=[];if(!cells.length)return items;
+  const now=performance.now(),batches=colony.leafCulture||[],stock=Math.min(Math.floor(colony.leaves||0),26);
+  if(!fresh&&substrateCache&&substrateCache.ver===world.fieldsVer&&substrateCache.batches===batches&&substrateCache.count===batches.length&&substrateCache.stock===stock&&now<substrateCache.until){for(const item of substrateCache.items)if(item.kind==='leaf'){item.amount=item.ref[1];item.ready=item.ref[0]<=colony.time;}return substrateCache.items;}
   for(const b of colony.leafCulture||[]){
     const art=b.slice(4,9),seed=substrateSeed(art,Math.floor(b[0]*1000)+17);
     const i=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:substrateCell(cells,seed);
@@ -1077,7 +1087,7 @@ function gardenSubstrateLayout(){
   const n=Math.min(Math.floor(colony.leaves||0),26);
   for(let k=0;k<n;k++){const art=colony.leafStockArt?.[k],seed=substrateSeed(art,k*7919+77),i=substrateCell(cells,seed);items.push({i,seed,amount:art?.[5]===.8?.8:2.4,ready:false,art,kind:'stock',ref:k});}
   // Fixed ordering by persistent seed rather than mutable array index.
-  return items.sort((a,b)=>a.i-b.i||a.seed-b.seed);
+  items.sort((a,b)=>a.i-b.i||a.seed-b.seed);substrateCache={ver:world.fieldsVer,batches,count:batches.length,stock,until:now+150,items};return items;
 }
 function drawRoomStuff(t,V) {
   // Substrato verde visível sobre o fungo, no ponto real de entrega.
@@ -2211,9 +2221,7 @@ function updateHUD() {
     if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
   }
   refreshHudStat();
-  updateGoals();
-  refreshMenuNotices();
-  updateDiaryMilestones();COLONY_CARE.tips();
+  if(performance.now()>=(S.extraHudAt||0)){S.extraHudAt=performance.now()+750;updateGoals();refreshMenuNotices();updateDiaryMilestones();COLONY_CARE.tips();}
   if(nestInspect)refreshNestInspect();
   if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
@@ -2297,7 +2305,7 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   if(!excludeBrood)for(const a of reproductives)if(a.state==='pupa')offer({kind:'reproPupa',ref:a,i:a.ci},a.x,a.y,4);
   if(broodOnly)return best;
   // Use o contorno real do depósito, não um raio amplo que captura o fungo vizinho.
-  for(const item of gardenSubstrateLayout()){
+  for(const item of gardenSubstrateLayout(true)){
     const {x,y}=substratePosition(item.i,item.seed),size=(Number.isFinite(item.art?.[1])?clamp(item.art[1],.7,2):1.15)*Math.sqrt(clamp(item.amount/2.4,.02,1)),h=(item.seed-.5)*1.6,c=Math.cos(h),ss=Math.sin(h),dx=w.x-x,dy=w.y-y;
     const lx=dx*c+dy*ss,ly=-dx*ss+dy*c,pad=clamp(4/scale(),.25,1.4),kind=item.art?.[2]||'leaf',isLeaf=kind==='leaf'||kind==='petal';
     const rx=(isLeaf?5.25:3.5)*size+pad,ry=(isLeaf?3.3:3)*size+pad;
@@ -2942,12 +2950,14 @@ function openSettings() {
   openModal(`<h2>Configurações</h2>
   <label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(S.volume * 100)}"></label>
   <label>Destacar trilhas de feromônio <input type="checkbox" id="sTrail" ${S.showTrail ? 'checked' : ''}></label>
+  <label>Qualidade gráfica <select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
   <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
   <label>Consequências de ataques durante ausência <input type="checkbox" id="sOfflineCombat" ${S.offlineCombat!==false?'checked':''}></label>
   <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
   `, () => {
     $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
+    $('sQuality').onchange=e=>{S.quality=e.target.value;S.renderDprCap=null;resize();savePrefs();};
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
     $('sOfflineCombat').onchange=e=>{S.offlineCombat=e.target.checked;savePrefs();};
     $('mClose').onclick = closeModal;
@@ -3186,6 +3196,8 @@ function resumeColony() {
 }
 // salva logo depois de cada ação do jogador
 let saveSoonT = null;
+let pendingAutoSave=false;
+function queueAutoSave(){if(pendingAutoSave)return;pendingAutoSave=true;const slot=SLOTS.current;const run=()=>{pendingAutoSave=false;if(S.mode==='play'&&SLOTS.current===slot&&!document.hidden)saveGame();};if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:1500});else setTimeout(run,0);}
 function saveSoon() { clearTimeout(saveSoonT); saveSoonT = setTimeout(saveGame, 600); }
 
 canvas.addEventListener('click', e => { if(S.mode==='menu')titleTap(e.clientX,e.clientY); });
@@ -3212,12 +3224,13 @@ let last = performance.now();
 let renderSlow=0,renderFast=0,renderQualityAt=0;
 function updateRenderBudget(dt,now){
   if(document.hidden||S.mode!=='play'||S.restoreBusy||dt<=0||dt>.25){renderSlow=0;renderFast=0;return;}
-  if(dt>.032&&ants.length>=600){renderSlow+=dt;renderFast=0;}
+  if(qualityMode()!=='auto'){renderSlow=renderFast=0;return;}
+  if(dt>.032){renderSlow+=dt;renderFast=0;}
   else if(dt<.022){renderFast+=dt;renderSlow=Math.max(0,renderSlow-dt*2);}
   else{renderSlow=Math.max(0,renderSlow-dt*.5);renderFast=0;}
   if(now<renderQualityAt)return;
-  if(renderSlow>2.5&&DPR>1.25){
-    S.renderDprCap=Math.max(1.25,DPR-.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
+  if(renderSlow>2.5&&DPR>1){
+    S.renderDprCap=Math.max(1,DPR-.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
   }else if(renderFast>15&&S.renderDprCap&&S.renderDprCap<Math.min(2,devicePixelRatio||1)){
     S.renderDprCap=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
   }
@@ -3263,7 +3276,7 @@ function frame(now) {
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
-    S.saveT -= dtR; if (S.saveT <= 0) { saveGame(); S.saveT = 10; }
+    S.saveT -= dtR; if (S.saveT <= 0) { queueAutoSave(); S.saveT = 10; }
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play');
   requestAnimationFrame(frame);
