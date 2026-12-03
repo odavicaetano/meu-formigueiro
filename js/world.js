@@ -32,7 +32,7 @@ const world = {
   junk: new Uint8Array(NCELL),
   block: new Uint8Array(NCELL),         // obstáculos na superfície (galhos caídos)
   infect: new Uint8Array(NCELL),        // contaminação do jardim (0..255)
-  fieldsVer: 0,          // lixo guardado em cada célula de lixeira (0..4)
+  fieldsVer: 0, graphVer: 0,          // lixo guardado em cada célula de lixeira (0..4)
   chamberAt: new Int16Array(NCELL).fill(-1),
   chambers: [],                         // {id, type, cells, field}
   fungus: new Float32Array(NCELL),
@@ -169,6 +169,7 @@ function recalcTop(x) {
 
 // ---------- geração ----------
 function generateWorld(seed) {
+  resetNavigation();
   surfaceTerrainDirty=true; world.seed = seed; srand(seed);
   const { cell, room, plan, prog, water, fungus } = world;
   cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); resetWaterIndex(); fungus.fill(0); world.junk.fill(0); world.block.fill(0); world.infect.fill(0);
@@ -365,43 +366,120 @@ function digFrontier(i) {
   if (i + GW < NCELL && c[i + GW] && diggable(i + GW)) return true;
   return false;
 }
-function rebuildFields() {
-  const { cell, room, fields } = world;
-  bfs(fields.out, i => cell[i] === AIR);
-  bfs(fields.dig, digFrontier);
-  for (let r = 1; r <= 4; r++) bfs(fields['r' + r], i => cell[i] === DUG && room[i] === r);
-  rebuildChambers();
-  world.fieldsDirty = false; world.fieldsVer++;
-  rebuildStats();
-  terrainHooks.rooms && terrainHooks.rooms();
+// Snapshot da conectividade: alterações de plano/câmara não invalidam caminhos
+// de destino fixo. Aberturas propagam só distâncias que diminuíram. Fechamentos
+// usam BFS completo para impedir que uma região isolada mantenha distâncias antigas.
+const navWalk=new Uint8Array(NCELL),navSolid=new Uint8Array(NCELL);
+let navReady=false,navDelta={kind:'full',nodes:[],from:-1};
+const navSources=new WeakMap(),navQueued=new Uint8Array(NCELL);
+function resetNavigation(){navReady=false;world.graphVer++;navDelta={kind:'full',nodes:[],from:-1};}
+function navEdge(i,j,dx,dy,walk,solid){
+  return !!walk[i]&&!!walk[j]&&(!dx||!dy||!(solid[i+dx]&&solid[i+dy*GW]));
 }
-// câmaras = grupos conectados de células escavadas do mesmo tipo; cada uma ganha seu próprio campo
-const chamberFieldPool = [];
-const MAX_CHAMBERS = 96; // mais câmaras independentes para colônias maduras
-function rebuildChambers() {
-  const at = world.chamberAt, room = world.room, cell = world.cell;
-  at.fill(-1);
-  const list = [];
-  for (let i = 0; i < NCELL; i++) {
-    const r = room[i];
-    if (!r || cell[i] !== DUG || at[i] >= 0 || list.length >= MAX_CHAMBERS) continue;
-    const id = list.length, cells = [], stack = [i]; at[i] = id;
-    while (stack.length) {
-      const j = stack.pop(); cells.push(j);
-      const x = j % GW;
-      for (const k of [x > 0 ? j - 1 : -1, x < GW - 1 ? j + 1 : -1, j - GW, j + GW]) {
-        if (k < 0 || k >= NCELL || at[k] >= 0 || room[k] !== r || cell[k] !== DUG) continue;
-        at[k] = id; stack.push(k);
+function updateNavigationGraph(){
+  const previous=world.graphVer,walk=world.walk,solid=new Uint8Array(NCELL),changed=[];
+  for(let i=0;i<NCELL;i++){solid[i]=Number(isSolidT(world.cell[i]));if(walk[i]!==navWalk[i]||solid[i]!==navSolid[i])changed.push(i);}
+  if(!navReady){navReady=true;navWalk.set(walk);navSolid.set(solid);world.graphVer++;return navDelta={kind:'full',nodes:[],from:previous};}
+  if(!changed.length)return navDelta={kind:'same',nodes:[],from:previous};
+  const affected=new Set();
+  for(const i of changed){const x=i%GW,y=(i/GW)|0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&xx<GW&&yy>=0&&yy<GH)affected.add(yy*GW+xx);}
+  }
+  let removed=false,added=false;
+  for(const i of affected){
+    if(navWalk[i]&&!walk[i])removed=true;
+    if(!navWalk[i]&&walk[i])added=true;
+    const x=i%GW;
+    for(const [dx,dy] of NB){
+      const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL)continue;
+      const a=navEdge(i,j,dx,dy,navWalk,navSolid),b=navEdge(i,j,dx,dy,walk,solid);
+      if(a&&!b)removed=true;if(!a&&b)added=true;
+    }
+  }
+  navWalk.set(walk);navSolid.set(solid);
+  if(removed||added){world.graphVer++;return navDelta={kind:removed?'full':'add',nodes:[...affected],from:previous};}
+  return navDelta={kind:'same',nodes:[],from:previous};
+}
+function bfsSources(out,sources){
+  out.fill(UNREACH);let h=0,t=0;
+  for(const i of sources)if(world.walk[i]&&out[i]!==0){out[i]=0;BFSQ[t++]=i;}
+  while(h<t){
+    const i=BFSQ[h++],d=out[i]+1,x=i%GW;
+    for(const [dx,dy] of NB){
+      const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;
+      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
+      if(out[j]>d){out[j]=d;BFSQ[t++]=j;}
+    }
+  }
+}
+// Fila circular com marca de presença: cada célula ocupa no máximo uma vaga.
+function relaxNavigation(out,added,nodes){
+  let head=0,tail=0,count=0;navQueued.fill(0);
+  const enqueue=i=>{if(navQueued[i])return;navQueued[i]=1;BFSQ[tail]=i;tail=(tail+1)%NCELL;count++;};
+  for(const i of added)if(world.walk[i]&&out[i]!==0){out[i]=0;enqueue(i);}
+  for(const i of nodes)if(world.walk[i]){
+    let best=out[i],x=i%GW;
+    for(const [dx,dy] of NB){const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;
+      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
+      if(out[j]<UNREACH&&out[j]+1<best)best=out[j]+1;
+    }
+    if(best<out[i]){out[i]=best;enqueue(i);}
+    else if(best<UNREACH)enqueue(i);
+  }
+  while(count){
+    const i=BFSQ[head];head=(head+1)%NCELL;count--;navQueued[i]=0;
+    const d=out[i]+1,x=i%GW;if(d>=UNREACH)continue;
+    for(const [dx,dy] of NB){const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;
+      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
+      if(out[j]>d){out[j]=d;enqueue(j);}
+    }
+  }
+}
+function updateNavField(out,sources,delta){
+  const prev=navSources.get(out);
+  if(!prev||delta.kind==='full'){bfsSources(out,sources);}
+  else{
+    const next=new Set(sources);
+    if(prev.some(i=>!next.has(i)))bfsSources(out,sources);
+    else{
+      const added=sources.filter(i=>out[i]!==0);
+      if(added.length||delta.kind==='add')relaxNavigation(out,added,delta.nodes);
+    }
+  }
+  navSources.set(out,sources);
+}
+function rebuildFields() {
+  const {cell,room,fields,walk}=world,delta=updateNavigationGraph();
+  const sources=[[],[],[],[],[],[]];
+  for(let i=0;i<NCELL;i++)if(walk[i]){
+    if(cell[i]===AIR)sources[0].push(i);
+    if(digFrontier(i))sources[1].push(i);
+    if(cell[i]===DUG&&room[i]>=1&&room[i]<=4)sources[room[i]+1].push(i);
+  }
+  for(let k=0;k<6;k++)updateNavField(fields[k===0?'out':k===1?'dig':'r'+(k-1)],sources[k],delta);
+  rebuildChambers(delta);
+  world.fieldsDirty=false;world.fieldsVer++;
+  rebuildStats();terrainHooks.rooms&&terrainHooks.rooms();
+}
+const MAX_CHAMBERS=96;
+function rebuildChambers(delta) {
+  const at=world.chamberAt,room=world.room,cell=world.cell,old=world.chambers;
+  at.fill(-1);const list=[];
+  for(let i=0;i<NCELL;i++){
+    const r=room[i];if(!r||cell[i]!==DUG||at[i]>=0||list.length>=MAX_CHAMBERS)continue;
+    const id=list.length,cells=[],stack=[i];at[i]=id;
+    while(stack.length){const j=stack.pop();cells.push(j);const x=j%GW;
+      for(const k of [x>0?j-1:-1,x<GW-1?j+1:-1,j-GW,j+GW]){
+        if(k<0||k>=NCELL||at[k]>=0||room[k]!==r||cell[k]!==DUG)continue;
+        at[k]=id;stack.push(k);
       }
     }
-    list.push({ id, type: r, cells, field: null });
+    const prev=old[id],same=prev&&prev.type===r&&prev.cells.length===cells.length&&prev.cells.every((v,k)=>v===cells[k]);
+    const c=same?prev:{id,type:r,cells,field:new Uint16Array(NCELL)};
+    updateNavField(c.field,cells.filter(j=>world.walk[j]),delta);
+    list.push(c);
   }
-  for (const c of list) {
-    const f = chamberFieldPool[c.id] || (chamberFieldPool[c.id] = new Uint16Array(NCELL));
-    bfs(f, i => at[i] === c.id);
-    c.field = f;
-  }
-  world.chambers = list;
+  world.chambers=list;
 }
 function rebuildInvField(cells) {
   const set = new Set(cells);
