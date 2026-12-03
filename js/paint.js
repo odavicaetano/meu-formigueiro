@@ -87,7 +87,7 @@ function prepareArtBuffers(){
   ART.planC = makeCanvas(GW, GH); ART.pg = ART.planC.getContext('2d');
   ART.waterC = makeCanvas(GW, GH); ART.wg = ART.waterC.getContext('2d');
   ART.waterImg = ART.wg.createImageData(GW, GH);
-  ART.dirty = null;
+  ART.dirty = null;ART.dirtyBlocks=new Map();terrainLODCache.clear();
 }
 function ensureGameArt(){
   prepareArtBuffers();
@@ -264,14 +264,26 @@ function blobPath(g, i, scale = 1) {
   }
   g.closePath();
 }
+const TERRAIN_BLOCK=256,terrainLODCache=new Map();
+function invalidateTerrainLOD(r){for(const [key,t] of terrainLODCache)if(t.x<r.x1&&t.x+t.w>r.x0&&t.y<r.y1&&t.y+t.h>r.y0)terrainLODCache.delete(key);}
+function drawTerrainView(g,x,y,w,h,low){
+  if(!low){g.drawImage(ART.comp,x,y,w,h,x,y,w,h);return;}
+  for(let ty=Math.floor(y/TERRAIN_BLOCK)*TERRAIN_BLOCK;ty<y+h;ty+=TERRAIN_BLOCK)for(let tx=Math.floor(x/TERRAIN_BLOCK)*TERRAIN_BLOCK;tx<x+w;tx+=TERRAIN_BLOCK){
+    const key=tx+':'+ty;let t=terrainLODCache.get(key);
+    if(!t){const tw=Math.min(TERRAIN_BLOCK,WW-tx),th=Math.min(TERRAIN_BLOCK,WH-ty);if(tw<=0||th<=0)continue;const c=makeCanvas(Math.ceil(tw/2),Math.ceil(th/2)),q=c.getContext('2d');q.imageSmoothingQuality='medium';q.drawImage(ART.comp,tx,ty,tw,th,0,0,c.width,c.height);t={x:tx,y:ty,w:tw,h:th,c};if(terrainLODCache.size>=48)terrainLODCache.delete(terrainLODCache.keys().next().value);}
+    terrainLODCache.delete(key);terrainLODCache.set(key,t);const x0=Math.max(x,tx),y0=Math.max(y,ty),x1=Math.min(x+w,tx+t.w),y1=Math.min(y+h,ty+t.h),dw=x1-x0,dh=y1-y0;if(dw<=0||dh<=0)continue;
+    g.drawImage(t.c,(x0-tx)*t.c.width/t.w,(y0-ty)*t.c.height/t.h,dw*t.c.width/t.w,dh*t.c.height/t.h,x0,y0,dw,dh);
+  }
+}
 function markDirty(i, pad = 16) {
   const x = cx(i) * CS, y = cy(i) * CS;
   // Uma mudança no pé do funil também pode mudar a sua boca.
   const surface=cy(i)<SURFACE_ROWS;
   if(surface)pad=Math.max(pad,MOUND_VIS_PAD);
   const r = { x0: x - pad, y0: surface?0:y-pad, x1: x + CS + pad, y1: surface?Math.max(y+CS+pad,(SURF+6)*CS):y+CS+pad };
-  const d = ART.dirty;
-  ART.dirty = d ? { x0: Math.min(d.x0, r.x0), y0: Math.min(d.y0, r.y0), x1: Math.max(d.x1, r.x1), y1: Math.max(d.y1, r.y1) } : r;
+  // Agrupa alterações próximas; escavações distantes não repintam toda a faixa entre elas.
+  const blocks=ART.dirtyBlocks||(ART.dirtyBlocks=new Map()),key=Math.floor(x/TERRAIN_BLOCK)+':'+Math.floor(y/TERRAIN_BLOCK);const d=blocks.get(key);
+  blocks.set(key,d?{x0:Math.min(d.x0,r.x0),y0:Math.min(d.y0,r.y0),x1:Math.max(d.x1,r.x1),y1:Math.max(d.y1,r.y1)}:r);
 }
 function carveVisual(i, bulk = false) {
   const sg = ART.sg, mg = ART.mg;
@@ -346,6 +358,7 @@ function composite(rect) {
   g.drawImage(ART.soil, ax, ay, aw, ah, ax, ay, aw, ah);
   g.restore();
   repaintSurfaceStrip(x0,y0,x1,y1);
+  invalidateTerrainLOD({x0,y0,x1,y1});
 }
 // Reconstitui o corte superficial em pixels, usando a mesma grade que move as formigas.
 // Três classes: solo real, fundo de galeria/funil e ar exterior. A interpolação
@@ -434,9 +447,11 @@ function repaintSurfaceStrip(x0,y0,x1,y1){
 }
 function flushArt() {
   if (ART.dirty) { composite(ART.dirty); ART.dirty = null; }
+  if(ART.dirtyBlocks?.size){const blocks=[...ART.dirtyBlocks.values()];ART.dirtyBlocks.clear();for(const r of blocks)composite(r);}
   if (ART.grassDirty && (!ART.grassT || performance.now() - ART.grassT > 250)) { paintGrass(); ART.grassDirty = false; ART.grassT = performance.now(); }
 }
 function fullRepaint() {
+  ART.dirtyBlocks?.clear();terrainLODCache.clear();
   ART.mg.clearRect(0, 0, WW, WH);
   paintSoil(); paintInterior();
   composite({ x0: 0, y0: 0, x1: WW, y1: WH });
@@ -535,13 +550,9 @@ function paintPlan() {
   world.planDirty = false;
 }
 function paintWater() {
-  const d = ART.waterImg.data, w = world.water;
-  for (let i = 0; i < NCELL; i++) {
-    const v = w[i], p = i * 4;
-    if (v < 0.03) { d[p + 3] = 0; continue; }
-    d[p] = 70; d[p + 1] = 130; d[p + 2] = 170; d[p + 3] = clamp(60 + v * 150, 0, 200);
-  }
-  ART.wg.putImageData(ART.waterImg, 0, 0);
+  const d=ART.waterImg.data,w=world.water;let x0=GW,y0=GH,x1=-1,y1=-1;
+  for(let i=0;i<NCELL;i++){const p=i*4,v=w[i],alpha=v<.03?0:Math.round(clamp(60+v*150,0,200));if(d[p+3]===alpha)continue;d[p]=70;d[p+1]=130;d[p+2]=170;d[p+3]=alpha;const x=i%GW,y=(i/GW)|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+  if(x1>=0)ART.wg.putImageData(ART.waterImg,0,0,x0,y0,x1-x0+1,y1-y0+1);
 }
 
 // ---------- céu, colinas, nuvens ----------
