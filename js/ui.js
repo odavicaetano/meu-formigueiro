@@ -621,6 +621,7 @@ function render(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
   drawHandPulse();
+  drawCollectionAttention(performance.now());
   drawThreatReticle();
   drawEventFocus(performance.now());
   drawToolCursor(t);
@@ -807,8 +808,53 @@ function drawPlantFast(g,p,t,wind,sc){
   const b=plantBase(p),sw=Math.sin(t*1.3+(p.sway||0))*(1.5+wind*4);
   g.save();g.translate(b.x,b.y);g.transform(1,0,-sw/80,1,0,0);g.drawImage(c.canvas,-c.ox,-c.oy,c.w,c.h);g.restore();
 }
-const collectionFlash=new WeakMap();
-function drawFocusedObject(g,item,paint){const at=collectionFlash.get(item),age=performance.now()-(at??-Infinity);if(age>=0&&age<1800&&!matchMedia('(prefers-reduced-motion: reduce)').matches){g.save();g.globalAlpha*=.82+.18*Math.cos(age/115);paint(g);g.restore();}else paint(g);}
+// A coleta tem sinal próprio: exclamação dourada, sem mira de combate.
+const collectionAttention=new Map();
+let collectionAttentionOwner=null;
+function markCollectionAttention(item){
+  if(collectionAttentionOwner!==colony){collectionAttention.clear();collectionAttentionOwner=colony;}
+  if(!item||!Number.isInteger(item.x)||item.x<0||item.x>=GW)return;
+  if(!piles.includes(item)&&!(colony.sprouts||[]).includes(item))return;
+  if(item.done){const landed=piles.findLast(p=>p.x===item.x&&p.kind==='semente'&&p.n>0);if(landed)item=landed;}
+  collectionAttention.delete(item);
+  if(collectionAttention.size>=24)collectionAttention.delete(collectionAttention.keys().next().value);
+  collectionAttention.set(item,{at:performance.now(),reminded:false});
+}
+function drawFocusedObject(g,item,paint){paint(g);}
+function drawCollectionAttention(now){
+  if(collectionAttentionOwner!==colony){collectionAttention.clear();collectionAttentionOwner=colony;return;}
+  if(!collectionAttention.size)return;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),g=ctx;
+  g.save();g.setTransform(DPR,0,0,DPR,0,0);
+  for(const [item,f] of collectionAttention){
+    const live=piles.includes(item)&&item.n>0||(colony.sprouts||[]).includes(item)&&!item.done;
+    if(!live){collectionAttention.delete(item);continue;}
+    let age=now-f.at;
+    if(age>=2200){
+      if(!f.reminded&&age<5200)continue;
+      if(!f.reminded&&piles.includes(item)&&requestedPiles.has(item)&&!ants.some(a=>!a.dead&&a.pile===item&&a.job==='forage')){
+        f.reminded=true;f.at=now;age=0;
+      }else{collectionAttention.delete(item);continue;}
+    }
+    const p=toScreen(item.x*CS+CS/2,world.top[item.x]*CS-3);
+    if(p.x<-35||p.x>SW+35||p.y<-35||p.y>SH+35)continue;
+    const fade=Math.min(1,age/130,(2200-age)/420)*(f.reminded?.72:1);
+    const pulse=reduced?.5:(1-Math.cos(age*TAU/1050))*.5;
+    const r=clamp(sc*8,7,20),y=p.y-r-10-(reduced?0:pulse*3);
+    g.save();
+    // O halo expande e desaparece: sem cruz, segmentos ou retículo.
+    g.globalAlpha=fade*(.14+.14*(1-pulse));g.strokeStyle='#ffcf4f';g.lineWidth=1.6;
+    g.beginPath();g.ellipse(p.x,p.y,r+5*pulse,Math.max(5,r*.55)+3*pulse,0,0,TAU);g.stroke();
+    g.globalAlpha=fade*(.16+.1*pulse);g.fillStyle='#ffd458';g.beginPath();g.arc(p.x,y,8+2*pulse,0,TAU);g.fill();
+    g.globalAlpha=fade;g.strokeStyle='rgba(69,46,12,.85)';g.lineWidth=4.8;g.lineCap='round';
+    g.beginPath();g.moveTo(p.x,y-4.5);g.lineTo(p.x,y+.5);g.stroke();
+    g.strokeStyle='#ffdc65';g.lineWidth=2.8;g.stroke();
+    g.fillStyle='rgba(69,46,12,.85)';g.beginPath();g.arc(p.x,y+4.5,2.45,0,TAU);g.fill();
+    g.fillStyle='#ffdc65';g.beginPath();g.arc(p.x,y+4.5,1.45,0,TAU);g.fill();
+    g.restore();
+  }
+  g.restore();
+}
 function drawHandPulse(){
   const f=S.handPulse;if(!f)return;const t=(performance.now()-f.at)/780;if(t>=1){S.handPulse=null;return;}
   const p=toScreen(f.x,f.y);ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.strokeStyle='rgba(247,217,130,'+(.65*(1-t))+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,5+14*t,0,TAU);ctx.stroke();ctx.restore();
@@ -1333,7 +1379,7 @@ function endPointer(e) {
     if(tryHit(w,e.pointerType)){resetHandTaps();return;}
     const at=resourceAt(w,e.pointerType);
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
-    if(item&&collectTappedResource(item)){resetHandTaps();sfx('antWhistle');collectionFlash.set(item,performance.now());saveSoon();return;}
+    if(item&&collectTappedResource(item)){resetHandTaps();sfx('antWhistle');markCollectionAttention(item);saveSoon();return;}
     if(S.tool==='hand'){if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(['leaf','stock'].includes(local.kind)&&care){resetHandTaps();openNestInspect(local);return;}if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
     onTap(w);
   }
@@ -2456,7 +2502,7 @@ function refreshNestInspect(){
   if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',garden:'fungus',gardenLeaf:'leaf',stockCut:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
   else careBtn?.remove();
   const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
-  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta'||resource.kind==='semente')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('antWhistle');collectionFlash.set(resource,performance.now());saveSoon();hideInspect();}};}else if(['leaf','stock'].includes(nestInspect?.kind)&&['leaf','petal','fruit','seed'].includes(d.art)){
+  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta'||resource.kind==='semente')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('antWhistle');markCollectionAttention(resource);saveSoon();hideInspect();}};}else if(['leaf','stock'].includes(nestInspect?.kind)&&['leaf','petal','fruit','seed'].includes(d.art)){
     if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actions.prepend(collect);}
     const pending=nestInspect.kind==='leaf'&&gardenHelpPending(nestInspect.ref);
     actionIcon(collect,'ant',pending?'Ajuda solicitada':'Chamar ajuda');collect.disabled=pending;
