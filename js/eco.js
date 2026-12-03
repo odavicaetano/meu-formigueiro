@@ -246,7 +246,7 @@ const ECO = (() => {
     path();g.strokeStyle='rgba(238,187,168,.25)';g.lineWidth=2.1*width;g.stroke();
     if(w.state!=='leave'&&p.length>12){g.beginPath();g.moveTo(...p[7]);for(let k=8;k<=12;k++)g.lineTo(...p[k]);g.strokeStyle='#dba898';g.lineWidth=5*width;g.stroke();}
     g.strokeStyle='rgba(108,59,48,.36)';g.lineWidth=.55;
-    for(let k=3;k<p.length-1;k+=3){const [x,y]=p[k],[x2,y2]=p[k+1],an=Math.atan2(y2-y,x2-x)+Math.PI/2;g.beginPath();g.moveTo(x+Math.cos(an)*1.95*width,y+Math.sin(an)*1.95*width);g.lineTo(x-Math.cos(an)*1.95*width,y-Math.sin(an)*1.95*width);g.stroke();}
+    for(let k=3;k<p.length-1;k+=3){const [x,y]=p[k],[x2,y2]=p[k+1];if(w.state==='leave'&&world.cell[cellAt(x,y)]!==DUG)continue;const an=Math.atan2(y2-y,x2-x)+Math.PI/2;g.beginPath();g.moveTo(x+Math.cos(an)*1.95*width,y+Math.sin(an)*1.95*width);g.lineTo(x-Math.cos(an)*1.95*width,y-Math.sin(an)*1.95*width);g.stroke();}
     g.restore();
   }
 
