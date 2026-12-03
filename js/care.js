@@ -342,10 +342,10 @@ const COLONY_CARE=(()=>{
   // exclusivamente as áreas tocadas e a fração correspondente da água real.
   // Mantém a água no mapa original. A máscara local só afeta a camada
   // de água já existente, na mesma posição mundial e atrás das formigas.
-  const WASH_SUB=12,WASH_PIX=24;
+  const WASH_SUB=16,WASH_PIX=48;
   function makeWash(targets){
     const xs=targets.map(p=>cx(p.i)),ys=targets.map(p=>cy(p.i)),minX=Math.min(...xs),minY=Math.min(...ys),width=Math.max(...xs)-minX+1,height=Math.max(...ys)-minY+1;
-    const parts=[],cells=new Map(),cv=makeCanvas(width*WASH_PIX,height*WASH_PIX),g=cv.getContext('2d'),mask=makeCanvas(cv.width,cv.height),mg=mask.getContext('2d'),surface=makeCanvas(cv.width,cv.height),sg=surface.getContext('2d');
+    const parts=[],cells=new Map(),cv=makeCanvas(width*WASH_PIX,height*WASH_PIX),g=cv.getContext('2d'),mask=makeCanvas(cv.width,cv.height),mg=mask.getContext('2d'),surface=makeCanvas(cv.width,cv.height),sg=surface.getContext('2d'),soft=makeCanvas(cv.width,cv.height),softg=soft.getContext('2d');
     // Captura a própria camada original antes de qualquer remoção.
     paintWater();g.imageSmoothingEnabled=true;g.drawImage(ART.waterC,minX,minY,width,height,0,0,cv.width,cv.height);
     mg.fillStyle='#fff';
@@ -354,9 +354,9 @@ const COLONY_CARE=(()=>{
       mg.fillRect(px,py,WASH_PIX,WASH_PIX);cells.set(p.i,{remaining:WASH_SUB**2});
       for(let row=0;row<WASH_SUB;row++)for(let col=0;col<WASH_SUB;col++)parts.push({i:p.i,x:(x+(col+.5)/WASH_SUB)*CS,y:(y+(row+.5)/WASH_SUB)*CS,px:px+col*WASH_PIX/WASH_SUB,py:py+row*WASH_PIX/WASH_SUB,amount:p.amount/(WASH_SUB**2),done:false});
     }
-    return {parts,cells,total:parts.length,removed:0,cv,mask,mg,surface,sg,minX,minY,width,height,dirty:true,lastSound:-Infinity,ripples:[]};
+    return {parts,cells,total:parts.length,removed:0,cv,mask,mg,surface,sg,soft,softg,minX,minY,width,height,dirty:true,lastSound:-Infinity,ripples:[]};
   }
-  function washBrush(){return clamp(23/Math.max(.2,scale()),CS*.18,CS*.95);}
+  function washBrush(){return clamp(27/Math.max(.2,scale()),CS*.24,CS*1.08);}
   function washSweep(q,from,to){
     const w=q.wash,dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy,brush=washBrush(),amounts=new Map();let count=0;
     for(const p of w.parts){
@@ -372,8 +372,29 @@ const COLONY_CARE=(()=>{
     if(w.removed===w.total){q.removed=q.targets.length;q.finishAt=now+650;}updateCleanProgress();
   }
   function paintWash(w){
-    if(!w.dirty)return;w.dirty=false;const g=w.sg;g.clearRect(0,0,w.surface.width,w.surface.height);g.drawImage(w.cv,0,0);
-    g.globalCompositeOperation='destination-in';g.drawImage(w.mask,0,0);g.globalCompositeOperation='source-over';
+    if(!w.dirty)return;w.dirty=false;const g=w.sg;
+    g.clearRect(0,0,w.surface.width,w.surface.height);
+    if(w.removed===w.total)return; // sem resíduos translúcidos ao concluir
+    g.drawImage(w.cv,0,0);
+    let mask=w.mask;
+    if(w.removed>0){
+      const b=w.softg;b.clearRect(0,0,w.soft.width,w.soft.height);b.save();
+      // Suaviza somente a máscara de recorte; não desfoca a água nem a terra.
+      // Nove amostras subpixel, sem leitura de pixels ou dependência de filtros CSS.
+      b.globalCompositeOperation='lighter';b.imageSmoothingEnabled=true;
+      const feather=WASH_PIX*.065,weights=[1,2,1];
+      for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+        b.globalAlpha=weights[x+1]*weights[y+1]/16;
+        b.drawImage(w.mask,x*feather,y*feather);
+      }
+      b.restore();
+      // Mantém a suavização dentro das células selecionadas, evitando duplicar
+      // a água vizinha. Células totalmente limpas não voltam a ficar molhadas.
+      b.save();b.globalCompositeOperation='destination-in';b.fillStyle='#fff';b.beginPath();
+      for(const [i,c] of w.cells)if(c.remaining>0)b.rect((cx(i)-w.minX)*WASH_PIX,(cy(i)-w.minY)*WASH_PIX,WASH_PIX,WASH_PIX);
+      b.fill();b.restore();mask=w.soft;
+    }
+    g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0);g.globalCompositeOperation='source-over';
   }
   function drawWashWater(g,low){
     const w=cleaning?.wash;if(!w)return false;
@@ -387,7 +408,7 @@ const COLONY_CARE=(()=>{
     const g=ctx,w=q.wash,now=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;g.save();g.setTransform(DPR,0,0,DPR,0,0);
     w.ripples=w.ripples.filter(p=>now-p.at<540);
     if(!reduced)for(const p of w.ripples){const v=toScreen(p.x,p.y),u=(now-p.at)/540,r=washBrush()*scale();g.strokeStyle='rgba(199,239,243,'+(.42*(1-u))+')';g.lineWidth=1.1;g.beginPath();g.ellipse(v.x,v.y,r*(.35+u),r*(.20+u*.55),0,0,TAU);g.stroke();}
-    if(q.pointer!==null&&q.last){const p=toScreen(q.last.x,q.last.y);g.strokeStyle='rgba(193,235,241,.5)';g.lineWidth=1;g.beginPath();g.arc(p.x,p.y,washBrush()*scale(),0,TAU);g.stroke();}
+    if(q.pointer!==null&&q.last){const p=toScreen(q.last.x,q.last.y);g.strokeStyle='rgba(193,235,241,.32)';g.lineWidth=1;g.beginPath();g.arc(p.x,p.y,washBrush()*scale(),0,TAU);g.stroke();}
     g.restore();
   }
   // Paleta extraída dos materiais reais da câmara; tons neutros só completam a variedade.
