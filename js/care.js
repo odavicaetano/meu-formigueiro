@@ -601,24 +601,24 @@ const COLONY_CARE=(()=>{
   }
   function transportLayout(q){
     const left=q.targets.length-q.removed;
-    return Array.from({length:left},(_,i)=>({x:-.04-i*.38,y:.17,i:q.removed+i}));
+    return Array.from({length:left},(_,i)=>({x:.12-i*.48,y:.17,i:q.removed+i}));
   }
   function hydratePointer(q,w,down){
     const t=q.transport,{center,radius}=careCircle(q),p=toScreen(w.x,w.y),v={x:(p.x-center.x)/radius,y:(p.y-center.y)/radius};
     if(down){if(Math.hypot(v.x-.40,v.y+.48)<=.22)t.drop=true;else t.drop=null;}
-    t.cursor=v;if(!t.drop||q.finishAt||performance.now()-t.shiftAt<180)return;
-    const front=transportLayout(q)[0];if(!front||Math.hypot(v.x-(front.x+.245),v.y-front.y)>.16)return;
+    t.cursor=v;if(!t.drop||q.finishAt||performance.now()-t.shiftAt<250)return;
+    const front=transportLayout(q)[0];if(!front||Math.hypot(v.x-(front.x+.19),v.y-front.y)>.16)return;
     const item=q.targets[front.i];if(!dispatchWaterCarrier(item.ant,t.plan.source,item.i)){toast('Esta operária não está mais disponível.','',3);stopClean(false);return;}
-    item.done=true;q.removed++;q.applied=true;t.drop=null;t.shiftAt=performance.now();t.departures.push({at:t.shiftAt,x:front.x,y:front.y});carePlus(q,front.x+.24,front.y,5);audioInit();sfx('careWater');saveSoon();
+    item.done=true;q.removed++;q.applied=true;t.drop=null;t.shiftAt=performance.now();t.departures.push({at:t.shiftAt,x:front.x,y:front.y});carePlus(q,front.x+.19,front.y,5);audioInit();sfx('careWater');saveSoon();
     if(q.removed===q.targets.length)q.finishAt=performance.now()+900;updateCleanProgress();
   }
   function drawTransport(q,center,radius){
     const t=q.transport,g=ctx,now=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;g.save();g.setTransform(DPR,0,0,DPR,0,0);drawCareSoil(q,g,center,radius);g.translate(center.x,center.y);g.scale(radius,radius);
     // Mantém a fila compacta: as três primeiras visíveis, as restantes avançam.
-    const layout=transportLayout(q).slice(0,3),shift=reduced?0:Math.max(0,1-(now-t.shiftAt)/250)*.38;
-    for(const p of layout){const x=p.x-shift,y=p.y;drawAnt(g,x,y,0,.036,now*.012+p.i, !reduced,null,'worker',now/1000,{});}
-    if(layout.length){g.strokeStyle='#add7e1';g.lineWidth=.013;g.setLineDash([.035,.025]);g.beginPath();g.arc(layout[0].x-shift+.245,layout[0].y,.145,0,TAU);g.stroke();g.setLineDash([]);}
-    for(const p of t.departures){const u=Math.min(1,(now-p.at)/850);if(u>=1)continue;g.save();g.globalAlpha=1-Math.max(0,(u-.65)/.35);drawAnt(g,p.x+u*.95,p.y+u*u*.44,Math.atan2(u*.88,.95),.036,now*.015,!reduced,'water','worker',now/1000,{});g.restore();}
+    const layout=transportLayout(q).slice(0,3),shift=reduced?0:Math.max(0,1-(now-t.shiftAt)/250)*.48;
+    for(const p of layout){const x=p.x-shift,y=p.y;drawAnt(g,x,y,0,.026,now*.012+p.i, !reduced,null,'worker',now/1000,{});}
+    if(layout.length){g.strokeStyle='#add7e1';g.lineWidth=.013;g.setLineDash([.035,.025]);g.beginPath();g.arc(layout[0].x-shift+.19,layout[0].y,.145,0,TAU);g.stroke();g.setLineDash([]);}
+    for(const p of t.departures){const u=Math.min(1,(now-p.at)/850);if(u>=1)continue;g.save();g.globalAlpha=1-Math.max(0,(u-.65)/.35);drawAnt(g,p.x+u*.95,p.y+u*u*.44,Math.atan2(u*.88,.95),.026,now*.015,!reduced,'water','worker',now/1000,{});g.restore();}
     t.departures=t.departures.filter(p=>now-p.at<850);
     if(!q.finishAt){const p=t.drop&&t.cursor?t.cursor:{x:.40,y:-.48};transportDrop(g,p.x,p.y,.105);if(t.drop){g.globalAlpha=.45;transportDrop(g,.4,-.48,.07);g.globalAlpha=1;}}
     g.restore();
