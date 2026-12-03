@@ -1518,7 +1518,7 @@ function surfaceTool(w) {
     for (const p of watered) { p.wetT = DAY * 0.6; for (let k = 0; k < 4; k++) addFx('sparkle', p.x * CS + rr(-10, 10), gy - rr(6, 30)); }
     if (watered.length && !S.waterTip) { S.waterTip = true; toast('Plantas regadas crescem e rebrotam bem mais rápido por um tempo.', 'good'); }
     const cl = addFx('raincloud', x * CS, gy - 110); cl.gy = gy;
-    for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { world.water[c] += 0.5; world.wet = true; } }
+    for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { setWater(c,world.water[c]+0.5); world.wet = true; } }
     if (colony.moist > 92 && !wasWet) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
   } else if (S.tool === 'plant') {
     if (plants.length >= plantCapacity()) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
@@ -2196,23 +2196,29 @@ document.addEventListener('pointerdown', e => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
 function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
+function hudText(id,value){const el=$(id),next=String(value);if(el.textContent!==next)el.textContent=next;}
 function updateHUD() {
   updateTaskBadge();
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
-  $('vDay').textContent = Math.floor(colony.time / DAY) + 1;
+  hudText('vDay',Math.floor(colony.time / DAY) + 1);
   const dayIc = dayFactor() > 0.45 ? 'sun' : 'moon', di = $('stDay').querySelector('i');
   if (di.dataset.ic !== dayIc) { di.dataset.ic = dayIc; di.innerHTML = statSvg(dayIc); }
   const si = ECO.seasonInfo(), se = $('stSeason'), sic = se.querySelector('i');
   if (sic.dataset.ic !== si.season.id) { sic.dataset.ic = si.season.id; sic.innerHTML = seasonSvg(si.season.id); $('vSeason').textContent = si.season.name; se.className = 'stat season s-' + si.season.id; }
   se.title = `${si.season.name} · ${Math.max(1, Math.ceil(si.daysLeft))} dia(s) para ${si.next.art === 'da' ? 'a' : 'o'} ${si.next.name.toLowerCase()}`;
-  statsFade();
-  $('vPop').textContent = ants.length;
+  hudText('vPop',ants.length);
   const pct=gc?f/gc*100:0;
-  $('vFungus').textContent = gc ? (pct>0&&pct<1?'<1%':Math.round(pct)+'%') : '—';
-  $('stFungus').title=gc?(`Jardim de fungos: ${f.toFixed(2)} de ${gc} unidades · ${ants.filter(a=>a.job==='garden'&&!a.dead).length} jardineiras`):'Construa um jardim de fungos';
-  $('vLeaves').textContent = (colony.leaves||0)+(colony.leafCulture?.length||0);
-  $('vMoist').textContent = Math.round(colony.moist) + '%';
-  $('vBrood').textContent = brood.length;
+  hudText('vFungus',gc ? (pct>0&&pct<1?'<1%':Math.round(pct)+'%') : '—');
+  const hudNow=performance.now();
+  if(hudNow>=(S.hudDetailAt||0)||S.hudDetailOwner!==colony){
+    S.hudDetailAt=hudNow+1000;S.hudDetailOwner=colony;
+    let gardeners=0;for(const a of ants)if(a.job==='garden'&&!a.dead)gardeners++;
+    $('stFungus').title=gc?(`Jardim de fungos: ${f.toFixed(2)} de ${gc} unidades · ${gardeners} jardineiras`):'Construa um jardim de fungos';
+    statsFade();
+  }
+  hudText('vLeaves',(colony.leaves||0)+(colony.leafCulture?.length||0));
+  hudText('vMoist',Math.round(colony.moist) + '%');
+  hudText('vBrood',brood.length);
   $('stFungus').classList.toggle('warn', (gc && f < 1.5) || colony.starveT > 0);
   $('stMoist').classList.toggle('warn', colony.moist < 22 || colony.moist > 95);
   for(const el of document.querySelectorAll('.stats [data-stat]')){
@@ -2221,7 +2227,7 @@ function updateHUD() {
     if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
   }
   refreshHudStat();
-  if(performance.now()>=(S.extraHudAt||0)){S.extraHudAt=performance.now()+750;updateGoals();refreshMenuNotices();updateDiaryMilestones();COLONY_CARE.tips();}
+  if(hudNow>=(S.extraHudAt||0)){S.extraHudAt=hudNow+1000;updateGoals();refreshMenuNotices();updateDiaryMilestones();COLONY_CARE.tips();}
   if(nestInspect)refreshNestInspect();
   if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
 }
