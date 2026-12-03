@@ -394,8 +394,11 @@ const COLONY_CARE=(()=>{
     for(const b of colony.leafCulture||[])if(b!==action.ref&&b[1]>.05&&(at>=0?world.chamberAt[b[2]]===at:b[2]===action.ref[2]))add(b[4],b[6]);
     const colors=[...families.values()].sort((a,b)=>b.count-a.count).slice(0,4).map(x=>x.col);
     if(!colors.length)colors.push('#83a15e');
-    if(colors.length===1)colors.push('#c38a47');
-    if(colors.length===2)colors.push(colors.some(c=>colorBit(c)===2)?'#809f47':'#d7899e');
+    // Complementa somente se houver poucos materiais, escolhendo cores distintas.
+    const candidates=['#80a54e','#d98b43','#d7899e','#a77958'];
+    const rgb3=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+    const distance=(a,b)=>Math.hypot(...rgb3(a).map((v,i)=>v-rgb3(b)[i]));
+    while(colors.length<3){const choice=candidates.slice().sort((a,b)=>Math.min(...colors.map(c=>distance(b,c)))-Math.min(...colors.map(c=>distance(a,c))))[0];colors.push(choice);}
     return colors;
   }
   function matchBoard(n=3){
