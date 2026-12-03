@@ -276,7 +276,7 @@ function drawCargo(g, carry, x, y, t, opts) {
   g.restore();
 }
 
-function drawBroodShape(g, type, x, y, s, t, hungry) {
+function drawBroodShape(g, type, x, y, s, t, hungry, feeding=null) {
   g.save(); g.translate(x, y); g.scale(s, s);
   if (type === 'egg') {
     // ovo translúcido, levemente reniforme, com brilho úmido
@@ -298,9 +298,13 @@ function drawBroodShape(g, type, x, y, s, t, hungry) {
     g.strokeStyle = 'rgba(160,130,90,.38)'; g.lineWidth = 0.22;
     for (let k = 1; k < n - 1; k++) { const [sx, sy, r] = seg[k], a = Math.atan2(sy, sx); g.beginPath(); g.moveTo(sx - Math.cos(a) * r * 0.85, sy - Math.sin(a) * r * 0.85); g.lineTo(sx + Math.cos(a) * r * 0.85, sy + Math.sin(a) * r * 0.85); g.stroke(); }
     const [hx, hy] = seg[0];
-    faunaOval(g, '#c79a5c', hx + 0.35, hy - 0.2, 0.95, 0.85, 0.4);
-    faunaOval(g, '#e2bd83', hx + 0.15, hy - 0.45, 0.45, 0.3, 0.4);
-    faunaOval(g, '#7a5530', hx + 1.05, hy + 0.2, 0.32, 0.24, 0.4);
+    const reach=feeding?.approach||0,bite=feeding?.reduced?0:(feeding?.chew||0)*(.5+.5*Math.sin(t*37));
+    g.save();g.translate(hx,hy);g.translate(reach*.20,reach*.10);g.rotate(reach*.10-bite*.08);
+    faunaOval(g, '#c79a5c', .35, -.2, .95, .85, .4);
+    faunaOval(g, '#e2bd83', .15, -.45, .45, .3, .4);
+    faunaOval(g, '#7a5530', 1.05, .2, .32+reach*.09, .24+reach*.11+bite*.07, .4);
+    if(reach>.12||bite>.1){faunaOval(g,'#5d4128',1.08,.21,.19,.09+reach*.14+bite*.08,.4);faunaOval(g,'#d9b77d',1.07,.39+reach*.04,.20,.085,.4);}
+    g.restore();
     if (hungry) { g.strokeStyle = 'rgba(150,110,60,.45)'; g.lineWidth = 0.25; g.beginPath(); g.arc(0, 0, 1.4, 0.6 * Math.PI, 1.4 * Math.PI); g.stroke(); }
   } else {
     // pupa exarata: o corpo adulto já aparece, com antenas e patas dobradas
