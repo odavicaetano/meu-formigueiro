@@ -214,8 +214,8 @@ function digCell(i) {
   const t = world.cell[i];
   if (t !== SOIL && t !== MOUND) return false;
   world.cell[i] = DUG; world.plan[i] = 0; world.prog[i] = 0;
-  refreshWalkAround(i);
   const x = cx(i); if (cy(i) <= world.top[x]) recalcTop(x);
+  refreshWalkAround(i);
   terrainHooks.carve && terrainHooks.carve(i);
   if (world.treasure.has(i)) { const id = world.treasure.get(i); world.treasure.delete(i); terrainHooks.treasure && terrainHooks.treasure(id, i); }
   world.fieldsDirty = world.planDirty = true;
@@ -224,8 +224,8 @@ function digCell(i) {
 function fillCell(i) {
   if (world.cell[i] !== DUG) return false;
   world.cell[i] = cy(i)<(world.naturalTop[cx(i)]||SURF)?MOUND:SOIL; world.room[i] = 0; setWater(i,0); world.fungus[i] = 0; world.junk[i] = 0; world.infect[i] = 0;
-  refreshWalkAround(i);
   const x = cx(i); if (cy(i) <= world.top[x] + 1) recalcTop(x);
+  refreshWalkAround(i);
   terrainHooks.fill && terrainHooks.fill(i);
   world.fieldsDirty = world.roomsDirty = true;
   return true;
@@ -247,7 +247,7 @@ function depositSoil(x, depth = 0) {
     let moved = false;
     for (const s of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
       const nx = x + s; if (nx < 2 || nx > GW - 3) continue;
-      if (world.top[nx] > t + 1 && !holeNear(nx)) { x = nx; moved = true; break; }
+      if (world.top[nx] > t + 1 && ![-1,0,1].some(k=>holeNear(nx+k))) { x = nx; moved = true; break; }
     }
     if (!moved) break;
   }

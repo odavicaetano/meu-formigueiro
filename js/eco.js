@@ -1136,7 +1136,7 @@ const ECO = (() => {
       active:(p.attractUntil||0)>colony.time,cooldown:Math.max(0,(p.attractCooldown||0)-colony.time)};
   }
   function attractLadybugs(p){
-    if(!plants.includes(p)||p.departing||!aphidCount(p)||(p.attractCooldown||0)>colony.time)return false;
+    if((C||climate()).winter>=.6||!plants.includes(p)||p.departing||!aphidCount(p)||(p.attractCooldown||0)>colony.time)return false;
     // Atração é um estímulo temporário, não teletransporte. A chegada depende
     // do clima e de espaço para visitantes; joaninhas presentes podem migrar.
     p.attractUntil=colony.time+DAY*.75;p.attractCooldown=colony.time+DAY;
@@ -1459,7 +1459,7 @@ const ECO = (() => {
     for (const i of g) {
       const v = world.infect[i]; if (!v) continue;
       total += v; infected++;
-      world.fungus[i] = Math.max(0, world.fungus[i] - 0.006 * (v / 255) * dt);
+      const old=world.fungus[i];world.fungus[i] = Math.max(0, old - 0.006 * (v / 255) * dt);fungusDelta(world.fungus[i]-old);
       world.infect[i] = Math.max(0, v - (moistOK ? 0.9 : 0.3) * dt);
     }
     const gardeners = ants.filter(a => a.job === 'garden').length;
@@ -1467,10 +1467,10 @@ const ECO = (() => {
       const src = g.filter(i => world.infect[i] > 100);
       if (src.length) { const s = pick(src), n = s + pick([1, -1, GW, -GW]); if (world.room[n] === ROOM_GARDEN && world.cell[n] === DUG) world.infect[n] = Math.min(255, world.infect[n] + 120); }
     }
-    if (colony.infectionOn && total === 0) {
+    if (colony.infectionOn && !g.some(i=>world.infect[i]>0)) {
       colony.infectionOn = 0; colony.stats.recoveries++; colony.stats.infectionRecovered++;
       log('o jardim de fungos se recuperou da contaminação');
-      toast('O jardim de fungos se recuperou! As jardineiras removeram toda a contaminação.', 'good');
+      toast('O jardim de fungos se recuperou! Toda a contaminação foi removida.', 'good');
     }
   }
   // ---------- desmoronamentos ----------
@@ -1630,7 +1630,7 @@ const ECO = (() => {
       let best = -1, bv = 0; for (const i of T.cells) if (world.infect[i] > bv) { bv = world.infect[i]; best = i; }
       a.chore = null;
       if (best < 0) return false;
-      world.infect[best] = Math.max(0, world.infect[best] - 150); world.fungus[best] *= 0.85;
+      world.infect[best] = Math.max(0, world.infect[best] - 150);const old=world.fungus[best];world.fungus[best]*=.85;fungusDelta(world.fungus[best]-old);
       a.carry = 'waste'; a.job = 'garden'; a.state = 'trash'; a.bin = null;
       return false;
     }
@@ -1769,7 +1769,7 @@ const ECO = (() => {
       for(const a of ants)if(a.hopperGrip){a.hopperGrip=null;placeOnSurface(a);a.state=a.carry?'home':'out';}
       for(const h of hoppers)fleeHopper(h);hoppers=[];
       for(const sp of spiders)releaseSpiderWeb(sp);spiders=[];
-      swarms=[];butterflies=[];butterflyBrood=[];ladybugs=[];
+      swarms=[];butterflies=[];butterflyBrood=[];ladybugs=[];pits=[];
       for(const p of plants){p.aphids=null;p.attractUntil=0;p.ladyT=0;}
     }
     // criaturas

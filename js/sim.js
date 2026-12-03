@@ -459,7 +459,7 @@ function stepMove(a, dt, mul = 1) {
 // segue um campo de distância; 0 = andando, 1 = chegou, 2 = inalcançável
 function follow(a, dt, field, mul = 1) {
   if(a.wp&&!exteriorEdgeAllowed(a,a.nci))a.wp=false;
-  if(a.wp&&(!world.walk[a.nci]||field[a.nci]>=field[a.ci]))a.wp=false;
+  if(a.wp&&!world.walk[a.nci])a.wp=false;
   if (a.wp) { if (!stepMove(a, dt, mul)) return 0; onCellEnter(a); }
   const here = field[a.ci];
   if (here === 0) return 1;
@@ -759,7 +759,7 @@ function assignJobs() {
   for(let j=0;j<workers.length;j++){
     const a=workers[(start+j)%workers.length],brain=brainOf(a);
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.waterTrip || a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if ((exteriorClosed()&&onSurface(a)) || a.waterTrip || a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = (cnt[a.job] || 0) > (target[a.job] || 0);
     if (!over) continue;
     if(brain.switchAt>colony.time&&a.job!=='idle'&&target[a.job]>0)continue;
@@ -1061,13 +1061,22 @@ function updateAnt(a, dt) {
     }
     if(a.wp&&!exteriorEdgeAllowed(a,a.nci))a.wp=false;
     if(a.waterTrip?.phase==='fetch'){a.waterTrip=null;a.wp=false;a.state='start';}
+    if(a.waterTrip?.phase==='carry'&&world.walk[a.ci]&&world.cell[a.ci]===AIR){a.age+=dt;a.moving=false;a.turning=false;if(waterCarrierAI(a,dt))return;a.age-=dt;}
     if(a.playerCall&&world.cell[a.playerCall.cell]!==DUG){a.playerCall=null;a.wp=false;}
+    if(a.job==='forage'&&!a.carry&&['climb','cut'].includes(a.state)){a.state='down';a.wp=false;}
     if(a.job==='forage'&&!a.carry&&!['climb','down','cut','landing'].includes(a.state)){
       releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.job='idle';a.state='start';a.wp=false;colony.assignT=0;
     }
     if(a.carry==='soil'&&world.cell[a.ci]===DUG){a.carry=null;a.state='go';a.wp=false;}
     if(world.cell[a.ci]===AIR&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!['climb','down','cut','landing'].includes(a.state)){
-      a.guardReserve=false;a.reserveHidden=false;a.age+=dt;returnInside(a,dt);return;
+      a.guardReserve=false;a.reserveHidden=false;a.age+=dt;
+      if(a.socialActivity)finishSocial(a.socialActivity);
+      if(a.restVisit)endRest(a);
+      if(returnInside(a,dt)){a.shelterRetryAt=0;return;}
+      // Procura outra entrada realmente acessível, sem atravessar terra.
+      if(colony.time>=(a.shelterRetryAt||0)){a.shelterRetryAt=colony.time+2;a.shelterExit=null;let cost=Infinity;for(const ex of exitOptions()){const f=travelField(ex.i);if(f&&f[a.ci]<cost&&f[a.ci]!==UNREACH){cost=f[a.ci];a.shelterExit=ex.i;}}}
+      if(a.shelterExit!=null){const f=travelField(a.shelterExit);if(f&&f[a.ci]!==UNREACH)follow(a,dt,f);}
+      return;
     }
   }
   if(a.socialActivity&&(!socialSafe(a)||colony.alarm>0||colony.starveT>0))finishSocial(a.socialActivity);
@@ -1520,6 +1529,7 @@ function recordEcoAchievement(key,amount=1){
 function dropCarc(a) { if (a.carc) a.carc.claims = Math.max(0, a.carc.claims - 1); a.carc = null; a.foodApproach=null; }
 // um inseto chega ao fim da vida perto do ninho (raro, de leve)
 function spawnCarcass() {
+  if(ECO.winterActive())return false;
   const e = world.entrances[0] ?? (GW >> 1);
   for (let k = 0; k < 30; k++) {
     const x = clamp(Math.round(e + (Math.random() < 0.5 ? -1 : 1) * rr(12, 55)), 4, GW - 5);
@@ -2616,16 +2626,16 @@ function collectLandedSeed(seed){
 function updateEvents(dt) {
   if (colony.founding) return;
   if (!colony.raid && colony.time > colony.nextRaid && ants.length >= 18 && world.entrances.length) startRaid();
-  if (colony.time > (colony.nextSeedBird || DAY * 0.8) && dayFactor() > 0.5 && colony.rain < 0.2) {
+  if (!ECO.winterActive() && colony.time > (colony.nextSeedBird || DAY * 0.8) && dayFactor() > 0.5 && colony.rain < 0.2) {
     spawnSeedBird(); colony.nextSeedBird = colony.time + DAY * rr(1.2, 2.2);
   }
-  if (colony.time > (colony.nextCarcass || DAY * 1.6) && carcasses.length < 2 && !colony.raid) {
+  if (!ECO.winterActive() && colony.time > (colony.nextCarcass || DAY * 1.6) && carcasses.length < 2 && !colony.raid) {
     spawnCarcass(); colony.nextCarcass = colony.time + DAY * rr(2.2, 3.8);
   }
   updateCarcasses(dt);
   if (colony.sprouts && colony.sprouts.length) {
     for(const s of colony.sprouts)if(s.collectRequested&&!s.done&&colony.time>=(s.readyAt||0))collectLandedSeed(s);
-    for (const s of colony.sprouts) if (colony.time >= s.at && !s.done) {
+    for (const s of colony.sprouts) if (!ECO.winterActive() && colony.time >= s.at && !s.done) {
       s.done = true;
       if (plants.length < plantCapacity() && validPlantGround(s.x) && !plants.some(p => Math.abs(p.x - s.x) < 3)) {
         plants.push(makePlant(s.x, 'muda', (Math.random() * 1e9) | 0));
@@ -2651,6 +2661,7 @@ function updateEvents(dt) {
     if (p.grow < 1) p.grow = Math.min(1, p.grow + dt * boost / (DAY * 0.6));
     for (const L of p.leaves) if (L.hp < 1 && L.regrow !== undefined) {
       const rg = ECO.regrowFactor(); // no inverno não rebrotam
+      if(rg<=0)continue;
       if (L.hp <= 0) { L.regrow -= dt * boost * rg; if (L.regrow <= 0) L.hp = 0.06; }
       else L.hp = Math.min(1, L.hp + dt * boost * rg / (DAY * 0.35));
     }

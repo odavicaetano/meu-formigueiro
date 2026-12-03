@@ -945,6 +945,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
   }
   if(item.waterEvent){const a=COLONY_CARE.waterEventAction(item);return a?{item,x:cx(a.i)*CS+CS/2,y:cy(a.i)*CS+CS/2,icon:'ant'}:null;}
   if(item.cleanEvent){const p=COLONY_CARE.cleanMarker(item.eventCell);return p?{item,...p,icon:'trash'}:null;}
+  if(item.fungusCare){const origin=item.eventCell;const i=world.infect[origin]>0?origin:world.stats.gardenCells.find(j=>world.infect[j]>0&&world.chamberAt[j]===world.chamberAt[origin])??world.stats.gardenCells.find(j=>world.infect[j]>0);if(i==null)return null;item.eventCell=i;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'fungus'};}
   if(item.eventCell!=null){const i=item.eventCell;if(i<0||i>=NCELL||world.cell[i]!==DUG||(item.icon==='fungus'&&world.infect[i]<=0))return null;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
   if(worms.includes(item)&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
   const live=ECO.focusMarker(item);if(live)return live;
@@ -2608,8 +2609,8 @@ function nestInfo(o){
   }
   if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:art?.[6]===1||kind==='morsel'?'Fragmento de alimento':({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
   if(o.kind==='fungus'){
-    const f=world.fungus[i];if(f<.04)return null;
-    return {title:'Fungo cultivado',icon:'fungus',role:'Leucoagaricus gongylophorus',action:world.infect[i]>20?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam este fungo com material vegetal. Ele nutre a colônia e suas larvas.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
+    const f=world.fungus[i];if(f<.04&&!world.infect[i])return null;
+    return {title:world.infect[i]>0?'Jardim contaminado':'Fungo cultivado',icon:'fungus',role:world.infect[i]>0?'Fungo parasita no cultivo':'Leucoagaricus gongylophorus',action:world.infect[i]>0?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam este fungo com material vegetal. Ele nutre a colônia e suas larvas.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
   }
   if(o.kind==='junk'){
     if(!world.junk[i])return null;
