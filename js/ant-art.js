@@ -235,6 +235,20 @@ function drawCutLeafPiece(g,col,variant=0,petal=false){
   if(petal){g.moveTo(0,0);g.quadraticCurveTo(1,-3.4,4,-2.8);g.quadraticCurveTo(6.8,-2.4,6,0);g.quadraticCurveTo(5.3,3,2,1.8);g.lineTo(0,0);}else pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
   g.clip();g.strokeStyle='rgba(240,250,200,.5)';g.lineWidth=.38;g.beginPath();g.moveTo(-.5,.5);g.lineTo(6.5,-.5);g.moveTo(2.5,0);g.lineTo(4,-3);g.stroke();g.restore();
 }
+function drawWaterDroplet(g,x,y,r,stretch=1){
+  g.save();g.translate(x,y);g.scale(r/stretch,r*stretch);
+  g.beginPath();g.moveTo(0,-1.48);
+  g.bezierCurveTo(.17,-.95,1,-.23,1,.36);
+  g.bezierCurveTo(1,1.57,-1,1.57,-1,.36);
+  g.bezierCurveTo(-1,-.23,-.17,-.95,0,-1.48);g.closePath();
+  const fill=g.createLinearGradient(-.65,-1.35,.72,1.15);
+  fill.addColorStop(0,'rgba(223,250,252,.97)');fill.addColorStop(.36,'rgba(156,221,234,.90)');fill.addColorStop(.76,'rgba(99,174,199,.93)');fill.addColorStop(1,'rgba(54,119,151,.98)');
+  g.fillStyle=fill;g.fill();g.strokeStyle='rgba(74,143,166,.8)';g.lineWidth=.048;g.stroke();
+  g.save();g.clip();
+  const glow=g.createRadialGradient(-.34,-.28,.02,-.34,-.28,.90);glow.addColorStop(0,'rgba(247,255,255,.57)');glow.addColorStop(1,'rgba(213,248,255,0)');g.fillStyle=glow;g.fillRect(-1.1,-1.5,2.2,2.8);
+  g.lineCap='round';g.strokeStyle='rgba(246,255,255,.91)';g.lineWidth=.115;g.beginPath();g.moveTo(-.34,-.62);g.quadraticCurveTo(-.78,-.05,-.63,.48);g.stroke();
+  g.fillStyle='rgba(243,255,255,.58)';ellipse(g,.37,.75,.30,.115,-.28);g.fill();g.restore();g.restore();
+}
 function drawCargo(g, carry, x, y, t, opts) {
   g.save(); g.translate(x, y);
   if (carry === 'leaf' || carry === 'petal') {
@@ -280,8 +294,8 @@ function drawCargo(g, carry, x, y, t, opts) {
     g.fillStyle = '#7a3e1c'; ellipse(g, 1.2, 0.4, 1.9, 1.7); g.fill();
     g.fillStyle = 'rgba(230,160,100,0.6)'; ellipse(g, 0.7, -0.3, 0.8, 0.5); g.fill();
   } else if (carry === 'water') {
-    // Gota 2D presa às mandíbulas, visível em todas as poses originais.
-    g.translate(1.5,-.1);g.fillStyle='#8dcbdc';g.beginPath();g.moveTo(0,-2.65);g.bezierCurveTo(1.1,-1.25,2.0,-.15,2.0,.65);g.bezierCurveTo(2.0,2.6,-2.0,2.6,-2.0,.65);g.bezierCurveTo(-2.0,-.15,-1.1,-1.25,0,-2.65);g.fill();g.strokeStyle='rgba(219,245,247,.8)';g.lineWidth=.35;g.lineCap='round';g.beginPath();g.quadraticCurveTo(-1.35,-.3,-.95,.95);g.stroke();
+    // The same translucent drop used in the tap-to-hydrate interaction.
+    drawWaterDroplet(g,1.5,-.1,1.85);
   } else if (carry === 'fungus') {
     g.fillStyle = '#efeee2'; ellipse(g, 1.4, 0, 1.9, 1.6); g.fill(); ellipse(g, 0.6, -0.8, 1.2, 1.1); g.fill();
   } else if (carry === 'waste') {
