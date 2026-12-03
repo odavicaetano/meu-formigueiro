@@ -706,12 +706,22 @@ const COLONY_CARE=(()=>{
     g.restore();q.pluses=q.pluses.filter(p=>now-p.at<p.life);
   }
   function drawClean(dt){drawCleanBody(dt);drawCarePlus(cleaning);}
+  let rotSmokeSprite=null;
+  function rotSmokeArt(){
+    if(rotSmokeSprite)return rotSmokeSprite;
+    const cv=makeCanvas(72,72),g=cv.getContext('2d');
+    // Nuvem de vapor sem linhas nem contorno, com bordas difusas.
+    for(const [x,y,r] of [[36,36,25],[24,40,17],[46,29,18],[42,46,18],[29,24,14]]){
+      const grad=g.createRadialGradient(x,y,1,x,y,r);grad.addColorStop(0,'rgba(148,182,84,.54)');grad.addColorStop(.48,'rgba(126,159,64,.30)');grad.addColorStop(1,'rgba(105,139,53,0)');g.fillStyle=grad;g.fillRect(x-r,y-r,r*2,r*2);
+    }rotSmokeSprite=cv;return cv;
+  }
   function drawRotSmell(g,p,sc,now){
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,seed=p.smellSeed||0,k=clamp(22/sc,3,10);
-    g.save();g.translate(p.x,p.y);g.lineCap='round';
-    for(let j=0;j<3;j++){const phase=reduced?.45:((now/1450+hash1(seed+j*31))%1),x=(j-1)*k*.35,y=-k*.18-phase*k*.86,a=(.45+.35*Math.sin(phase*Math.PI))*(1-phase);
-      g.strokeStyle='rgba(151,185,94,'+a+')';g.lineWidth=Math.max(.7/sc,k*.09);g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x-k*.27,y-k*.22,x+k*.24,y-k*.43,x,y-k*.68);g.stroke();
-      g.fillStyle='rgba(131,163,76,'+a*.20+')';g.beginPath();g.ellipse(x,y-k*.47,k*.19,k*.30,-.2,0,TAU);g.fill();
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,seed=p.smellSeed||0,k=clamp(22/sc,3,10),art=rotSmokeArt();
+    g.save();g.translate(p.x,p.y);
+    for(let j=0;j<5;j++){
+      const u=reduced?(j+.5)/5:(now/1850+j/5+hash1(seed))%1;
+      const x=Math.sin(u*3.8+seed+j*.8)*k*.23,y=-k*(.22+u*1.65),r=k*(.46+u*.56);
+      g.globalAlpha=Math.sin(u*Math.PI)*.82;g.drawImage(art,x-r,y-r,r*2,r*2);
     }g.restore();
   }
   function drawCleanBody(dt){
@@ -748,7 +758,7 @@ const COLONY_CARE=(()=>{
     if(colony.starveT>0||colony.time<(colony.manualTipAt||0))return;
     if(!Array.isArray(colony.manualTips))colony.manualTips=[];
     const opts=[
-      ['cut','<b>Uma pequena ajuda</b>Ajude as cortadeiras a remover folhas das plantas ou recorte folhas avulsas.','leaf',()=>plants.some(p=>p.leaves.some(L=>ECO.cuttableLeaf(p,L)))||piles.some(leafPile)],
+      ['cut','<b>Uma pequena ajuda</b>Toque numa folha livre para ajudar as cortadeiras. Folhas com seres vivos ficam protegidas.','leaf',()=>plants.some(p=>p.leaves.some(L=>ECO.cuttableLeaf(p,L)))||piles.some(leafPile)],
       ['brood','<b>Uma nova geração</b>Toque em um ovo, larva ou pupa para ajudar as babás.','egg',()=>brood.some(b=>!b.dead&&!b.carried)],
       ['garden','<b>Cultivando a vida</b>Recorte as folhas do jardim e prepare o substrato no fungo.','fungus',()=>colony.leafCulture?.some(validBatch)]
     ];
