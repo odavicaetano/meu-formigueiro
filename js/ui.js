@@ -176,11 +176,11 @@ function newGame(kind) {
   makePlants();
   if (kind === 'found') {
     clearRocks(x0, t0 + 10, 8, 10);
-    carveShape(lineCells(x0, t0, x0, t0 + 12, 2), 'plan');
-    carveShape(lineCells(x0, t0 + 12, x0 + 4, t0 + 12), 'plan');
-    carveShape(ellipseCells(x0 - 1, t0 + 12, 3.2, 1.6), 'plan', ROOM_ROYAL);
-    carveShape(ellipseCells(x0 + 4, t0 + 12, 2.2, 1.4), 'plan', ROOM_GARDEN);
-    colony.founding = true; colony.foundStep = 0; colony.reserve = 26; colony.moist = 70;
+    carveShape(lineCells(x0, t0, x0, t0 + 6), 'plan');
+    carveShape(lineCells(x0, t0 + 6, x0 + 4, t0 + 6), 'plan');
+    carveShape(ellipseCells(x0 - 1, t0 + 7, 1.8, 1.25), 'plan', ROOM_ROYAL);
+    carveShape(ellipseCells(x0 + 4, t0 + 7, 1.55, 1.05), 'plan', ROOM_GARDEN);
+    colony.founding = true; colony.foundStep = 0; colony.reserve = 26; colony.moist = 70;colony.layT=0;
     rebuildFields();
     queen = newAnt('queen', x0 * CS - 300, -160);
     queen.state = 'landing'; queen.ci = surfCell(x0); queen.landX = x0 * CS + CS / 2; queen.landY = antFloorY(surfCell(x0));

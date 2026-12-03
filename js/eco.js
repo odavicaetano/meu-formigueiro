@@ -1538,30 +1538,38 @@ const ECO = (() => {
     { id: 'granizo', tier: 'rare', threat: true, w: c => colony.rainLeft <= 0 && c.winter < 0.4 ? c.storm * 1.4 + c.bloom * 0.35 : 0, run: hailStorm },
     { id: 'formigaleao', tier: 'rare', threat: true, w: c => pits.length < 1 && c.winter < 0.7 ? 1 : 0, run: spawnPit },
   ];
-  const TIER_CD = { common: 0.25, occasional: 1, rare: 3 };
-  function director() {
-    if (colony.founding) return;
-    const maturity = clamp((ants.length - 10) / 70, 0, 1);
-    const roll = Math.random();
-    const tier = roll < 0.04 + 0.03 * maturity ? 'rare' : roll < 0.27 ? 'occasional' : roll < 0.85 ? 'common' : null;
-    if (!tier) return;
-    const calm = colony.time < (colony.calmUntil || 0) || ants.length < 14 || colony.raid;
-    const cand = [];
-    for (const ev of EVENTS) {
-      if (ev.tier !== tier || (colony.cd[ev.id] || 0) > colony.time) continue;
-      if (ev.threat && calm) continue;
-      let w = ev.w(C);
-      if (ev.threat) w *= 0.3 + 0.7 * maturity; // colônias jovens: desafios mais leves
-      if (w > 0) cand.push([ev, w]);
+  const TIER_CD={common:.40,occasional:1.25,rare:3.5};
+  const EVENT_FAMILY={folhas:'vegetacao',semente:'vegetacao',fruto:'vegetacao',floracao:'vegetacao',reserva:'vegetacao',brisa:'clima',ventania:'clima',chuvaforte:'clima',tempestade:'clima',granizo:'clima',seca:'clima',grilo:'fauna',borboleta:'fauna',joaninha:'fauna',pulgoes:'fauna',minhoca:'fauna',aranha:'ameaca',aranhalobo:'ameaca',moscas:'ameaca',formigaleao:'ameaca',galho:'obstaculo',desmoronamento:'obstaculo',infeccao:'jardim',favoravel:'jardim'};
+  function director(){
+    if(colony.founding)return false;
+    const now=colony.time,maturity=clamp((ants.length-10)/70,0,1);
+    const recent=(Array.isArray(colony.directorHistory)?colony.directorHistory:[]).filter(v=>Array.isArray(v)&&Number.isFinite(v[2])&&now-v[2]<DAY*5).slice(-12);
+    colony.directorHistory=recent;
+    const roll=Math.random(),tier=roll<.035+.025*maturity?'rare':roll<.25?'occasional':roll<.78?'common':null;
+    if(!tier)return false; // deliberately quiet intervals
+    const stressed=colony.alarm>0||colony.starveT>5||world.wet||colony.raid||colony.infectionOn||colony.moist<18;
+    const calm=now<(colony.calmUntil||0)||ants.length<14||stressed;
+    const candidates=[];
+    for(const ev of EVENTS){
+      if(ev.tier!==tier||(colony.cd[ev.id]||0)>now||ev.threat&&calm)continue;
+      const family=EVENT_FAMILY[ev.id]||ev.id;
+      const last=recent[recent.length-1],same=recent.filter(v=>v[0]===ev.id),familyRecent=recent.slice(-3).filter(v=>v[1]===family).length;
+      if(last?.[0]===ev.id||same.some(v=>now-v[2]<DAY*.80))continue;
+      let w=ev.w(C);
+      if(ev.threat)w*=.3+.7*maturity;
+      w*=1/(1+familyRecent*1.5+same.length*.8);
+      if(w>0)candidates.push([ev,w,family]);
     }
-    if (!cand.length) return;
-    let tot = cand.reduce((s, [, w]) => s + w, 0), r = Math.random() * tot, pickEv = cand[0][0];
-    for (const [ev, w] of cand) { r -= w; if (r <= 0) { pickEv = ev; break; } }
-    if (pickEv.run()) {
-      colony.cd[pickEv.id] = colony.time + DAY * TIER_CD[pickEv.tier] * rr(0.8, 1.4);
-      if (pickEv.tier !== 'common') colony.stats.events++;
-      if (pickEv.threat) colony.calmUntil = colony.time + DAY * (pickEv.tier === 'rare' ? 2 : 0.8);
-    }
+    if(!candidates.length)return false;
+    let r=Math.random()*candidates.reduce((sum,v)=>sum+v[1],0),selected=candidates[0];
+    for(const item of candidates){r-=item[1];if(r<=0){selected=item;break;}}
+    const [ev,,family]=selected;
+    if(!ev.run())return false;
+    colony.directorHistory=[...recent,[ev.id,family,now]].slice(-12);
+    colony.cd[ev.id]=now+DAY*TIER_CD[ev.tier]*rr(.85,1.45);
+    if(ev.tier!=='common')colony.stats.events++;
+    if(ev.threat)colony.calmUntil=now+DAY*(ev.tier==='rare'?2:.8);
+    return true;
   }
 
   // =====================================================================
@@ -1784,7 +1792,7 @@ const ECO = (() => {
     slowT -= dt;
     if (slowT <= 0) { slowT = 2; winterShed(); infectionStep(2); checkIsolated(); }
     // diretor de eventos
-    if (colony.time >= colony.ecoNext) { colony.ecoNext = colony.time + rr(30, 50); director(); }
+    if(colony.time>=colony.ecoNext){const happened=director();colony.ecoNext=colony.time+(happened?rr(40,72):rr(22,42));}
   }
 
   // ---------- multiplicadores usados pela simulação ----------

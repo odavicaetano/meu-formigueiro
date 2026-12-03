@@ -1323,13 +1323,23 @@ function repairFoundingPlan(a){
   for(let i=end;i>=0;i=prev.get(i)){if(diggable(i)&&!world.plan[i])world.plan[i]=1;}
   world.fieldsDirty=world.planDirty=true;a.wp=false;a.state='start';rebuildFields();return true;
 }
+function foundingFirstEgg(a){
+  if(!colony.founding||colony.foundStep>=2||colony.born>0||brood.some(b=>!b.dead)||colony.reserve<1.2)return false;
+  if(world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL||world.water[a.ci]>.25)return false;
+  const safe=world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,a.ci));
+  if(safe.length<2)return false;
+  const egg=newBrood('egg',a.ci);brood.push(egg);colony.reserve-=.5;colony.layT=8;
+  recordEcoAchievement('royalEggs');unlockFact('rainha_postura',false);
+  saveSoon();return true;
+}
 function foundingQueen(a, dt) {
   // a içá cava sozinha o primeiro canal e a câmara
   repairFoundingPlan(a);
+  foundingFirstEgg(a);
   const r = digAI(a, dt, true);
   if (world.stats.plan === 0 && !a.carry) {
     colony.foundStep = 2;
-    toast('A rainha terminou a primeira câmara e começa a pôr ovos.', 'good');
+    toast(brood.length?'A primeira câmara está pronta. A rainha continua cuidando da cria.':'A rainha terminou a primeira câmara e começa a pôr ovos.', 'good');
   }
   return r;
 }
@@ -2057,15 +2067,46 @@ function pickGuardPost(a){
 }
 // Formigas tentando andar sem sair do lugar por ~10 s são liberadas (desvio de impasses e quinas).
 const WATCHDOG_SKIP=new Set(['tend','rest','watch','nibble','cut','climb','down','feed','dig','landing','pupa','emerging','web']);
+// Runtime-only observation; no random relocation, resources, or accelerated growth.
+const integrityObservations=new WeakMap();
+function integrityCount(kind){
+  if(!colony.stats)return;
+  const stats=colony.stats;stats[kind]=(Number(stats[kind])||0)+1;
+}
 function antWatchdog(a){
   if(colony.time<(a.wdAt||0))return;a.wdAt=colony.time+2.5;
-  if(a.caste==='queen'||a.webTrap||a.hitchHost||a.reserveHidden||a.restVisit?.arrived||a.royalVisit||WATCHDOG_SKIP.has(a.state)||!(a.moving||a.turning)){a.wdN=0;a.wdX=a.x;a.wdY=a.y;return;}
-  if(a.wdX==null||Math.hypot(a.x-a.wdX,a.y-a.wdY)>8){a.wdX=a.x;a.wdY=a.y;a.wdN=0;return;}
-  if(++a.wdN<4)return;
-  a.wdN=0;a.wp=false;a.pause=0;a.dest=null;a.exitCol=null;a.workSpread=null;if(a.leaf)releaseClaim(a);
-  const opts=[];for(const [dx,dy] of NB){const j=a.ci+dy*GW+dx;if(j>=0&&j<NCELL&&world.walk[j]&&exteriorEdgeAllowed(a,j)&&(nestTraffic[j]||0)<2)opts.push(j);}
-  if(opts.length){const j=pick(opts);a.ci=j;a.x=cx(j)*CS+CS/2;a.y=antFloorY(j);}
-  if(!a.carry)a.state='start';
+  const resting=a.dead||a.webTrap||a.hitchHost||a.hopperGrip||a.reserveHidden||a.restVisit?.arrived||a.royalVisit||a.socialActivity||a.wings||a.pause>0||a.fearT>0||a.alarmT>0||a.brain?.microRestUntil>colony.time||WATCHDOG_SKIP.has(a.state);
+  if(resting||(!a.wp&&!a.moving&&!a.turning)){integrityObservations.delete(a);return;}
+  const goal=[a.job,a.state,a.target??'',a.tx??'',a.dest?.id??'',a.patrolCell??'',a.waterTrip?.target??'',a.task?.b?.ci??''].join(':');
+  let p=integrityObservations.get(a);
+  if(!p||p.goal!==goal){integrityObservations.set(a,{goal,x:a.x,y:a.y,ci:a.ci,prev:-1,stalled:0,loops:0});return;}
+  const moved=Math.hypot(a.x-p.x,a.y-p.y);
+  p.stalled=moved<.55&&a.wp?p.stalled+1:0;
+  p.loops=a.wp&&a.ci===p.prev&&a.ci!==p.ci?p.loops+1:Math.max(0,p.loops-1);
+  p.prev=p.ci;p.ci=a.ci;p.x=a.x;p.y=a.y;
+  if(p.stalled<5&&p.loops<5)return;
+  // Do not clear legitimate waits, abandon cargo, or invent a route.
+  if(a.caste==='queen'&&!colony.founding)return;
+  a.wp=false;a.pause=0;a.broodRoute=null;a.exitCol=null;a.workSpread=null;
+  if(!a.carry&&!a.task&&!a.chore&&!a.waterTrip&&a.caste!=='queen'){a.dest=null;a.patrolCell=null;a.patrolUntil=0;}
+  if(a.caste==='queen'&&colony.foundStep<2){a.state='go';world.fieldsDirty=true;}
+  p.stalled=p.loops=0;integrityCount('integrityRoutes');
+}
+function simulationIntegrity(){
+  if(colony.time<(colony.integrityNext||0))return;
+  colony.integrityNext=colony.time+4;
+  // Release only orphaned or contradictory claims; never feed or age brood here.
+  const owners=new Map(ants.filter(a=>!a.dead).map(a=>[a.id,a]));
+  for(const b of brood){
+    if(b.dead)continue;
+    const carrier=owners.get(b.claim);
+    if(b.carried&&(!carrier||carrier.task?.b!==b||carrier.carry!==b.type)){
+      if(carrier?.task?.b===b){carrier.carry=null;carrier.task=null;carrier.wp=false;}
+      b.carried=false;b.claim=0;integrityCount('integrityClaims');
+    }else if(b.claim&&!carrier){b.claim=0;integrityCount('integrityClaims');}
+    const feeder=owners.get(b.feedClaim);
+    if(b.feedClaim&&(!feeder||feeder.task?.b!==b)){b.feedClaim=0;integrityCount('integrityClaims');}
+  }
 }
 let insideDefenseField=null,orderedDefenseField=null;
 const playerAttackOrders=new WeakMap();
@@ -2398,6 +2439,14 @@ function consumeFood(dt) {
 function earlyBroodCare(){
   return !!colony.founding||!!colony.seeded&&colony.born<6&&ants.length<7&&colony.reserve>0;
 }
+function firstBroodOpportunity(){
+  if(!colony.founding&&colony.born>3||!brood.length)return;
+  const b=brood.find(b=>!b.dead&&!b.carried&&b.type==='egg'&&world.cell[b.ci]===DUG&&world.walk[b.ci]&&world.water[b.ci]<.25&&!(b.manualCare&1));
+  if(!b||colony.firstEggTip)return;
+  colony.firstEggTip=1;
+  toast('Os primeiros ovos! Toque em um deles para ajudar nos cuidados. A rainha também cuida deles sozinha.','good',8,{eventCell:b.ci,icon:'ant'});
+  saveSoon();
+}
 function updateBrood(dt) {
   const T = { egg: 24, larva: 30, pupa: 24 };
   const cap = MAX_ANTS;
@@ -2651,6 +2700,7 @@ function simStep(dt) {
   }
   if (world.fieldsDirty && (colony.fieldT -= dt) <= 0) { rebuildFields(); colony.fieldT = 0.25; }
   updateDigConnections();
+  simulationIntegrity();
   colony.assignT -= dt;
   if (colony.assignT <= 0) { assignJobs(); colony.assignT = 1.5; }
   updateWeather(dt);
@@ -2676,6 +2726,7 @@ function simStep(dt) {
   resolveCombat(dt);
   updateBirds(dt);
   updateBrood(dt);
+  firstBroodOpportunity();
   reproductiveStep(dt);
   consumeFood(dt);
   broodGrowthNotice();
