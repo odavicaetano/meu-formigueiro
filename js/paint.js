@@ -266,12 +266,13 @@ function blobPath(g, i, scale = 1) {
 }
 const TERRAIN_BLOCK=256,TERRAIN_GUTTER=2,terrainLODCache=new Map(),terrainDetailCache=new Map();
 let surfacePaintCache=null;
-function clearTerrainTiles(){terrainLODCache.clear();terrainDetailCache.clear();surfacePaintCache=null;}
+function dropTerrainTile(cache,key){const t=cache.get(key);if(t){cache.delete(key);t.c.width=1;t.c.height=1;}}
+function clearTerrainTiles(){for(const cache of [terrainLODCache,terrainDetailCache])for(const key of cache.keys())dropTerrainTile(cache,key);surfacePaintCache=null;}
 function invalidateTerrainLOD(r){
   // Invalida também o halo usado para calcular sombra e interpolação na borda.
   const pad=32;
   for(const cache of [terrainLODCache,terrainDetailCache])for(const [key,t] of cache){
-    if(t.x<r.x1+pad&&t.x+t.w>r.x0-pad&&t.y<r.y1+pad&&t.y+t.h>r.y0-pad)cache.delete(key);
+    if(t.x<r.x1+pad&&t.x+t.w>r.x0-pad&&t.y<r.y1+pad&&t.y+t.h>r.y0-pad)dropTerrainTile(cache,key);
   }
   if(r.y0<(SURF+6)*CS+pad)surfacePaintCache=null;
 }
@@ -294,7 +295,7 @@ function terrainTile(tx,ty,low){
   t={x:tx,y:ty,w,h,ox,oy,pw,ph,c};
   // Toda a visão distante cabe no cache; detalhes próximos têm teto de memória.
   const max=low?Math.ceil(WW/TERRAIN_BLOCK)*Math.ceil(WH/TERRAIN_BLOCK):24;
-  while(cache.size>=max){const k=cache.keys().next().value;cache.delete(k);}
+  while(cache.size>=max)dropTerrainTile(cache,cache.keys().next().value);
   cache.set(key,t);return t;
 }
 function drawTerrainSlice(g,t,x,y,w,h,dx=x,dy=y,dw=w,dh=h){
