@@ -227,7 +227,7 @@ function saveGame() {
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
-      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h]),
+      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until]:null]),
       reproductives:saveReproductives(),
       brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
@@ -244,6 +244,7 @@ function saveGame() {
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
 function loadGame(str) {
+  S.waterFollow=null;
   if(typeof COLONY_CARE!=='undefined')COLONY_CARE.stopClean(false);
   ensureGameArt();
   let data; try { data = JSON.parse(str); } catch (e) { return false; }
@@ -294,10 +295,11 @@ function loadGame(str) {
     const tc = world.stats.trashCells; let left = Math.min(colony.trash, tc.length * 4);
     for (let k = 0; left > 0 && tc.length; k++) { const i = tc[k % tc.length]; if (world.junk[i] < 4) { world.junk[i]++; left--; } if (k > tc.length * 5) break; }
   }
-  for (const [caste, job, age, life, name, ci, brain,hp,heading] of data.ants) {
+  for (const [caste, job, age, life, name, ci, brain,hp,heading,waterTrip] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c,true); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
     restoreBrain(a,brain,off,mapI);if(Number.isFinite(hp)&&hp>0)a.hp=Math.min(a.hp,hp);if(Number.isFinite(heading))a.h=heading;
+    if(Array.isArray(waterTrip)&&['min','med'].includes(caste)&&Number.isInteger(waterTrip[0])&&Number.isInteger(waterTrip[1])){const source=mapI(waterTrip[0]),target=mapI(waterTrip[1]);if(world.cell[source]===AIR&&world.walk[source]&&world.cell[target]===DUG&&world.walk[target]&&sameWalkRegion(c,source)&&sameWalkRegion(source,target)){a.waterTrip={source,target,phase:waterTrip[2]==='carry'?'carry':'fetch',until:Number.isFinite(waterTrip[3])?waterTrip[3]:colony.time+DAY*2};a.state=a.waterTrip.phase==='carry'?'waterCarry':'waterFetch';if(a.waterTrip.phase==='carry')a.carry='water';}}
     if (caste === 'queen') queen = a;
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
@@ -1247,6 +1249,7 @@ function drawBrushPreview() {
 const pointers = new Map();
 let gesture = null;
 canvas.addEventListener('pointerdown', e => {
+  S.waterFollow=null;
   audioInit();
   if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,'down'))return;
   if (S.mode === 'menu') return; // a abertura usa click, depois de soltar o toque
@@ -2492,7 +2495,7 @@ function showInspect(a) {
   S.inspectT=now;
   const cast=royal?'Rainha':male?'Bitu':repro?'Içá':a.caste==='sol'?'Soldado':a.caste==='min'?'Operária mínima':'Operária média';
   const job=JOBS[a.job]||JOBS.idle,brain=brainOf(a),sleeping=antSleeping(a);
-  const carry={seed:'Carregando uma semente',fruit:'Carregando um fruto',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
+  const carry={water:'Carregando água para a câmara',seed:'Carregando uma semente',fruit:'Carregando um fruto',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
   const state=a.webTrap?'Presa na teia':sleeping?(a.reserveHidden?'Em repouso · reserva':'Dormindo'):a.guardReserve?'Indo descansar':a.hitchHost?'Pegando carona':a.caste==='sol'&&a.state==='watch'?'Sentinela':a.caste==='sol'&&a.state==='post'?'Indo ao posto de vigia':a.caste==='sol'&&a.state==='patrol'?'Patrulhando':a.alarmT>0?'Em alerta':brain.energy<.4?'Cansada':brain.hunger>.7?'Com fome':'Ativa';
   const roleIcon=royal?'crown':repro?'wings':a.caste==='sol'?'shield':a.job==='dig'?'dig':a.job==='nurse'?'egg':a.job==='garden'?'fungus':'leaf';
   const activity=socialLabel(a),actionIcon=sleeping?'sleep':activity&&['groom','mutual','birth','newborn'].includes(a.socialActivity?.kind)?'hygiene':roleIcon;
@@ -2502,7 +2505,7 @@ function showInspect(a) {
   put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a)+(jobExperience(a)>0?' · Experiência '+jobExperience(a)+'/100':''));
   put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(sleeping?'Dormindo':a.royalActivity||'Em repouso'):activity||state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':activity||carry||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':activity||carry||(a.waterTrip?'Indo buscar água':null)||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
@@ -3303,6 +3306,7 @@ function frame(now) {
     }
     if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
+    else if(S.waterFollow&&ants.includes(S.waterFollow)&&S.waterFollow.waterTrip){const a=S.waterFollow;cam.x=lerp(cam.x,a.x,.09);cam.y=lerp(cam.y,a.y,.09);cam.z=lerp(cam.z,S.eventCamera?.z||cam.z,1-Math.exp(-dtR*6));clampCam();}
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
     else if(S.eventCamera){
       const p=S.eventCamera,live=S.eventFocus&&eventMarkerFor(S.eventFocus.item);
