@@ -55,11 +55,13 @@ const waterRowCount=new Uint16Array(GH),waterDirtyMin=new Int16Array(GH).fill(GW
 function resetWaterIndex(){
   waterRowCount.fill(0);
   waterDirtyMin.fill(0);waterDirtyMax.fill(GW-1);
+  if(typeof ART!=='undefined')ART.waterNeeds=true;
   for(let i=0;i<NCELL;i++)if(world.water[i]>0)waterRowCount[(i/GW)|0]++;
 }
 function setWater(i,value){
   const w=world.water,old=w[i];w[i]=value;const next=w[i];
   if(old===next)return;
+  if(typeof ART!=='undefined')ART.waterNeeds=true;
   const y=(i/GW)|0,x=i%GW;
   if(old<=0&&next>0)waterRowCount[y]++;
   else if(old>0&&next<=0)waterRowCount[y]--;
