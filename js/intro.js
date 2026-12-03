@@ -73,6 +73,7 @@ function paperBackground() {
   document.documentElement.style.background = url; document.body.style.background = url;
 }
 function titleInit() {
+  title.skipFade=null;
   title.lastW = SW; title.lastH = SH;
   if (typeof MENU !== 'undefined') MENU.render();
   paperBackground();
@@ -122,8 +123,22 @@ function titleReady(){
 }
 function titleSkip(){
   if(S.mode!=='menu'||title.stage!=='form')return false;
-  titleSnap();titleReady();
+  if(title.skipFade)return true;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){titleSnap();titleReady();return true;}
+  title.skipFade={phase:'out',elapsed:0,alpha:1};
   return true;
+}
+// Some apenas as formigas, mantendo o papel e a iluminação estáveis.
+function titleSkipStep(dt){
+  const f=title.skipFade;if(!f)return;
+  f.elapsed+=dt;
+  if(f.phase==='out'){
+    const u=clamp(f.elapsed/.16,0,1);f.alpha=1-smooth(u);
+    if(u>=1){titleSnap();titleReady();f.phase='in';f.elapsed=0;f.alpha=0;}
+  }else{
+    const u=clamp(f.elapsed/.30,0,1);f.alpha=smooth(u);
+    if(u>=1)title.skipFade=null;
+  }
 }
 function titleMenuStep(dt){
   if(title.stage!=='ready'||S.mode!=='menu')return;
@@ -138,7 +153,7 @@ function titleMenuStep(dt){
 }
 function titleTap(x, y) {
   if (title.stage === 'ready') { if($('mainMenu').inert)return; if(titleScatter(x,y)>0){audioInit();sfx('antWhistle');} return; }
-  if (title.stage === 'form') { audioInit();sfx('uiDrop');titleSkip();return; }
+  if (title.stage === 'form') { if(!title.skipFade){audioInit();sfx('uiDrop');titleSkip();}return; }
   if (title.stage === 'wander') { audioInit(); titleForm(); return; }
 }
 // Pequeno susto local; os destinos originais do título (tx, ty) nunca mudam.
@@ -191,11 +206,13 @@ function titleStepRecoil(a,dt){
   a.x+=Math.cos(dir)*step;a.y+=Math.sin(dir)*step;a.gait+=dt*(r.phase==='out'?22:16+speed*.045);a.moving=true;
 }
 function titleExit() {
+  title.skipFade=null;
   setTitleStage('exit'); title.stage = 'exit'; title.exitT = 1;
   const cxs = SW / 2, cys = SH / 2;
   for (const a of title.ants) { a.recoil = null; a.state = 'flee'; a.h = Math.atan2(a.y - cys, a.x - cxs) + rr(-0.5, 0.5); a.v = rr(160, 260); }
 }
 function titleReturn() {
+  title.skipFade=null;
   title.exitT = 0;
   setTitleStage('wander');
   titleForm(true); // ao voltar do jogo, as formigas já escrevem o título e o menu aparece
@@ -264,10 +281,11 @@ function updateTitle(dt) {
     a.x += Math.cos(a.h) * v * dt; a.y += Math.sin(a.h) * v * dt;
     a.gait += dt * 19; a.moving = true;
   }
-  if (title.stage === 'form') {
+  if (title.stage === 'form'&&!title.skipFade) {
     title.formT += dt;
     if (!pending) { title.formT2 = (title.formT2 || 0) + dt; if (title.formT2 > 0.5) { titleReady(); } }
   }
+  titleSkipStep(dt);
   titleMenuStep(dt);
   if (title.exitT > 0) title.exitT = Math.max(0, title.exitT - dt * 0.8);
   if (A.some(a => a.gone)) {
@@ -363,7 +381,9 @@ function drawTitleScreen() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(titleBackground(), 0, 0);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.save();ctx.globalAlpha=title.skipFade?.alpha??1;
   drawTinyAnts(ctx, title.ants, S.t);
+  ctx.restore();
 }
 function drawTitleExit() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
