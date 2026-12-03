@@ -529,6 +529,41 @@ const COLONY_CARE=(()=>{
     }else for(const p of n.grime)if(!p.done&&near(p,.20)){p.done=true;p.doneAt=performance.now();q.removed++;audioInit();sfx('careNurture');}
     updateCleanProgress();
   }
+  // Arte pré-renderizada em pequenas variantes: fungo cultivado, fibras e
+  // fragmentos vegetais, sem contornos duros nem gradientes plásticos.
+  const larvaFoodArt=new Map();
+  function larvaFoodSprite(variant){
+    if(larvaFoodArt.has(variant))return larvaFoodArt.get(variant);
+    const cv=makeCanvas(144,144),g=cv.getContext('2d');g.translate(72,72);g.scale(52,52);
+    const rnd=i=>hash1(i*19+variant*193+7);
+    // Silhueta irregular da porção, compacta o suficiente para o alvo de entrega.
+    const points=Array.from({length:18},(_,i)=>{const a=i*TAU/18,r=.78+rnd(i)*.15;return [Math.cos(a)*r,Math.sin(a)*r*.78];});
+    const shape=()=>{g.beginPath();const last=points.at(-1),first=points[0];g.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);points.forEach((p,i)=>{const next=points[(i+1)%points.length];g.quadraticCurveTo(p[0],p[1],(p[0]+next[0])/2,(p[1]+next[1])/2);});g.closePath();};
+    g.fillStyle='rgba(36,23,13,.20)';g.beginPath();g.ellipse(.02,.51,.76,.24,-.05,0,TAU);g.fill();
+    shape();g.fillStyle='#9b956e';g.fill();g.save();g.clip();
+    // Fragmentos de folhas entre os grumos do fungo.
+    for(let i=0;i<9;i++){
+      const a=rnd(i+20)*TAU,d=Math.sqrt(rnd(i+40))*.67,x=Math.cos(a)*d,y=Math.sin(a)*d*.76;
+      g.save();g.translate(x,y);g.rotate(rnd(i+60)*TAU);const z=.24+rnd(i+80)*.24;g.scale(z,z);
+      g.fillStyle=['#87944c','#b3ad67','#a2a66a','#baa170','#8e995c'][i%5];g.beginPath();g.moveTo(-.65,-.22);g.quadraticCurveTo(-.36,-.62,.08,-.50);g.lineTo(.70,-.12);g.quadraticCurveTo(.42,.45,-.18,.48);g.lineTo(-.72,.16);g.closePath();g.fill();
+      g.strokeStyle='rgba(240,230,168,.65)';g.lineWidth=.065;g.lineCap='round';g.beginPath();g.moveTo(-.53,.06);g.quadraticCurveTo(.02,-.02,.53,-.13);g.moveTo(-.18,.01);g.lineTo(-.30,-.24);g.moveTo(.13,-.04);g.lineTo(.27,.19);g.stroke();g.restore();
+    }
+    // Pequenas colônias fúngicas: formas creme, agrupadas e levemente lobuladas.
+    for(let i=0;i<14;i++){
+      const a=rnd(i+100)*TAU,d=Math.sqrt(rnd(i+120))*.66,x=Math.cos(a)*d,y=Math.sin(a)*d*.70,r=.105+rnd(i+140)*.115;
+      g.fillStyle=['#d0c39b','#ded4b0','#eee5c7','#c8bc91'][i%4];g.beginPath();
+      g.ellipse(x,y,r,r*.72,a,0,TAU);g.ellipse(x+r*.48,y-r*.30,r*.68,r*.59,a,0,TAU);g.fill();
+      g.fillStyle='rgba(255,247,217,.36)';g.beginPath();g.ellipse(x-r*.22,y-r*.25,r*.35,r*.20,a,0,TAU);g.fill();
+    }
+    // Fibras e granulação miúda, estáveis entre quadros.
+    g.strokeStyle='rgba(249,239,204,.42)';g.lineWidth=.017;g.lineCap='round';
+    for(let i=0;i<16;i++){const x=(rnd(i+160)-.5)*1.5,y=(rnd(i+180)-.5)*1.15;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+.055,y-.04,x+.095,y+.012);g.stroke();}
+    for(let i=0;i<44;i++){const x=(rnd(i+200)-.5)*1.65,y=(rnd(i+260)-.5)*1.22,r=.010+rnd(i+320)*.018;g.fillStyle=i%3===0?'rgba(111,91,49,.28)':'rgba(255,244,204,.35)';g.beginPath();g.ellipse(x,y,r,r*.70,i,0,TAU);g.fill();}
+    g.restore();larvaFoodArt.set(variant,cv);return cv;
+  }
+  function drawLarvaFood(g,variant){
+    g.drawImage(larvaFoodSprite(variant),-1.38,-1.38,2.76,2.76);
+  }
   function drawNursery(q,center,radius){
     const n=q.nursery,g=ctx,now=performance.now();g.save();g.setTransform(DPR,0,0,DPR,0,0);
     drawCareSoil(q,g,center,radius);g.translate(center.x,center.y);g.scale(radius,radius);
@@ -538,10 +573,13 @@ const COLONY_CARE=(()=>{
     g.save();g.translate(larva?-.04:0,larva?-.18:0);g.scale(1+breath*.55,1+breath+Math.sin(now*.037)*chewing*.025);drawBroodShape(g,n.type,0,0,s,now/1000,q.action.ref.hunger>1);g.restore();
     if(larva){
       const t=n.target;g.strokeStyle='#b7d39b';g.lineWidth=.016;g.setLineDash([.038,.023]);g.beginPath();g.arc(t.x,t.y,t.r,0,TAU);g.stroke();g.setLineDash([]);
-      for(const p of n.food){
-        const age=p.done?clamp((now-p.doneAt)/250,0,1):0;if(p.done&&age>=1)continue;
-        const v=p.done?p.delivered:n.grab===p&&n.cursor?n.cursor:p;
-        g.save();g.translate(v.x,v.y);g.globalAlpha=1-age;g.scale(.061*(1-age*.55),.061*(1-age*.55));drawCargo(g,'fungus',-1.3,0,now/1000,{});g.restore();
+      // Renderiza a porção arrastada por último, acima das demais.
+      const food=n.food.map((p,i)=>({p,i})).sort((a,b)=>Number(a.p===n.grab)-Number(b.p===n.grab));
+      for(const {p,i} of food){
+        const age=p.done?clamp((now-p.doneAt)/360,0,1):0;if(p.done&&age>=1)continue;
+        const held=n.grab===p&&n.cursor,v=p.done?p.delivered:held?n.cursor:p;
+        const k=.145*(held?1.04:1)*(1-age*.65);
+        g.save();g.translate(v.x,v.y);g.globalAlpha=1-age;g.rotate(reduced?0:held?Math.sin(now*.007)*.035:(i-1)*.12);g.scale(k,k);drawLarvaFood(g,i);g.restore();
       }
     }else for(const p of n.grime){
       const u=p.done?clamp((now-p.doneAt)/300,0,1):0;if(u>=1)continue;
