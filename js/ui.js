@@ -1027,7 +1027,7 @@ function antSupport(a){
   const plant=['climb','down','cut'].includes(a.state),inside=world.cell[a.ci]===DUG;
   let p=antSupportPose.get(a),axis=0;
   const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0;
-  if(plant)axis=a.h;
+  if(plant)axis=Number.isFinite(a.supportTangent)?a.supportTangent:p?.axis??a.h;
   else if(inside&&Math.hypot(dx,dy)>.45)axis=Math.atan2(dy,dx);
   else if(inside&&p)axis=p.axis;
   else if(a.wp&&Math.abs(dy)>Math.abs(dx)*1.5)axis=Math.atan2(dy,dx);
@@ -1036,7 +1036,7 @@ function antSupport(a){
   const dt=clamp(S.t-p.t,0,.08);p.t=S.t;
   let d=axis-p.axis;while(d>Math.PI/2)d-=Math.PI;while(d< -Math.PI/2)d+=Math.PI;
   p.axis+=clamp(d,-dt*7,dt*7);
-  const facing=Math.cos(a.h-p.axis);
+  const facing=Math.cos((plant&&Number.isFinite(a.supportTangent)?a.supportTangent+(a.state==='down'?Math.PI:0):a.h)-p.axis);
   if(Math.abs(facing)>.24||p.dir==null)p.dir=facing<0?-1:1;
   return {axis:p.axis,yaw:visualYaw(a,p.dir,S.t)};
 }
