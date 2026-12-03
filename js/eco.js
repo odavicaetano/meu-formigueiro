@@ -13,9 +13,9 @@ const SEASONS = [
   { id: 'verao', name: 'Verão', art: 'do', growth: 1.2, rain: 1.7, storm: 0.45, temp: 29, dry: 1.3, insects: 1.3, autumn: 0, winter: 0, bloom: 0.25, drought: 0.05,
     desc: 'Calor, chuvas fortes e tempestades. Cuidado com alagamentos.' },
   { id: 'outono', name: 'Outono', art: 'do', growth: 0.9, rain: 0.6, storm: 0.08, temp: 22, dry: 1.05, insects: 0.9, autumn: 1, winter: 0, bloom: 0, drought: 0.25,
-    desc: 'Folhas caem pelo terreno e as chuvas diminuem.' },
+    desc: 'Folhas caem e as chuvas diminuem. Prepare reservas e mantenha o jardim saudável.' },
   { id: 'inverno', name: 'Inverno', art: 'do', growth: 0.55, rain: 0.32, storm: 0.0, temp: 16, dry: 1.25, insects: 0.4, autumn: 0.25, winter: 1, bloom: 0, drought: 0.7,
-    desc: 'Dias amenos e secos. O jardim de fungos precisa de umidade.' },
+    desc: 'Dias amenos e secos. Cuide das reservas, da umidade e das câmaras protegidas.' },
 ];
 const ECO_VIS = { autumn: 0, winter: 0, dry: 0, bloom: 0, tintKey: -1 };
 let worms = [], hoppers = [], spiders = [], branches = [], pits = [], swarms = [], ladybugs = [], butterflies = [], butterflyBrood = [];
@@ -1558,7 +1558,7 @@ const ECO = (() => {
       const family=EVENT_FAMILY[ev.id]||ev.id;
       const last=recent[recent.length-1],same=recent.filter(v=>v[0]===ev.id),familyRecent=recent.slice(-3).filter(v=>v[1]===family).length;
       if(last?.[0]===ev.id||same.some(v=>now-v[2]<DAY*.80))continue;
-      let w=ev.w(C);
+      let w=ev.w(C);if(C.winter>=.6&&ev.id==='minhoca')w*=1.25;
       if(ev.threat)w*=.3+.7*maturity;
       w*=1/(1+familyRecent*1.5+same.length*.8);
       if(w>0)candidates.push([ev,w,family]);
@@ -1820,7 +1820,27 @@ const ECO = (() => {
   const dryMult = () => (C || climate()).dry * (droughtActive() ? 1.6 : 1) * (1 - Math.min(0.15, (colony.soil || 0) * 0.3));
   const rainInterval = () => { const c = C || climate(); return 1 / Math.max(0.25, c.rain); };
   const rainPower = () => { const c = C || climate(); return Math.random() < c.storm ? 1 : rr(0.55, 0.85); };
-  const fungusTemp = () => { const t = (C || climate()).temp; return clamp(1 - Math.abs(t - 25) / 16, 0.4, 1); };
+  // Modelo lúdico, não medição física: a amplitude do clima cai com a profundidade.
+  function soilTemperature(surface,depth){return 24+(surface-24)*Math.exp(-Math.max(0,depth)/12);}
+  let thermalOwner=null,thermalAt=-Infinity,thermalSurface=24;
+  const thermalDepth=new Float32Array(GH+SURF);
+  function temperatureAt(i){
+    if(thermalOwner!==colony||colony.time>=thermalAt||colony.time<thermalAt-2){
+      thermalOwner=colony;thermalAt=colony.time+1;thermalSurface=climate().temp;
+      for(let y=0;y<thermalDepth.length;y++)thermalDepth[y]=soilTemperature(thermalSurface,y);
+    }
+    if(!Number.isInteger(i)||i<0||i>=NCELL||world.cell[i]===AIR)return thermalSurface;
+    return thermalDepth[clamp(cy(i)-(world.naturalTop[cx(i)]||SURF),0,thermalDepth.length-1)];
+  }
+  function thermalComfort(i){return clamp(1-Math.max(0,Math.abs(temperatureAt(i)-24)-2)*.035,.72,1);}
+  const fungusTemp=i=>thermalComfort(i);
+  function nestTemperature(){
+    const cells=world.stats.gardenCells.length?world.stats.gardenCells:world.stats.royalCells;
+    if(!cells.length)return temperatureAt(-1);
+    const step=Math.max(1,Math.ceil(cells.length/48));let n=0,t=0;
+    for(let k=0;k<cells.length;k+=step){t+=temperatureAt(cells[k]);n++;}
+    return t/n;
+  }
   const fireflyBoost = () => { const c = C || climate(); return clamp((1 - c.winter) * (colony.moist > 50 ? 1.5 : 1) * (colony.rain > 0.2 ? 0.3 : 1), 0.2, 1.6); };
   const trailPenalty = (x0, x1) => { for (const p of pits) if (p.known && p.col > Math.min(x0, x1) && p.col < Math.max(x0, x1)) return 0.35; return 1; };
   const foes = () => {
@@ -2108,7 +2128,7 @@ const ECO = (() => {
 
   return {
     seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
-    choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
+    choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, temperatureAt, thermalComfort, nestTemperature, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, nearestCutLeaf, visibleLeaf, leafOccupancy, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
     focusMarker:item=>{

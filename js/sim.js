@@ -709,7 +709,7 @@ function jobDemand() {
   const st = world.stats;
   const nest = st.dug > 0;
   return {
-    forage: colony.rain > 0.3 ? .12 : 1+Math.min(1.1,plants.length/35)+(colony.leaves<3?.6:0),
+    forage: colony.rain > 0.3 ? .12 : (1+Math.min(1.1,plants.length/35)+(colony.leaves<3?.6:0))*(ECO.winterActive()&&fungusTotal()>Math.max(.8,ants.length*.035)?.55:1),
     dig: st.plan > 0 && world.fields.dig ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
     garden: st.gardenCells.length ? (0.45 + Math.min(1.4, (colony.leaves+(colony.leafCulture?.length||0)) / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
     nurse: nest ? Math.min(2.2, .12 + brood.length / 10 + brood.filter(b=>!b.dead&&b.type==='larva'&&b.hunger>.55).length*.065) : 0,
@@ -829,7 +829,7 @@ function restAI(a,dt){
   if(!v.arrived){
     const f=travelField(v.cell);if(!f){endRest(a);return false;}
     const r=follow(a,dt,f,.8);if(r===2){endRest(a);return false;}
-    if(r===1){v.arrived=true;v.until=colony.time+rr(9,19);a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;recordEcoAchievement('restVisits');
+    if(r===1){v.arrived=true;v.until=colony.time+(ECO.winterActive()?rr(12,23):rr(9,19));a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;recordEcoAchievement('restVisits');
       if(colony.time>=(colony.restNoticeAt||0)){
         toast('Algumas formigas encontraram um cantinho tranquilo para descansar.','',5,a,'rest');
         colony.restNoticeAt=colony.time+DAY*2;
@@ -840,10 +840,10 @@ function restAI(a,dt){
 }
 function updateRestVisits(){
   if(colony.founding||ants.length<12||colony.time<(colony.restCheckAt||0)||colony.alarm>0||colony.starveT>0)return;
-  colony.restCheckAt=colony.time+rr(14,23);
+  colony.restCheckAt=colony.time+(ECO.winterActive()?rr(10,18):rr(14,23));
   if(fungusTotal()<Math.max(.6,ants.length*.025))return;
   const active=ants.filter(a=>a.restVisit&&!a.dead);
-  const limit=Math.min(8,Math.max(2,Math.floor(ants.length*.025)));
+  const winter=ECO.winterActive(),limit=Math.min(8,Math.max(2,Math.floor(ants.length*(winter?.045:.025))));
   if(active.length>=limit)return;
   const free=ants.filter(a=>!a.restVisit&&restEligible(a));
   if(!free.length)return;
@@ -857,7 +857,7 @@ function updateRestVisits(){
     const origin=free[Math.floor(Math.random()*free.length)];
     for(let y=2;y<GH-2;y++)for(let x=2;x<GW-2;x++){
       const i=y*GW+x;if(!usable(i)||!sameWalkRegion(i,origin.ci))continue;
-      const d=Math.abs(x-cx(origin.ci))+Math.abs(y-cy(origin.ci));
+      const d=Math.abs(x-cx(origin.ci))+Math.abs(y-cy(origin.ci))+(winter?(1-ECO.thermalComfort(i))*40:0);
       if(d<best){best=d;center=i;}
     }
   }
@@ -974,7 +974,7 @@ function socialStep(){
   for(let i=newbornVisits.length-1;i>=0;i--)if(newbornVisits[i].claim||newbornVisits[i].ant.dead||newbornVisits[i].until<colony.time)newbornVisits.splice(i,1);
   for(const list of [colonyBodies,trailDebris])for(let i=list.length-1;i>=0;i--)if(list[i].until<colony.time&&!list[i].claim)list.splice(i,1);
   if(colony.founding||colony.alarm>0||colony.starveT>0||ants.length<8)return;
-  const max=Math.min(8,Math.max(1,Math.floor(ants.length/45)));
+  const max=Math.min(8,Math.max(1,Math.floor(ants.length/(ECO.winterActive()?35:45))));
   let count=0;for(const a of ants)if(a.socialActivity?.leader===a)count++;
   if(count>=max)return;
   // Amostra rotativa limitada; procura parceiros apenas em células próximas.
@@ -1388,8 +1388,9 @@ const BROOD_TIMINGS=[{egg:24,larva:30,pupa:24},{egg:60,larva:53,pupa:24},{egg:34
 function broodDuration(b){return (BROOD_TIMINGS[b.timing]||BROOD_TIMINGS[0])[b.type]*(1+clamp((b.ox||0)/3,-1,1)*.16);}
 function broodSpeed(b){
   const nursery=world.room[b.ci]===ROOM_NURSERY,royal=world.room[b.ci]===ROOM_ROYAL,early=earlyBroodCare();
-  if(!b.timing)return early&&royal?1.30:(nursery?1:.6)*(early?1.6:1);
-  return nursery||b.timing===1&&royal||early&&royal?1:.65;
+  const comfort=early?1:ECO.thermalComfort(b.ci);
+  if(!b.timing)return (early&&royal?1.30:(nursery?1:.6)*(early?1.6:1))*comfort;
+  return (nursery||b.timing===1&&royal||early&&royal?1:.65)*comfort;
 }
 function newBrood(type, ci) {
   const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false,timing:earlyBroodCare()?1:2 };
@@ -1892,6 +1893,18 @@ function broodCandidate(a,kind){
   }
   return null;
 }
+function thermalBroodMove(a){
+  if(!ECO.winterActive())return null;
+  const ns=chambersOf(ROOM_NURSERY,a).filter(c=>broodLoad(c)<.85);
+  if(!ns.length)return null;
+  const sample=c=>c.cells.find(i=>world.water[i]<.2&&world.walk[i]&&sameWalkRegion(a.ci,i));
+  const candidates=ns.map(c=>({c,i:sample(c)})).filter(o=>o.i!=null).map(o=>({...o,comfort:ECO.thermalComfort(o.i)})).sort((p,q)=>q.comfort-p.comfort||broodLoad(p.c)-broodLoad(q.c));
+  const best=candidates[0];if(!best)return null;
+  const n=brood.length,start=(a.id+Math.floor(colony.time))%Math.max(1,n);
+  for(let k=0;k<Math.min(n,96);k++){const b=brood[(start+k)%n];if(!b||b.dead||b.carried||b.claim||b.feedClaim||world.room[b.ci]!==ROOM_NURSERY||world.water[b.ci]>.25||(b.thermalMovedAt||0)>colony.time||!sameWalkRegion(a.ci,b.ci)||world.chamberAt[b.ci]===best.c.id)continue;
+    if(best.comfort-ECO.thermalComfort(b.ci)>=.07)return {b,dest:best.c};
+  }return null;
+}
 function nurseAI(a, dt) {
   const f1 = world.fields.r1, f2 = world.fields.r2, f3 = world.fields.r3;
   const hasN = world.stats.nurseryCells.length > 0;
@@ -1902,6 +1915,11 @@ function nurseAI(a, dt) {
     // 1) alimentar larvas com fome
     const starving = broodCandidate(a,'starving');
     if (starving && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { starving.feedClaim = a.id; a.task = { b: starving }; a.state = 'getFood'; return; }
+    // Resgate térmico: somente crias estabelecidas, destinos secos e alcançáveis.
+    if(hasN&&!earlyBroodCare()&&colony.time>=(a.thermalCheckAt||0)){
+      a.thermalCheckAt=colony.time+rr(12,20);
+      const move=thermalBroodMove(a);if(move){move.b.claim=a.id;a.task={b:move.b,dest:move.dest,thermal:true};a.state='fetch';return;}
+    }
     // 2) ovos fora do berçário -> levar
     if (hasN && f3[a.ci] !== UNREACH) {
       const loose = broodCandidate(a,'loose');
@@ -1944,10 +1962,12 @@ function nurseAI(a, dt) {
       if (b&&!b.dead) {
         // espalha a cria pelas células secas da câmara de destino
         const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
-        const spots = home ? home.cells.filter(i => world.water[i] < 0.2) : [];
+        let spots = home ? home.cells.filter(i => world.water[i] < 0.2) : [];
+        if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
         const ci = spots.length ? pick(spots) : a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
+        if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
         if(a.task.fromUnassigned&&world.room[ci]===ROOM_NURSERY){toast('As formigas transferiram crias preservadas para o berçário!','good',5);saveSoon();}
       }
       a.carry = null; a.state = 'decide';
@@ -2426,11 +2446,11 @@ function gardenFreeCells(){
 }
 function growFungus(amount,near){
   if(!(amount>0))return 0;
-  const m=clamp((colony.moist-12)/45,.15,1.2)*(colony.waste>4?.6:1)*ECO.fungusTemp();
+  const m=clamp((colony.moist-12)/45,.15,1.2)*(colony.waste>4?.6:1);
   let left=amount*m,initial=left;
   const cells=gardenFreeCells().cells;
   const suitable=i=>world.cell[i]===DUG&&world.room[i]===ROOM_GARDEN&&world.walk[i]&&world.water[i]<.35&&world.fungus[i]<.9999&&(near==null||sameWalkRegion(near,i));
-  const place=i=>{if(!suitable(i))return;const health=1-.65*(world.infect[i]||0)/255;const add=Math.min(1-world.fungus[i],left*health);if(add>0){world.fungus[i]+=add;fungusDelta(add);left-=add/health;}};
+  const place=i=>{if(!suitable(i))return;const health=(1-.65*(world.infect[i]||0)/255)*ECO.fungusTemp(i);const add=Math.min(1-world.fungus[i],left*health);if(add>0){world.fungus[i]+=add;fungusDelta(add);left-=add/health;}};
   if(near!=null)place(near);
   if(cells.length&&left>.00001){
     const offset=Math.floor(Math.random()*cells.length);
@@ -2455,7 +2475,7 @@ function takeFungus(amount, near) {
 }
 function consumeFood(dt) {
   let need=0;
-  for(const a of ants)if(!a.dead)need+=a.caste==='sol'?.0024:a.caste==='queen'?.004:.0015;
+  const winter=ECO.winterActive();for(const a of ants)if(!a.dead)need+=(a.caste==='sol'?.0024:a.caste==='queen'?.004:.0015)*(winter&&a.restVisit?.arrived?.85:1);
   need*=dt;
   const cells=world.stats.gardenCells;
   let left=need;
