@@ -1660,3 +1660,7 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #cleanCareHud.care-celebrate .care-progress span{background:#92b66a}
 @keyframes care-hud-reward{0%,100%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.035);box-shadow:0 0 18px #cbd99a55}}
 @media(prefers-reduced-motion:reduce){#cleanCareHud.care-celebrate{animation:none}#cleanCareHud .care-progress span{transition:none}}
+
+/* Ajuda de umidade usa o mesmo símbolo da colônia, em azul plano. */
+#inspect .water-help{color:#397f96;background:#e3f2f6;border-color:#b6d6df}
+#toast .water-care .event-toast-icon,.stat-water-help svg,#inspect .water-help svg{color:#397f96}
