@@ -1711,11 +1711,8 @@ const ECO = (() => {
   //  PASSO PRINCIPAL
   // =====================================================================
   function step(dt) {
-    if(colony.rain>.65&&colony.time>(colony.puddleAt||0)){
-      colony.puddleAt=colony.time+18;
-      if(puddles.length<4){const x=freeSurfaceCol(8,70,2);if(x>=0&&!puddles.some(p=>Math.abs(p.x-x)<8)){puddles.push({x,life:DAY*.5});log('a chuva formou uma poça na superfície');}}
-    }
-    for(let i=puddles.length-1;i>=0;i--){const p=puddles[i];p.life-=dt*(colony.rain>.3?.15:1);if(p.life<=0)puddles.splice(i,1);}
+    // Rainwater uses the existing terrain/water simulation, not decorative random puddles.
+    if(puddles.length)puddles.length=0;
     if(colony.time>(colony.vegBalanceAt||0)){colony.vegBalanceAt=colony.time+DAY;
       if(plants.length>plantCapacity()+3){const p=plants.find(p=>!p.planted&&p.grow>.65&&p.leaves.every(l=>!l.claim));if(p){uprootPlant(p,.3);log('uma planta antiga deixou espaço para novas mudas');}}
     }
@@ -1806,7 +1803,7 @@ const ECO = (() => {
   const rainPower = () => { const c = C || climate(); return Math.random() < c.storm ? 1 : rr(0.55, 0.85); };
   const fungusTemp = () => { const t = (C || climate()).temp; return clamp(1 - Math.abs(t - 25) / 16, 0.4, 1); };
   const fireflyBoost = () => { const c = C || climate(); return clamp((1 - c.winter) * (colony.moist > 50 ? 1.5 : 1) * (colony.rain > 0.2 ? 0.3 : 1), 0.2, 1.6); };
-  const trailPenalty = (x0, x1) => { for(const p of puddles)if(p.x>Math.min(x0,x1)&&p.x<Math.max(x0,x1))return .65; for (const p of pits) if (p.known && p.col > Math.min(x0, x1) && p.col < Math.max(x0, x1)) return 0.35; return 1; };
+  const trailPenalty = (x0, x1) => { for (const p of pits) if (p.known && p.col > Math.min(x0, x1) && p.col < Math.max(x0, x1)) return 0.35; return 1; };
   const foes = () => {
     const out = [];
     for (const w of worms) if (w.inGallery && w.state === 'roam' && w.alpha > 0.3) out.push(w);
@@ -1993,7 +1990,6 @@ const ECO = (() => {
   }
   function drawSurface(g, V, t) {
     drawHail(g, V);
-    for(const p of puddles){const x=p.x*CS+4,y=groundAt(p.x)-1;if(x<V.x0-30||x>V.x1+30)continue;g.save();g.globalAlpha*=Math.min(.65,p.life/15);g.fillStyle='#719caa';ellipse(g,x,y,19,2.8);g.fill();g.strokeStyle='#bcd8dc';g.lineWidth=.6;ellipse(g,x,y,13,1.4);g.stroke();g.restore();}
     for(const d of flyingDebris){if(d.x<V.x0-100||d.x>V.x1+100||d.y<V.y0-120||d.y>V.y1+120)continue;
       g.save();g.globalAlpha*=clamp(d.life/1.5,0,1);g.translate(d.x,d.y);g.rotate(d.a);
       if(d.plant){const b=plantBase(d.plant);g.translate(-b.x,-b.y);drawPlant(g,d.plant,t,0);}

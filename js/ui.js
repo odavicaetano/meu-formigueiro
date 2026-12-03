@@ -624,6 +624,7 @@ function render(dt) {
   drawCollectionAttention(performance.now());
   drawThreatReticle();
   drawEventFocus(performance.now());
+  drawImportantGardenAlert(performance.now());
   drawToolCursor(t);
   drawInvalidToolTap();
 }
@@ -756,6 +757,34 @@ function drawSelectionRing(g,x,y,r,sc=1,alpha=.82,offset=0){
   g.lineCap='round';g.setLineDash([3/sc,3/sc]);g.lineDashOffset=offset/sc;
   g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();g.restore();
 }
+let gardenAlertCache={owner:null,at:0,areas:[]};
+function drawImportantGardenAlert(now){
+  if(!colony.infectionOn){gardenAlertCache={owner:null,at:0,areas:[]};return;}
+  if(gardenAlertCache.owner!==colony||now-gardenAlertCache.at>450){
+    const groups=new Map();
+    for(const i of world.stats.gardenCells){if(world.infect[i]<20)continue;const key=world.chamberAt[i];let arr=groups.get(key);if(!arr)groups.set(key,arr=[]);arr.push(i);}
+    const areas=[];for(const cells of groups.values()){
+      // One compact ring per infected patch (not the entire chamber).
+      const rest=new Set(cells);while(rest.size){const first=rest.values().next().value,queue=[first];rest.delete(first);
+        let x0=cx(first),x1=x0,y0=cy(first),y1=y0;
+        for(let j=0;j<queue.length;j++){const i=queue[j],x=cx(i),y=cy(i);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+          for(const n of [i-GW,i+GW,x>0?i-1:-1,x<GW-1?i+1:-1])if(rest.delete(n))queue.push(n);}
+        areas.push({x:(x0+x1+1)*CS/2,y:(y0+y1+1)*CS/2,r:Math.hypot(x1-x0+1,y1-y0+1)*CS/2});
+      }
+    }gardenAlertCache={owner:colony,at:now,areas:areas.slice(0,12)};
+  }
+  const reduced=restReducedMotion.matches,sc=scale(),g=ctx,pulse=reduced?.5:.5+.5*Math.sin(now*TAU/1350);
+  g.save();g.setTransform(DPR,0,0,DPR,0,0);
+  for(const a of gardenAlertCache.areas){
+    const p=toScreen(a.x,a.y),r=clamp(a.r*sc+4,12,Math.min(SW,SH)*.42);
+    if(p.x+r<0||p.x-r>SW||p.y+r<0||p.y-r>SH)continue;
+    g.globalAlpha=.52+.38*pulse;g.strokeStyle='#ffd34e';g.lineWidth=1.7;g.setLineDash([]);g.beginPath();g.arc(p.x,p.y,r+(reduced?0:pulse*1.5),0,TAU);g.stroke();
+    // Place question marks just outside the upper-right rim, not far above the event.
+    for(const [dx,k,phase] of [[-8,.67,0],[0,1,1],[8,.8,2]]){
+      const bob=reduced?0:Math.sin(now/180+phase)*1.3;g.save();g.translate(p.x+r*.57+dx,p.y-r*.82-5+bob);g.scale(k,k);g.lineWidth=1.6;g.lineCap='round';g.beginPath();g.moveTo(-2.6,-3.8);g.bezierCurveTo(-2.6,-7,3,-7,3,-3.8);g.quadraticCurveTo(3,-1.8,0,-.2);g.lineTo(0,1.1);g.stroke();g.fillStyle='#ffd34e';g.beginPath();g.arc(0,3.8,1,0,TAU);g.fill();g.restore();
+    }
+  }g.restore();
+}
 function drawEventFocus(now){
   const f=S.eventFocus;if(!f)return;
   const m=eventMarkerFor(f.item);
@@ -774,7 +803,7 @@ function drawEventFocus(now){
   const alpha=Math.min(1,elapsed/180,Math.max(0,(5000-elapsed)/650))*(.58+.20*pulse);
   const radius=eventFocusSize(m,scale());
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
-  drawSelectionRing(ctx,p.x,p.y,radius,1,alpha,reduced?0:-elapsed*.004);
+  if(!(m.icon==='fungus'&&m.item?.eventCell!=null&&colony.infectionOn))drawSelectionRing(ctx,p.x,p.y,radius,1,alpha,reduced?0:-elapsed*.004);
   ctx.restore();
 }
 // Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
@@ -888,7 +917,7 @@ function drawCollectionAttention(now){
     const pulse=reduced?.5:(1-Math.cos(age*TAU/1050))*.5;
     // Lowest point of the three animated glyphs is at most 16px below the anchor.
     // Keep a separate 6px breathing gap, independent of world zoom.
-    const y=p.y-22-(reduced?0:pulse*3);
+    const y=p.y-13-(reduced?0:pulse*1.5);
     g.save();
     g.globalAlpha=fade;g.fillStyle='#ffcb35';
     for(const [dx,dy,k,angle,phase] of [[-13,3,.56,-.23,0],[0,-4,1,0,1.2],[13,2,.76,.26,2.4]]){
@@ -1258,10 +1287,10 @@ function drawRoomStuff(t,V) {
     if(kind==='leaf'||kind==='petal'){
       if(cut){
         // Fragmentos visuais do mesmo lote; não criam novas unidades de alimento.
-        for(let k=0;k<3;k++){ctx.save();ctx.translate(-4.4+k*3.6,(k===1?-1.8:.8));ctx.rotate((k-1)*.35);ctx.scale(.66,.66);drawCutLeafPiece(ctx,col,k);ctx.restore();}
+        for(let k=0;k<3;k++){ctx.save();ctx.translate(-4.4+k*3.6,(k===1?-1.8:.8));ctx.rotate((k-1)*.35);ctx.scale(.66,.66);drawCutLeafPiece(ctx,col,k,kind==='petal');ctx.restore();}
         ctx.restore();return;
       }
-      ctx.translate(-5.25,0);drawLeafFragment(ctx,col);
+      ctx.translate(-5.25,0);if(kind==='petal')drawPetalFragment(ctx,col);else drawLeafFragment(ctx,col);
       if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+Math.floor(seed*1e8))-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
     }else if(['fruit','seed'].includes(kind)&&cut){for(let k=0;k<3;k++){ctx.save();ctx.translate((k-1)*3.2,k===1?-1.3:.6);ctx.rotate((k-1)*.35);ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-1.5,1.2);ctx.quadraticCurveTo(-2,-2.5,.8,-2.4);ctx.lineTo(2,1);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(255,235,185,.45)';ctx.lineWidth=.4;ctx.stroke();ctx.restore();}}else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
@@ -1308,7 +1337,8 @@ function drawPile(p,g=ctx,tint=0) {
     if(p.kind==='semente'){g.fillStyle=yellow('#875b36');ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle=yellow('#bb9463');ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
     if (p.kind === 'fruta'&&p.fragmented) {g.fillStyle=yellow(p.col||'#d9823b');g.beginPath();g.moveTo(-2,1);g.quadraticCurveTo(-2,-4,3,-3);g.lineTo(4,1);g.closePath();g.fill();g.restore();continue;}
     if (p.kind === 'fruta') { g.fillStyle = yellow(p.col||['#d9823b', '#c96a32', '#e0a040'][k % 3]); ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
-    if(p.fragmented){g.scale(.5+hash1(k*11+p.x)*.15,.54+hash1(k*19+p.x)*.12);drawCutLeafPiece(g,yellow(p.col||'#77944d'),k);g.restore();continue;}
+    if(p.fragmented){g.scale(.5+hash1(k*11+p.x)*.15,.54+hash1(k*19+p.x)*.12);drawCutLeafPiece(g,yellow(p.col||(p.kind==='petala'?'#e98aa0':'#77944d')),k,p.kind==='petala');g.restore();continue;}
+    if(p.kind==='petala'){drawPetalFragment(g,yellow(p.col||'#e98aa0'));g.restore();continue;}
     g.fillStyle = yellow(p.col || seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k)); leafShape(g, 11, 4.5, 0); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(1, 0); g.lineTo(9, 0); g.stroke();
     g.restore();
@@ -1348,7 +1378,7 @@ function drawFx(t) {
     else if (f.type === 'leaffall') {
       const fall = Math.min(1, f.t / 1.6), y2 = lerp(f.y, f.gy || f.y + 120, smooth(fall)), x2 = lerp(f.x,f.tx??f.x,smooth(fall)) + Math.sin(f.t * 5 + f.r) * 10 * (1 - fall);
       ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 2); ctx.translate(x2, y2); ctx.rotate(f.r + Math.sin(f.t * 6) * 0.8 * (1 - fall));
-      ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, f.len||11, f.wid||4.5, 0); ctx.fill();ctx.strokeStyle='rgba(240,250,200,.5)';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo((f.len||11)*.85,0);ctx.stroke(); ctx.restore();
+      ctx.fillStyle = f.col || '#6f9a3c'; if(f.petal)petalOutline(ctx,f.len||11,f.wid||4.5);else leafShape(ctx, f.len||11, f.wid||4.5, 0); ctx.fill();ctx.strokeStyle='rgba(240,250,200,.5)';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo((f.len||11)*.85,0);ctx.stroke(); ctx.restore();
     }
     else if (f.type === 'dropping') {drawFocusedObject(ctx,f,g=>{
       if (!f.landed) {
@@ -2576,7 +2606,7 @@ function drawNestPortrait(canvas,d){
   if(d.art==='invader'){const a=d.subject;fitPortrait(g,'invader',m=>drawAnt(m,80,84,0,9,S.t*10,true,a.carry&&['egg','larva','pupa'].includes(a.carry)?a.carry:null,'army',S.t,{}));return;}
   if(['egg','larva','pupa'].includes(d.art))fitPortrait(g,'brood-'+d.art,m=>drawBroodShape(m,d.art,80,80,d.art==='egg'?22:14,S.t,false),1.9);
   else if(d.art==='fungus'&&ART.fungus?.length)g.drawImage(ART.fungus[0],18,18,124,124);
-  else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);drawLeafFragment(g,d.col||(d.art==='petal'?'#e98aa0':'#6f9a3c'));g.restore();}
+  else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);(d.art==='petal'?drawPetalFragment:drawLeafFragment)(g,d.col||(d.art==='petal'?'#e98aa0':'#6f9a3c'));g.restore();}
   else if(['seed','fruit','morsel'].includes(d.art)){g.save();g.translate(65,80);g.scale(10,10);drawCargo(g,d.art,0,0,0,{leafCol:d.col});g.restore();}
   else if(d.art==='junk'){g.save();g.translate(80,84);drawJunkArt(g);g.restore();}
   else if(d.art==='water'){g.save();g.translate(80,82);drawWaterArt(g,S.t);g.restore();}

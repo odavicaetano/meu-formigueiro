@@ -1333,7 +1333,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.cargoAmount=a.pile.fragmented?.8:2.4; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='fruta'?'fruit':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.cargoAmount=a.pile.fragmented?.8:2.4; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='fruta'?'fruit':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : a.pile.kind==='petala'?'#e98aa0':seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfx('cut'); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
