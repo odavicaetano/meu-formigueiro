@@ -1645,3 +1645,11 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #inspect .inspect-action-row .inspect-plant-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:36px;padding:5px 8px;line-height:1.15;font-weight:650;white-space:normal;flex:0 1 auto}
 #inspect .inspect-action-row .inspect-plant-action svg{width:16px;height:16px;flex:0 0 16px}
 @media(max-width:520px){#inspect .inspect-action-row{flex-wrap:nowrap;gap:5px}#inspect .inspect-action-row .inspect-plant-action{flex:0 1 auto;min-height:36px;padding:5px 6px;font-size:10.5px}#inspect .inspect-action-row .inspect-plant-action svg{width:14px;height:14px;flex-basis:14px}}
+
+/* Cuidados com a água: o mesmo sistema de avisos e spotlight, em azul suave. */
+#toast .msg.water-care,#cleanCareHud.water-care{background:#dceff4;color:#28505d;border-color:#99c7d4}
+#toast .water-care .event-toast-icon{color:#36798f;background:#c6e3ed}
+#toast .water-care .toast-action,.stat-water-help{background:#edf9fb;border:1px solid #9ccad8;color:#285a6d;border-radius:12px;font-weight:700}
+#cleanCareHud.water-care .care-progress span{background:#559eb6}
+.stat-water-help{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;margin-top:8px;width:100%;min-height:38px}
+.stat-water-help svg{width:19px;height:19px;flex:none}
