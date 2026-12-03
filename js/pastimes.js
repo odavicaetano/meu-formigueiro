@@ -100,7 +100,7 @@ const PASTIMES=(()=>{
     q.save();q.globalCompositeOperation='destination-out';q.lineCap='round';q.lineJoin='round';q.lineWidth=radius*2;q.beginPath();q.moveTo(a.x,a.y);q.lineTo(b.x,b.y);q.stroke();q.beginPath();q.arc(b.x,b.y,radius,0,TAU);q.fill();q.restore();
     if(mode==='dig'){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const o of treasures){const t=len?clamp(((o.x-a.x)*dx+(o.y-a.y)*dy)/len,0,1):0;if(!o.found&&Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<radius){o.found=true;count++;updateCount();}}}
     if(over&&!reduce()&&particles.length<100)for(let i=0;i<3;i++)particles.push({x:b.x,y:b.y,vx:rr(-20,20),vy:rr(-35,-8),life:rr(.3,.7),s:rr(.7,2.2)});
-    const now=performance.now();if(mode==='leaf'&&now-chipAt>85){chipAt=now;chip(b.x,b.y);}if(over&&now-soundAt>85){sfx(mode==='leaf'?'careCrumb':'dig');soundAt=now;}if(mode==='leaf'&&now-detachAt>150){detachAt=now;detach();measureCut();}
+    const now=performance.now();if(mode==='leaf'&&now-chipAt>85){chipAt=now;chip(b.x,b.y);}if(over&&now-soundAt>85){sfx(mode==='leaf'?'careChew':'dig');soundAt=now;}if(mode==='leaf'&&now-detachAt>150){detachAt=now;detach();measureCut();}
   }
   function chip(x,y){
     const q=mask.getContext('2d',{willReadFrequently:true}),r=19,x0=Math.max(0,Math.floor(x-r)),y0=Math.max(0,Math.floor(y-r)),w=Math.min(W-x0,2*r+1),h=Math.min(H-y0,2*r+1);
@@ -143,7 +143,7 @@ const PASTIMES=(()=>{
   function applyCut(){
     measureCut();const {plant,leaf,color,hp,pile,garden,owner}=source;
     if(garden){if(owner===colony&&initialArea&&removedArea/initialArea>=.008){if(COLONY_CARE.complete(garden)){sfx('careDone');toast('Substrato preparado!','good',4);}else toast('Este substrato não está mais disponível.','',4);}return;}
-    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('leaf');return;}
+    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('careReward');return;}
     if(!ECO.cuttableLeaf(plant,leaf)||!initialArea)return;
     const {units,loss}=cutYield(Math.min(hp,leaf.hp),removedArea/initialArea);
     if(!units)return;
@@ -155,7 +155,7 @@ const PASTIMES=(()=>{
     leaf.regrow=rr(DAY*.25,DAY*.5);
     const p={x:col,n:units,col:color,...(leaf.petal?{kind:'petala'}:{})};
     piles.push(p);if(colony.weights.forage>0)prioritizeFood(p);COLONY_CARE.record('cut',color);
-    sfx('leaf');
+    sfx('careReward');
   }
   function drawTreasure(o){
     g.save();g.translate(o.x,o.y);if(o.kind===0){g.fillStyle='#c8b99c';ellipse(g,0,0,7,4,-.4);g.fill();g.fillStyle='#f0dec0';ellipse(g,-2,-1,3,1.2,-.4);g.fill();}
