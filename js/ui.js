@@ -952,7 +952,8 @@ function drawBroodFast(b, t, sc) {
     g.setTransform(ppu, 0, 0, ppu, 6 * ppu, 5.5 * ppu);
     drawBroodShape(g, b.type, 0, 0, 1, fr / 6 * TAU / 3, hungry); broodCache.set(key, c);
   }
-  ctx.drawImage(c, b.x - 6 * s, b.y - 5.5 * s, 12 * s, 10 * s);
+  const breath=b.type==='egg'||matchMedia('(prefers-reduced-motion: reduce)').matches?0:Math.sin(t*TAU/2.8+(b.ox||0))*.025;
+  const sx=s*(1+breath*.55),sy=s*(1+breath);ctx.drawImage(c,b.x-6*sx,b.y-5.5*sy,12*sx,10*sy);
 }
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
