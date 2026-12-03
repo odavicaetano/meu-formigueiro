@@ -1312,7 +1312,7 @@ function forageAI(a, dt) {
     a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * a.spd * 0.8 / len, 0, 1);
     const q=plantClimbPoint(p,route,a.pt),lane=foodSlot(a,L,2),side=lane===1?1:-1;
     const px=q.x-Math.sin(q.h)*side*1.4,py=q.y+Math.cos(q.h)*side*1.4;
-    const ang=q.h+(st==='down'?Math.PI:0);a.surfaceSide=side;
+    const ang=q.h+(st==='down'?Math.PI:0);a.surfaceSide=side;a.supportTangent=q.h;
     a.h+=angDiff(a.h,ang)*Math.min(1,dt*14);
     a.gait += Math.hypot(px - a.x, py - a.y) * 0.55 / a.s;
     a.x = px; a.y = py; a.moving = true;
