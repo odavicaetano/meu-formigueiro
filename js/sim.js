@@ -88,11 +88,13 @@ function refreshCrowding(){
 }
 function chooseLocalSlot(a,j,spread){
   const x=cx(j)*CS+CS/2,y=cy(j)*CS+CS/2;
-  const start=(a.id+j)&3;let best=Infinity,px=x,py=y;
+  const start=a.id&3;let best=Infinity,px=x,py=y;
+  const dx=x-a.x,dy=y-a.y,dist=Math.hypot(dx,dy)||1,ux=dx/dist,uy=dy/dist;
   for(let n=0;n<4;n++){
     const q=(start+n)&3,xx=x+(q&1?spread:-spread),yy=y+(q&2?spread:-spread);
     const k=positionSlot(xx,yy);if(k<0)continue;
-    const score=slotCount[k]*2+slotReserved[k]*1.4+Math.hypot(xx-a.x,yy-a.y)*.025+n*.12;
+    const cross=Math.abs((xx-a.x)*uy-(yy-a.y)*ux),turn=Math.abs(angDiff(a.h,Math.atan2(yy-a.y,xx-a.x)));
+    const score=slotCount[k]*.95+slotReserved[k]*.65+cross*.24+turn*.65+n*.16;
     if(score<best){best=score;px=xx;py=yy;}
   }
   reservePosition(px,py);a.wx=px;a.wy=py;
@@ -411,31 +413,72 @@ function antFloorY(i) {
   return y * CS + CS / 2 + (b !== DUG && b !== AIR ? 1.8 : 0);
 }
 function setWp(a, j) {
-  a.nci = j; a.wp = true;
+  a.nci = j; a.wp = true;a.cornerVia=null;
   let side = 0;
   if (world.cell[j] === AIR && j + GW < NCELL && world.cell[j + GW] === AIR) side = isSolidT(world.cell[j - 1]) ? -2.5 : isSolidT(world.cell[j + 1]) ? 2.5 : 0;
   const inside=world.cell[j]===DUG, wide=inside&&world.cell[j-1]===DUG&&world.cell[j+1]===DUG&&world.cell[j-GW]===DUG&&world.cell[j+GW]===DUG;
   const spread=wide?CS*.31:inside?CS*.17:2;
   if(inside&&a.caste!=='queen'&&a.caste!=='army'){chooseLocalSlot(a,j,wide?CS*.30:CS*.18);return;}
-  a.wx = cx(j) * CS + CS / 2 + (side || rr(-spread,spread));
-  a.wy = antFloorY(j) + rr(-spread*.85,spread*.85);
+  const lane=hash1(a.id*31+17)-.5;
+  a.wx = cx(j) * CS + CS / 2 + (side || lane*spread);
+  a.wy = antFloorY(j) + lane*spread*.5;
   if(inside){a.wx=clamp(a.wx,cx(j)*CS+1,cx(j)*CS+CS-1);a.wy=clamp(a.wy,cy(j)*CS+1,cy(j)*CS+CS-1);}
 }
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
+// Continuous steering within the existing eight-neighbour navigation graph.
+// Probe the swept segment so a rounded turn never passes through solid terrain.
+function antSegmentClear(x,y,xx,yy){
+  const steps=Math.max(1,Math.ceil(Math.hypot(xx-x,yy-y)/(CS*.22)));
+  for(let k=1;k<=steps;k++){const t=k/steps,px=x+(xx-x)*t,py=y+(yy-y)*t;
+    if(px<0||px>=GW*CS||py<0||py>=GH*CS)return false;
+    const at=cellAt(px,py);if(at<0||at>=NCELL||!world.walk[at]||isSolidT(world.cell[at]))return false;
+  }return true;
+}
+function antCornerTarget(a){
+  const i=cellAt(a.x,a.y),j=a.nci;
+  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=NCELL||j>=NCELL)return null;
+  const dx=cx(j)-cx(i),dy=cy(j)-cy(i);
+  if(Math.abs(dx)!==1||Math.abs(dy)!==1)return null;
+  let best=null,score=Infinity;
+  for(const k of [i+dx,i+dy*GW]){
+    if(!world.walk[k]||isSolidT(world.cell[k]))continue;
+    const x=cx(k)*CS+CS/2,y=cy(k)*CS+CS/2;
+    if(!antSegmentClear(a.x,a.y,x,y)||!antSegmentClear(x,y,a.wx,a.wy))continue;
+    const cost=Math.hypot(x-a.x,y-a.y)+Math.hypot(a.wx-x,a.wy-y);
+    if(cost<score){best={x,y,j};score=cost;}
+  }return best;
+}
 function stepMove(a, dt, mul = 1) {
-  const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
-  const v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt;
-  a.moving = d>.01;if(!a.moving)a.headOffset=0;
-  if(d>.01){
-    const want=Math.atan2(dy,dx),err=angDiff(a.h,want);
-    a.headOffset=clamp(err,-.45,.45);
-    const turn=clamp(err,-dt*(a.caste==='queen'?3.2:8),dt*(a.caste==='queen'?3.2:8));
-    a.h+=turn;
-    if(Math.abs(err)>1.05){a.moving=false;a.turning=true;a.gait+=Math.abs(turn)*2.2;return false;}
+  if(!a.cornerVia||a.cornerVia.j!==a.nci){
+    a.cornerVia=null;
+    if(!antSegmentClear(a.x,a.y,a.wx,a.wy))a.cornerVia=antCornerTarget(a);
   }
-  if (d <= v) { a.x = a.wx; a.y = a.wy; a.ci = a.nci; a.gait += d * 0.55 / a.s; a.wp = false; return true; }
-  a.x += dx / d * v; a.y += dy / d * v; a.gait += v * 0.55 / a.s;
-  return false;
+  const via=a.cornerVia,tx=via?via.x:a.wx,ty=via?via.y:a.wy;
+  const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
+  const speed=a.spd*mul*waterSlow(a.ci)*ecoSpeed(a),v=speed*dt;
+  a.moving=false;a.turning=false;
+  const finish=()=>{a.x=tx;a.y=ty;a.gait+=d*.55/a.s;a.moving=d>.01;
+    if(via){a.cornerVia=null;return false;}a.ci=a.nci;a.wp=false;return true;};
+  if(d<.035)return finish();
+  const want=Math.atan2(dy,dx),err=angDiff(a.h,want),rate=a.caste==='queen'?4.6:10.5;
+  const turn=clamp(err,-dt*rate,dt*rate),old=a.h;
+  a.h+=turn;a.headOffset=clamp(angDiff(a.h,want)*.55,-.32,.32);
+  if(d<=v&&Math.abs(err)<.68&&antSegmentClear(a.x,a.y,tx,ty))return finish();
+  // Small forward arc while turning, with shorter steps for acute and U-turns.
+  const heading=old+turn*.72,alignment=Math.cos(angDiff(heading,want));
+  const stride=Math.min(d,v*Math.max(.12,.38+.62*alignment));
+  const nx=a.x+Math.cos(heading)*stride,ny=a.y+Math.sin(heading)*stride;
+  if(alignment>-.18&&antSegmentClear(a.x,a.y,nx,ny)){
+    a.x=nx;a.y=ny;a.gait+=stride*.55/a.s;a.moving=true;return false;
+  }
+  // Tight corners may need a short pivot rather than clipping a wall.
+  if(Math.abs(angDiff(a.h,want))<.42){
+    const step=Math.min(d,v*.64),xx=a.x+dx/d*step,yy=a.y+dy/d*step;
+    if(antSegmentClear(a.x,a.y,xx,yy)){
+      if(step>=d)return finish();a.x=xx;a.y=yy;a.gait+=step*.55/a.s;a.moving=true;return false;
+    }
+  }
+  a.turning=true;a.gait+=Math.abs(turn)*1.6;return false;
 }
 // segue um campo de distância; 0 = andando, 1 = chegou, 2 = inalcançável
 function follow(a, dt, field, mul = 1) {
@@ -455,13 +498,13 @@ function follow(a, dt, field, mul = 1) {
     // Mantém progresso garantido; em caminhos equivalentes prefere continuidade,
     // pequenas variações individuais e células menos congestionadas.
     const inside=world.cell[j]===DUG&&a.caste!=='army';
-    const turn=inside?Math.abs(angDiff(a.h,Math.atan2(dy,dx)))*.12:0;
+    const turn=Math.abs(angDiff(a.h,Math.atan2(dy,dx)))*(inside?.44:.30);
     const risk=inside&&!a.alarmT&&!a.carry&&swarmDangerUntil[j]>colony.time?brainOf(a).caution*.75:0;
-    const score=v+turn+risk+(inside?Math.min(8,nestTraffic[j])*.36+Math.random()*.65:Math.random()*.25);
+    const score=v+turn+risk+(inside?Math.min(8,nestTraffic[j])*.19:0)+hash1(a.id*17+j*31)*.14;
     if(score<best){best=score;pickJ=j;}
   }
   if (pickJ < 0) return 2;
-  setWp(a, pickJ); stepMove(a, dt * 0.2, mul);
+  setWp(a,pickJ);if(stepMove(a,dt*.35,mul)){onCellEnter(a);return field[a.ci]===0?1:0;}
   return 0;
 }
 function surfRow(x) { let r = world.top[x] - 1; while (r > 1 && world.block[r * GW + x]) r--; return r; }
@@ -657,7 +700,7 @@ function wander(a, dt, roomId) {
   }
   if(opts.length){
     let best=-Infinity,dest=opts[0];
-    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=Math.random()*1.8-Math.abs(angDiff(a.h,angle))*.36-Math.min(6,nestTraffic[j])*.85-(j===a.wanderPrev?1.8:0);if(score>best){best=score;dest=j;}}
+    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=hash1(a.id*17+j*13+Math.floor(colony.time/7))*.9-Math.abs(angDiff(a.h,angle))*.75-Math.min(6,nestTraffic[j])*.45-(j===a.wanderPrev?2.6:0);if(score>best){best=score;dest=j;}}
     a.wanderPrev=i;setWp(a,dest);
   }
 }

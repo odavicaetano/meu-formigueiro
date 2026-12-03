@@ -1148,7 +1148,7 @@ function antClimbsVisually(a){
   return a.climbVis=world.cell[a.ci]===DUG||Math.abs(dy)>Math.abs(dx)*.45;
 }
 // Eixo de apoio sem orientação: a inversão de sentido usa poses anatômicas, não rotação de 180°.
-const antSupportPose=new WeakMap(),antWallPoses=new WeakMap();
+const antSupportPose=new WeakMap(),antWallPoses=new WeakMap(),antTravelPoses=new WeakMap();
 function antWallPose(a,type){
   if(antSleeping(a)||['climb','down','cut','landing'].includes(a.state)||a.wings)return null;
   const i=a.ci,j=a.wp?a.nci:i,cur=cellAt(a.x,a.y);
@@ -1207,15 +1207,33 @@ function antSupport(a){
   if(Math.abs(facing)>.24||p.dir==null)p.dir=facing<0?-1:1;
   return {axis:p.axis,yaw:visualYaw(a,p.dir,S.t)};
 }
+function antTravelPose(a,type,wall){
+  if(antSleeping(a)||a.wings||['climb','down','cut','landing'].includes(a.state))return null;
+  const inside=world.cell[a.ci]===DUG,active=a.wp&&(a.moving||a.turning||Math.hypot(a.wx-a.x,a.wy-a.y)>.1),old=antTravelPoses.get(a);
+  if(!active&&!wall&&(!old||S.t-old.t>.16))return null;
+  const h=Number.isFinite(a.h)?a.h:0;
+  // Follow actual steering, not the grid vector; external ground remains upright.
+  let target=h;
+  if(!inside&&!wall){const left=Math.cos(h)<0,base=left?Math.PI:0;target=base+clamp(angDiff(base,h),-.80,.80);}
+  const dt=old?clamp(S.t-old.t,0,.08):.08;
+  const angle=old?old.angle+clamp(angDiff(old.angle,target),-dt*14,dt*14):target;
+  let flip=Math.abs(Math.cos(angle))>.30?(Math.cos(angle)<0?-1:1):old?.flip||1;
+  if(wall&&Math.abs(Math.sin(angle))>.68)flip=-Math.sign(Math.sin(angle))*wall.side;
+  const wallMix=wall?clamp((Math.abs(Math.sin(angle))-.55)/.45,0,1):0;
+  const tx=wall?lerp(a.x,wall.x,wallMix):a.x;
+  const offset=old?lerp(old.offset||0,tx-a.x,1-Math.exp(-dt*18)):tx-a.x;
+  const p={angle,flip,offset,x:a.x+offset,y:a.y,t:S.t};antTravelPoses.set(a,p);return p;
+}
 function drawAntFast(a,type,sc,leafCol){
   const px=DPR*sc*antDrawScale(a,type),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
   const distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&px<2.3)||(px<2.3&&ants.length>700);
   const phase=active?Math.floor(gait/TAU*(distant?4:8))*(distant?2:1)%8:8;
   const wall=antWallPose(a,type);
-  if(wall){
+  const travel=antTravelPose(a,type,wall);
+  if(travel){
     const spr=antSprite(type,phase,a.carry,['leaf','petal','fruit','morsel','seed'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
-    const k=px/ppu,co=Math.cos(wall.angle)*k,si=Math.sin(wall.angle)*k;
-    ctx.setTransform(co,si,-si*wall.flip,co*wall.flip,DPR*(SW/2+(wall.x-cam.x)*sc),DPR*(SH/2+(a.y-cam.y)*sc));
+    const k=px/ppu,co=Math.cos(travel.angle)*k,si=Math.sin(travel.angle)*k;
+    ctx.setTransform(co,si,-si*travel.flip,co*travel.flip,DPR*(SW/2+(travel.x-cam.x)*sc),DPR*(SH/2+(travel.y-cam.y)*sc));
     ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;
   }
   const {axis,yaw}=antSupport(a),pose=Math.round(yaw/Math.PI*8);
@@ -1615,8 +1633,8 @@ function antHitAt(w,queenOnly=false){
     if(a.dead||a.state==='pupa'||a.state==='flying'||!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
     const type=royal?'queen':a.caste==='sol'?'soldier':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker';
     const size=antDrawScale(a,type),face=Math.cos(a.h||0)<0?-1:1;
-    const wall=antWallPoses.get(a),wallLive=wall&&S.t-wall.t<.16;
-    const x=wallLive?(w.y-a.y)*wall.direction:(w.x-a.x)*face,y=wallLive?(w.x-wall.x)*wall.side:w.y-a.y;
+    const pose=antTravelPoses.get(a),live=pose&&S.t-pose.t<.16,co=live?Math.cos(pose.angle):0,si=live?Math.sin(pose.angle):0,dx=live?w.x-pose.x:0,dy=live?w.y-pose.y:0;
+    const x=live?dx*co+dy*si:(w.x-a.x)*face,y=live?(-dx*si+dy*co)*pose.flip:w.y-a.y;
     const d=royal?Math.min(Math.hypot((x+6.4*size)/(5.7*size+pad),(y+1.3*size)/(4*size+pad)),Math.hypot((x-1*size)/(3.2*size+pad),(y+size)/(2.7*size+pad)),Math.hypot((x-4.7*size)/(3.4*size+pad),(y+2*size)/(2.8*size+pad))):Math.hypot(x/(8*size+pad), (y+size)/(4*size+pad));
     if(d<=1&&d<score){best={ant:a,d:Math.hypot(x,y+size),score:d};score=d;}
   };
