@@ -827,10 +827,48 @@ function drawFocusedObject(g,item,paint){
   const tint=age>=0&&age<2200?Math.min(1,age/100,(2200-age)/400)*(reduced?.48:.22+.76*(.5+.5*Math.cos(age*TAU/780))):0;
   paint(g,tint);
 }
+// Bounds in world units; transform the same local geometry as the renderer.
+function attentionRect(b,x,y,angle,sx,sy,left,top,right,bottom){
+  const c=Math.cos(angle),s=Math.sin(angle);
+  for(const xx of [left,right])for(const yy of [top,bottom]){
+    const px=x+xx*sx*c-yy*sy*s,py=y+xx*sx*s+yy*sy*c;
+    b.left=Math.min(b.left,px);b.right=Math.max(b.right,px);b.top=Math.min(b.top,py);b.bottom=Math.max(b.bottom,py);
+  }
+  return b;
+}
+function collectionAttentionBounds(item,insect,body){
+  const b={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+  if(insect){
+    const p=carcassVisualPosition(item),angle=carcassVisualAngle(item,p);
+    const rect=item.kind==='borboleta'?[-15,-19,11,3]:item.kind==='spider'?[-9,-7,6,4]:[-14,-10,15,5];
+    return attentionRect(b,p.x,p.y,angle,p.s,p.s,...rect);
+  }
+  if(body){
+    const carrier=item.claim?.phase==='carry'?item.claim.leader:null;
+    const x=carrier?carrier.x+Math.cos(carrier.h)*7:item.x,y=carrier?carrier.y-2:item.y,s=item.s*.84;
+    return attentionRect(b,x,y,(carrier?carrier.h:0)+.1,s,s,-10,-8,12,5);
+  }
+  const x=item.x*CS+CS/2,y=world.top[item.x]*CS;
+  if(!piles.includes(item)){
+    // A flying seed's marker must follow the actual seed rather than its destination.
+    const f=fx.find(f=>f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===item.x);
+    if(f){const t=smooth(Math.min(1,f.t/f.life));return attentionRect(b,lerp(f.x,f.tx,t),lerp(f.y,f.gy,t)+Math.sin(f.t*4)*8*(1-t),0,1,1,-7,-8,7,4);}
+    return attentionRect(b,x,y-2,0,1,1,-4,-4,4,3);
+  }
+  const n=Math.max(1,item.n);
+  for(let k=0;k<n;k++){
+    const px=x+(hash1(k*13+item.x)-.5)*16,py=y-1-(k%3)*1.5,angle=-.4+hash1(k*7)*.8+(k%2?Math.PI:0);
+    if(item.kind==='semente')attentionRect(b,px,py,angle,1,1,-2.8,-2.5,2.8,2);
+    else if(item.kind==='fruta')attentionRect(b,px,py,angle,1,1,...(item.fragmented?[-2.5,-4.5,4.5,2]:[-.7,-3.5,6.7,3.5]));
+    else if(item.fragmented)attentionRect(b,px,py,angle,.5+hash1(k*11+item.x)*.15,.54+hash1(k*19+item.x)*.12,-.5,-3.5,6.5,3);
+    else attentionRect(b,px,py,angle,1,1,-.5,-5,11.5,5);
+  }
+  return b;
+}
 function drawCollectionAttention(now){
   if(collectionAttentionOwner!==colony){collectionAttention.clear();collectionAttentionOwner=colony;return;}
   if(!collectionAttention.size)return;
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),g=ctx;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,g=ctx;
   g.save();g.setTransform(DPR,0,0,DPR,0,0);
   for(const [item,f] of collectionAttention){
     const insect=carcasses.includes(item)&&item.amount>0&&['falling','rest'].includes(item.state);
@@ -843,13 +881,14 @@ function drawCollectionAttention(now){
         f.reminded=true;f.at=now;age=0;
       }else{collectionAttention.delete(item);continue;}
     }
-    const size=insect?carcassDrawScale(item):body?item.s:1,carrier=body&&item.claim?.phase==='carry'?item.claim.leader:null;
-    const pos=insect?carcassVisualPosition(item):body?{x:carrier?carrier.x+Math.cos(carrier.h)*7:item.x,y:carrier?carrier.y-2:item.y}:{x:item.x*CS+CS/2,y:world.top[item.x]*CS-3};
-    const p=toScreen(pos.x,pos.y-(insect&&item.kind==='borboleta'?size*9:0));
-    if(p.x<-35||p.x>SW+35||p.y<-35||p.y>SH+35)continue;
+    const bounds=collectionAttentionBounds(item,insect,body);
+    const p=toScreen((bounds.left+bounds.right)/2,bounds.top);
+    if(p.x<-45||p.x>SW+45||p.y<-55||p.y>SH+55)continue;
     const fade=Math.min(1,age/130,(2200-age)/420)*(f.reminded?.72:1);
     const pulse=reduced?.5:(1-Math.cos(age*TAU/1050))*.5;
-    const r=clamp(sc*(insect?Math.max(8,7*size):8),7,insect?38:20),y=p.y-r-10-(reduced?0:pulse*3);
+    // Lowest point of the three animated glyphs is at most 16px below the anchor.
+    // Keep a separate 6px breathing gap, independent of world zoom.
+    const y=p.y-22-(reduced?0:pulse*3);
     g.save();
     g.globalAlpha=fade;g.fillStyle='#ffcb35';
     for(const [dx,dy,k,angle,phase] of [[-13,3,.56,-.23,0],[0,-4,1,0,1.2],[13,2,.76,.26,2.4]]){

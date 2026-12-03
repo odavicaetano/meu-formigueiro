@@ -658,10 +658,13 @@ function carcassVisualPosition(c){
   const s=carcassDrawScale(c),falling=c.state==='falling',phase=c.t*2.4+c.seed;
   return {x:c.x*CS+CS/2+(falling&&c.kind==='borboleta'?Math.sin(phase)*7*Math.min(1,c.drop/14):0),y:world.top[c.x]*CS-(c.kind==='borboleta'?1.25:1.5)*s-(falling?c.drop:0),s,falling,phase};
 }
+function carcassVisualAngle(c,p){
+  return p.falling?(c.kind==='borboleta'?.34*Math.sin(p.phase*.7)+.24:.22):c.kind==='borboleta'?.04:.08;
+}
 function drawCarcass(g,c,t,tint=0){
   const {x,y,s,falling,phase}=carcassVisualPosition(c);
   g.save();g.globalAlpha*=c.state==='fading'?Math.max(0,c.fade):1;g.translate(x,y);
-  g.rotate(falling?(c.kind==='borboleta'?.34*Math.sin(phase*.7)+.24:.22):c.kind==='borboleta'?.04:.08);g.scale(s,s);
+  g.rotate(carcassVisualAngle(c,{falling,phase}));g.scale(s,s);
   paintDeadTint(g,tint,b=>{b.save();clipCarcassPieces(b,c);if(c.kind==='borboleta')drawButterflyDeadProfile(b,c);else if(c.kind==='spider')drawSpiderDead(b,c);else if(typeof ECO!=='undefined'&&ECO.drawHopperDead)ECO.drawHopperDead(b,c.kind==='grilo'?'grilo':'gafanhoto',c.seed||0);b.restore();});g.restore();
 }
 
