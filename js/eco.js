@@ -223,7 +223,9 @@ const ECO = (() => {
     if(moved>.001)wormEarthwork(w,w.inGallery);
     if(flee){
       w.escapeDistance=(w.escapeDistance||0)+moved;
-      if((!w.inGallery&&w.escapeDistance>100&&w.escapeT>4)||w.escapeT>13)w.state='gone';
+      const buried=([x,y])=>world.cell[cellAt(x,y)]===SOIL||world.cell[cellAt(x,y)]===MOUND;
+      if(!w.inGallery&&buried([w.x,w.y])&&w.pts.every(buried)&&w.escapeDistance>Math.max(32,(w.bodySamples||44)*1.05)){w.state='gone';w.alpha=0;}
+      else if(w.escapeT>7&&moved<.01){w.escapeH=rr(0,TAU);w.escapeT=4;}
     }
   }
   function drawWorm(g,w){
@@ -237,12 +239,12 @@ const ECO = (() => {
       return[x-Math.sin(an)*bend,y+Math.cos(an)*bend];
     });
     g.save();g.globalAlpha=w.alpha*(w.inGallery?1:.76);g.lineCap='round';g.lineJoin='round';
-    const path=()=>{g.beginPath();g.moveTo(...p[0]);for(let k=1;k<p.length-1;k++)g.quadraticCurveTo(p[k][0],p[k][1],(p[k][0]+p[k+1][0])/2,(p[k][1]+p[k+1][1])/2);g.lineTo(...p[p.length-1]);};
+    const path=()=>{g.beginPath();if(w.state==='leave'){let active=false;for(const q of p){if(world.cell[cellAt(q[0],q[1])]===DUG){if(active)g.lineTo(...q);else g.moveTo(...q);active=true;}else active=false;}return;}g.moveTo(...p[0]);for(let k=1;k<p.length-1;k++)g.quadraticCurveTo(p[k][0],p[k][1],(p[k][0]+p[k+1][0])/2,(p[k][1]+p[k+1][1])/2);g.lineTo(...p[p.length-1]);};
     const width=(w.bodyWidth||1)*(1+.045*Math.sin(w.phase||0));
     path();g.strokeStyle='#704238';g.lineWidth=5.6*width;g.stroke();
     path();g.strokeStyle='#c58e7d';g.lineWidth=4.3*width;g.stroke();
     path();g.strokeStyle='rgba(238,187,168,.25)';g.lineWidth=2.1*width;g.stroke();
-    if(p.length>12){g.beginPath();g.moveTo(...p[7]);for(let k=8;k<=12;k++)g.lineTo(...p[k]);g.strokeStyle='#dba898';g.lineWidth=5*width;g.stroke();}
+    if(w.state!=='leave'&&p.length>12){g.beginPath();g.moveTo(...p[7]);for(let k=8;k<=12;k++)g.lineTo(...p[k]);g.strokeStyle='#dba898';g.lineWidth=5*width;g.stroke();}
     g.strokeStyle='rgba(108,59,48,.36)';g.lineWidth=.55;
     for(let k=3;k<p.length-1;k+=3){const [x,y]=p[k],[x2,y2]=p[k+1],an=Math.atan2(y2-y,x2-x)+Math.PI/2;g.beginPath();g.moveTo(x+Math.cos(an)*1.95*width,y+Math.sin(an)*1.95*width);g.lineTo(x-Math.cos(an)*1.95*width,y-Math.sin(an)*1.95*width);g.stroke();}
     g.restore();
@@ -1445,7 +1447,7 @@ const ECO = (() => {
     const affected=shuffle(ch.cells.slice()).slice(0,2+((Math.random()*3)|0));
     for(const i of affected)world.infect[i]=210;
     colony.infectionOn = 1;
-    toast('Um fungo parasita apareceu numa parte do jardim. As jardineiras vão remover o material contaminado e levar para a lixeira.', 'alert',6,{eventCell:affected[0],icon:'fungus'});
+    toast('Um fungo parasita apareceu numa parte do jardim. As jardineiras vão cuidar dele. Você também pode ajudar a purificar o jardim.', 'alert',12,{eventCell:affected[0],icon:'fungus',fungusCare:true});
     log('um fungo parasita contaminou parte do jardim');
     unlockFact('fungo_parasita');
     return true;
@@ -1552,6 +1554,7 @@ const ECO = (() => {
     const candidates=[];
     for(const ev of EVENTS){
       if(ev.tier!==tier||(colony.cd[ev.id]||0)>now||ev.threat&&calm)continue;
+      if(C.winter>=.6&&['folhas','grilo','pulgoes','borboleta','joaninha','aranha','aranhalobo','moscas','formigaleao','floracao','fruto','reserva'].includes(ev.id))continue;
       const family=EVENT_FAMILY[ev.id]||ev.id;
       const last=recent[recent.length-1],same=recent.filter(v=>v[0]===ev.id),familyRecent=recent.slice(-3).filter(v=>v[1]===family).length;
       if(last?.[0]===ev.id||same.some(v=>now-v[2]<DAY*.80))continue;
@@ -1761,6 +1764,14 @@ const ECO = (() => {
     if (colony.rain > 0.85) colony.lastHeavyRain = colony.time;
     if (colony.droughtOn && !droughtActive()) { colony.droughtOn = 0; if(fungusTotal()>0&&queen&&!queen.dead)colony.stats.droughtSurvived++; log('a seca terminou'); toast('A seca terminou. As chuvas devem voltar aos poucos.', 'good'); }
     if (colony.rainbowT > 0) colony.rainbowT -= dt;
+    // Inverno: criaturas de superfície se recolhem; não deixar referências ou presas órfãs.
+    if(C.winter>=.6){
+      for(const a of ants)if(a.hopperGrip){a.hopperGrip=null;placeOnSurface(a);a.state=a.carry?'home':'out';}
+      for(const h of hoppers)fleeHopper(h);hoppers=[];
+      for(const sp of spiders)releaseSpiderWeb(sp);spiders=[];
+      swarms=[];butterflies=[];butterflyBrood=[];ladybugs=[];
+      for(const p of plants){p.aphids=null;p.attractUntil=0;p.ladyT=0;}
+    }
     // criaturas
     for (const w of worms) updateWorm(w, dt);
     worms = worms.filter(w => !(w.state === 'gone' && w.alpha <= 0));
@@ -1947,7 +1958,7 @@ const ECO = (() => {
     if(C.winter<.6)return;
     for(const p of plants){
       for(const L of p.leaves){
-        if(L.hp<=0||leafOccupancy(p,L))continue;L.hp=0;L.regrow=Math.max(L.regrow||0,rr(DAY*.08,DAY*.35));
+        if(L.hp<=0)continue;L.hp=0;L.regrow=Math.max(L.regrow||0,rr(DAY*.08,DAY*.35));
       }
     }
   }

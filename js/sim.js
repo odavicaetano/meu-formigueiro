@@ -422,9 +422,10 @@ function nestShelterField(){
   }return shelterField;
 }
 function returnInside(a,dt){
-  const f=nestShelterField();if(f[a.ci]===UNREACH){a.wp=false;return false;}
-  if(a.wp&&f[a.nci]>=f[a.ci])a.wp=false;
-  return follow(a,dt,f,1.05)!==2;
+  const f=nestShelterField();if(f[a.ci]===UNREACH){a.wp=false;a.moving=false;a.turning=false;return false;}
+  if(a.wp&&(!world.walk[a.nci]||f[a.nci]>=f[a.ci]))a.wp=false;
+  a.pause=0;a.moving=false;a.turning=false;
+  const r=follow(a,dt,f,1.12);if(r===1&&world.cell[a.ci]===DUG){a.wp=false;a.exitCol=null;a.state=a.carry?'home':'start';}return r!==2;
 }
 function setWp(a, j) {
   a.nci = j; a.wp = true;
@@ -439,7 +440,7 @@ function setWp(a, j) {
 }
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
 function stepMove(a, dt, mul = 1) {
-  if(!exteriorEdgeAllowed(a,a.nci)){a.wp=false;a.moving=false;return false;}
+  if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)){a.wp=false;a.moving=false;return false;}
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
   let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt;
   a.moving = d>.01;if(!a.moving)a.headOffset=0;
@@ -458,6 +459,7 @@ function stepMove(a, dt, mul = 1) {
 // segue um campo de distância; 0 = andando, 1 = chegou, 2 = inalcançável
 function follow(a, dt, field, mul = 1) {
   if(a.wp&&!exteriorEdgeAllowed(a,a.nci))a.wp=false;
+  if(a.wp&&(!world.walk[a.nci]||field[a.nci]>=field[a.ci]))a.wp=false;
   if (a.wp) { if (!stepMove(a, dt, mul)) return 0; onCellEnter(a); }
   const here = field[a.ci];
   if (here === 0) return 1;
@@ -690,6 +692,8 @@ function onCellEnter(a) {
 }
 function ensureWalkable(a) {
   if (world.walk[a.ci]) return;
+  // A terra depositada pode invalidar a célula durante o movimento.
+  if(world.cell[a.ci]!==DUG&&a.y<(world.naturalTop[cx(a.ci)]||SURF)*CS+CS){const j=surfCell(cx(a.ci));if(world.walk[j]){a.ci=j;a.x=cx(j)*CS+CS/2;a.y=antFloorY(j);a.wp=false;return;}}
   // empurra para a célula livre mais próxima
   const x0 = cx(a.ci), y0 = cy(a.ci);
   for (let r = 1; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -1050,6 +1054,7 @@ function socialAI(a,dt){
 }
 function updateAnt(a, dt) {
   if(exteriorClosed()&&a.caste!=='queen'){
+    if(!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!['climb','down','cut','landing'].includes(a.state))ensureWalkable(a);
     // Attacks explicitly ordered by the player are the sole exception.
     if(!a.carry&&!a.webTrap&&(invaders.length||ecoFoes.length)&&(a.caste==='sol'||a.alarmT>0||world.cell[a.ci]===DUG&&insideDefenseField&&insideDefenseField[a.ci]<12)){
       if(combatMove(a,dt)){a.guardReserve=false;a.reserveHidden=false;a.age+=dt;a.alarmT=Math.max(0,(a.alarmT||0)-dt);return;}
@@ -2317,6 +2322,7 @@ function squishAt(wx, wy, r) {
 
 // ---------- pássaro ----------
 function spawnBird() {
+  if(ECO.winterActive())return;
   const foragers = ants.filter(a => onSurface(a));
   if (foragers.length < 3) return;
   const tgt = pick(foragers), dir = Math.random() < 0.5 ? 1 : -1;
@@ -2326,6 +2332,7 @@ function spawnBird() {
   unlockFact('passaro');
 }
 function updateBirds(dt) {
+  if(ECO.winterActive()){birds.length=0;return;}
   for (const b of birds) {
     b.t += dt;
     if(b.state==='seedRise'){
@@ -2375,6 +2382,7 @@ function updateBirds(dt) {
   birds = birds.filter(b => !b.gone);
 }
 function spawnSeedBird() {
+  if(ECO.winterActive())return;
   const e = world.entrances[0] ?? (GW >> 1);
   let x = -1;
   for (let k = 0; k < 30; k++) {

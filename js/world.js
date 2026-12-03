@@ -147,7 +147,7 @@ function computeWalk(i) {
     const y = cy(i);
     if (y >= GH - 1 || y < 1) return 0;
     const b = world.cell[i + GW];
-    if (isSolidT(b) || world.block[i + GW] || (b===DUG&&y+1>=(world.naturalTop[cx(i)]||SURF))) return 1;
+    if (isSolidT(b) || world.block[i + GW] || (b===DUG&&y+1===world.top[cx(i)])) return 1;
     // escalar paredes: ar ao lado de terra sólida
     const x = i % GW;
     if (y > MOUND_LIMIT - 2 && ((x > 0 && isSolidT(world.cell[i - 1])) || (x < GW - 1 && isSolidT(world.cell[i + 1])))) return 1;
@@ -238,7 +238,7 @@ function moundCap(x) {
   if (d === 99) return world.naturalTop[x]||SURF;
   // topo arredondado (parábola suave) que encontra a encosta natural de 45°
   const scar = typeof colony !== "undefined" && colony.moundScar > 0 ? Math.round(colony.moundScar * Math.max(0, 1 - d / 6)) : 0;
-  return Math.min(world.naturalTop[x]||SURF,MOUND_LIMIT + scar + (d <= 6 ? Math.floor(d * d * 0.12) : d - 2));
+  return Math.min(world.naturalTop[x]||SURF,MOUND_LIMIT + 3 + scar + Math.max(0,d-1));
 }
 function depositSoil(x, depth = 0) {
   x = clamp(x | 0, 2, GW - 3);
@@ -252,14 +252,14 @@ function depositSoil(x, depth = 0) {
     if (!moved) break;
   }
   const t = world.top[x];
-  if (holeNear(x)||typeof plants!=='undefined'&&plants.some(p=>Math.abs(p.x-x)<=1)) return false;
+  if ([-1,0,1].some(k=>holeNear(x+k))||typeof plants!=='undefined'&&plants.some(p=>Math.abs(p.x-x)<=1)) return false;
   if (t - 1 < moundCap(x)) {
     // o topo chegou ao limite: a terra escorre para a encosta mais próxima
     if (depth > 0) return false;
     const dir = Math.random() < 0.5 ? -1 : 1;
     for (const s of [dir, -dir]) for (let k = 1; k < 16; k++) {
       const nx = x + s * k; if (nx < 2 || nx > GW - 3) break;
-      if (!holeNear(nx) && world.top[nx] - 1 >= moundCap(nx)) return depositSoil(nx, depth + 1);
+      if (![-1,0,1].some(k=>holeNear(nx+k)) && world.top[nx] - 1 >= moundCap(nx)) return depositSoil(nx, depth + 1);
     }
     return false;
   }
