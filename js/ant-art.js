@@ -212,13 +212,20 @@ function drawLeafFragment(g,col){
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(0.5, 0); g.lineTo(9, 0); g.stroke();
     g.fillStyle = 'rgba(255,255,230,0.18)'; ellipse(g, 4.5, -1.3, 3, 0.9); g.fill();
 }
+// Fragmentos de uma lâmina cortada: bordas irregulares, nervuras interrompidas.
+function drawCutLeafPiece(g,col,variant=0){
+  const k=((variant%3)+3)%3,shapes=[[[0,-1],[2,-3],[5,-2.5],[6,0],[3.5,1.7],[1,2]],[[0,0],[1,-2.8],[4,-3],[6,-.8],[4.2,2.2],[2,1.6]],[[0,-2],[3,-2.8],[5,-1],[5.8,1.6],[2,2.3],[1,1]]];
+  const pts=shapes[k];g.save();g.fillStyle=col;g.strokeStyle='rgba(52,56,23,.5)';g.lineWidth=.32;g.lineJoin='round';g.beginPath();
+  pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();
+  g.clip();g.strokeStyle='rgba(240,250,200,.5)';g.lineWidth=.38;g.beginPath();g.moveTo(-.5,.5);g.lineTo(6.5,-.5);g.moveTo(2.5,0);g.lineTo(4,-3);g.stroke();g.restore();
+}
 function drawCargo(g, carry, x, y, t, opts) {
   g.save(); g.translate(x, y);
   if (carry === 'leaf' || carry === 'petal') {
     const sway = Math.sin(t * 3) * 0.06;
     g.rotate(-1.45 + sway);
     const col = opts?.leafCol || (carry === 'petal' ? '#e98aa0' : '#6f9a3c');
-    drawLeafFragment(g,col);
+    if(opts?.fragmented)drawCutLeafPiece(g,col,1);else drawLeafFragment(g,col);
   } else if (carry === 'fruit') {
     const col=opts?.leafCol||'#d9823b';
     faunaOval(g,'#8a492b',2.8,-.1,3.4,3,-.12);
@@ -409,9 +416,10 @@ function drawPlant(g, p, t, wind) {
     g.strokeStyle = 'rgba(160,140,90,0.35)'; g.lineWidth = br.w * 0.35; g.stroke();
   }
   for (const L of p.leaves) {
-    if (L.hp <= 0.02||foliage<.005) continue;
+    const habitat=!!ECO.leafOccupancy(p,L),leafFoliage=habitat?Math.max(.85,foliage):foliage;
+    if (L.hp <= 0.02||leafFoliage<.005) continue;
     const k = L.y / -80;
-    g.save();g.globalAlpha*=foliage*(L.petal?Math.max(.10,ECO_VIS.bloom):1); g.translate(L.x + sw * k, L.y); g.rotate(L.a + Math.sin(t * 2 + L.x) * 0.05 * (1 + wind * 3));
+    g.save();g.globalAlpha*=leafFoliage*(L.petal&&!habitat?Math.max(.10,ECO_VIS.bloom):1); g.translate(L.x + sw * k, L.y); g.rotate(L.a + Math.sin(t * 2 + L.x) * 0.05 * (1 + wind * 3));
     const sc = 0.45 + 0.55 * L.hp;
     if (p.kind === 'capim') {
       g.strokeStyle = tint > 0.15 ? mixHex(L.col, '#b8a45a', tint * 0.55) : L.col; g.lineWidth = L.wid;
@@ -662,8 +670,8 @@ function visualYaw(entity,dir,time){
   return s.q;
 }
 /* Nove poses de giro do mesmo modelo anatômico (cache por casta). */
-function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false){
-  antModel(g,type,clamp(frame,0,8)*Math.PI/8,gait,moving,carry,0,{leafCol,morselPart,sleep:sleeping});
+function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false,fragmented=false){
+  antModel(g,type,clamp(frame,0,8)*Math.PI/8,gait,moving,carry,0,{leafCol,morselPart,sleep:sleeping,fragmented});
 }
 
 // ---------- fauna miúda e retratos das fichas (mesma pintura vetorial) ----------
