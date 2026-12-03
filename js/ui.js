@@ -226,7 +226,7 @@ function saveGame() {
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
-      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until]:null]),
+      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until,a.waterTrip.volume??1]:null]),
       reproductives:saveReproductives(),
       brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
@@ -298,7 +298,7 @@ function loadGame(str) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c,true); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
     restoreBrain(a,brain,off,mapI);if(Number.isFinite(hp)&&hp>0)a.hp=Math.min(a.hp,hp);if(Number.isFinite(heading))a.h=heading;
-    if(Array.isArray(waterTrip)&&['min','med'].includes(caste)&&Number.isInteger(waterTrip[0])&&Number.isInteger(waterTrip[1])){const source=mapI(waterTrip[0]),target=mapI(waterTrip[1]);if(world.cell[source]===AIR&&world.walk[source]&&world.cell[target]===DUG&&world.walk[target]&&sameWalkRegion(c,source)&&sameWalkRegion(source,target)){a.waterTrip={source,target,phase:waterTrip[2]==='carry'?'carry':'fetch',until:Number.isFinite(waterTrip[3])?waterTrip[3]:colony.time+DAY*2};a.state=a.waterTrip.phase==='carry'?'waterCarry':'waterFetch';if(a.waterTrip.phase==='carry')a.carry='water';}}
+    if(Array.isArray(waterTrip)&&['min','med'].includes(caste)&&Number.isInteger(waterTrip[0])&&Number.isInteger(waterTrip[1])){const source=mapI(waterTrip[0]),target=mapI(waterTrip[1]);if(world.cell[source]===AIR&&world.walk[source]&&world.cell[target]===DUG&&world.walk[target]&&sameWalkRegion(c,source)&&sameWalkRegion(source,target)){a.waterTrip={source,target,phase:waterTrip[2]==='carry'?'carry':'fetch',until:Number.isFinite(waterTrip[3])?waterTrip[3]:colony.time+DAY*2,volume:clamp(Number.isFinite(waterTrip[4])?waterTrip[4]:1,.38,1)};a.state=a.waterTrip.phase==='carry'?'waterCarry':'waterFetch';if(a.waterTrip.phase==='carry')a.carry='water';}}
     if (caste === 'queen') queen = a;
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);

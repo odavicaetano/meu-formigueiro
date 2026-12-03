@@ -402,6 +402,7 @@ GOALS.push(
   ec('eco_fungus75','Jardim exuberante','Cultivo e alimentação','Preencha 75% de um jardim com pelo menos 8 células',75,gardenCoverage,'%'),
   ec('eco_garden_stable','Colheita constante','Cultivo e alimentação','Mantenha o jardim acima de 50% por 1 dia de jogo consecutivo',DAY,metric('gardenStableBest'),'s','umidade'),
   ec('eco_garden_3','Fazenda subterrânea','Cultivo e alimentação','Tenha 3 jardins conectados à superfície, com ao menos 4 células cada',3,()=>chamberCount(ROOM_GARDEN),'jardins'),
+  ec('eco_perfectdrops','Cada gota conta','Cuidados com a colônia','Recolha 10 gotas perfeitas consecutivas',10,metric('perfectDropBest'),'gotas'),
   ec('eco_leaf25','Pequenas agricultoras','Coleta e exploração','Entregue 25 cargas de folhas ou pétalas ao jardim',25,metric('leafDelivered'),'cargas','trilha'),
   ec('eco_leaf150','Carreiro em movimento','Coleta e exploração','Entregue 150 cargas de folhas ou pétalas ao jardim',150,metric('leafDelivered'),'cargas'),
   ec('eco_leaf500','Cortadeiras incansáveis','Coleta e exploração','Entregue 500 cargas de folhas ou pétalas ao jardim',500,metric('leafDelivered'),'cargas'),

@@ -1080,9 +1080,9 @@ function waterCarrierPlan(target){
   const unique=[],seen=new Set();for(const i of rooms){const key=world.chamberAt[i]>=0?world.chamberAt[i]:i+NCELL;if(seen.has(key))continue;seen.add(key);unique.push(i);if(unique.length===workers.length)break;}
   return {source,workers,targets:workers.map((_,k)=>unique[k%Math.max(1,unique.length)]??target)};
 }
-function dispatchWaterCarrier(a,source,target){
+function dispatchWaterCarrier(a,source,target,volume=1){
   if(!waterCarrierEligible(a)||!world.walk[source]||world.cell[source]!==AIR||world.cell[target]!==DUG||!sameWalkRegion(source,target)||!sameWalkRegion(a.ci,source))return false;
-  const loaded=a.ci===source;a.waterTrip={source,target,phase:loaded?'carry':'fetch',until:colony.time+DAY*2};if(loaded)a.carry='water';a.wp=false;a.state=loaded?'waterCarry':'waterFetch';a.patrolCell=null;a.chew=false;return true;
+  const loaded=a.ci===source;a.waterTrip={source,target,phase:loaded?'carry':'fetch',until:colony.time+DAY*2,volume:clamp(Number.isFinite(volume)?volume:1,.38,1)};if(loaded)a.carry='water';a.wp=false;a.state=loaded?'waterCarry':'waterFetch';a.patrolCell=null;a.chew=false;return true;
 }
 function waterCarrierAI(a,dt){
   const trip=a.waterTrip;if(!trip)return false;
@@ -1094,7 +1094,7 @@ function waterCarrierAI(a,dt){
   if(result===2){finish();return false;}
   if(result!==1)return true;
   if(trip.phase==='fetch'){trip.phase='carry';a.carry='water';a.state='waterCarry';a.wp=false;saveSoon();return true;}
-  colony.moist=Math.max(colony.moist,Math.min(48,colony.moist+3));brainOf(a).hydration=Math.min(1,(brainOf(a).hydration||0)+.12);
+  const volume=clamp(Number.isFinite(trip.volume)?trip.volume:1,.38,1);colony.moist=Math.max(colony.moist,Math.min(48,colony.moist+3*volume));brainOf(a).hydration=Math.min(1,(brainOf(a).hydration||0)+.12*volume);
   for(let k=0;k<7;k++)addFx('sparkle',a.x+rr(-5,5),a.y+rr(-4,3),rr(.6,1.1));
   finish();sfx('careWater');return true;
 }
