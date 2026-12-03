@@ -737,7 +737,7 @@ function assignJobs() {
       const donor=Object.keys(want).filter(j=>j!==k&&target[j]>1).sort((a,b)=>target[b]-target[a])[0];
       if(donor){target[donor]--;target[k]++;}
     }
-    if(brood.some(b=>!b.dead&&b.type==='larva')&&w.nurse>0&&dem.nurse>0&&n<=6&&target.nurse===0){
+    if(!earlyBroodCare()&&brood.some(b=>!b.dead&&b.type==='larva')&&w.nurse>0&&dem.nurse>0&&n<=6&&target.nurse===0){
       const donor=['forage','garden','dig','idle'].filter(k=>target[k]>0).sort((a,b)=>target[b]-target[a])[0];if(donor){target[donor]--;target.nurse++;}
     }
     if(brood.length&&w.nurse>0&&dem.nurse>0&&n>=4){
@@ -1277,7 +1277,7 @@ function queenAI(a, dt) {
   const expected=(1+pop/2400)*Math.min(spaceFactor,gardenFactor);
   const batch=colony.founding||!healthy?1:Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
   const replacement=Math.max(8,Math.ceil(pop*.025));
-  const foundingCap=earlyBroodCare()?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
+  const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
   const count=Math.min(batch,foundingCap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
   if(pop>=MAX_ANTS&&brood.length>=replacement)return;
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
@@ -1358,7 +1358,7 @@ function foundingQueen(a,dt){
   if(colony.seeded&&colony.born===0&&!brood.some(b=>!b.dead)&&colony.reserve>=1.2){
     if(!foundingFirstEgg(a)&&world.fields.r1[a.ci]!==UNREACH&&world.fields.r1[a.ci]>0&&world.stats.royalCells.length>=2){
       if(a.state!=='foundLay'){a.state='foundLay';a.wp=false;}
-      follow(a,dt,world.fields.r1);return;
+      follow(a,dt,world.fields.r1,1.25);return;
     }
     if(a.state==='foundLay'){a.state='go';a.wp=false;}
   }
@@ -1375,7 +1375,7 @@ function broodDuration(b){return (BROOD_TIMINGS[b.timing]||BROOD_TIMINGS[0])[b.t
 function broodSpeed(b){
   const nursery=world.room[b.ci]===ROOM_NURSERY,royal=world.room[b.ci]===ROOM_ROYAL,early=earlyBroodCare();
   if(!b.timing)return early&&royal?1.30:(nursery?1:.6)*(early?1.6:1);
-  return nursery||early&&royal?1:.65;
+  return nursery||b.timing===1&&royal||early&&royal?1:.65;
 }
 function newBrood(type, ci) {
   const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false,timing:earlyBroodCare()?1:2 };
@@ -1677,13 +1677,13 @@ function chooseForage(a,only=null) {
   return false;
 }
 
-function digPower(a) { return a.caste === 'queen' ? 1.7 : a.caste === 'sol' ? 1.4 : a.caste === 'min' ? 0.7 : 1.1; }
+function digPower(a) { return a.caste === 'queen' ? (colony.founding&&colony.foundStep<2&&colony.born===0?2.15:1.7) : a.caste === 'sol' ? 1.4 : a.caste === 'min' ? 0.7 : 1.1; }
 function hardness(i) { return world.cell[i] === MOUND ? 0.6 : 1.1 + (cy(i) - SURF) * 0.012; }
 function digAI(a, dt, isQueen) {
   const st = a.state;
   if (st === 'start' || st === 'go') {
     if (a.carry === 'soil') { a.state = 'haul'; return; }
-    const r = follow(a, dt, world.fields.dig);
+    const r = follow(a, dt, world.fields.dig,isQueen&&colony.founding&&colony.born===0?1.25:1);
     a.state = 'go';
     if (r === 1) {
       if(!decisionReady(a,'dig',.20)){a.tap=true;return;}
@@ -2476,11 +2476,19 @@ function earlyBroodCare(){
 }
 function firstBroodOpportunity(){
   if(!colony.founding&&colony.born>3||!brood.length)return;
-  const b=brood.find(b=>!b.dead&&!b.carried&&b.type==='egg'&&world.cell[b.ci]===DUG&&world.walk[b.ci]&&world.water[b.ci]<.25&&!(b.manualCare&1));
-  if(!b||colony.firstEggTip)return;
-  colony.firstEggTip=1;
-  toast('Os primeiros ovos! Toque em um deles para ajudar nos cuidados. A rainha também cuida deles sozinha.','good',8,{eventCell:b.ci,icon:'ant'});
-  saveSoon();
+  let mask=Number(colony.firstCareTips)||0;
+  if(colony.firstEggTip)mask|=1;
+  if(colony.time<(colony.firstCareNext||0))return;
+  const stages=[['egg',1,'Os primeiros ovos! Toque em um deles para ajudar na higiene.'],['larva',2,'As larvas começaram a crescer. Você pode ajudar a alimentá-las.'],['pupa',4,'Uma pupa está se formando. Toque nela se quiser ajudar nos cuidados.']];
+  for(const [type,bit,msg] of stages){
+    if(mask&bit)continue;
+    const target=brood.find(b=>!b.dead&&!b.carried&&b.type===type&&world.cell[b.ci]===DUG&&world.walk[b.ci]&&world.water[b.ci]<.25&&!(b.manualCare&bit));
+    if(!target)continue;
+    if(type==='larva'&&!(colony.reserve>=.6||fungusTotal()>=.12))continue;
+    colony.firstCareTips=mask|bit;if(bit===1)colony.firstEggTip=1;
+    colony.firstCareNext=colony.time+18;
+    toast(msg+' O cuidado é opcional.','good',7,{eventCell:target.ci,icon:'ant'});saveSoon();break;
+  }
 }
 function updateBrood(dt) {
   const cap = MAX_ANTS;
@@ -2493,7 +2501,7 @@ function updateBrood(dt) {
     if (b.type === 'egg') { b.t += dt * speed; if (b.t > duration) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
       b.hunger = Math.min(2, b.hunger + dt / 46);
-      if (early && colony.reserve >= .6 && b.hunger > .5) { b.hunger = 0; b.fed++; colony.reserve = Math.max(0,colony.reserve-.6); }
+      if (early && colony.reserve >= .6 && b.hunger > .5 && world.water[b.ci]<.35 && queen&&!queen.dead && sameWalkRegion(b.ci,queen.ci)) { b.hunger = 0; b.fed++; colony.reserve = Math.max(0,colony.reserve-.6); }
       if (b.hunger < 1.2) b.t += dt * speed;
       if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
       if (b.t > duration && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }

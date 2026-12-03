@@ -5,7 +5,7 @@ const COLONY_CARE=(()=>{
   const leafPile=p=>piles.includes(p)&&p.n>0&&!p.prepared&&(!p.kind||p.kind==='petala'||p.kind==='fruta');
   const trash=i=>cell(i)?world.stats.trashCells.find(j=>j!==i&&cell(j)&&world.junk[j]<4&&world.water[j]<.3&&sameWalkRegion(i,j)):undefined;
   const food=i=>world.stats.gardenCells.find(j=>cell(j)&&world.fungus[j]>=.12&&sameWalkRegion(i,j));
-  const foundingFood=()=>earlyBroodCare()&&colony.reserve>=.6;
+  const foundingFood=i=>earlyBroodCare()&&colony.reserve>=.6&&queen&&!queen.dead&&sameWalkRegion(i,queen.ci);
   const liveBatch=b=>!!b&&(colony.leafCulture||[]).includes(b)&&b[1]>.05&&cell(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.water[b[2]]<.3;
   const validBatch=b=>liveBatch(b)&&!b[9];
   const gardenMaterial=k=>['leaf','petal','fruit','seed'].includes(k||'leaf');
@@ -40,7 +40,7 @@ const COLONY_CARE=(()=>{
     // Materiais caídos são coletados, nunca abrem o minijogo.
     if(o.kind==='brood'){
       const b=o.ref;if(!brood.includes(b)||b.dead||b.carried||!bits[b.type]||!cell(b.ci)||world.water[b.ci]>.3||((b.manualCare||0)&bits[b.type]))return null;
-      if(b.type==='larva'&&(b.hunger>.4||b.fed<2)&&food(b.ci)===undefined&&!foundingFood())return null;
+      if(b.type==='larva'&&(b.hunger>.4||b.fed<2)&&food(b.ci)===undefined&&!foundingFood(b.ci))return null;
       return {kind:'brood',label:b.type==='egg'?'Cuidar do ovo':b.type==='larva'?'Cuidar da larva':'Cuidar da pupa',ref:b,type:b.type};
     }
     if(['junk','room'].includes(o.kind)&&cleanTargets(o.i).length)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
@@ -73,7 +73,7 @@ const COLONY_CARE=(()=>{
   function complete(a){
     if(a.kind==='brood'){
       const b=a.ref;if(!action({kind:'brood',ref:b})||b.type!==a.type)return false;
-      if(b.type==='larva'&&(b.hunger>.4||b.fed<2)){const j=food(b.ci);if(j===undefined){if(!foundingFood())return false;colony.reserve=Math.max(0,colony.reserve-.6);}else{world.fungus[j]-=.12;fungusDelta(-.12);}b.hunger=Math.max(0,b.hunger-.55);b.fed++;recordEcoAchievement('larvaFeeds');}
+      if(b.type==='larva'&&(b.hunger>.4||b.fed<2)){const j=food(b.ci);if(j===undefined){if(!foundingFood(b.ci))return false;colony.reserve=Math.max(0,colony.reserve-.6);}else{world.fungus[j]-=.12;fungusDelta(-.12);}b.hunger=Math.max(0,b.hunger-.55);b.fed++;recordEcoAchievement('larvaFeeds');}
       const t=broodDuration(b);
       b.t=Math.min(t+.01,b.t+Math.min(2,t*.06));b.hp=Math.min(1,b.hp+.08);b.manualCare=(b.manualCare||0)|bits[b.type];
       if(b.t>=t){
