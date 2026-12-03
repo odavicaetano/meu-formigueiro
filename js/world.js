@@ -50,6 +50,22 @@ const world = {
 };
 for (const k of ['out', 'dig', 'r1', 'r2', 'r3', 'r4', 'inv']) world.fields[k] = new Uint16Array(NCELL).fill(UNREACH);
 
+// Índice de água: mantém as linhas molhadas e os pixels alterados, sem mudar a física.
+const waterRowCount=new Uint16Array(GH),waterDirtyMin=new Int16Array(GH).fill(GW),waterDirtyMax=new Int16Array(GH).fill(-1);
+function resetWaterIndex(){
+  waterRowCount.fill(0);
+  waterDirtyMin.fill(0);waterDirtyMax.fill(GW-1);
+  for(let i=0;i<NCELL;i++)if(world.water[i]>0)waterRowCount[(i/GW)|0]++;
+}
+function setWater(i,value){
+  const w=world.water,old=w[i];w[i]=value;const next=w[i];
+  if(old===next)return;
+  const y=(i/GW)|0,x=i%GW;
+  if(old<=0&&next>0)waterRowCount[y]++;
+  else if(old>0&&next<=0)waterRowCount[y]--;
+  if(x<waterDirtyMin[y])waterDirtyMin[y]=x;
+  if(x>waterDirtyMax[y])waterDirtyMax[y]=x;
+}
 const idx = (x, y) => y * GW + x;
 const cx = i => i % GW;
 const cy = i => (i / GW) | 0;
@@ -153,7 +169,7 @@ function recalcTop(x) {
 function generateWorld(seed) {
   surfaceTerrainDirty=true; world.seed = seed; srand(seed);
   const { cell, room, plan, prog, water, fungus } = world;
-  cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); fungus.fill(0); world.junk.fill(0); world.block.fill(0); world.infect.fill(0);
+  cell.fill(SOIL); room.fill(0); plan.fill(0); prog.fill(0); water.fill(0); resetWaterIndex(); fungus.fill(0); world.junk.fill(0); world.block.fill(0); world.infect.fill(0);
   world.treasure.clear();
   const p1 = srr(0, 6), p2 = srr(0, 6);
   for (let x = 0; x < GW; x++) {
@@ -204,7 +220,7 @@ function digCell(i) {
 }
 function fillCell(i) {
   if (world.cell[i] !== DUG) return false;
-  world.cell[i] = cy(i)<(world.naturalTop[cx(i)]||SURF)?MOUND:SOIL; world.room[i] = 0; world.water[i] = 0; world.fungus[i] = 0; world.junk[i] = 0; world.infect[i] = 0;
+  world.cell[i] = cy(i)<(world.naturalTop[cx(i)]||SURF)?MOUND:SOIL; world.room[i] = 0; setWater(i,0); world.fungus[i] = 0; world.junk[i] = 0; world.infect[i] = 0;
   refreshWalkAround(i);
   const x = cx(i); if (cy(i) <= world.top[x] + 1) recalcTop(x);
   terrainHooks.fill && terrainHooks.fill(i);
@@ -248,7 +264,7 @@ function depositSoil(x, depth = 0) {
   const i = idx(x, t - 1);
   if (world.cell[i] !== AIR) return false;
   world.cell[i] = MOUND;
-  world.water[i] = 0;
+  setWater(i,0);
   world.top[x] = t - 1;
   refreshWalkAround(i);
   terrainHooks.mound && terrainHooks.mound(i);
@@ -290,7 +306,7 @@ function repairExposedMoundTunnels(protectedCells=new Set()){
     while(y<envelope[x]){
       const i=idx(x,y);
       if(world.cell[i]!==DUG||protectedCells.has(i)||world.room[i]||world.fungus[i]||world.junk[i]||world.water[i]>.01||world.infect[i]||world.plan[i])break;
-      world.cell[i]=AIR;world.water[i]=0;world.prog[i]=0;y++;n++;
+      world.cell[i]=AIR;setWater(i,0);world.prog[i]=0;y++;n++;
     }
     recalcTop(x);
   }
@@ -424,27 +440,28 @@ function waterStep(rain) {
   if (rain > 0) {
     for (let x = 1; x < GW - 1; x++) {
       const t = world.top[x], i = idx(x, t);
-      if (c[i] === DUG) { w[i] = Math.min(1.2, w[i] + rain * 0.05); any = true; }
+      if (c[i] === DUG) { setWater(i,Math.min(1.2,w[i]+rain*.05)); any = true; }
     }
   }
   if (!any && !world.wet) return 0;
   for (let y = GH - 3; y >= 1; y--) {
+    if(!waterRowCount[y])continue;
     const dir = (y & 1) ? 1 : -1;
     for (let k = 1; k < GW - 1; k++) {
       const x = dir > 0 ? k : GW - 1 - k, i = y * GW + x;
       let v = w[i]; if (v <= 0) continue;
-      if (c[i] !== DUG) { w[i] = 0; continue; }
+      if (c[i] !== DUG) { setWater(i,0); continue; }
       any = true;
       const b = i + GW;
-      if (c[b] === DUG && w[b] < 1) { const m = Math.min(v, 1 - w[b]); w[b] += m; v -= m; }
+      if (c[b] === DUG && w[b] < 1) { const m = Math.min(v, 1 - w[b]); setWater(b,w[b]+m); v -= m; }
       if (v > 0.02) {
         const l = i - 1, r = i + 1;
-        if (c[l] === DUG && w[l] < v) { const d = (v - w[l]) / 3; w[l] += d; v -= d; }
-        if (c[r] === DUG && w[r] < v) { const d = (v - w[r]) / 3; w[r] += d; v -= d; }
+        if (c[l] === DUG && w[l] < v) { const d = (v - w[l]) / 3; setWater(l,w[l]+d); v -= d; }
+        if (c[r] === DUG && w[r] < v) { const d = (v - w[r]) / 3; setWater(r,w[r]+d); v -= d; }
       }
       const s = Math.min(v, 0.0016 + (y > SURF + 30 ? 0.0012 : 0));
       v -= s; soaked += s;
-      w[i] = v < 0.003 ? 0 : v;
+      setWater(i,v<0.003?0:v);
     }
   }
   world.wet = any;
