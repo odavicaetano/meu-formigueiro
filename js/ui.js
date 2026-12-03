@@ -1462,7 +1462,7 @@ canvas.addEventListener('pointerdown', e => {
   S.eventCamera=null;clearEventFocus();
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
-  if (pointers.size === 2) { resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
+  if (pointers.size === 2) { finishTerrainStroke();resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
   const w = toWorld(e.clientX, e.clientY);
   if(S.tool==='inspect')return;
   // Mover só executa ações ao soltar um toque, não ao começar a arrastar.
@@ -1470,7 +1470,7 @@ canvas.addEventListener('pointerdown', e => {
   const resource=e.button===0?resourceAt(w,e.pointerType):null;
   if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
-  if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; paintAt(w.x, w.y, e.pointerType); S.lastPaint = w; }
+  if (e.button === 0 && ['dig', 'room', 'fill'].includes(S.tool)) { pointers.get(e.pointerId).paint = true; beginTerrainStroke();paintAt(w.x, w.y, e.pointerType); S.lastPaint = w; }
 });
 canvas.addEventListener('pointermove', e => {
   if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,'move'))return;
@@ -1509,7 +1509,7 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) gesture = null;
   if(e.type==='pointercancel')resetHandTaps();
-  if (p.paint) { S.lastPaint = null; saveSoon(); return; }
+  if (p.paint) { finishTerrainStroke();S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY),ci=cellAt(w.x,w.y);
     if(S.tool==='hand'&&colony.infectionOn){const area=gardenAlertCache.owner===colony&&gardenAlertCache.areas.find(a=>Math.hypot(w.x-a.x,w.y-a.y)<=Math.max(a.r,12/scale())+8/scale());const i=world.infect[ci]>0?ci:area?.cells.find(j=>world.infect[j]>0);if(i!=null){const care=COLONY_CARE.action({kind:'fungus',i});if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}
@@ -1546,7 +1546,7 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('lostpointercapture',e=>{if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())COLONY_CARE.cleanPointer(e,'cancel');});
+canvas.addEventListener('lostpointercapture',e=>{if(pointers.get(e.pointerId)?.paint)finishTerrainStroke();if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())COLONY_CARE.cleanPointer(e,'cancel');});
 canvas.addEventListener('pointerleave', () => { S.hover = null; S.mouse = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (S.mode !== 'play'||COLONY_CARE.isCleaning()) return;
@@ -1759,7 +1759,54 @@ function surfaceTool(w) {
   }
   updateToolCharges(); saveSoon();
 }
-function paintAt(wx, wy, ptype = 'mouse') {
+const terrainHistory={owner:null,undo:[],redo:[],stroke:null};
+function syncTerrainHistory(){if(terrainHistory.owner!==colony){terrainHistory.owner=colony;terrainHistory.undo=[];terrainHistory.redo=[];terrainHistory.stroke=null;}}
+function terrainState(i){return [world.cell[i],world.room[i],world.plan[i]];}
+function equalTerrain(a,b){return a.every((v,k)=>v===b[k]);}
+function refreshTerrainHistory(){syncTerrainHistory();const a=$('terrainUndo'),b=$('terrainRedo');if(a)a.disabled=!terrainHistory.undo.length;if(b)b.disabled=!terrainHistory.redo.length;}
+function beginTerrainStroke(){syncTerrainHistory();finishTerrainStroke();terrainHistory.stroke=new Map();}
+function finishTerrainStroke(){
+  syncTerrainHistory();const map=terrainHistory.stroke;if(!map)return;terrainHistory.stroke=null;
+  const entries=[...map.values()].filter(e=>!equalTerrain(e.before,e.after));
+  if(entries.length){terrainHistory.undo.push(entries);if(terrainHistory.undo.length>30)terrainHistory.undo.shift();terrainHistory.redo=[];}refreshTerrainHistory();
+}
+function paintAt(wx,wy,ptype='mouse'){
+  syncTerrainHistory();const own=!terrainHistory.stroke;if(own)beginTerrainStroke();
+  const x=Math.round((wx-CS/2)/CS),y=Math.round((wy-CS/2)/CS),r=S.brush,prev=[];
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(dx*dx+dy*dy>r*r+r*.6||x+dx<1||x+dx>=GW-1||y+dy<1||y+dy>=GH-2)continue;const i=idx(x+dx,y+dy);prev.push([i,terrainState(i)]);}
+  paintTerrainAt(wx,wy,ptype);
+  for(const [i,before] of prev){const after=terrainState(i);if(equalTerrain(before,after))continue;const old=terrainHistory.stroke.get(i);terrainHistory.stroke.set(i,{i,before:old?.before||before,after});}
+  if(own)finishTerrainStroke();
+}
+function applyTerrainHistory(reverse){
+  syncTerrainHistory();finishTerrainStroke();if(S.mode!=='play'||COLONY_CARE.isCleaning())return;
+  const from=reverse?terrainHistory.undo:terrainHistory.redo,to=reverse?terrainHistory.redo:terrainHistory.undo,entries=from.at(-1);if(!entries)return;
+  const occupied=new Set([...ants,...reproductives,...invaders].filter(a=>!a.dead).flatMap(a=>[a.ci,cellAt(a.x,a.y)]));
+  const young=new Set(brood.filter(b=>!b.dead).map(b=>b.ci)),batch=new Set((colony.leafCulture||[]).map(b=>b[2]));
+  const valid=[],blocked=[];
+  for(const e of entries){const i=e.i,current=terrainState(i),expected=reverse?e.after:e.before,target=reverse?e.before:e.after;
+    // A escavação planejada pode ter sido concluída naturalmente enquanto o jogador observava.
+    const dugSince=reverse&&expected[2]===1&&isSolidT(expected[0])&&[DUG,AIR].includes(current[0])&&current[1]===expected[1]&&!current[2];
+    if(!equalTerrain(current,expected)&&!dugSince){blocked.push(e);continue;}
+    const geometry=current[0]!==target[0],role=current[1]!==target[1];
+    const contents=world.fungus[i]>.00001||world.infect[i]||world.junk[i]||world.water[i]>.001||batch.has(i)||young.has(i);
+    const protectedRole=role&&(contents||queen?.ci===i);
+    if((geometry&&(contents||occupied.has(i)||world.block[i]||world.treasure.has(i)||ECO.protects((cx(i)+.5)*CS,(cy(i)+.5)*CS,CS*.6)))||protectedRole){blocked.push(e);continue;}
+    valid.push({e,current,target});
+  }
+  if(!valid.length){toast('Esta edição já está ocupada ou foi alterada pelas formigas. Preserve a área antes de desfazer.','',5);return;}
+  from.pop();let geometry=false;
+  for(const {e,current,target} of valid){const i=e.i;if(current[0]!==target[0]){world.cell[i]=target[0];geometry=true;recalcTop(cx(i));refreshWalkAround(i);}
+    world.room[i]=target[1];world.plan[i]=target[2];if(current[2]!==target[2]||current[0]!==target[0])world.prog[i]=0;
+  }
+  if(geometry){for(const {e} of valid)refreshWalkAround(e.i);repairPlantGrounds();fullRepaint();}
+  world.fieldsDirty=world.roomsDirty=world.planDirty=true;colony.fieldT=0;rebuildFields();
+  // Reversão guarda os estados realmente aplicados, inclusive escavações já executadas.
+  to.push(valid.map(({e,current,target})=>reverse?{i:e.i,before:target,after:current}:{i:e.i,before:current,after:target}));
+  if(to.length>30)to.shift();if(blocked.length)toast('Parte da edição foi preservada porque a região já estava em uso.','',4);
+  sfx('paint');saveSoon();refreshTerrainHistory();
+}
+function paintTerrainAt(wx, wy, ptype = 'mouse') {
   // Não desenhar sob predadores ou invasoras durante um arrasto.
   if (hostileAt({ x: wx, y: wy }, ptype, (S.brush + 0.5) * CS)) return;
   if (ECO.protects(wx, wy, (S.brush + 0.5) * CS + (ptype === 'touch' ? 8 : 2))) return;   // minhocas, aranhas, galhos e funis
@@ -2140,10 +2187,11 @@ function buildHUD() {
   $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
   $('btnMenu').onclick = e => { e.stopPropagation(); setGoalPanel('closed'); toggleQuickMenu(); };
   // pincel fino/largo como opção das ferramentas de desenho
-  for (const b of $('brushSeg').querySelectorAll('button')) {
+  for (const b of $('brushSeg').querySelectorAll('button[data-brush]')) {
     b.innerHTML = svg(b.dataset.brush === '1' ? 'brush1' : 'brush2') + `<span>${b.dataset.brush === '1' ? 'Fino' : 'Largo'}</span>`;
     b.onclick = () => { S.brush = +b.dataset.brush; refreshTools(); sfx('toolBubble'); };
   }
+  $('terrainUndo').onclick=()=>applyTerrainHistory(true);$('terrainRedo').onclick=()=>applyTerrainHistory(false);refreshTerrainHistory();
   addEventListener('resize',positionToolOptions);
   if(window.visualViewport)visualViewport.addEventListener('resize',positionToolOptions);
   if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(()=>positionToolOptions());observer.observe(nav);}
@@ -2301,6 +2349,7 @@ function selectTool(id) {
 }
 function toggleBrush() { S.brush = S.brush === 1 ? 2 : 1; refreshTools(); }
 function refreshTools() {
+  refreshTerrainHistory();
   for (const t of TOOLS) {
     if (t.id === 'sep') continue;
     const b = $('tool-' + t.id); if (!b) continue;
@@ -2317,7 +2366,7 @@ function refreshTools() {
     }
   }
   for (const b of $('roomPicker').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.room === S.roomType);
-  for (const b of $('brushSeg').querySelectorAll('button')) { const on = +b.dataset.brush === S.brush; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  for (const b of $('brushSeg').querySelectorAll('button[data-brush]')) { const on = +b.dataset.brush === S.brush; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 // ---------- menu compacto (funções secundárias) ----------
 // Notificações por colônia: apenas lotes de novidades, nunca status da conta.
@@ -2558,7 +2607,7 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   if(world.water[i]>.12&&(!best||best.d>3))return {kind:'water',i,d:3};
   if(best&&best.d<=Math.max(4,tol*.65))return best;
   if(world.junk[i]>0)return {kind:'junk',i,d:Math.min(best?.d??Infinity,5)};
-  if(world.fungus[i]>=.04||world.infect[i]>0)return {kind:'fungus',i,d:Math.min(best?.d??Infinity,5)};
+  if(world.fungus[i]>=.04||world.infect[i]>0||world.room[i]===ROOM_GARDEN)return {kind:'fungus',i,d:Math.min(best?.d??Infinity,5)};
   if(world.water[i]>.05)return {kind:'water',i,d:5};
   return best;
 }
@@ -2734,7 +2783,7 @@ function showInspect(a) {
   put('profile',repro?(male?'Reprodutivo alado':'Reprodutiva alada'):royal?(colony.founding?'Fundação':'Colônia estabelecida')+' · Corte: '+ants.filter(w=>w.royalVisit&&!w.dead).length:brainProfile(a)+(jobExperience(a)>0?' · Experiência '+jobExperience(a)+'/100':''));
   put('state',repro?(a.state==='emerging'?'Acabou de emergir':a.state==='maturing'?'Em preparação':a.state==='ready'?(male?'Pronto para a revoada':'Pronta para a revoada'):a.state==='departing'?'Indo à superfície':'Em voo'):royal?(sleeping?'Dormindo':a.royalActivity||'Em repouso'):activity||state);
   const ri=el.querySelector('[data-i="roleIcon"]'),em=el.querySelector('.inspect-emblem');if(ri.dataset.icon!==roleIcon){ri.innerHTML=inspectIcon(roleIcon);em.innerHTML=inspectIcon(roleIcon);ri.dataset.icon=roleIcon;}
-  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':activity||carry||(a.waterTrip?'Indo buscar água':null)||(royal?(a.royalActivity||job.verb):job.verb);
+  const action=el.querySelector('[data-i="action"]'),verb=a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':activity||(a.restVisit?.manual?'Indo descansar':null)||carry||(a.waterTrip?'Indo buscar água':null)||(royal?(a.royalActivity||job.verb):job.verb);
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
@@ -2745,6 +2794,7 @@ function showInspect(a) {
     hygiene.title=royal?'Cuidado opcional. As formigas também cuidam da rainha naturalmente.':'Ajudar na higiene';
     hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
   }else hygiene?.remove();
+  let sleep=el.querySelector('.inspect-sleep-action');if(!royal&&!repro&&manualSleepEligible(a)){if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast('A formiga vai procurar um lugar para descansar.','good',4);showInspect(a);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};}else sleep?.remove();
   antThumb(el.querySelector('canvas'),a);
 }
 function hideInspect(sound=false){

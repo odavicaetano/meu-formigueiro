@@ -824,13 +824,15 @@ function restEligible(a){
     (a.job==='idle'||a.job==='forage'&&['start','out','loiter'].includes(a.state)||a.job==='garden'&&a.state==='go');
 }
 function endRest(a){a.restVisit=null;a.wp=false;a.pause=0;}
+function manualSleepEligible(a){return !!a&&!a.dead&&['min','med','sol'].includes(a.caste)&&brainOf(a).energy<.48&&!a.restVisit&&!a.reserveHidden&&!a.webTrap&&!a.hitchHost&&!a.hopperGrip&&!a.wings&&!a.carry&&!a.task&&!a.chore&&!a.playerCall&&!a.royalVisit&&!a.socialActivity&&!a.waterTrip&&!a.alarmT&&!a.fearT&&!colony.alarm&&!['climb','cut','down','landing'].includes(a.state);}
+function requestAntSleep(a){if(!manualSleepEligible(a))return false;const taken=new Set(ants.filter(o=>o!==a&&o.restVisit).map(o=>o.restVisit.cell));let best=-1,score=Infinity;for(let i=0;i<NCELL;i++){if(!restCell(i)||taken.has(i)||!sameWalkRegion(a.ci,i))continue;const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci)),cost=d+(restCenter(i)?0:18)+(nestTraffic[i]||0)*5;if(cost<score){best=i;score=cost;}}if(best<0)return false;const f=travelField(best);if(!f||f[a.ci]===UNREACH)return false;releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.guardReserve=false;a.reserveHidden=false;a.exitCol=null;a.wp=false;a.pause=0;a.state='start';a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/a.spd*3+20)};return true;}
 function restAI(a,dt){
   const v=a.restVisit;if(!v)return false;
-  if(!restEligible(a)||colony.alarm>0||colony.starveT>0||!restCenter(v.center)||!restCell(v.cell)||colony.time>v.until){endRest(a);return false;}
+  if((v.manual?(a.dead||a.carry||a.webTrap||a.hopperGrip||a.playerCall||a.alarmT>0||a.fearT>0):!restEligible(a)||!restCenter(v.center))||colony.alarm>0||colony.starveT>0||!restCell(v.cell)||colony.time>v.until){endRest(a);return false;}
   if(!v.arrived){
     const f=travelField(v.cell);if(!f){endRest(a);return false;}
     const r=follow(a,dt,f,.8);if(r===2){endRest(a);return false;}
-    if(r===1){v.arrived=true;v.until=colony.time+(ECO.winterActive()?rr(12,23):rr(9,19));a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;recordEcoAchievement('restVisits');
+    if(r===1){v.arrived=true;v.until=colony.time+(v.manual?rr(18,25):ECO.winterActive()?rr(12,23):rr(9,19));a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.headOffset=0;recordEcoAchievement('restVisits');
       if(colony.time>=(colony.restNoticeAt||0)){
         toast('Algumas formigas encontraram um cantinho tranquilo para descansar.','',5,a,'rest');
         colony.restNoticeAt=colony.time+DAY*2;
@@ -1054,6 +1056,7 @@ function socialAI(a,dt){
   return true;
 }
 function updateAnt(a, dt) {
+  if(a.restVisit?.manual){ensureWalkable(a);thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;if(restAI(a,dt))return;a.age-=dt;}
   if(exteriorClosed()&&a.caste!=='queen'){
     if(!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!['climb','down','cut','landing'].includes(a.state))ensureWalkable(a);
     // Attacks explicitly ordered by the player are the sole exception.
@@ -2089,7 +2092,7 @@ function updateSoldierReserve(){
   for(const a of soldiers)if(a.guardReserve&&valid.has(a.reserveCell))used.add(a.reserveCell);
   let cursor=cells.length?Math.floor(Math.random()*cells.length):0;const freeStation=()=>{for(let n=0;n<cells.length;n++){const i=cells[(cursor+n)%cells.length];if(!used.has(i)){cursor=(cursor+n+Math.max(1,Math.floor(cells.length/Math.max(1,soldiers.length))))%cells.length;used.add(i);return i;}}return -1;};
   for(const a of soldiers){
-    const reserve=!active.has(a)&&cells.length>0&&!a.webTrap&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
+    const reserve=!a.restVisit?.manual&&!active.has(a)&&cells.length>0&&!a.webTrap&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
     if(!reserve){if(a.guardReserve){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';used.delete(a.reserveCell);}if(target&&active.has(a))a.alarmT=Math.max(a.alarmT||0,4);continue;}
     if(!a.guardReserve){a.guardReserve=true;a.reserveHidden=false;a.wp=false;a.state='reserve';a.reserveCell=-1;}
     if(!valid.has(a.reserveCell)){const i=freeStation();if(i<0){a.guardReserve=false;a.state='start';continue;}a.reserveCell=i;a.wp=false;a.reserveHidden=false;}
