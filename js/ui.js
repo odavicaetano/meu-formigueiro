@@ -688,6 +688,7 @@ const EVENT_GLYPHS={
 Object.assign(EVENT_GLYPHS,{
   invader:STAT_ICON.ant,
   fungus:STAT_ICON.fungus,
+  trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
   rest:'<path d="M4 13h7l-7 7h7M13 5h6l-6 6h6"/>',
   grilo:'<g fill="currentColor" stroke="none"><ellipse cx="10.6" cy="13.2" rx="6" ry="2.6" transform="rotate(-6 10.6 13.2)"/><circle cx="17.3" cy="12.2" r="2.2"/></g><path stroke-width="1.5" d="M8.2 13.5 5.2 8.6 2.8 15.4M12.2 15l.6 3.4M14.8 14.6l1.4 3.2"/><path stroke-width="1" d="M18.3 10.4c1.6-2.8 3.4-4 4.6-4.4M18.9 10.8c1.8-1.6 3-2 4.2-2"/>',
   gafanhoto:'<g fill="currentColor" stroke="none"><path d="M3.6 13.7c2-2.6 7.6-3.8 12.4-3 1.8.3 2 2.6.2 3.2-3.8 1.2-9.4 1.4-12.6-.2Z"/><ellipse cx="18.3" cy="11.7" rx="2.1" ry="1.9"/></g><path stroke-width="1.5" d="M8.8 12.7 6.4 7.4 4 14.7M12.4 14.5l.4 3.4M15 14.1l1.2 3.2"/><path stroke-width="1" d="M19.4 10.3l2.6-2.8"/><path stroke-width=".9" stroke="#fff" stroke-opacity=".45" d="M5.8 12.5c3-1 6.6-1.4 9.4-1"/>',
@@ -819,7 +820,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
     if(item===colony.raid){const i=surfCell(item.side);return {item,x:cx(i)*CS+CS/2,y:antFloorY(i),icon:'invader',priority:4};}
   }
   if(item.waterEvent){const a=COLONY_CARE.waterEventAction(item);return a?{item,x:cx(a.i)*CS+CS/2,y:cy(a.i)*CS+CS/2,icon:'water'}:null;}
-  if(item.cleanEvent){const p=COLONY_CARE.cleanMarker(item.eventCell);return p?{item,...p,icon:'dig'}:null;}
+  if(item.cleanEvent){const p=COLONY_CARE.cleanMarker(item.eventCell);return p?{item,...p,icon:'trash'}:null;}
   if(item.eventCell!=null){const i=item.eventCell;if(i<0||i>=NCELL||world.cell[i]!==DUG||(item.icon==='fungus'&&world.infect[i]<=0))return null;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
   if(worms.includes(item)&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
   const live=ECO.focusMarker(item);if(live)return live;
@@ -1026,18 +1027,22 @@ function antClimbsVisually(a){
 const antSupportPose=new WeakMap();
 function antSupport(a){
   const plant=['climb','down','cut'].includes(a.state),inside=world.cell[a.ci]===DUG;
-  let p=antSupportPose.get(a),axis=0;
-  const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0;
-  if(plant)axis=Number.isFinite(a.supportTangent)?a.supportTangent:p?.axis??a.h;
-  else if(inside&&Math.hypot(dx,dy)>.45)axis=Math.atan2(dy,dx);
+  let p=antSupportPose.get(a),axis=0,heading=a.h;
+  const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0,travel=Math.hypot(dx,dy)>.45;
+  if(plant&&Number.isFinite(a.supportTangent)){
+    axis=a.supportTangent;heading=axis+(a.state==='down'?Math.PI:0);
+  }else if(inside&&travel)axis=Math.atan2(dy,dx);
   else if(inside&&p)axis=p.axis;
-  else if(a.wp&&Math.abs(dy)>Math.abs(dx)*1.5)axis=Math.atan2(dy,dx);
+  // Canonical support always has its local down vector toward the ground.
+  // Do not accumulate half-turns: that previously left ants upside down on the surface.
   axis=((axis+Math.PI/2)%Math.PI+Math.PI)%Math.PI-Math.PI/2;
+  if((inside||plant)&&Math.abs(axis)>1.22&&p&&Math.abs(p.axis)>.8)axis=Math.sign(p.axis)*Math.abs(axis);
+  if(!inside&&!plant)axis=0;
   if(!p){p={axis,t:S.t};antSupportPose.set(a,p);}
   const dt=clamp(S.t-p.t,0,.08);p.t=S.t;
-  let d=axis-p.axis;while(d>Math.PI/2)d-=Math.PI;while(d< -Math.PI/2)d+=Math.PI;
-  p.axis+=clamp(d,-dt*7,dt*7);
-  const facing=Math.cos((plant&&Number.isFinite(a.supportTangent)?a.supportTangent+(a.state==='down'?Math.PI:0):a.h)-p.axis);
+  p.axis=clamp(p.axis+clamp(axis-p.axis,-dt*9,dt*9),-Math.PI/2,Math.PI/2);
+  if(!inside&&!plant)p.axis=clamp(p.axis,-.22,.22);
+  const facing=Math.cos(heading-p.axis);
   if(Math.abs(facing)>.24||p.dir==null)p.dir=facing<0?-1:1;
   return {axis:p.axis,yaw:visualYaw(a,p.dir,S.t)};
 }
@@ -2555,7 +2560,7 @@ function stripTouchHint(html){
   return out||html;
 }
 function eventToastIcon(kind,iconKey){
-  if(['leaf','egg','dig','fungus','water'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
+  if(['leaf','egg','dig','trash','fungus','water'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';
