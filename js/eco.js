@@ -908,7 +908,7 @@ const ECO = (() => {
     if(b.gone)return;b.gone=true;
     const x=colOf(b.x),drop=clamp(groundAt(x)-b.y-2*FAUNA_VISUAL.borboleta,0,180);
     const c={x,kind:'borboleta',amount:7,max:7,claims:0,palette:b.palette,col:butterflyPalette(b.palette)[0],state:drop>3?'falling':'rest',drop:drop>3?drop:0,t:0,seed:b.phase};
-    carcasses.push(c);recordEcoAchievement('butterflyCycles');unlockFact('borboletas',false);unlockFact('restos',false);saveSoon();
+    carcasses.push(c);markCollectionAttention(c,true);recordEcoAchievement('butterflyCycles');unlockFact('borboletas',false);unlockFact('restos',false);saveSoon();
     toast('Uma borboleta completou seu ciclo de vida. Seus restos podem ser coletados.','',5,c);
     log('uma borboleta completou seu ciclo de vida');
   }
@@ -2149,6 +2149,7 @@ function addCarcass(col, kind, defeated=false) {
   col=clamp(Math.round(col),1,GW-2);
   const max = kind === 'gafanhoto' ? 8 : kind === 'grilo' ? 6 : 7;
   carcasses.push({ x: col, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: 'rest', drop: 0, t: 0, seed: Math.random() * 10 });
+  markCollectionAttention(carcasses[carcasses.length-1],true);
   unlockFact('restos',false);
   toast(defeated?`As defensoras derrotaram o ${kind}. Seus restos podem ser coletados.`:`Um ${kind} completou seu ciclo de vida. Seus restos estão disponíveis para coleta.`,defeated?'good':'',5,carcasses[carcasses.length-1]);
   if(defeated){prioritizeFood(carcasses[carcasses.length-1]);saveSoon();}

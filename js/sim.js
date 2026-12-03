@@ -1412,6 +1412,7 @@ function spawnCarcass() {
     const kind = 'gafanhoto'; // Borboletas caem apenas ao concluir o ciclo individual.
     const max = kind === 'gafanhoto' ? 10 : 7;
     carcasses.push({ x, kind, amount: max, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : '#c99a5c', state: 'falling', drop: kind === 'borboleta' ? rr(160, 220) : 26, t: 0, seed: Math.random() * 10 });
+    markCollectionAttention(carcasses[carcasses.length-1],true);
     unlockFact('restos',false);
     toast(kind==='borboleta'?'Uma borboleta chegou ao fim da vida e caiu no terreno.':'Um gafanhoto caiu no terreno e pode servir de alimento.','',5,carcasses[carcasses.length-1]);
     return true;
@@ -1421,7 +1422,7 @@ function spawnCarcass() {
 function updateCarcasses(dt) {
   for (const c of carcasses) {
     c.t += dt;
-    if (c.state === 'falling') { c.drop = Math.max(0, c.drop - dt * (c.kind === 'borboleta' ? 38 : 60)); if (c.drop <= 0) c.state = 'rest'; }
+    if (c.state === 'falling') { c.drop = Math.max(0, c.drop - dt * (c.kind === 'borboleta' ? 38 : 60)); if (c.drop <= 0) {c.state = 'rest';markCollectionAttention(c,true);} }
     if (c.amount <= 0 && c.state !== 'gone') { c.state = 'fading'; c.fade = (c.fade ?? 1) - dt * 0.5; if (c.fade <= 0) c.state = 'gone'; }
   }
   carcasses = carcasses.filter(c => c.state !== 'gone');

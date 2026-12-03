@@ -811,14 +811,14 @@ function drawPlantFast(g,p,t,wind,sc){
 // A coleta tem sinal próprio: exclamação dourada, sem mira de combate.
 const collectionAttention=new Map();
 let collectionAttentionOwner=null;
-function markCollectionAttention(item){
+function markCollectionAttention(item,automatic=false){
   if(collectionAttentionOwner!==colony){collectionAttention.clear();collectionAttentionOwner=colony;}
   if(!item||!Number.isInteger(item.x)||item.x<0||item.x>=GW)return;
-  if(!piles.includes(item)&&!(colony.sprouts||[]).includes(item))return;
+  if(!piles.includes(item)&&!(colony.sprouts||[]).includes(item)&&!carcasses.includes(item))return;
   if(item.done){const landed=piles.findLast(p=>p.x===item.x&&p.kind==='semente'&&p.n>0);if(landed)item=landed;}
   collectionAttention.delete(item);
   if(collectionAttention.size>=24)collectionAttention.delete(collectionAttention.keys().next().value);
-  collectionAttention.set(item,{at:performance.now(),reminded:false});
+  collectionAttention.set(item,{at:performance.now(),reminded:automatic});
 }
 function drawFocusedObject(g,item,paint){
   const f=collectionAttentionOwner===colony&&collectionAttention.get(item),age=f?performance.now()-f.at:Infinity;
@@ -832,7 +832,8 @@ function drawCollectionAttention(now){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,sc=scale(),g=ctx;
   g.save();g.setTransform(DPR,0,0,DPR,0,0);
   for(const [item,f] of collectionAttention){
-    const live=piles.includes(item)&&item.n>0||(colony.sprouts||[]).includes(item)&&!item.done;
+    const insect=carcasses.includes(item)&&item.amount>0&&['falling','rest'].includes(item.state);
+    const live=insect||piles.includes(item)&&item.n>0||(colony.sprouts||[]).includes(item)&&!item.done;
     if(!live){collectionAttention.delete(item);continue;}
     let age=now-f.at;
     if(age>=2200){
@@ -841,11 +842,12 @@ function drawCollectionAttention(now){
         f.reminded=true;f.at=now;age=0;
       }else{collectionAttention.delete(item);continue;}
     }
-    const p=toScreen(item.x*CS+CS/2,world.top[item.x]*CS-3);
+    const size=insect?carcassDrawScale(item):1,falling=insect&&item.state==='falling',sway=falling&&item.kind==='borboleta'?Math.sin(item.t*2.4+item.seed)*7*Math.min(1,item.drop/14):0;
+    const p=toScreen(item.x*CS+CS/2+sway,world.top[item.x]*CS-(insect?(item.kind==='borboleta'?2:1.2)*size+(falling?item.drop:0):3));
     if(p.x<-35||p.x>SW+35||p.y<-35||p.y>SH+35)continue;
     const fade=Math.min(1,age/130,(2200-age)/420)*(f.reminded?.72:1);
     const pulse=reduced?.5:(1-Math.cos(age*TAU/1050))*.5;
-    const r=clamp(sc*8,7,20),y=p.y-r-10-(reduced?0:pulse*3);
+    const r=clamp(sc*(insect?Math.max(8,7*size):8),7,insect?38:20),y=p.y-r-10-(reduced?0:pulse*3);
     g.save();
     g.globalAlpha=fade;g.fillStyle='#ffcb35';
     for(const [dx,dy,k,angle,phase] of [[-13,3,.56,-.23,0],[0,-4,1,0,1.2],[13,2,.76,.26,2.4]]){
