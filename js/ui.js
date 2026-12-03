@@ -1348,7 +1348,7 @@ canvas.addEventListener('wheel', e => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 // zoom com animação: chega no alvo aos poucos, mantendo o ponto sob o mouse
 function camZMin() { const b=baseScale();return Math.max(SW/((VIEW_RIGHT-VIEW_LEFT)*b),SH/((VIEW_BOTTOM-SKY_TOP)*b))*1.002; }
-function zoomTo(z, sx, sy) { S.eventCamera=null;S.eventFocus=null; S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
+function zoomTo(z, sx, sy) { S.waterFollow=null;S.eventCamera=null;S.eventFocus=null; S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
 function updateZoom(dt) {
   if (!S.zoomTarget) return;
   const a = S.zoomAnchor, before = toWorld(a.x, a.y);
@@ -3305,6 +3305,7 @@ function frame(now) {
       }
     }
     if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);
+    if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if(S.waterFollow&&ants.includes(S.waterFollow)&&S.waterFollow.waterTrip){const a=S.waterFollow;cam.x=lerp(cam.x,a.x,.09);cam.y=lerp(cam.y,a.y,.09);cam.z=lerp(cam.z,S.eventCamera?.z||cam.z,1-Math.exp(-dtR*6));clampCam();}
     else if (queen && (queen.state === 'landing' || queen.state === 'shed')) { cam.x = lerp(cam.x, queen.x, 0.05); cam.y = lerp(cam.y, Math.max(queen.y, (SURF - 6) * CS), 0.05); clampCam(); }
