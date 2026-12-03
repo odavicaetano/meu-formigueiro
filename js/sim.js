@@ -1288,7 +1288,7 @@ function forageAI(a, dt) {
     if(r===1&&h){a.investigateLookUntil=colony.time+rr(1.4,2.5);a.wp=false;}
     else if(r!==0)finish();
   } else if (st === 'walk') {
-    const valid=a.carc?carcasses.includes(a.carc)&&a.carc.amount>0:a.pile?piles.includes(a.pile)&&a.pile.n>0:a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>0.05;
+    const valid=a.carc?carcasses.includes(a.carc)&&a.carc.amount>0:a.pile?piles.includes(a.pile)&&a.pile.n>0:a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>0.05&&!ECO.leafOccupancy(a.plant,a.leaf);
     const cf=valid&&a.carc?carcassField(a.carc,a.ci):null;
     const r=valid?(a.carc?(cf?follow(a,dt,cf):2):travelToSurface(a,dt,a.tx)):2;
     if(r===2){a.failedFood=a.pile||a.carc||a.plant;a.failedUntil=colony.time+4;releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.state='out';a.wp=false;return;}
@@ -1331,7 +1331,7 @@ function forageAI(a, dt) {
     if (Math.random() < dt * 4) sfx('cut');
     if (a.t <= 0) {
       const L = a.leaf;
-      if (L && L.hp > 0.05) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.cargoAmount=2.4;a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = plantLeafDisplayColor(L); }
+      if (L && L.hp > 0.05&&!ECO.leafOccupancy(a.plant,L)) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.cargoAmount=2.4;a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = plantLeafDisplayColor(L); }
       a.state = 'down';
     }
   } else if (st === 'home') {
@@ -1511,7 +1511,7 @@ function chooseForage(a,only=null) {
   for(const c of carcasses)if(c.state==='rest'&&c.amount>0)add(c,'carc',c.amount,Math.min(3,c.amount),.8);
   for(const p of plants){
     if(p.grow<.5||p.departing)continue;
-    const avail=p.leaves.filter(L=>L.hp>.05&&L.claim<2).length;
+    const avail=p.leaves.filter(L=>L.hp>.05&&L.claim<2&&!ECO.leafOccupancy(p,L)).length;
     if(avail)add(p,'plant',avail,Math.max(1,Math.min(18,Math.ceil(avail/2*Math.max(1,Math.sqrt(ants.length/320))))),.8);
   }
   candidates.sort((p,q)=>q.w-p.w);
@@ -1522,7 +1522,7 @@ function chooseForage(a,only=null) {
     if(kind==='carc'){reserve(item);assignCarcass(a,item);return true;}
     releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;
     if(kind==='pile')a.pile=item;
-    else{const opts=item.leaves.filter(L=>L.hp>.05&&L.claim<2);if(!opts.length)continue;a.plant=item;a.leaf=pick(opts);a.leaf.claim++;}
+    else{const opts=item.leaves.filter(L=>L.hp>.05&&L.claim<2&&!ECO.leafOccupancy(item,L));if(!opts.length)continue;a.plant=item;a.leaf=pick(opts);a.leaf.claim++;}
     reserve(item);a.tx=clamp(Math.round(item.x),1,GW-2);a.lastFood=item;a.state='walk';a.wp=false;a.exitCol=null;a.investigateTarget=null;a.investigateUntil=0;return true;
   }
   return false;
