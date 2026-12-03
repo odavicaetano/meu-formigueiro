@@ -102,7 +102,7 @@ const COLONY_CARE=(()=>{
     water:['Retirar água','gotas','Água retirada!'],
     dry:['Reduzir umidade','pontos','Solo menos úmido!'],
     hydrate:['Levar água ao formigueiro','gotas','Solo hidratado!'],
-    garden:['Pequena jardineira','fragmentos','Substrato preparado!'],
+    garden:['Pequena jardineira','combinações','Substrato preparado!'],
     gardenCut:['Recortar folha','corte','Folha recortada!'],
     pileCut:['Recortar folha avulsa','corte','Folha recortada!'],
     brood:['Pequena babá','cuidados','Cria cuidada!'],
@@ -225,7 +225,7 @@ const COLONY_CARE=(()=>{
     noticeAt=colony.time+12;
     const loose=(world.stats.looseTrashCells||[]).filter(i=>world.junk[i]>0),bins=world.stats.trashCells.filter(i=>world.junk[i]>0),garden=colony.waste>=1?world.stats.gardenCells:[];
     const i=[...bins,...loose,...garden.slice(0,80)].find(j=>cleanTargets(j).length);
-    if(i!==undefined){noticeAt=colony.time+DAY*.75;toast('<b>Uma pequena faxina</b>Ajude as formigas a limpar os resíduos.','',14,{eventCell:i,icon:'dig',cleanEvent:true},'dig');}
+    if(i!==undefined){noticeAt=colony.time+DAY*.75;toast('<b>Uma pequena faxina</b>Ajude as formigas a limpar os resíduos.','',14,{eventCell:i,icon:'trash',cleanEvent:true},'trash');}
   }
   function startClean(i){
     const targets=cleanTargets(i);if(!targets.length){toast('Não há resíduos disponíveis para limpar nesta região.','',4);return false;}
@@ -236,6 +236,7 @@ const COLONY_CARE=(()=>{
     closeQuickMenu();closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=0;S.follow=null;pointers.clear();gesture=null;S.lastPaint=null;S.hover=null;
     const xs=targets.map(p=>p.x),ys=targets.map(p=>p.y),x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;
     cleaning={kind,action,owner:colony,targets,x,y,spanX:Math.max(...xs)-Math.min(...xs)+CS*3,spanY:Math.max(...ys)-Math.min(...ys)+CS*3,previousPause:S.paused,previousCam:{x:cam.x,y:cam.y,z:cam.z},ready:false,at:performance.now(),pointer:null,last:null,particles:[],removed:0,finishAt:0,applied:false};
+    if(kind==='garden')cleaning.match={round:0,path:[],colors:matchBoard(),cursor:null,flashUntil:0};
     if(kind==='gardenCut'||kind==='pileCut'){
       const p=action.ref,k=kind==='pileCut'?p.n-1:0;
       cleaning.lens=makeGardenLens(kind==='gardenCut'?p[4]:p.col||seasonalLeafColor(LEAF_COLS[k%LEAF_COLS.length],p.x*13+k));
@@ -249,8 +250,8 @@ const COLONY_CARE=(()=>{
   function updateCleanProgress(){
     const q=cleaning;if(!q)return;const n=q.removed,total=q.targets.length,names=careNames[q.kind];
     const finished=q.finishAt&&(q.applied||q.kind==='clean'||q.kind==='water');
-    $('cleanCareText').textContent=q.newborn?'Uma nova formiga nasceu!':finished?names[2]:q.finishAt?'Cuidado indisponível':q.kind==='gardenCut'||q.kind==='pileCut'?'Ajude a recortar a folha.':q.kind==='garden'?'Prepare o substrato.':q.kind==='cut'?'Ajude a remover a folha.':q.kind==='water'?'Passe o dedo sobre a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?'Arraste as gotas até o centro.':n+' de '+total+' '+names[1];
-    $('cleanCareProgress').style.width=(finished?100:100*n/total)+'%';
+    $('cleanCareText').textContent=q.newborn?'Uma nova formiga nasceu!':finished?names[2]:q.finishAt?'Cuidado indisponível':q.kind==='gardenCut'||q.kind==='pileCut'?'Ajude a recortar a folha.':q.kind==='garden'?n+' de 2 combinações · Ligue 3 iguais sem soltar.':q.kind==='cut'?'Ajude a remover a folha.':q.kind==='water'?'Passe o dedo sobre a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?'Arraste as gotas até o centro.':n+' de '+total+' '+names[1];
+    $('cleanCareProgress').style.width=(finished?100:100*n/(q.kind==='garden'?2:total))+'%';
   }
   function stopClean(done=false){
     const q=cleaning;if(!q)return;cleaning=null;panel.hidden=true;document.body.classList.remove('cleaning-active');$('hud').inert=false;
@@ -270,9 +271,10 @@ const COLONY_CARE=(()=>{
   function cleanSweep(from,to){
     const q=cleaning;if(!q||q.finishAt||!q.ready)return;
     if(q.kind==='gardenCut'||q.kind==='pileCut'){gardenStroke(q,from,to);return;}
+    if(q.kind==='garden'){matchSweep(q,from,to);return;}
     if(q.kind==='hydrate')return; // hidratação requer arrastar até o solo
     if(q.kind==='cut'&&q.action.kind==='plantLeaf'){const live=cutTargets(q.action);if(!live.length){stopClean(false);return;}live.forEach((p,i)=>Object.assign(q.targets[i],p));}
-    const r=q.kind==='clean'||q.kind==='water'?clamp(30/Math.max(.2,scale()),5,18):q.kind==='brood'?clamp(11/Math.max(.2,scale()),.9,1.8):clamp(18/Math.max(.2,scale()),2.2,8),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
+    const r=q.kind==='clean'||q.kind==='water'?clamp(30/Math.max(.2,scale()),5,18):q.kind==='brood'?Math.max(1.8,16/Math.max(.2,scale())):clamp(18/Math.max(.2,scale()),2.2,8),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
     for(const p of q.targets){
       if(p.done)continue;const t=len?clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/len,0,1):0;
       if(Math.hypot(p.x-from.x-t*dx,p.y-from.y-t*dy)>r)continue;
@@ -285,7 +287,7 @@ const COLONY_CARE=(()=>{
         }
         p.done=true;p.doneAt=performance.now();q.removed++;
         if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<6;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-7,7),vy:rr(-13,-3),life:rr(.25,.55)});
-        audioInit();sfx(['water','dry','hydrate'].includes(q.kind)?'careWater':q.kind==='cut'||q.kind==='garden'?'careCrumb':'careBrush');
+        audioInit();sfx(['water','dry','hydrate'].includes(q.kind)?'careWater':q.kind==='cut'?'careChew':q.kind==='brood'?'careChew':'careBrush');
         continue;
       }
       // Transfer exactly the represented unit. Never consume a different source.
@@ -307,19 +309,71 @@ const COLONY_CARE=(()=>{
       if(type==='move'||type==='up'){const p=toWorld(e.clientX,e.clientY);if(q.kind==='hydrate'){q.last=p;if(q.grab&&!q.grab.done&&Math.hypot(p.x-q.x,p.y-q.y)<=Math.max(3,13/scale())){const drop=q.grab;drop.done=true;drop.doneAt=performance.now();q.grab=null;q.removed++;const before=colony.moist;colony.moist=Math.min(48,before+3);q.applied=q.applied||colony.moist>before;audioInit();sfx('careWater');saveSoon();updateCleanProgress();if(q.removed===q.targets.length||colony.moist>=48)q.finishAt=performance.now()+400;}}else{cleanSweep(q.last||p,p);q.last=p;}}
       if(type!=='move'){
         q.pointer=null;q.last=null;q.grab=null;
+        if(q.match){q.match.path=[];q.match.cursor=null;if(q.match.roundPending&&!q.finishAt){q.match.colors=matchBoard();q.match.roundPending=false;}}
         if(type==='up'&&cleaning===q){
           if((q.kind==='gardenCut'||q.kind==='pileCut')&&q.removed){q.applied=q.kind==='pileCut'?applyContextCut(q.action,1):complete(q.action);q.finishAt=performance.now()+450;}
           else if(q.kind==='cut'&&q.removed===q.targets.length){q.applied=applyContextCut(q.action,1);q.finishAt=performance.now()+220;if(!q.applied)toast('Esta folha não está mais disponível para corte.','',4);}
-          else if((q.kind==='garden'||q.kind==='brood')&&q.removed===q.targets.length){q.applied=complete(q.action);q.finishAt=performance.now()+(q.newborn?1200:320);if(!q.applied)toast('Este cuidado não está mais disponível.','',4);}
+          else if(q.kind==='brood'&&q.removed===q.targets.length){q.applied=complete(q.action);q.finishAt=performance.now()+(q.newborn?1200:320);if(!q.applied)toast('Este cuidado não está mais disponível.','',4);}
           updateCleanProgress();
         }
       }
     }
     return true;
   }
+  // Tabuleiro 3x3. Cada rodada garante uma cadeia de três vizinhos da mesma cor.
+  const matchColors=['#86a950','#d8aa57','#b78ab9'];
+  function matchBoard(){
+    const colors=Array.from({length:9},()=>Math.floor(Math.random()*3));
+    const row=Math.floor(Math.random()*3),column=Math.random()<.5,c=Math.floor(Math.random()*3);
+    for(let k=0;k<3;k++)colors[column?k*3+row:row*3+k]=c;
+    return colors;
+  }
+  function matchPoints(center,radius){
+    const gap=radius*.52;
+    return Array.from({length:9},(_,i)=>({x:center.x+(i%3-1)*gap,y:center.y+(Math.floor(i/3)-1)*gap}));
+  }
+  function matchNeighbor(a,b){return Math.abs(a%3-b%3)+Math.abs(Math.floor(a/3)-Math.floor(b/3))===1;}
+  function matchSweep(q,from,to){
+    const m=q.match;if(!m||m.roundPending||q.finishAt)return;
+    const {center,radius}=careCircle(q),pts=matchPoints(center,radius),a=toScreen(from.x,from.y),b=toScreen(to.x,to.y);
+    m.cursor=b;
+    const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,hit=radius*.20;
+    const hits=pts.map((p,i)=>{const t=len?clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/len,0,1):0;return {i,t,d:Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)};}).filter(p=>p.d<=hit).sort((a,b)=>a.t-b.t);
+    for(const {i} of hits){
+      const path=m.path,last=path.at(-1);
+      if(last===i)continue;
+      if(path.length>1&&path.at(-2)===i){path.pop();continue;}
+      if(path.includes(i)||path.length&&(!matchNeighbor(last,i)||m.colors[i]!==m.colors[path[0]]))continue;
+      path.push(i);audioInit();sfx('careMatch');
+      if(path.length===3){
+        q.removed++;m.roundPending=true;m.flashUntil=performance.now()+220;sfx('careChew');
+        if(q.removed===2){q.applied=complete(q.action);q.finishAt=performance.now()+360;}
+        updateCleanProgress();break;
+      }
+    }
+  }
+  function drawMatch(q,center,radius){
+    const m=q.match,pts=matchPoints(center,radius),r=radius*.17,g=ctx;
+    g.save();g.setTransform(DPR,0,0,DPR,0,0);
+    g.fillStyle='rgba(247,237,209,.96)';g.beginPath();g.arc(center.x,center.y,radius-2,0,TAU);g.fill();
+    if(m.path.length){
+      g.strokeStyle=matchColors[m.colors[m.path[0]]];g.lineWidth=r*.85;g.lineCap='round';g.lineJoin='round';g.beginPath();
+      m.path.forEach((i,k)=>k?g.lineTo(pts[i].x,pts[i].y):g.moveTo(pts[i].x,pts[i].y));
+      if(!m.roundPending&&m.cursor)g.lineTo(m.cursor.x,m.cursor.y);g.stroke();
+    }
+    pts.forEach((p,i)=>{
+      const selected=m.path.includes(i),col=matchColors[m.colors[i]];
+      g.save();g.translate(p.x,p.y);g.fillStyle=col;g.strokeStyle=selected?'#fff7db':'#806746';g.lineWidth=selected?3:1.4;g.beginPath();g.arc(0,0,r,0,TAU);g.fill();g.stroke();
+      g.strokeStyle='#fff8dc';g.lineWidth=1.6;g.beginPath();
+      if(m.colors[i]===0){g.ellipse(0,0,r*.35,r*.5,.7,0,TAU);g.moveTo(-r*.24,r*.24);g.lineTo(r*.24,-r*.24);}
+      else if(m.colors[i]===1){g.moveTo(-r*.42,0);g.lineTo(0,-r*.42);g.lineTo(r*.42,0);g.lineTo(0,r*.42);g.closePath();}
+      else{g.arc(0,0,r*.35,0,TAU);}
+      g.stroke();g.restore();
+    });g.restore();
+  }
   function careCircle(q){
     const center=toScreen(q.x,q.y),maxR=Math.min(SW,SH)*.44;
-    return {center,radius:q.lens?maxR:Math.min(maxR,Math.max(50,Math.hypot(q.spanX,q.spanY)*scale()*.54))};
+    return {center,radius:q.lens||q.match?maxR:Math.min(maxR,Math.max(50,Math.hypot(q.spanX,q.spanY)*scale()*.54))};
   }
   // Lente 256x256: textura pintada uma vez, cortes por composição, sem ler pixels.
   function makeGardenLens(color){
@@ -337,7 +391,7 @@ const COLONY_CARE=(()=>{
     let hit=false;for(let j=0;j<=8;j++){const t=j/8,px=lerp(x,X,t),py=lerp(y,Y,t);if(((px-128)/103)**2+((py-128)/63)**2<.96){hit=true;break;}}
     if(!hit)return;
     const l=q.lens,g=l.g;g.save();g.globalCompositeOperation='destination-out';g.lineWidth=9;g.lineCap='round';g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke();g.beginPath();g.arc(X,Y,4.5,0,TAU);g.fill();g.restore();
-    q.removed=1;updateCleanProgress();const now=performance.now();if(now-l.last>70){l.last=now;if(l.parts.length<18)l.parts.push({x:X,y:Y,t:0,h:rr(-1,1)});audioInit();sfx('careCrumb');}
+    q.removed=1;updateCleanProgress();const now=performance.now();if(now-l.last>70){l.last=now;if(l.parts.length<18)l.parts.push({x:X,y:Y,t:0,h:rr(-1,1)});audioInit();sfx('careChew');}
   }
   function drawGardenLens(q,dt,center,radius){
     const l=q.lens,k=radius/128,now=performance.now(),u=clamp((now-q.at)/300,0,1);ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=u;
@@ -350,19 +404,19 @@ const COLONY_CARE=(()=>{
     const q=cleaning;if(!q)return;
     if(q.kind==='cut'&&q.action.kind==='plantLeaf'&&!q.finishAt){const live=cutTargets(q.action);if(live.length)live.forEach((p,i)=>Object.assign(q.targets[i],p));}
     const sc=scale(),now=performance.now(),{center,radius}=careCircle(q);
-    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='rgba(24,16,10,.40)';ctx.beginPath();ctx.rect(0,0,SW,SH);ctx.arc(center.x,center.y,radius,0,TAU);ctx.fill('evenodd');ctx.strokeStyle='rgba(47,31,20,.85)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(center.x,center.y,radius,0,TAU);ctx.stroke();ctx.restore();
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='rgba(24,16,10,.40)';ctx.beginPath();ctx.rect(0,0,SW,SH);ctx.arc(center.x,center.y,radius,0,TAU);ctx.fill('evenodd');ctx.strokeStyle='rgba(166,121,77,.65)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(center.x,center.y,radius,0,TAU);ctx.stroke();ctx.restore();
     if(q.lens){drawGardenLens(q,dt,center,radius);return;}
+    if(q.match){drawMatch(q,center,radius);return;}
     ctx.save();ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
     if(q.kind==='hydrate'){ctx.save();ctx.beginPath();ctx.arc(q.x,q.y,3.7,0,TAU);ctx.fillStyle='rgba(86,165,187,.25)';ctx.fill();ctx.strokeStyle='#80d0df';ctx.lineWidth=1.7/sc;ctx.stroke();ctx.restore();}
     for(const p of q.targets){
       const fade=p.done?clamp(1-(now-p.doneAt)/380,0,1):1;if(!fade)continue;
       if(q.kind==='clean'){ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);ctx.scale(.22*fade,.22*fade);drawJunkArt(ctx);ctx.restore();}
-      else if(['water','dry','hydrate'].includes(q.kind)&&!p.done){const x=q.grab===p&&q.last?q.last.x:p.x,y=q.grab===p&&q.last?q.last.y:p.y;ctx.save();ctx.translate(x,y);ctx.fillStyle='rgba(137,212,235,.92)';ctx.strokeStyle='#315e70';ctx.lineWidth=1.2/sc;const r=Math.max(1.5,6/sc);ctx.beginPath();ctx.moveTo(0,-r*1.7);ctx.bezierCurveTo(r*.4,-r*.65,r*1.1,0,r, r*.55);ctx.bezierCurveTo(r*.7,r*1.6,-r*.7,r*1.6,-r,r*.55);ctx.bezierCurveTo(-r*1.1,0,-r*.4,-r*.65,0,-r*1.7);ctx.fill();ctx.stroke();ctx.restore();}
+      else if(['water','dry','hydrate'].includes(q.kind)&&!p.done){const x=q.grab===p&&q.last?q.last.x:p.x,y=q.grab===p&&q.last?q.last.y:p.y;ctx.save();ctx.translate(x,y);ctx.fillStyle='rgba(137,212,235,.92)';ctx.strokeStyle='#315e70';ctx.lineWidth=1.2/sc;const r=Math.max(1.8,8/sc);ctx.beginPath();ctx.moveTo(0,-r*1.7);ctx.bezierCurveTo(r*.4,-r*.65,r*1.1,0,r, r*.55);ctx.bezierCurveTo(r*.7,r*1.6,-r*.7,r*1.6,-r,r*.55);ctx.bezierCurveTo(-r*1.1,0,-r*.4,-r*.65,0,-r*1.7);ctx.fill();ctx.stroke();ctx.restore();}
       if(!p.done&&q.grab!==p){
-        const r=q.kind==='clean'?Math.max(4,14/sc):q.kind==='brood'?Math.max(1.15,7/sc):Math.max(1.7,9/sc);
+        const r=q.kind==='clean'?Math.max(4,14/sc):q.kind==='brood'?Math.max(1.4,10/sc):Math.max(1.7,12/sc);
         if(q.kind==='brood'||q.kind==='garden'||['water','dry','hydrate'].includes(q.kind)){
-          ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.strokeStyle='#493121';ctx.lineWidth=3.5/sc;ctx.stroke();
-          ctx.strokeStyle='#ffe5a4';ctx.lineWidth=1.35/sc;ctx.setLineDash([3/sc,2/sc]);ctx.stroke();ctx.restore();
+          ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.strokeStyle=['water','dry','hydrate'].includes(q.kind)?'#397f96':'#b57737';ctx.lineWidth=2.3/sc;ctx.setLineDash([4/sc,3/sc]);ctx.stroke();ctx.restore();
         }else drawSelectionRing(ctx,p.x,p.y,r,sc,.9);
       }
     }
