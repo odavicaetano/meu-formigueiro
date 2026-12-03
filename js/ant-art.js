@@ -263,6 +263,9 @@ function drawCargo(g, carry, x, y, t, opts) {
   } else if (carry === 'soil') {
     g.fillStyle = '#7a3e1c'; ellipse(g, 1.2, 0.4, 1.9, 1.7); g.fill();
     g.fillStyle = 'rgba(230,160,100,0.6)'; ellipse(g, 0.7, -0.3, 0.8, 0.5); g.fill();
+  } else if (carry === 'water') {
+    // Gota 2D presa às mandíbulas, visível em todas as poses originais.
+    g.translate(1.5,-.1);g.fillStyle='#8dcbdc';g.beginPath();g.moveTo(0,-2.65);g.bezierCurveTo(1.1,-1.25,2.0,-.15,2.0,.65);g.bezierCurveTo(2.0,2.6,-2.0,2.6,-2.0,.65);g.bezierCurveTo(-2.0,-.15,-1.1,-1.25,0,-2.65);g.fill();g.strokeStyle='rgba(219,245,247,.8)';g.lineWidth=.35;g.lineCap='round';g.beginPath();g.quadraticCurveTo(-1.35,-.3,-.95,.95);g.stroke();
   } else if (carry === 'fungus') {
     g.fillStyle = '#efeee2'; ellipse(g, 1.4, 0, 1.9, 1.6); g.fill(); ellipse(g, 0.6, -0.8, 1.2, 1.1); g.fill();
   } else if (carry === 'waste') {
