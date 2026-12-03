@@ -526,11 +526,11 @@ function render(dt) {
     if(a.hitchHost||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isEmerging(a)))continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
     else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a))drawAntFast(a,type,sc,a.leafCol);
-    else if(a.socialActivity&&!['body','debris'].includes(a.socialActivity.kind)){
+    else if(a.socialActivity&&!['body','debris'].includes(a.socialActivity.kind)&&!a.wp&&!antWallPose(a,type)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const h=Math.cos(a.h)<0?Math.PI:0;
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),t*4,true,a.carry,type,t+a.id,{tap:true,chew:a.chew,headOffset:Math.sin(t*5)*.15,leafCol:a.leafCol});
-    }else if(type==='queen'&&!antLegsActive(a)){
+    }else if(type==='queen'&&!antLegsActive(a)&&!antWallPose(a,type)){
       // rainha parada: desenho vetorial com respiração lenta (uma só formiga, custo mínimo)
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const facing=Math.cos(a.h),h=(facing<0?Math.PI:0);
@@ -1076,7 +1076,43 @@ function antClimbsVisually(a){
   return a.climbVis=world.cell[a.ci]===DUG||Math.abs(dy)>Math.abs(dx)*.45;
 }
 // Eixo de apoio sem orientação: a inversão de sentido usa poses anatômicas, não rotação de 180°.
-const antSupportPose=new WeakMap();
+const antSupportPose=new WeakMap(),antWallPoses=new WeakMap();
+function antWallPose(a,type){
+  if(antSleeping(a)||['climb','down','cut','landing'].includes(a.state)||a.wings)return null;
+  const i=a.ci,j=a.wp?a.nci:i,cur=cellAt(a.x,a.y);
+  const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0;
+  const routeV=a.wp&&Number.isInteger(j)&&j!==i&&Math.abs(cy(j)-cy(i))>Math.abs(cx(j)-cx(i));
+  const routeH=a.wp&&Number.isInteger(j)&&j!==i&&Math.abs(cx(j)-cx(i))>Math.abs(cy(j)-cy(i));
+  const movingY=Math.abs(dy)>Math.max(.2,Math.abs(dx)*1.15);
+  let p=antWallPoses.get(a);
+  if(!(routeV||!routeH&&movingY||!routeH&&!a.wp&&p&&S.t-p.t<.18))return null;
+  let best=null;
+  for(const at of [cur,i,j]){
+    if(!Number.isInteger(at)||at<0||at>=NCELL)continue;
+    const x=cx(at),y=cy(at);
+    if(world.cell[at]!==AIR&&world.cell[at]!==DUG)continue;
+    for(const side of [-1,1]){
+      // Scan only the immediate neighborhood, so wide rooms do not become walls.
+      for(let step=1;step<=2;step++){
+        const xx=x+side*step;if(xx<0||xx>=GW)break;
+        if(!isSolidT(world.cell[y*GW+xx]))continue;
+        const edge=(side>0?xx:xx+1)*CS,dist=Math.abs(a.x-edge);
+        if((edge-a.x)*side<-.5||dist>CS*1.15)break;
+        const score=dist+(p&&p.side!==side?1.5:0);
+        if(!best||score<best.score)best={edge,side,score};
+        break;
+      }
+    }
+  }
+  if(!best)return null;
+  const direction=routeV?Math.sign(cy(j)-cy(i)):Math.abs(dy)>.2?Math.sign(dy):p?.direction||Math.sign(Math.sin(a.h))||1;
+  const angle=direction*Math.PI/2,flip=-direction*best.side,body=antDrawScale(a,type);
+  // The cached profile has its feet at local y≈2.8; align that plane to the wall.
+  const target=best.edge-best.side*(2.8*body+.35);
+  // No physics, route, occupancy or save mutation.
+  const x=a.x+clamp(target-a.x,-CS*.85,CS*.85);
+  p={side:best.side,direction,t:S.t,x,angle,flip};antWallPoses.set(a,p);return p;
+}
 function antSupport(a){
   const plant=['climb','down','cut'].includes(a.state),inside=world.cell[a.ci]===DUG;
   let p=antSupportPose.get(a),axis=0,heading=a.h;
@@ -1103,6 +1139,13 @@ function drawAntFast(a,type,sc,leafCol){
   const px=DPR*sc*antDrawScale(a,type),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
   const distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&px<2.3)||(px<2.3&&ants.length>700);
   const phase=active?Math.floor(gait/TAU*(distant?4:8))*(distant?2:1)%8:8;
+  const wall=antWallPose(a,type);
+  if(wall){
+    const spr=antSprite(type,phase,a.carry,['leaf','petal','fruit','morsel','seed'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
+    const k=px/ppu,co=Math.cos(wall.angle)*k,si=Math.sin(wall.angle)*k;
+    ctx.setTransform(co,si,-si*wall.flip,co*wall.flip,DPR*(SW/2+(wall.x-cam.x)*sc),DPR*(SH/2+(a.y-cam.y)*sc));
+    ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;
+  }
   const {axis,yaw}=antSupport(a),pose=Math.round(yaw/Math.PI*8);
   const frame=pose===0?(sleeping?8:phase):16+pose*9+(sleeping?8:phase);
   const spr=antSprite(type,frame,a.carry,['leaf','petal','fruit','morsel'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
@@ -1378,7 +1421,7 @@ function endPointer(e) {
       const plant=ECO.plantAt(w,clamp((e.pointerType==='touch'?11:7)/Math.max(.2,scale()),3,10),true);
       // Ameaças diretamente sob o toque mantêm prioridade, não as de longe.
       if(plant&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,2)?.kind?.match(/^(spider|grilo|gafanhoto|worm|pit|swarm|branch)$/)){
-        resetHandTaps();hideInspect();openPlantEcology(plant);return;
+        resetHandTaps();hideInspect();return;
       }
     }
     if(tryHit(w,e.pointerType)){resetHandTaps();return;}
@@ -1499,7 +1542,8 @@ function antHitAt(w,queenOnly=false){
     if(a.dead||a.state==='pupa'||a.state==='flying'||!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
     const type=royal?'queen':a.caste==='sol'?'soldier':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker';
     const size=antDrawScale(a,type),face=Math.cos(a.h||0)<0?-1:1;
-    const x=(w.x-a.x)*face,y=w.y-a.y;
+    const wall=antWallPoses.get(a),wallLive=wall&&S.t-wall.t<.16;
+    const x=wallLive?(w.y-a.y)*wall.direction:(w.x-a.x)*face,y=wallLive?(w.x-wall.x)*wall.side:w.y-a.y;
     const d=royal?Math.min(Math.hypot((x+6.4*size)/(5.7*size+pad),(y+1.3*size)/(4*size+pad)),Math.hypot((x-1*size)/(3.2*size+pad),(y+size)/(2.7*size+pad)),Math.hypot((x-4.7*size)/(3.4*size+pad),(y+2*size)/(2.8*size+pad))):Math.hypot(x/(8*size+pad), (y+size)/(4*size+pad));
     if(d<=1&&d<score){best={ant:a,d:Math.hypot(x,y+size),score:d};score=d;}
   };
@@ -1535,6 +1579,7 @@ function observationAt(w){
     const eco=ECO.observeAt(w,Math.min(tol,5),false);if(eco)return {kind:'eco',ref:eco};
     return {kind:'room',i};
   }
+  if(world.cell[i]===ROCK)return {kind:'rock',i};
   const animal=ECO.observeAt(w,tol,false);if(animal)return {kind:'eco',ref:animal};
   const bird=birdAt(w,'mouse',0,true);if(bird)return {kind:'bird',ref:bird};
   const inv=invaderAt(w,'mouse');if(inv)return {kind:'invader',ref:inv};
@@ -2426,6 +2471,7 @@ function nestInfo(o){
     return {title:L.petal?'Pétala':'Folha',icon:'leaf',role:'Vegetação da superfície',action:occupied?'Habitat protegido':'Disponível para corte',desc:occupied?.kind==='aphids'?'Esta folha abriga pulgões. Favoreça a visita de joaninhas para controlar a população.':occupied?'Esta folha abriga um ser vivo. Preserve seu ciclo natural.':'Ajude as cortadeiras a remover a folha.',detail:occupied?.kind==='aphids'?occupied.count+' pulgão(ões) nesta folha':'Material da própria planta',metrics:[['Integridade',L.hp*100,'hygiene']],art:L.petal?'petal':'leaf',col:plantLeafDisplayColor(L),cutLeaf:occupied?null:L,plant:p,occupied};
   }
   if(o.kind==='eco')return ECO.observeInfo(o.ref);
+  if(o.kind==='rock'){if(world.cell[o.i]!==ROCK)return null;return {title:'Pedra',icon:'dig',role:'Terreno',action:'Obstáculo natural',desc:'Parte rochosa do solo. Use a escavação ao redor para abrir uma passagem.',detail:depthCm(cy(o.i))+' cm de profundidade',metrics:[],art:'room'};}
   if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':p.kind==='petala'?'Pétalas':'Folhas',icon:'leaf',role:'Recurso da superfície',action:p.prepared?'Preparada para coleta':'Disponível para coleta',desc:p.prepared?'Este fragmento já foi preparado. As operárias podem transportá-lo ao jardim.':'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':p.kind==='semente'||(colony.sprouts||[]).includes(p)?'seed':p.kind==='fruta'?'fruit':p.kind==='petala'?'petal':'leaf',col:p.col};}
   if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
   if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
@@ -2446,10 +2492,10 @@ function nestInfo(o){
   }
   if(o.kind==='leaf'){
     if(!(colony.leafCulture||[]).includes(b))return null;
-    const ready=b[0]<=colony.time,kind=b[6]||'leaf';
-    return {title:({leaf:b[10]?'Folha recortada':'Folha do jardim',petal:'Pétala',seed:'Semente',fruit:'Fruto',morsel:'Fragmento de alimento'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:gardenHelpPending(b)?'Aguardando jardineira':ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
+    const ready=b[0]<=colony.time,kind=b[6]||'leaf',fragment=!!b[10]||kind==='morsel';
+    return {title:fragment?'Fragmento de alimento':({leaf:'Folha do jardim',petal:'Pétala',seed:'Semente',fruit:'Fruto'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:gardenHelpPending(b)?'Aguardando jardineira':ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
   }
-  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva',morsel:'Alimento em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
+  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:art?.[6]===1||kind==='morsel'?'Fragmento de alimento':({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
   if(o.kind==='fungus'){
     const f=world.fungus[i];if(f<.04)return null;
     return {title:'Fungo cultivado',icon:'fungus',role:'Leucoagaricus gongylophorus',action:world.infect[i]>20?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam este fungo com material vegetal. Ele nutre a colônia e suas larvas.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
@@ -2494,7 +2540,15 @@ function drawNestPortrait(canvas,d){
   else{g.save();g.translate(80,80);drawChamberArt(g,d.icon,S.t);g.restore();}
 }
 function openNestInspect(o){
-  if(S.tool!=='inspect'&&['room','fungus','brood','reproPupa','junk'].includes(o?.kind)){const care=COLONY_CARE.action(o);if(care)COLONY_CARE.open(care);return;}
+  if(S.tool!=='inspect'){
+    if(['leaf','stock'].includes(o?.kind)){
+      const care=COLONY_CARE.action(o);
+      if(care){if(!COLONY_CARE.open(care))toast('O material mudou de posição. Toque nele novamente.','',3);return;}
+      // Non-cuttable fragments retain their information and help panel.
+    }else if(['room','fungus','brood','reproPupa','junk','water'].includes(o?.kind)){
+      const care=COLONY_CARE.action(o);if(care)COLONY_CARE.open(care);return;
+    }
+  }
   const d=nestInfo(o);if(!d)return;
   const el=$('inspect'),same=nestInspect&&nestInspect.kind===o.kind&&nestInspect.ref===o.ref&&nestInspect.i===o.i&&!el.hidden;
   if(same){refreshNestInspect();return;}
