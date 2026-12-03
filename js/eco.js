@@ -1086,6 +1086,8 @@ const ECO = (() => {
     if(butterfly)return {kind:'butterfly',ref:butterfly};
     const lady=ladybugs.find(l=>!l.gone&&l.state!=='leave'&&l.p===p&&l.li===i);
     if(lady)return {kind:'ladybug',ref:lady};
+    const hopper=hoppers.find(h=>!h.gone&&!h.leaving&&h.perch&&['up','eat'].includes(h.perch.mode)&&h.food?.p===p&&h.food.L===L);
+    if(hopper)return {kind:'hopper',ref:hopper};
     if((p.aphids?.[i]||0)>0)return {kind:'aphids',count:p.aphids[i]};
     return null;
   }
