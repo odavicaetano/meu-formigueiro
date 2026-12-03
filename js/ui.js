@@ -1207,22 +1207,39 @@ function antSupport(a){
   if(Math.abs(facing)>.24||p.dir==null)p.dir=facing<0?-1:1;
   return {axis:p.axis,yaw:visualYaw(a,p.dir,S.t)};
 }
+// Separate pitch (the surface slope) from anatomical yaw (the ant turns in depth).
+// Reversing direction on the same wall or floor never rotates the profile by 180 degrees.
 function antTravelPose(a,type,wall){
-  if(antSleeping(a)||a.wings||['climb','down','cut','landing'].includes(a.state))return null;
-  const inside=world.cell[a.ci]===DUG,active=a.wp&&(a.moving||a.turning||Math.hypot(a.wx-a.x,a.wy-a.y)>.1),old=antTravelPoses.get(a);
-  if(!active&&!wall&&(!old||S.t-old.t>.16))return null;
+  if(a.wings||['climb','down','cut','landing'].includes(a.state))return null;
+  const inside=world.cell[a.ci]===DUG,old=antTravelPoses.get(a);
+  const active=a.wp&&(a.moving||a.turning||Math.hypot(a.wx-a.x,a.wy-a.y)>.1);
   const h=Number.isFinite(a.h)?a.h:0;
-  // Follow actual steering, not the grid vector; external ground remains upright.
-  let target=h;
-  if(!inside&&!wall){const left=Math.cos(h)<0,base=left?Math.PI:0;target=base+clamp(angDiff(base,h),-.80,.80);}
+  let heading=h,target=0;
+  if(active){
+    const tx=a.cornerVia?.x??a.wx,ty=a.cornerVia?.y??a.wy;
+    const dx=tx-a.x,dy=ty-a.y;
+    if(Math.hypot(dx,dy)>.12)heading=Math.atan2(dy,dx);
+  }
+  if(wall){
+    // Local +Y is the foot plane: wall on the right => -90°, left => +90°.
+    target=-wall.side*Math.PI/2;
+  }else if(active){
+    target=((heading+Math.PI/2)%Math.PI+Math.PI)%Math.PI-Math.PI/2;
+    if(inside&&old&&Math.abs(target)>1.25&&Math.abs(old.angle)>1.0)target=Math.sign(old.angle)*Math.abs(target);
+    if(!inside)target=clamp(target,-.80,.80);
+  }else if(inside&&old){
+    target=old.angle;
+  }
   const dt=old?clamp(S.t-old.t,0,.08):.08;
-  const angle=old?old.angle+clamp(angDiff(old.angle,target),-dt*14,dt*14):target;
-  let flip=Math.abs(Math.cos(angle))>.30?(Math.cos(angle)<0?-1:1):old?.flip||1;
-  if(wall&&Math.abs(Math.sin(angle))>.68)flip=-Math.sign(Math.sin(angle))*wall.side;
+  // The pitch is bounded to ±90°; all reversals go through the original 3D yaw frames.
+  const angle=old?old.angle+clamp(target-old.angle,-dt*8,dt*8):target;
+  const projection=Math.cos(heading-target);
+  const dir=Math.abs(projection)>.18?(projection<0?-1:1):old?.dir||(Math.cos(h-target)<0?-1:1);
+  const yaw=visualYaw(a,dir,S.t);
   const wallMix=wall?clamp((Math.abs(Math.sin(angle))-.55)/.45,0,1):0;
   const tx=wall?lerp(a.x,wall.x,wallMix):a.x;
   const offset=old?lerp(old.offset||0,tx-a.x,1-Math.exp(-dt*18)):tx-a.x;
-  const p={angle,flip,offset,x:a.x+offset,y:a.y,t:S.t};antTravelPoses.set(a,p);return p;
+  const p={angle,yaw,dir,offset,x:a.x+offset,y:a.y,t:S.t};antTravelPoses.set(a,p);return p;
 }
 function drawAntFast(a,type,sc,leafCol){
   const px=DPR*sc*antDrawScale(a,type),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
@@ -1231,9 +1248,10 @@ function drawAntFast(a,type,sc,leafCol){
   const wall=antWallPose(a,type);
   const travel=antTravelPose(a,type,wall);
   if(travel){
-    const spr=antSprite(type,phase,a.carry,['leaf','petal','fruit','morsel','seed'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
+    const pose=Math.round(travel.yaw/Math.PI*8),frame=pose===0?phase:16+pose*9+phase;
+    const spr=antSprite(type,frame,a.carry,['leaf','petal','fruit','morsel','seed'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
     const k=px/ppu,co=Math.cos(travel.angle)*k,si=Math.sin(travel.angle)*k;
-    ctx.setTransform(co,si,-si*travel.flip,co*travel.flip,DPR*(SW/2+(travel.x-cam.x)*sc),DPR*(SH/2+(travel.y-cam.y)*sc));
+    ctx.setTransform(co,si,-si,co,DPR*(SW/2+(travel.x-cam.x)*sc),DPR*(SH/2+(travel.y-cam.y)*sc));
     ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;
   }
   const {axis,yaw}=antSupport(a),pose=Math.round(yaw/Math.PI*8);
@@ -1634,7 +1652,7 @@ function antHitAt(w,queenOnly=false){
     const type=royal?'queen':a.caste==='sol'?'soldier':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker';
     const size=antDrawScale(a,type),face=Math.cos(a.h||0)<0?-1:1;
     const pose=antTravelPoses.get(a),live=pose&&S.t-pose.t<.16,co=live?Math.cos(pose.angle):0,si=live?Math.sin(pose.angle):0,dx=live?w.x-pose.x:0,dy=live?w.y-pose.y:0;
-    const x=live?dx*co+dy*si:(w.x-a.x)*face,y=live?(-dx*si+dy*co)*pose.flip:w.y-a.y;
+    const x=live?(dx*co+dy*si)*(pose.yaw>Math.PI/2?-1:1):(w.x-a.x)*face,y=live?-dx*si+dy*co:w.y-a.y;
     const d=royal?Math.min(Math.hypot((x+6.4*size)/(5.7*size+pad),(y+1.3*size)/(4*size+pad)),Math.hypot((x-1*size)/(3.2*size+pad),(y+size)/(2.7*size+pad)),Math.hypot((x-4.7*size)/(3.4*size+pad),(y+2*size)/(2.8*size+pad))):Math.hypot(x/(8*size+pad), (y+size)/(4*size+pad));
     if(d<=1&&d<score){best={ant:a,d:Math.hypot(x,y+size),score:d};score=d;}
   };
