@@ -264,7 +264,7 @@ function blobPath(g, i, scale = 1) {
   }
   g.closePath();
 }
-const TERRAIN_BLOCK=256,TERRAIN_GUTTER=2,terrainLODCache=new Map(),terrainDetailCache=new Map();
+const TERRAIN_BLOCK=256,TERRAIN_GUTTER=24,terrainLODCache=new Map(),terrainDetailCache=new Map();
 let surfacePaintCache=null;
 function dropTerrainTile(cache,key){const t=cache.get(key);if(t){cache.delete(key);t.c.width=1;t.c.height=1;}}
 function clearTerrainTiles(){for(const cache of [terrainLODCache,terrainDetailCache])for(const key of cache.keys())dropTerrainTile(cache,key);surfacePaintCache=null;}
@@ -305,7 +305,16 @@ function drawTerrainView(g,x,y,w,h,low){
   for(let ty=Math.floor(y/TERRAIN_BLOCK)*TERRAIN_BLOCK;ty<y+h;ty+=TERRAIN_BLOCK)for(let tx=Math.floor(x/TERRAIN_BLOCK)*TERRAIN_BLOCK;tx<x+w;tx+=TERRAIN_BLOCK){
     const t=terrainTile(tx,ty,low);if(!t)continue;
     const x0=Math.max(x,tx),y0=Math.max(y,ty),x1=Math.min(x+w,tx+t.w),y1=Math.min(y+h,ty+t.h),dw=x1-x0,dh=y1-y0;
-    if(dw>0&&dh>0)drawTerrainSlice(g,t,x0,y0,dw,dh);
+    if(dw>0&&dh>0){
+      // Recorte em pixels físicos: vizinhos compartilham exatamente a mesma borda.
+      const m=g.getTransform(),sx=m.a,sy=m.d;
+      if(sx>0&&sy>0&&m.b===0&&m.c===0){
+        const a=Math.round(x0*sx+m.e),b=Math.round(y0*sy+m.f),c=Math.round(x1*sx+m.e),d=Math.round(y1*sy+m.f);
+        if(c<=a||d<=b)continue;
+        g.save();g.setTransform(1,0,0,1,0,0);g.beginPath();g.rect(a,b,c-a,d-b);g.clip();
+        g.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);g.drawImage(t.c,t.ox,t.oy,t.pw,t.ph);g.restore();
+      }else drawTerrainSlice(g,t,x0,y0,dw,dh);
+    }
   }
 }
 function drawTerrainEdge(g,left,x,w,y,h,low){
