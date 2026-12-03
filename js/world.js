@@ -134,7 +134,7 @@ function repairSurfaceTerrain(protectedCells=new Set()){
   for(let i=0;i<n;i++)if(cy(i)<(world.naturalTop[cx(i)]||SURF)&&world.cell[i]===DUG&&!inside[i]&&!preserve(i))clear(i);
   if(changed){
     for(let x=0;x<GW;x++)recalcTop(x);
-    for(let i=0;i<n;i++)world.walk[i]=computeWalk(i);
+    for(let i=0;i<Math.min(NCELL,n+GW);i++)world.walk[i]=computeWalk(i);
     world.fieldsDirty=world.roomsDirty=world.planDirty=true;
   }
   return changed;
@@ -213,10 +213,11 @@ const terrainHooks = { carve: null, fill: null, mound: null, treasure: null, roo
 function digCell(i) {
   const t = world.cell[i];
   if (t !== SOIL && t !== MOUND) return false;
-  world.cell[i] = DUG; world.plan[i] = 0; world.prog[i] = 0;
+  const x0=cx(i),y0=cy(i),exposed=y0<(world.naturalTop[x0]||SURF)&&!world.room[i]&&y0===world.top[x0]&&world.cell[i-GW]===AIR;
+  world.cell[i] = exposed?AIR:DUG; world.plan[i] = 0; world.prog[i] = 0;
   const x = cx(i); if (cy(i) <= world.top[x]) recalcTop(x);
   refreshWalkAround(i);
-  terrainHooks.carve && terrainHooks.carve(i);
+  if(exposed){if(typeof moundErodeVisual==='function')moundErodeVisual(i);}else terrainHooks.carve && terrainHooks.carve(i);
   if (world.treasure.has(i)) { const id = world.treasure.get(i); world.treasure.delete(i); terrainHooks.treasure && terrainHooks.treasure(id, i); }
   world.fieldsDirty = world.planDirty = true;
   return true;
@@ -230,6 +231,8 @@ function fillCell(i) {
   world.fieldsDirty = world.roomsDirty = true;
   return true;
 }
+// Aterro manual, sobre terra apoiada; a curva limita somente depósitos automáticos.
+function buildSurfaceCell(i){const x=cx(i),y=cy(i);if(world.cell[i]!==AIR||y<MOUND_LIMIT||y>=(world.naturalTop[x]||SURF)||!isSolidT(world.cell[i+GW])||world.block[i]||world.plan[i]||world.room[i])return false;world.cell[i]=MOUND;recalcTop(x);refreshWalkAround(i);terrainHooks.mound&&terrainHooks.mound(i);world.fieldsDirty=world.roomsDirty=true;return true;}
 // deposita uma porção de terra na superfície, perto da coluna x (forma o murundum)
 // Altura máxima do monte em cada coluna: perto do olheiro é mais alto e cai em curva,
 // formando um cone arredondado (sem topo reto).

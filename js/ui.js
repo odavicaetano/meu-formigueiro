@@ -232,7 +232,7 @@ function saveGame() {
       brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0,b.timing||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,p.col||null,p.prepared?1:0,p.fragmented?1:0]),
-      carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
+      carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0,c.restAge||0]),
       eco: ECO.serialize(),
     };
     data.raidState=colony.raid?{...colony.raid}:null;
@@ -311,7 +311,7 @@ function loadGame(str) {
   ECO.loadPlantEcology(data.eco,off);
   repairPlantGrounds();
   piles = (data.piles || []).map(([x,n,k,col,prepared,fragmented])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{}),...(prepared===1?{prepared:true}:{}),...(fragmented===1?{fragmented:true,prepared:true}:{})}));
-  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : kind==='spider'?(max>=10?'#8b7043':'#614638'):'#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
+  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed,restAge]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : kind==='spider'?(max>=10?'#8b7043':'#614638'):'#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, restAge:Math.max(0,Number(restAge)||0), palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
   if(data.raidState&&Number.isFinite(data.raidState.total)&&Number.isFinite(data.raidState.toSpawn)&&Number.isFinite(data.raidState.side)){
@@ -507,7 +507,7 @@ function render(dt) {
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
   for (const p of piles) {const x=p.x*CS+CS/2,y=world.top[p.x]*CS;if(x>V.x0-22&&x<V.x1+22&&y>V.y0-14&&y<V.y1+8)drawFocusedObject(ctx,p,(g,tint)=>drawPile(p,g,tint));}
   for(const seed of colony.sprouts||[])if(seed.x*CS>V.x0-16&&seed.x*CS<V.x1+16&&world.top[seed.x]*CS>V.y0-12&&world.top[seed.x]*CS<V.y1+12&&seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,(g,tint)=>drawPile({x:seed.x,n:1,kind:'semente'},g,tint));
-  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,(g,tint)=>drawCarcass(g,c,t,tint)); }
+  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) {ctx.save();ctx.globalAlpha*=c.fade??1;drawFocusedObject(ctx,c,(g,tint)=>drawCarcass(g,c,t,tint));ctx.restore();} }
   ECO.drawSurface(ctx, V, t);
   // Resíduos e corpos são leves e limitados; o mesmo desenho acompanha o transporte.
   for(const o of trailDebris){
@@ -1792,7 +1792,7 @@ function paintAt(wx, wy, ptype = 'mouse') {
 // Terra natural altera exclusivamente a função pintada, nunca a geometria.
 function clearRoomRole(cells){
   const removed=new Set(cells.filter(i=>world.room[i]!==ROOM_NONE));
-  if(!removed.size)return false;
+  if(!removed.size){let changed=false;for(const i of cells)if(world.plan[i]){world.plan[i]=0;world.prog[i]=0;changed=true;}if(changed){world.planDirty=world.fieldsDirty=true;saveSoon();}return changed;}
   const sources=[...removed].filter(i=>world.cell[i]===DUG);
   const destinations=[[],[],[],[],[]];
   for(let i=0;i<NCELL;i++){
@@ -1801,7 +1801,7 @@ function clearRoomRole(cells){
   }
   const result=relocateRoomContents(sources,destinations);
   // Apenas as células sob o pincel perdem sua função; o resto da câmara fica intacto.
-  for(const i of removed)world.room[i]=ROOM_NONE;
+  for(const i of removed){world.room[i]=ROOM_NONE;if(world.cell[i]!==DUG){world.plan[i]=0;world.prog[i]=0;}}
   world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;
   sfx('paint');saveSoon();
   if(result.fungus)toast('O fungo foi realocado para o jardim disponível.','good',4);
@@ -1844,7 +1844,7 @@ function relocateRoomContents(sources,destinations,pendingOnly=false){
   }
   if(pendingOnly)return result;
   const load=new Map();
-  if(!excludeBrood)for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
+  for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
   for(const b of brood){
     if(b.dead||b.carried||!sourceSet.has(b.ci)||![ROOM_NURSERY,ROOM_ROYAL,ROOM_NONE].includes(world.room[b.ci]))continue;
     let best=-1,score=Infinity;
@@ -1878,20 +1878,9 @@ terrainHooks.rooms=()=>{
 };
 // Planeja destinos antes de modificar o terreno, sem sacrificar habitantes.
 function fillSafely(cells,wx,wy){
-  const fill=new Set(cells.filter(i=>world.cell[i]===DUG)),source=new Set();
-  for(const i of fill){
-    const type=world.room[i];
-    if(!type||source.has(i))continue;
-    const stack=[i];source.add(i);
-    while(stack.length){
-      const j=stack.pop(),x=cx(j);
-      for(const k of [x>0?j-1:-1,x<GW-1?j+1:-1,j-GW,j+GW]){
-        if(k>=0&&k<NCELL&&!source.has(k)&&world.cell[k]===DUG&&world.room[k]===type){source.add(k);stack.push(k);}
-      }
-    }
-  }
+  const fill=new Set(cells.filter(i=>world.cell[i]===DUG)),source=new Set(fill);
   const valid=i=>!fill.has(i)&&world.walk[i]&&world.cell[i]===DUG&&world.water[i]<.4;
-  const other=[[],[],[],[],[]], types=new Set([...source].map(i=>world.room[i]));
+  const other=[[],[],[],[],[]], types=new Set([...source].map(i=>world.room[i]).filter(Boolean));
   const warn=(reason,message)=>{
     const now=performance.now();
     if(S.fillWarningReason!==reason||S.fillWarningAt==null||now-S.fillWarningAt>3500){
@@ -1908,7 +1897,7 @@ function fillSafely(cells,wx,wy){
       [ROOM_NURSERY]:'Faça outro berçário para poder aterrar este.',
       [ROOM_TRASH]:'Faça outra lixeira para poder aterrar esta.'
     };
-    for(const type of types)if(!other[type].length)return warn(type,messages[type]);
+    for(const type of types)if(!other[type].length&&([...source].some(i=>world.room[i]===type&&(type===ROOM_GARDEN&&(world.fungus[i]>0||world.infect[i])||type===ROOM_ROYAL&&queen?.ci===i||type===ROOM_NURSERY&&brood.some(b=>!b.dead&&b.ci===i)))))return warn(type,messages[type]);
   }
   // Transfere o cultivo inteiro da câmara que será desativada, sem duplicar biomassa
   // nem apagar contaminações. Lixeira é exceção: o resíduo permanece enterrado.
@@ -1927,7 +1916,7 @@ function fillSafely(cells,wx,wy){
         if(infection)rec.infection=Math.max(rec.infection,infection);
         fungusPlan.set(j,rec);amount-=part;
       }
-      if(infection&&world.fungus[i]<=0.000001){
+      if(infection&&world.fungus[i]<=0.000001&&dest.length){
         // Mantém contaminação residual mesmo sem biomassa.
         const j=dest[0],rec=fungusPlan.get(j)||{amount:world.fungus[j],infection:world.infect[j]};
         rec.infection=Math.max(rec.infection,infection);fungusPlan.set(j,rec);
@@ -1988,6 +1977,7 @@ function fillSafely(cells,wx,wy){
   for(const [i,rec] of fungusPlan){world.fungus[i]=rec.amount;world.infect[i]=rec.infection;}
   if(types.has(ROOM_GARDEN))for(const i of source)if(world.room[i]===ROOM_GARDEN){world.fungus[i]=0;world.infect[i]=0;}
   let buriedWaste=0,changed=false;
+  for(const i of cells.slice().sort((a,b)=>b-a))if(buildSurfaceCell(i))changed=true;
   for(const i of cells){
     if(world.plan[i]){world.plan[i]=0;world.prog[i]=0;changed=true;}
     if(world.cell[i]===DUG){
@@ -1997,7 +1987,7 @@ function fillSafely(cells,wx,wy){
     else if(world.room[i]){world.room[i]=0;changed=true;}
   }
   if(buriedWaste>0)colony.buriedWaste=(colony.buriedWaste||0)+buriedWaste;
-  if(changed){world.planDirty=world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;sfx('paint');}
+  if(changed){world.planDirty=world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;sfx('paint');saveSoon();}
   return changed;
 }
 
@@ -2435,6 +2425,7 @@ function updateHUD() {
   if (di.dataset.ic !== dayIc) { di.dataset.ic = dayIc; di.innerHTML = statSvg(dayIc); }
   const si = ECO.seasonInfo(), se = $('stSeason'), sic = se.querySelector('i');
   if (sic.dataset.ic !== si.season.id) { sic.dataset.ic = si.season.id; sic.innerHTML = seasonSvg(si.season.id); $('vSeason').textContent = si.season.name; se.className = 'stat season s-' + si.season.id; }
+  hudText('vSeason',si.season.id==='inverno'?si.season.name+' · '+Math.max(1,Math.ceil(si.daysLeft))+'d':si.season.name);
   se.title = `${si.season.name} · ${Math.max(1, Math.ceil(si.daysLeft))} dia(s) para ${si.next.art === 'da' ? 'a' : 'o'} ${si.next.name.toLowerCase()}`;
   hudText('vPop',ants.length);
   const pct=gc?f/gc*100:0;

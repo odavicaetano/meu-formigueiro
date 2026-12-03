@@ -402,7 +402,7 @@ GOALS.push(
   ec('eco_fungus75','Jardim exuberante','Cultivo e alimentação','Preencha 75% de um jardim com pelo menos 8 células',75,gardenCoverage,'%'),
   ec('eco_garden_stable','Colheita constante','Cultivo e alimentação','Mantenha o jardim acima de 50% por 1 dia de jogo consecutivo',DAY,metric('gardenStableBest'),'s','umidade'),
   ec('eco_garden_3','Fazenda subterrânea','Cultivo e alimentação','Tenha 3 jardins conectados à superfície, com ao menos 4 células cada',3,()=>chamberCount(ROOM_GARDEN),'jardins'),
-  ec('eco_perfectdrops','Cada gota conta','Cuidados com a colônia','Capture 10 gotas perfeitamente alinhadas consecutivas',10,metric('perfectDropBest'),'gotas'),
+  ec('eco_perfectdrops','Cada gota conta','Cuidados com a colônia','Transporte 10 gotas de água até o solo seco',10,()=>Math.max(achievementMetric('perfectDropBest'),achievementMetric('manualHydrationDrops')),'gotas'),
   ec('eco_leaf25','Pequenas agricultoras','Coleta e exploração','Entregue 25 cargas de folhas ou pétalas ao jardim',25,metric('leafDelivered'),'cargas','trilha'),
   ec('eco_leaf150','Carreiro em movimento','Coleta e exploração','Entregue 150 cargas de folhas ou pétalas ao jardim',150,metric('leafDelivered'),'cargas'),
   ec('eco_leaf500','Cortadeiras incansáveis','Coleta e exploração','Entregue 500 cargas de folhas ou pétalas ao jardim',500,metric('leafDelivered'),'cargas'),
@@ -507,7 +507,7 @@ FACTS.cuidado_agua={cat:'Arquitetura',t:'Protegendo o ninho da água',d:'Câmara
 GOALS.push(ec('manual_water','Caminho seco','Cuidados com a colônia','Ajude a retirar água acumulada pela primeira vez',1,metric('manualDrainSessions'),'cuidado','cuidado_agua'),ec('manual_water5','Mestre das gotinhas','Cuidados com a colônia','Realize 5 sessões de drenagem',5,metric('manualDrainSessions'),'sessões'));
 
 FACTS.cuidado_purificacao={cat:'Cultivo',t:'Protegendo o fungo simbionte',d:'Na natureza, jardineiras removem material contaminado. No jogo, combinar fragmentos do jardim representa esse cuidado e reduz a infecção existente; não cria alimento nem exige folhas novas.'};
-FACTS.cuidado_hidratacao={cat:'Arquitetura',t:'Umidade dentro do ninho',d:'O solo e o microclima das câmaras influenciam a umidade do jardim. No simulador, capturar gotas representa uma ajuda manual limitada à hidratação subterrânea, mesmo sem exploração externa.'};
+FACTS.cuidado_hidratacao={cat:'Arquitetura',t:'Umidade dentro do ninho',d:'O solo e o microclima das câmaras influenciam a umidade do jardim. No simulador, transportar gotas até o solo seco representa uma ajuda manual limitada à hidratação subterrânea, mesmo sem exploração externa.'};
 GOALS.push(ec('manual_purify','Jardim protegido','Cuidados com a colônia','Conclua um cuidado de purificação',1,metric('manualPurification'),'cuidado','cuidado_purificacao'),ec('manual_hydrate','Umidade equilibrada','Cuidados com a colônia','Ajude a hidratar o solo interno',1,metric('manualHydration'),'cuidado','cuidado_hidratacao'));
 
 FACTS.microclima_ninho={cat:'Arquitetura',t:'O microclima das câmaras',d:'A profundidade reduz a variação térmica do solo. Estudos de cortadeiras descrevem a transferência de crias e fungo para condições favoráveis. No jogo, a temperatura usa um modelo simplificado e a transferência das crias depende de câmaras secas e conectadas; os valores não são medições reais.'};

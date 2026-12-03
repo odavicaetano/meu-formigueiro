@@ -459,7 +459,7 @@ function stepMove(a, dt, mul = 1) {
 // segue um campo de distância; 0 = andando, 1 = chegou, 2 = inalcançável
 function follow(a, dt, field, mul = 1) {
   if(a.wp&&!exteriorEdgeAllowed(a,a.nci))a.wp=false;
-  if(a.wp&&!world.walk[a.nci])a.wp=false;
+  if(a.wp&&(!world.walk[a.nci]||field[a.nci]>field[a.ci]))a.wp=false;
   if (a.wp) { if (!stepMove(a, dt, mul)) return 0; onCellEnter(a); }
   const here = field[a.ci];
   if (here === 0) return 1;
@@ -691,7 +691,7 @@ function onCellEnter(a) {
   if (prev && prev !== a.id && nestTraffic[a.ci]>1 && a.pause <= 0 && Math.random() < .025+(a.brain?.sociability||0)*.06) { a.pause = rr(0.3, 0.7); a.tap = true;if(a.caste!=='army')localSignals(a); }
 }
 function ensureWalkable(a) {
-  if (world.walk[a.ci]) return;
+  if (world.walk[a.ci]) {const actual=cellAt(a.x,a.y);if(!a.wp&&!a.hitchHost&&!a.hopperGrip&&!['climb','cut','down','landing'].includes(a.state)&&isSolidT(world.cell[actual])){a.x=cx(a.ci)*CS+CS/2;a.y=antFloorY(a.ci);a.moving=false;}return;}
   // A terra depositada pode invalidar a célula durante o movimento.
   if(world.cell[a.ci]!==DUG&&a.y<(world.naturalTop[cx(a.ci)]||SURF)*CS+CS){const j=surfCell(cx(a.ci));if(world.walk[j]){a.ci=j;a.x=cx(j)*CS+CS/2;a.y=antFloorY(j);a.wp=false;return;}}
   // empurra para a célula livre mais próxima
@@ -1278,7 +1278,7 @@ function queenAI(a, dt) {
     else if(colony.founding&&Math.random()<dt*.7){const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.water[i]<.25&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);if(opts.length)setWp(a,pick(opts));}
   }else if(colony.founding)wander(a,dt*.5,ROOM_ROYAL);
   if(colony.founding&&(!colony.seeded||world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL||world.water[a.ci]>.25))return;
-  if(colony.layT>0)return;
+  if(colony.layT>0||world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL)return;
   const {cap}=broodCapacity(),food=fungusTotal(),pop=ants.length;
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
   // Uma postura por vez em colônias pequenas e médias. Só colônias realmente grandes
@@ -1549,7 +1549,9 @@ function updateCarcasses(dt) {
   for (const c of carcasses) {
     c.t += dt;
     if (c.state === 'falling') { c.drop = Math.max(0, c.drop - dt * (c.kind === 'borboleta' ? 38 : 60)); if (c.drop <= 0) {c.state = 'rest';markCollectionAttention(c,true);} }
-    if (c.amount <= 0 && c.state !== 'gone') { c.state = 'fading'; c.fade = (c.fade ?? 1) - dt * 0.5; if (c.fade <= 0) c.state = 'gone'; }
+    if(c.state==='rest'){c.restAge=(c.restAge||0)+dt;if(c.restAge>DAY*2&&!(c.claims>0)){c.state='fading';c.fade=1;}}
+    if(c.amount<=0&&c.state!=='gone'&&c.state!=='fading'){c.state='fading';c.fade=1;}
+    if(c.state==='fading'){c.fade=Math.max(0,(c.fade??1)-dt/(c.amount>0?45:3));if(c.fade<=0){c.amount=0;c.state='gone';}}
   }
   carcasses = carcasses.filter(c => c.state !== 'gone');
 }
@@ -1955,16 +1957,17 @@ function nurseAI(a, dt) {
     const dest = !a.task.rescue && validChamber(a.task.dest) ? a.task.dest : null;
     let f = a.task.rescue ? driestRoomField(b) : dest ? dest.field : f3;
     if (f[a.ci] === UNREACH) f = f1;
-    if (f[a.ci] === UNREACH) f = world.fields.out;
+    if (f[a.ci] === UNREACH) {f=world.fields.r1;}
     const r = follow(a, dt, f);
     if (r === 1 || r === 2) {
       if(r===1&&!a.task.rescue&&world.room[a.ci]===ROOM_NURSERY&&!spreadRoomWork(a,dt,ROOM_NURSERY))return;
       if (b&&!b.dead) {
         // espalha a cria pelas células secas da câmara de destino
         const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
-        let spots = home ? home.cells.filter(i => world.water[i] < 0.2) : [];
+        let spots = home&&[ROOM_NURSERY,ROOM_ROYAL].includes(home.type)?home.cells.filter(i=>world.cell[i]===DUG&&world.water[i]<.2):[];
+        if(!spots.length){const fallback=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.2&&sameWalkRegion(a.ci,i));if(fallback.length)spots=fallback;else if(world.cell[b.ci]===DUG)spots=[b.ci];}
         if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
-        const ci = spots.length ? pick(spots) : a.ci;
+        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=spots.length?spots[0]:b.ci;for(const i of spots)if((load.get(i)||0)<(load.get(ci)||0))ci=i;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
         if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
@@ -2092,7 +2095,7 @@ function updateSoldierReserve(){
 }
 function soldierReserveAI(a,dt){
   if(!a.guardReserve)return false;
-  if(!world.walk[a.reserveCell]||world.water[a.reserveCell]>.3||a.hopperGrip||a.playerCall||a.chore||a.carry){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';return false;}
+  if(!world.walk[a.reserveCell]||!sameWalkRegion(a.ci,a.reserveCell)||world.water[a.reserveCell]>.3||a.hopperGrip||a.playerCall||a.chore||a.carry){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';return false;}
   a.alarmT=0;a.moving=false;a.turning=false;a.tap=false;
   if(a.ci===a.reserveCell){a.wp=false;a.reserveHidden=true;a.chew=false;a.headOffset=0;a.lastStepAt=-Infinity;return true;}
   a.reserveHidden=false;const f=travelField(a.reserveCell);
@@ -2102,6 +2105,7 @@ function soldierReserveAI(a,dt){
 function guardAI(a, dt) {
   if (invaders.length || ecoFoes.length) { if (combatMove(a, dt)) return; }
   if(exteriorClosed()){a.exitCol=null;patrolNest(a,dt);return;}
+  if(world.cell[a.ci]===DUG&&['watch','post','patrol'].includes(a.state)){a.state='go';a.wp=false;}
   const fo = world.fields.out;
   if (a.state === 'start' || a.state === 'go') {
     a.state = 'go';
@@ -2169,6 +2173,7 @@ function simulationIntegrity(){
   for(const b of brood){
     if(b.dead)continue;
     const carrier=owners.get(b.claim);
+    if(!b.carried&&world.cell[b.ci]!==DUG){const opts=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.3);if(opts.length){let j=opts[0];for(const i of opts)if(Math.abs(cx(i)-cx(b.ci))+Math.abs(cy(i)-cy(b.ci))<Math.abs(cx(j)-cx(b.ci))+Math.abs(cy(j)-cy(b.ci)))j=i;b.ci=j;b.x=cx(j)*CS+CS/2+(b.ox||0);b.y=antFloorY(j)+(b.oy||0);b.claim=0;b.feedClaim=0;}}
     if(b.carried&&(!carrier||carrier.task?.b!==b||carrier.carry!==b.type)){
       if(carrier?.task?.b===b){carrier.carry=null;carrier.task=null;carrier.wp=false;}
       b.carried=false;b.claim=0;integrityCount('integrityClaims');

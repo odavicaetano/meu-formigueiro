@@ -161,7 +161,7 @@ const COLONY_CARE=(()=>{
     }
     if(a.kind==='dry'||a.kind==='hydrate'){
       const live=humidityAction();if(!live||live.kind!==a.kind)return false;
-      if(a.kind==='hydrate'){const plan=!exteriorClosed()&&!ECO.winterActive()?waterCarrierPlan(live.i):null;if(plan){const x=cx(plan.source)*CS+CS/2,y=antFloorY(plan.source);return startCare('hydrate',{...live,plan},plan.workers.map((ant,k)=>({i:plan.targets[k],x,y,ant})));}const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;return startCare('hydrate',{...live,internal:true,plan:{workers:[]}},Array.from({length:5},()=>({i,x,y})));}
+      if(a.kind==='hydrate'){const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;return startCare('hydrate',{...live,internal:true},Array.from({length:5},()=>({i,x,y})));}
       const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;
       const targets=Array.from({length:5},(_,k)=>{const h=k*TAU/5-Math.PI/2;return {i,x:x+Math.cos(h)*9,y:y+Math.sin(h)*9};});
       return startCare(a.kind,live,targets);
@@ -273,7 +273,7 @@ const COLONY_CARE=(()=>{
     if(kind==='groom')cleaning.groom={spots:[[-.48,-.12],[-.34,.06],[-.10,-.12],[.06,.08],[.33,-.09],[.45,.04]].map(([x,y])=>({x,y,done:false}))};
     if(kind==='water')cleaning.wash=makeWash(targets);
     if(['garden','brood'].includes(kind))cleaning.soil=makeCareSoil(cleaning);
-    if(kind==='hydrate'){cleaning.transport={plan:action.plan,drops:[],splashes:[],beads:[],x:0,targetX:0,yaw:Math.PI/2,gait:0,walking:false,nextAt:performance.now()+650,lastAt:performance.now(),serial:0,feedback:'',combo:0,misses:0,seed:Math.random()*10000,started:false};}
+    if(kind==='hydrate'){cleaning.soil=makeCareSoil(cleaning);cleaning.transport={source:{x:-.48,y:.38},spots:[{x:.38,y:-.46},{x:-.13,y:-.54},{x:.57,y:.03},{x:.30,y:.50},{x:-.13,y:.10}],x:-.48,y:.38,tx:-.48,ty:.38,yaw:0,gait:0,walking:false,loaded:true,lastAt:performance.now(),feedback:'Leve a água até a terra rachada.'};}
     if(kind==='garden'){const size=ECO.winterActive()?4:3,palette=matchPalette(action,size);cleaning.match={size,path:[],colors:matchBoard(palette.length,size),palette,cursor:null,entryAt:performance.now(),burst:[],roundPending:false};}
     if(kind==='brood'){const type=action.type;cleaning.nursery={type,grime:type==='larva'?[]:makeNurseryGrime(type),food:[{x:-.55,y:.49},{x:-.13,y:.68},{x:.46,y:.58}],target:{x:.30,y:.18,r:.16},grab:null};}
     if(kind==='clean')targets.forEach((p,i)=>{p.smellSeed=Math.random()*1000+i;p.artScale=rr(.105,.145);});
@@ -295,7 +295,7 @@ const COLONY_CARE=(()=>{
   function updateCleanProgress(){
     const q=cleaning;if(!q)return;const n=q.removed,total=q.targets.length,names=careNames[q.kind];
     const finished=q.finishAt&&(q.applied||q.kind==='clean'||q.kind==='water');
-    $('cleanCareText').textContent=q.newborn?'Uma nova formiga nasceu!':finished?(q.lens?.stem?'Material solto!':q.lens?.fruit?'Fruto recortado!':q.lens?.seed?'Semente recortada!':q.lens?.petal?'Pétala recortada!':(q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':names[2])):q.finishAt?'Cuidado indisponível':q.lens?(q.lens.stem?'Deslize sobre o tracejado na base.':Math.round(leafCutProgress(q.lens)*100)+'% · Recorte livremente até preencher a barra.'):q.kind==='garden'?(q.match.size===4?'Inverno · ':'')+n+' '+(n===1?'combinação':'combinações')+' · Ligue 2 ou mais iguais.':q.kind==='groom'?n+' de '+total+' · Deslize sobre as sujeiras.':q.kind==='cut'?'Ajude a remover a folha.':q.wash?Math.floor(100*q.wash.removed/q.wash.total)+'% · Passe o dedo para retirar a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?n+' de '+total+' · '+(q.transport.feedback||'Deslize a formiga para pegar as gotas.'):q.nursery?(q.nursery.type==='larva'?n+' de 3 · Aproxime o alimento da cabeça.':n+' de '+q.nursery.grime.length+' · Passe o dedo sobre os resíduos.'):n+' de '+total+' '+names[1]+(q.kind==='clean'?' · Deslize para limpar.':'');
+    $('cleanCareText').textContent=q.newborn?'Uma nova formiga nasceu!':finished?(q.lens?.stem?'Material solto!':q.lens?.fruit?'Fruto recortado!':q.lens?.seed?'Semente recortada!':q.lens?.petal?'Pétala recortada!':(q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':names[2])):q.finishAt?'Cuidado indisponível':q.lens?(q.lens.stem?'Deslize sobre o tracejado na base.':Math.round(leafCutProgress(q.lens)*100)+'% · Recorte livremente até preencher a barra.'):q.kind==='garden'?(q.match.size===4?'Inverno · ':'')+n+' '+(n===1?'combinação':'combinações')+' · Ligue 2 ou mais iguais.':q.kind==='groom'?n+' de '+total+' · Deslize sobre as sujeiras.':q.kind==='cut'?'Ajude a remover a folha.':q.wash?Math.floor(100*q.wash.removed/q.wash.total)+'% · Passe o dedo para retirar a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?n+' de '+total+' · '+(q.transport.feedback||'Leve a água até a terra rachada.'):q.nursery?(q.nursery.type==='larva'?n+' de 3 · Aproxime o alimento da cabeça.':n+' de '+q.nursery.grime.length+' · Passe o dedo sobre os resíduos.'):n+' de '+total+' '+names[1]+(q.kind==='clean'?' · Deslize para limpar.':'');
     $('cleanCareProgress').style.width=(finished?100:q.lens?100*leafCutProgress(q.lens):q.wash?100*q.wash.removed/q.wash.total:q.match?Math.min(95,100*(1-q.match.colors.filter((c,i)=>c>=0&&!(q.match.roundPending&&q.match.path.includes(i))).length/(q.match.size**2))):100*n/(q.nursery?(q.nursery.type==='larva'?3:q.nursery.grime.length):total))+'%';
     if(q.applied&&q.finishAt&&!q.celebrated){q.celebrated=true;q.celebrateAt=performance.now();carePlus(q,0,0,15);panel.classList.add('care-celebrate');if(q.match)q.rewardAt=q.celebrateAt+540;else{audioInit();sfx('careReward');q.rewardPlayed=true;}}
   }
@@ -686,89 +686,28 @@ const COLONY_CARE=(()=>{
     for(const p of larva?[]:n.grime)if(p.done){const u=clamp((now-p.doneAt)/420,0,1),v=p.delivered||p;if(u<1){g.globalAlpha=1-u;g.strokeStyle='#c2d9a5';g.lineWidth=.012;g.beginPath();g.arc(v.x,v.y,.06+u*.13,0,TAU);g.stroke();g.globalAlpha=1;}}
     g.restore();
   }
-  const HYDRATE_Y=.43,HYDRATE_SIZE=.033,HYDRATE_EDGE=.65;
   function hydrationTap(q,e,type){
-    const t=q.transport,{center,radius}=careCircle(q),w=toWorld(e.clientX,e.clientY),p=toScreen(w.x,w.y),v={x:(p.x-center.x)/radius,y:(p.y-center.y)/radius};
-    const inside=Math.hypot(v.x,v.y)<=1.02;
-    if(type==='down'){
-      if(e.button>0||q.pointer!==null||!q.ready||q.finishAt)return true;
-      e.preventDefault();q.pointer=e.pointerId;t.pointerInside=inside;t.tapX=e.clientX;t.tapY=e.clientY;t.dragged=false;
-      try{canvas.setPointerCapture(e.pointerId);}catch{}
-      if(inside){t.targetX=clamp(v.x,-HYDRATE_EDGE,HYDRATE_EDGE);t.started=true;}return true;
-    }
+    const t=q.transport,{center,radius}=careCircle(q),w=toWorld(e.clientX,e.clientY),p=toScreen(w.x,w.y);
+    const x=(p.x-center.x)/radius,y=(p.y-center.y)/radius,inside=Math.hypot(x,y)<1;
+    const target=()=>{const m=Math.max(1,Math.hypot(x,y)/.72);t.tx=x/m;t.ty=y/m;};
+    if(type==='down'){if(e.button>0||q.pointer!==null||!q.ready||q.finishAt)return true;q.pointer=e.pointerId;t.outside=!inside;try{canvas.setPointerCapture(e.pointerId);}catch{}if(inside){e.preventDefault();target();}return true;}
     if(q.pointer!==e.pointerId)return true;
-    if(type==='move'){
-      if(Math.hypot(e.clientX-t.tapX,e.clientY-t.tapY)>12)t.dragged=true;
-      if(t.pointerInside)t.targetX=clamp(v.x,-HYDRATE_EDGE,HYDRATE_EDGE);return true;
-    }
-    if(type==='up'||type==='cancel'){
-      q.pointer=null;
-      if(type==='up'&&!t.pointerInside&&!inside&&!t.dragged){stopClean(false);return true;}
-      if(type==='up'&&t.pointerInside)t.targetX=clamp(v.x,-HYDRATE_EDGE,HYDRATE_EDGE);
-    }return true;
-  }
-  function hydrationCatchPoint(t){
-    // Match the projected mandibles of the original anatomical model.
-    return {x:t.x+6.5*HYDRATE_SIZE*Math.cos(t.yaw),y:HYDRATE_Y+(-1.1+6.5*Math.sin(t.yaw)*.17)*HYDRATE_SIZE-.065};
-  }
-  function spawnHydrationDrop(q,now,reduced){
-    const t=q.transport,n=t.serial++,level=Math.min(4,q.removed),rnd=k=>hash1(t.seed+n*79+k*31);
-    const big=n>0&&rnd(3)<.20&&q.targets.length-q.removed>1;
-    const x=(rnd(1)-.5)*1.20,y=-.57+(.06*rnd(2)),r=big?.088:.065+rnd(4)*.009;
-    const speed=(reduced?.42:.60+level*.055+rnd(5)*.22)*Math.max(.72,1-(t.misses||0)*.075);
-    t.drops.push({x,y,r,big,speed,seed:rnd(6)*TAU});
-    t.nextAt=now+(reduced?1600:Math.max(620,1250-level*100+rnd(7)*460+(t.misses||0)*140));
-  }
-  function hydrationMiss(q,d,now){
-    const t=q.transport;t.combo=0;t.misses=Math.min(4,(t.misses||0)+1);
-    t.splashes.push({x:d.x,y:.52,r:d.r,at:now});if(colony.stats)colony.stats.perfectDropStreak=0;
-    t.feedback='Gota perdida! Pegue a próxima.';saveSoon();updateCleanProgress();
-  }
-  function hydrationCatch(q,d,now,perfect){
-    const t=q.transport;let n=0,limit=d.big?2:1;
-    for(let k=0;k<limit&&q.removed<q.targets.length;k++){
-      const item=q.targets[q.removed];
-      if(q.action.internal){if(!cell(item.i)){stopClean(false);return false;}const before=colony.moist;colony.moist=Math.min(48,colony.moist+3);if(colony.moist>before){if(!q.applied){recordEcoAchievement('manualCare');recordEcoAchievement('manualHydration');unlockFact('cuidado_hidratacao',false);}recordEcoAchievement('manualHydrationDrops');}}else if(!dispatchWaterCarrier(item.ant,t.plan.source,item.i,1)){toast('Esta operária não está mais disponível.','',3);stopClean(false);return false;}
-      item.done=true;q.removed++;n++;q.applied=true;
-    }
-    if(!n)return false;
-    t.combo++;t.misses=0;t.beads.push({at:now,r:d.big?.078:.052});
-    if(!colony.stats)ECO.ensureStats();
-    if(perfect){colony.stats.perfectDropStreak=(Number(colony.stats.perfectDropStreak)||0)+1;colony.stats.perfectDropBest=Math.max(Number(colony.stats.perfectDropBest)||0,colony.stats.perfectDropStreak);}
-    else colony.stats.perfectDropStreak=0;
-    t.feedback=(d.big&&n===2?'Gota dupla!':perfect?'Captura perfeita!':'Gota recolhida!')+(t.combo>1?' · Combo '+t.combo+'×':'');
-    const mouth=hydrationCatchPoint(t);carePlus(q,mouth.x,mouth.y,perfect||d.big?7:3);audioInit();sfx(t.combo>1?'careCombo':'careWater');saveSoon();
-    if(q.removed===q.targets.length){q.finishAt=now+850;t.drops.length=0;}
-    updateCleanProgress();return true;
+    if(type==='move'&&!t.outside)target();
+    if(type==='up'||type==='cancel'){q.pointer=null;if(type==='up'&&t.outside&&!inside){stopClean(false);return true;}if(type==='up'&&!t.outside)target();}
+    return true;
   }
   function advanceHydration(q,now){
-    const t=q.transport,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const dt=clamp((now-t.lastAt)/1000,0,.05);t.lastAt=now;
-    if(!q.ready)return;
-    // Start only after the player first touches, so no loss while reading the instruction.
-    if(!t.started)return;
-    const dx=t.targetX-t.x,step=clamp(dx,-dt*2.8,dt*2.8);
-    t.x=clamp(t.x+(reduced?dx:step),-HYDRATE_EDGE,HYDRATE_EDGE);
-    t.walking=Math.abs(step)>.002;t.gait+=Math.abs(step)*42;
-    const face=Math.abs(dx)>.055?(dx<0?Math.PI:0):Math.PI/2;
-    t.yaw+=clamp(face-t.yaw,-dt*11,dt*11);
-    const mouth=hydrationCatchPoint(t),oldX=t.prevMouthX??mouth.x;t.prevMouthX=mouth.x;
-    if(now>=t.nextAt&&t.drops.length<3)spawnHydrationDrop(q,now,reduced);
-    for(let k=t.drops.length-1;k>=0;k--){
-      const d=t.drops[k],before=d.y;d.y+=d.speed*dt;
-      // Swept vertical catch, with extra tolerance for touchscreens.
-      if(before<=mouth.y+.09&&d.y>=mouth.y-.07){
-        const nearest=clamp(d.x,Math.min(oldX,mouth.x),Math.max(oldX,mouth.x));
-        const distance=Math.abs(d.x-nearest);
-        if(distance<=.15+d.r*.48+(reduced?.04:0)){
-          t.drops.splice(k,1);
-          if(!hydrationCatch(q,d,now,distance<=.09)||q.finishAt)return;
-          continue;
-        }
-      }
-      if(d.y+d.r*.65>=.52){t.drops.splice(k,1);hydrationMiss(q,d,now);}
-    }
-    t.splashes=t.splashes.filter(p=>now-p.at<430);t.beads=t.beads.filter(p=>now-p.at<420);
+    const t=q.transport,dt=clamp((now-t.lastAt)/1000,0,.05);t.lastAt=now;if(!q.ready)return;
+    const dx=t.tx-t.x,dy=t.ty-t.y,d=Math.hypot(dx,dy),step=Math.min(d,dt*1.55);
+    t.walking=step>.001;if(t.walking){t.x+=dx/d*step;t.y+=dy/d*step;t.yaw=Math.atan2(dy,dx);t.gait+=step*44;}
+    if(!t.loaded&&Math.hypot(t.x-t.source.x,t.y-t.source.y)<.17){t.loaded=true;t.feedback='Leve a água até outra região seca.';audioInit();sfx('careWater');updateCleanProgress();}
+    if(!t.loaded)return;
+    const p=t.spots.find(p=>!p.done&&Math.hypot(t.x-p.x,t.y-p.y)<.17);if(!p)return;
+    const item=q.targets[q.removed];if(!cell(item.i)){stopClean(false);return;}
+    const before=colony.moist;colony.moist=Math.min(48,before+3);
+    if(colony.moist>before){if(!q.applied){recordEcoAchievement('manualCare');recordEcoAchievement('manualHydration');unlockFact('cuidado_hidratacao',false);}recordEcoAchievement('manualHydrationDrops');q.applied=true;}
+    p.done=true;p.wetAt=now;t.loaded=false;q.removed++;carePlus(q,p.x,p.y,5);audioInit();sfx('careWater');saveSoon();
+    t.feedback=q.removed===q.targets.length?'Solo hidratado!':'Volte à reserva de água.';if(q.removed===q.targets.length)q.finishAt=now+850;updateCleanProgress();
   }
   function drawHydrationBead(g,x,y,r,squash=1){
     g.save();g.translate(x,y);g.scale(1/squash,squash);
@@ -795,25 +734,15 @@ const COLONY_CARE=(()=>{
     g.drawImage(hydrationEarth,center.x-radius,center.y-radius,radius*2,radius*2);
   }
   function drawTransport(q,center,radius){
-    const t=q.transport,g=ctx,now=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    g.save();g.setTransform(DPR,0,0,DPR,0,0);hydrationBackdrop(g,center,radius);g.translate(center.x,center.y);g.scale(radius,radius);
-    // One catcher, with real anatomical yaw; the floor is always at the same height.
-    const mouth=hydrationCatchPoint(t),bead=t.beads[t.beads.length-1],holding=bead&&now-bead.at<420;
-    g.save();g.translate(t.x,HYDRATE_Y);g.scale(HYDRATE_SIZE,HYDRATE_SIZE);antModel(g,'worker',t.yaw,t.gait,t.walking&&!q.finishAt,null,now/1000,{headOffset:holding?-.12:0,tap:!!holding,chew:!!holding});g.restore();
-    if(!t.started){
-      g.save();g.fillStyle='#f3dfbc';g.font='600 .085px system-ui,sans-serif';g.textAlign='center';g.fillText('Toque para começar',0,-.14);g.font='.058px system-ui,sans-serif';g.fillText('Deslize para os lados',0,-.025);g.restore();
-      drawWaterDroplet(g,0,-.48,.085,1);
+    const t=q.transport,g=ctx,now=performance.now();
+    g.save();g.setTransform(DPR,0,0,DPR,0,0);drawCareSoil(q,g,center,radius);g.translate(center.x,center.y);g.scale(radius,radius);
+    for(let k=0;k<t.spots.length;k++){const p=t.spots[k],wet=p.done?clamp((now-p.wetAt)/500,0,1):0;
+      g.save();g.translate(p.x,p.y);const shade=g.createRadialGradient(0,0,.015,0,0,.22);shade.addColorStop(0,p.done?'rgba(43,29,20,'+(.76*wet)+')':'rgba(219,164,104,.56)');shade.addColorStop(1,'rgba(108,76,47,0)');g.fillStyle=shade;g.beginPath();g.arc(0,0,.22,0,TAU);g.fill();
+      if(!p.done||wet<1){g.globalAlpha=1-wet;g.strokeStyle='#61402c';g.lineWidth=.013;g.lineCap='round';for(let j=0;j<5;j++){const a=j*TAU/5+k*.6;g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*.08,Math.sin(a)*.08);g.lineTo(Math.cos(a+.25)*.15,Math.sin(a+.25)*.15);g.stroke();}}g.restore();
     }
-    for(const d of t.drops){
-      const sway=reduced?0:Math.sin(now*.012+d.seed)*.035;
-      drawWaterDroplet(g,d.x,d.y,d.r,1+sway);
-      if(d.big){g.save();g.fillStyle='rgba(255,245,205,.95)';g.font='600 .062px system-ui,sans-serif';g.textAlign='center';g.fillText('×2',d.x,d.y+.15);g.restore();}
-    }
-    for(const b of t.beads){const u=clamp((now-b.at)/420,0,1);if(u>=1)continue;g.save();g.globalAlpha=1-u*u;drawHydrationBead(g,mouth.x,mouth.y+.055,b.r*(1-u*.78),reduced?1:1-.18*Math.sin(u*Math.PI));g.restore();}
-    for(const p of t.splashes){const u=clamp((now-p.at)/430,0,1);if(u>=1)continue;g.save();g.globalAlpha=(1-u)*.8;
-      g.strokeStyle='rgba(163,214,225,.7)';g.lineWidth=.012;ellipse(g,p.x,p.y,p.r*(.6+u*1.6),p.r*.23);g.stroke();
-      if(!reduced)for(let k=0;k<4;k++){const dx=(k-1.5)*u*.12,dy=-Math.sin(u*Math.PI)*(.04+k*.019);drawHydrationBead(g,p.x+dx,p.y+dy,.018*(1-u*.7));}g.restore();}
-    if(t.combo>=2&&!q.finishAt){g.save();g.fillStyle='#ffe9ae';g.font='600 .072px system-ui,sans-serif';g.textAlign='center';g.fillText('Combo '+t.combo+'×',0,-.80);g.restore();}
+    const source=t.source;g.save();g.translate(source.x,source.y);g.fillStyle='rgba(87,156,182,.30)';ellipse(g,0,0,.17,.105);g.fill();for(let k=0;k<4;k++)drawHydrationBead(g,Math.cos(k*1.9)*.08,Math.sin(k*1.9)*.046,.045, .72);g.restore();
+    g.save();g.translate(t.x,t.y);g.scale(.033,.033);antModel(g,'worker',t.yaw,t.gait,t.walking&&!q.finishAt,null,now/1000,{});g.restore();
+    if(t.loaded)drawHydrationBead(g,t.x+Math.cos(t.yaw)*.23,t.y+Math.sin(t.yaw)*.23,.052,1);
     g.restore();
   }
   function careCircle(q){
