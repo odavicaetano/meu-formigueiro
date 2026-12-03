@@ -235,6 +235,22 @@ function localSignals(a){
   if(risk>0||a.fearT>0){b.danger=i;b.dangerUntil=now+90;}
   else if(b.dangerUntil<=now)b.danger=-1;
 }
+// Escalona apenas escolhas caras, nunca deslocamento, metabolismo ou combate.
+// Fases determinísticas por identidade evitam uma fila sincronizada depois de carregar o save.
+function decisionReady(a,kind,period){
+  const urgent=colony.founding||a.caste==='queen'||a.caste==='sol'||a.carry||a.alarmT>0||a.fearT>0||a.playerCall||a.chore||colony.alarm>0||colony.starveT>0||(kind==='nurse'&&world.wet)||(kind==='forage'&&priorityFood&&colony.time<priorityFoodUntil);
+  if(urgent||ants.length<100){a.decisionKind=null;return true;}
+  const now=colony.time;
+  if(a.decisionKind!==kind||a.decisionJob!==a.job||!Number.isFinite(a.decisionAt)){
+    // Uma janela de até 300 ms de tempo simulado; não acumula atrasos.
+    const slots=Math.max(1,Math.round(period/.025)),phase=((Math.imul(a.id,37)>>>0)%slots);
+    a.decisionKind=kind;a.decisionJob=a.job;
+    a.decisionAt=now+phase*.025;
+  }
+  if(now+1e-7<a.decisionAt)return false;
+  a.decisionKind=null;
+  return true;
+}
 function thinkAnt(a){
   const b=brainOf(a),now=colony.time;if(now<b.next)return;
   const dt=clamp(now-b.last,0,6);b.last=now;b.next=now+rr(1.2,2.8);
@@ -597,6 +613,7 @@ function patrolNest(a,dt){
   if(a.patrolPauseUntil>colony.time){a.moving=false;return;}
   let dest=a.patrolCell;
   if(dest==null||world.cell[dest]!==DUG||!world.walk[dest]||world.water[dest]>=.25||!sameWalkRegion(a.ci,dest)||a.patrolUntil<=colony.time){
+    if(!decisionReady(a,'patrol',.30)){wander(a,dt);return;}
     const options=patrolTargets(a);
     if(!options.length){wander(a,dt);return;}
     const load=populationIndex().patrolLoad;
@@ -1239,12 +1256,12 @@ function forageAI(a, dt) {
   if (st === 'start' || st === 'out') {
     if (a.carry) { a.state = 'home'; return; }
     const r = reachExit(a,dt);
-    if (r === 1) { a.exitCol=null;if (!chooseForage(a)) { startScoutWalk(a); } }
+    if (r === 1) { a.exitCol=null;if(!decisionReady(a,'forage',.25)){a.state='out';a.tap=true;return;}if (!chooseForage(a)) { startScoutWalk(a); } }
     else if (r === 2) wander(a, dt);
     else a.state = 'out';
   } else if (st === 'loiter') {
     a.t -= dt; wander(a, dt);
-    if (a.t <= 0) { if (!chooseForage(a)) startScoutWalk(a); }
+    if (a.t <= 0&&decisionReady(a,'forage',.25)) { if (!chooseForage(a)) startScoutWalk(a); }
   } else if(st==='explore'){
     const h=a.investigateTarget;
     const finish=()=>{a.investigateTarget=null;a.investigateUntil=0;a.investigateLookUntil=0;a.state='out';a.wp=false;};
@@ -1515,6 +1532,7 @@ function digAI(a, dt, isQueen) {
     const r = follow(a, dt, world.fields.dig);
     a.state = 'go';
     if (r === 1) {
+      if(!decisionReady(a,'dig',.20)){a.tap=true;return;}
       const t = findDigTarget(a.ci);
       if (t >= 0) { a.target = t; a.state = 'dig'; } else { a.pause = 0.3; }
     } else if (r === 2) { a.noDig = (a.noDig || 0) + dt; if (!isQueen && a.noDig > 3) { a.noDig = 0; a.job = 'idle'; a.state = 'start'; } else wander(a, dt); }
@@ -1661,6 +1679,7 @@ function nurseAI(a, dt) {
   const hasN = world.stats.nurseryCells.length > 0;
   const st = a.state;
   if (st === 'start' || st === 'decide') {
+    if(!decisionReady(a,'nurse',.20)){a.tap=true;return;}
     a.task = null;
     // 1) alimentar larvas com fome
     const starving = broodCandidate(a,'starving');
@@ -1741,7 +1760,12 @@ function chambersOf(type, a) {
 }
 function broodLoad(c) { return (populationIndex().crias.get(c.id)||0)/Math.max(1,c.cells.length); }
 function junkLoad(c) { let n = 0; for (const i of c.cells) n += world.junk[i]; return n / Math.max(1, c.cells.length * 4); }
-function gardenLoad(c) { let n = 0; for (const i of c.cells) n += world.fungus[i]; return n / Math.max(1, c.cells.length); }
+let gardenLoadCacheTime=-1,gardenLoadCacheVer=-1,gardenLoadCache=new WeakMap();
+function gardenLoad(c) {
+  if(gardenLoadCacheTime!==colony.time||gardenLoadCacheVer!==world.fieldsVer){gardenLoadCacheTime=colony.time;gardenLoadCacheVer=world.fieldsVer;gardenLoadCache=new WeakMap();}
+  if(gardenLoadCache.has(c))return gardenLoadCache.get(c);
+  let n=0;for(const i of c.cells)n+=world.fungus[i];const load=n/Math.max(1,c.cells.length);gardenLoadCache.set(c,load);return load;
+}
 function bestChamber(type, a, load, jitter = 0.15) {
   let best = null, bv = Infinity;
   for (const c of chambersOf(type, a)) {
@@ -2112,7 +2136,7 @@ function fungusTotal() {
   if(fungusSnapshot&&fungusSnapshot.time===colony.time&&fungusSnapshot.ver===world.fieldsVer)return fungusSnapshot.total;
   let s=0;for(const i of world.stats.gardenCells)s+=world.fungus[i];fungusSnapshot={time:colony.time,ver:world.fieldsVer,total:s};return s;
 }
-function fungusDelta(d){if(fungusSnapshot&&fungusSnapshot.time===colony.time&&fungusSnapshot.ver===world.fieldsVer)fungusSnapshot.total=Math.max(0,fungusSnapshot.total+d);}
+function fungusDelta(d){gardenLoadCache=new WeakMap();if(fungusSnapshot&&fungusSnapshot.time===colony.time&&fungusSnapshot.ver===world.fieldsVer)fungusSnapshot.total=Math.max(0,fungusSnapshot.total+d);}
 let gardenIndex=null;
 function gardenFreeCells(){
   if(gardenIndex&&gardenIndex.time===colony.time&&gardenIndex.ver===world.fieldsVer)return gardenIndex;
