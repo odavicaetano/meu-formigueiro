@@ -784,7 +784,7 @@ function plantSwayDX(p,y){
 }
 function plantSignature(p){
   let s=(p.grow*60|0)*7+((p.wetT||0)>0?3:0)+((p.bloomT||0)>0?5:0)+(ECO_VIS.tintKey|0)*11+(ECO_VIS.bloom>.3?13:0)+(ECO_VIS.winter>.6?29:0)+(ECO_VIS.autumn>.45?37:0)+(p.flowers?.length||0)*17+p.leaves.length*19;
-  for(const L of p.leaves)s=(s*31+(L.hp*8|0)+(L.petal?1:0))|0;
+  for(const L of p.leaves)s=(s*31+(L.hp*8|0)+(L.petal?1:0)+(ECO.leafOccupancy(p,L)?4:0))|0;
   return s;
 }
 function drawPlantFast(g,p,t,wind,sc){
@@ -1111,12 +1111,12 @@ function drawRoomStuff(t,V) {
     ctx.save();ctx.globalAlpha=1;ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
     if(kind==='leaf'||kind==='petal'){
-      if(entryKind==='leaf'&&ref?.[10]){
+      if(entryKind==='leaf'&&ref?.[10]&&amount>.81){
         // Fragmentos visuais do mesmo lote; não criam novas unidades de alimento.
         for(let k=0;k<3;k++){ctx.save();ctx.translate(-4.4+k*3.6,(k===1?-1.8:.8));ctx.rotate((k-1)*.35);ctx.scale(.66,.66);drawCutLeafPiece(ctx,col,k);ctx.restore();}
         ctx.restore();return;
       }
-      ctx.translate(-5.25,0);drawLeafFragment(ctx,col);
+      if(amount<=.81){ctx.translate(-2.5,0);drawCutLeafPiece(ctx,col,Math.floor(seed*3));}else{ctx.translate(-5.25,0);drawLeafFragment(ctx,col);}
       if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+Math.floor(seed*1e8))-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
     }else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
@@ -1308,7 +1308,7 @@ function endPointer(e) {
         if(occupied||!ECO.observeAt(w,0,false)){resetHandTaps();openLeafInspect(leaf.plant,leaf.leaf);return;}
       }
       const creature=ECO.observeAt(w,0,false);
-      if(creature&&['egg','larva','pupa'].includes(creature.stage)||creature?.kind==='ladybug'){resetHandTaps();openNestInspect({kind:'eco',ref:creature});return;}
+      if(creature&&(['egg','larva','pupa'].includes(creature.stage)||creature.kind==='ladybug'||creature.kind==='borboleta'&&creature.state==='rest')){resetHandTaps();openNestInspect({kind:'eco',ref:creature});return;}
       const plant=ECO.plantAt(w,clamp((e.pointerType==='touch'?11:7)/Math.max(.2,scale()),3,10),true);
       // Ameaças diretamente sob o toque mantêm prioridade, não as de longe.
       if(plant&&!hostileAt(w,e.pointerType)&&!ECO.observeAt(w,2)?.kind?.match(/^(spider|grilo|gafanhoto|worm|pit|swarm|branch)$/)){
