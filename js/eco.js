@@ -1078,10 +1078,22 @@ const ECO = (() => {
     }
     return best;
   }
-  function cuttableLeaf(p,L){return !!p&&plants.includes(p)&&!p.departing&&p.kind!=='capim'&&p.grow>.2&&ECO_VIS.winter<.56&&p.leaves.includes(L)&&L.hp>.05;}
+  function leafOccupancy(p,L){
+    const i=p?.leaves.indexOf(L)??-1;if(i<0)return null;
+    const brood=butterflyBrood.find(e=>!e.gone&&e.p===p&&e.i===i);
+    if(brood)return {kind:'brood',ref:brood};
+    const butterfly=butterflies.find(b=>!b.gone&&b.state==='rest'&&b.target?.p===p&&b.target.i===i);
+    if(butterfly)return {kind:'butterfly',ref:butterfly};
+    const lady=ladybugs.find(l=>!l.gone&&l.state!=='leave'&&l.p===p&&l.li===i);
+    if(lady)return {kind:'ladybug',ref:lady};
+    if((p.aphids?.[i]||0)>0)return {kind:'aphids',count:p.aphids[i]};
+    return null;
+  }
+  function visibleLeaf(p,L){return !!p&&plants.includes(p)&&!p.departing&&p.kind!=='capim'&&p.grow>.2&&L.hp>.05&&(ECO_VIS.winter<.56||!!leafOccupancy(p,L));}
+  function cuttableLeaf(p,L){return visibleLeaf(p,L)&&p.leaves.includes(L)&&!leafOccupancy(p,L);}
   function nearestCutLeaf(p,w){
     if(!p)return null;const b=plantBase(p);let best=null,bd=Infinity;
-    for(const L of p.leaves){if(!cuttableLeaf(p,L))continue;const x=b.x+(L.x+Math.cos(L.a)*L.len*.45)*p.grow,y=b.y+(L.y+Math.sin(L.a)*L.len*.45)*p.grow,d=Math.hypot(w.x-x,w.y-y);if(d<bd){bd=d;best=L;}}return best;
+    for(const L of p.leaves){if(!visibleLeaf(p,L))continue;const x=b.x+(L.x+Math.cos(L.a)*L.len*.45)*p.grow,y=b.y+(L.y+Math.sin(L.a)*L.len*.45)*p.grow,d=Math.hypot(w.x-x,w.y-y);if(d<bd){bd=d;best=L;}}return best;
   }
   function leafAt(w,r=3){
     let hit=null,bd=r;
@@ -1090,7 +1102,7 @@ const ECO = (() => {
       const base=plantBase(p),grow=p.grow,sw=Math.sin(S.t*1.3+(p.sway||0))*(1.5+(S.plantWind||0)*4);
       if(Math.abs(w.x-base.x)>120*grow+r||w.y>base.y+r||w.y<base.y-220*grow-r)continue;
       for(const L of p.leaves){
-        if(!cuttableLeaf(p,L))continue;
+        if(!visibleLeaf(p,L))continue;
         const x=base.x+(L.x-sw*L.y/80)*grow,y=base.y+L.y*grow,angle=L.a+Math.sin(S.t*2+L.x)*.05*(1+(S.plantWind||0)*3),sc=(.45+.55*L.hp)*grow;
         const dx=w.x-x,dy=w.y-y,c=Math.cos(angle),s=Math.sin(angle),lx=(dx*c+dy*s)/sc,ly=(-dx*s+dy*c)/sc,len=L.len,width=L.wid*.5;
         // The leafShape cubic bulges to about 70% of its width, narrow at both ends.
@@ -1296,6 +1308,7 @@ const ECO = (() => {
   }
   const flyingDebris=[];const puddles=[];
   function detachPlantLeaf(p,L,pow){
+    if(leafOccupancy(p,L))return;
     const q=leafWorld(p,L);if(flyingDebris.length<60)flyingDebris.push({x:q.x,y:q.y,vx:rr(45,100)*pow,vy:rr(-75,-25),a:L.a,spin:rr(-3,3),life:4,max:4,col:L.col,len:L.len*p.grow,w:L.wid*p.grow});
     L.hp=0;L.regrow=rr(DAY*.4,DAY*.8);
   }
@@ -1340,7 +1353,7 @@ const ECO = (() => {
     let fallen=0;
     for (const p of cand) {
       let n = 0;
-      for (const L of p.leaves) if (L.hp > 0.5 && Math.random() < 0.25 && n < 4) { L.hp = 0; L.regrow = rr(DAY * 0.4, DAY * 0.8); n++; }
+      for (const L of p.leaves) if (L.hp > 0.5 && !leafOccupancy(p,L) && Math.random() < 0.25 && n < 4) { L.hp = 0; L.regrow = rr(DAY * 0.4, DAY * 0.8); n++; }
       if (!n) continue;
       const gx = p.x * CS + 4, gy = groundAt(p.x);
       for (let k = 0; k < n + 2; k++) { const f = addFx('leaffall', gx + rr(-14, 14), gy - rr(40, 80)); f.gy = gy - 2; f.col = C.autumn > 0.4 ? pick(['#c9963e', '#b8743a', '#d4b04a', '#a8823a']) : pick(LEAF_COLS); }
@@ -2073,7 +2086,7 @@ const ECO = (() => {
   return {
     seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, fireflyBoost, trailPenalty,
-    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, nearestCutLeaf, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
+    drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, nearestCutLeaf, visibleLeaf, leafOccupancy, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
     focusMarker:item=>{
       if(!item||item.gone||item.leaving)return null;
