@@ -496,7 +496,7 @@ let travelVersion=-1;
 let regionVersion=-1,walkRegion=new Int32Array(NCELL),regionQueue=new Int32Array(NCELL);
 function sameWalkRegion(a,b){
   if(a<0||b<0||a>=NCELL||b>=NCELL||!world.walk[a]||!world.walk[b])return false;
-  if(regionVersion!==world.fieldsVer){
+  if(regionVersion!==world.graphVer){
     walkRegion.fill(0);let label=0;
     for(let i=0;i<NCELL;i++)if(world.walk[i]&&!walkRegion[i]){
       let h=0,t=0;walkRegion[i]=++label;regionQueue[t++]=i;
@@ -509,21 +509,26 @@ function sameWalkRegion(a,b){
         }
       }
     }
-    regionVersion=world.fieldsVer;
+    regionVersion=world.graphVer;
   }
   return walkRegion[a]===walkRegion[b];
 }
 function travelField(i){
   if(i<0||i>=NCELL||!world.walk[i])return null;
-  if(travelVersion!==world.fieldsVer){travelFields.clear();travelVersion=world.fieldsVer;}
-  let f=travelFields.get(i);
-  if(f){travelFields.delete(i);travelFields.set(i,f);return f;}
-  if(!f){
-    f=new Uint16Array(NCELL);bfs(f,j=>j===i);
-    if(travelFields.size>=96)travelFields.delete(travelFields.keys().next().value);
-    travelFields.set(i,f);
+  const ver=world.graphVer;
+  let entry=travelFields.get(i);
+  if(entry){
+    if(entry.ver!==ver){
+      if(navDelta.kind==='add'&&entry.ver===navDelta.from)relaxNavigation(entry.field,[],navDelta.nodes);
+      else bfsSources(entry.field,[i]);
+      entry.ver=ver;
+    }
+    travelFields.delete(i);travelFields.set(i,entry);return entry.field;
   }
-  return f;
+  const field=new Uint16Array(NCELL);bfsSources(field,[i]);
+  if(travelFields.size>=96)travelFields.delete(travelFields.keys().next().value);
+  travelFields.set(i,{field,ver});
+  return field;
 }
 let exitCache=null;
 function exitOptions(){
@@ -1779,7 +1784,7 @@ function followBrood(a,dt,b,mul=1){
   if(!b||b.dead||!world.walk[b.ci]||!sameWalkRegion(a.ci,b.ci)){a.broodRoute=null;return 2;}
   if(a.ci===b.ci&&!a.wp)return 1;
   let route=a.broodRoute;
-  if(!route||route.target!==b.ci||route.ver!==world.fieldsVer||(!a.wp&&route.last!==a.ci)){
+  if(!route||route.target!==b.ci||route.ver!==world.graphVer||(!a.wp&&route.last!==a.ci)){
     const f=travelField(b.ci);if(!f||f[a.ci]===UNREACH)return 2;
     const cells=[];let i=a.ci;
     while(f[i]>0&&f[i]!==UNREACH){
@@ -1789,7 +1794,7 @@ function followBrood(a,dt,b,mul=1){
         if(f[j]<d){d=f[j];best=j;}}
       if(best<0)return 2;cells.push(best);i=best;
     }
-    route=a.broodRoute={target:b.ci,ver:world.fieldsVer,cells,pos:0,last:a.ci};a.wp=false;
+    route=a.broodRoute={target:b.ci,ver:world.graphVer,cells,pos:0,last:a.ci};a.wp=false;
   }
   if(a.wp){if(!stepMove(a,dt,mul))return 0;onCellEnter(a);route.last=a.ci;}
   if(a.ci===b.ci)return 1;
