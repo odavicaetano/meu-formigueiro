@@ -732,7 +732,7 @@ function assignJobs() {
   for(let j=0;j<workers.length;j++){
     const a=workers[(start+j)%workers.length],brain=brainOf(a);
     if (changes <= 0 && a.job !== 'idle') continue;
-    if (a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if (a.waterTrip || a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = (cnt[a.job] || 0) > (target[a.job] || 0);
     if (!over) continue;
     if(brain.switchAt>colony.time&&a.job!=='idle'&&target[a.job]>0)continue;
@@ -1043,6 +1043,7 @@ function updateAnt(a, dt) {
     if(a.wp&&(!world.walk[a.nci]||!Number.isFinite(a.wx)||!Number.isFinite(a.wy)))a.wp=false;
   }
   ensureWalkable(a);
+  if(a.waterTrip&&waterCarrierAI(a,dt))return;
   if(a.restVisit&&!restEligible(a))endRest(a);
   if (a.alarmT > 0) { a.alarmT -= dt; if ((invaders.length || ecoFoes.length) && a.caste !== 'queen' && !a.carry) { if (combatMove(a, dt)) return; } }
   if (a.fearT > 0) a.fearT -= dt;
@@ -1063,6 +1064,39 @@ function updateAnt(a, dt) {
     case 'guard': return guardAI(a, dt);
     default: return idleAI(a, dt);
   }
+}
+// Transporte manual: as mesmas operárias atravessam a entrada e os túneis.
+function waterCarrierEligible(a){
+  return !a.dead&&['min','med'].includes(a.caste)&&!a.waterTrip&&!a.carry&&!a.chore&&!a.task&&!a.playerCall&&!a.restVisit&&!a.royalVisit&&!a.socialActivity&&!a.hitchHost&&!a.hopperGrip&&!a.webTrap&&!a.leaf&&!a.plant&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&!['climb','cut','down','nibble','landing'].includes(a.state);
+}
+function waterCarrierPlan(target){
+  const opts=exitOptions().filter(e=>sameWalkRegion(e.i,target));
+  if(!opts.length)return null;
+  opts.sort((a,b)=>Math.abs(cx(target)-a.x)-Math.abs(cx(target)-b.x));
+  const source=opts[0].i,field=travelField(source);if(!field)return null;
+  const workers=ants.filter(a=>waterCarrierEligible(a)&&field[a.ci]!==UNREACH).sort((a,b)=>(onSurface(a)?0:10000)+field[a.ci]-(onSurface(b)?0:10000)-field[b.ci]).slice(0,5);
+  if(!workers.length)return null;
+  const rooms=[target,...world.stats.gardenCells,...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.03&&field[i]!==UNREACH);
+  const unique=[],seen=new Set();for(const i of rooms){const key=world.chamberAt[i]>=0?world.chamberAt[i]:i+NCELL;if(seen.has(key))continue;seen.add(key);unique.push(i);if(unique.length===workers.length)break;}
+  return {source,workers,targets:workers.map((_,k)=>unique[k%Math.max(1,unique.length)]??target)};
+}
+function dispatchWaterCarrier(a,source,target){
+  if(!waterCarrierEligible(a)||!world.walk[source]||world.cell[source]!==AIR||world.cell[target]!==DUG||!sameWalkRegion(source,target)||!sameWalkRegion(a.ci,source))return false;
+  a.waterTrip={source,target,phase:'fetch',until:colony.time+DAY*2};a.wp=false;a.state='waterFetch';a.patrolCell=null;a.chew=false;return true;
+}
+function waterCarrierAI(a,dt){
+  const trip=a.waterTrip;if(!trip)return false;
+  const finish=()=>{a.waterTrip=null;if(a.carry==='water')a.carry=null;a.wp=false;a.state='start';saveSoon();};
+  if(colony.time>trip.until||colony.alarm>0||a.alarmT>0||a.fearT>0||!world.walk[trip.source]||world.cell[trip.source]!==AIR||world.cell[trip.target]!==DUG||!world.walk[trip.target]){finish();return false;}
+  const target=trip.phase==='carry'?trip.target:trip.source,field=travelField(target);
+  if(!field||field[a.ci]===UNREACH){finish();return false;}
+  const result=follow(a,dt,field,trip.phase==='carry'?.88:1);
+  if(result===2){finish();return false;}
+  if(result!==1)return true;
+  if(trip.phase==='fetch'){trip.phase='carry';a.carry='water';a.state='waterCarry';a.wp=false;saveSoon();return true;}
+  colony.moist=Math.min(48,colony.moist+3);brainOf(a).hydration=Math.min(1,(brainOf(a).hydration||0)+.12);
+  for(let k=0;k<7;k++)addFx('sparkle',a.x+rr(-5,5),a.y+rr(-4,3),rr(.6,1.1));
+  finish();sfx('careWater');return true;
 }
 function goHomeIdle(a, dt) {
   const f = world.fields.r1;
