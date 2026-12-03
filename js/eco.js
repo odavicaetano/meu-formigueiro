@@ -304,7 +304,7 @@ const ECO = (() => {
   // O chamado não força um salto. O inseto mantém seu ciclo natural até
   // encontrar defensoras. Operárias contêm; soldados podem concluir o combate.
   function callHopper(h){
-    h.marked=Math.max(h.marked||0,45);colony.rallyT=Math.max(colony.rallyT||0,45);colony.invT=0;
+    orderExteriorAttack(h,45);h.marked=Math.max(h.marked||0,45);colony.rallyT=Math.max(colony.rallyT||0,45);colony.invT=0;
     const target=surfCell(colOf(h.perch?.baseX??h.x));h.ci=target;
     const f=travelField(target);
     const free=ants.filter(a=>!a.dead&&!a.carry&&a.caste!=='queen'&&(!f||f[a.ci]!==UNREACH));
@@ -1667,7 +1667,7 @@ const ECO = (() => {
     return null;
   }
   function rallyFoe(f) {
-    f.marked = f.large?60:30; colony.rallyT = f.marked; colony.invT = 0;colony.guardReserveAt=0;
+    f.marked = f.large?60:30;orderExteriorAttack(f,f.marked); colony.rallyT = f.marked; colony.invT = 0;colony.guardReserveAt=0;
     let helpers = 0;
     for (const a of ants) {
       if (a.caste === 'queen' || a.carry) continue;
@@ -1686,7 +1686,7 @@ const ECO = (() => {
     } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); } }
     else if (e.kind === 'branch') { markThreat(e,w.x,w.y);if (!e.called) { e.called = true; choreT=0; sfx('rally'); }else sfx('uiDrop'); }
     else if (e.kind === 'pit') { markThreat(e,e.col*CS+4,groundAt(e.col)-4);e.known=true;if(!e.called){e.called=true;choreT=0;sfx('rally');unlockFact('formigaleao',false);}else sfx('uiDrop'); }
-    else if(e.kind==='swarm'){if(!e.leaving){const first=!(e.called>0);e.called=30;e.marked=30;e.ci=surfCell(e.col);colony.guardReserveAt=0;colony.invT=0;markThreat(e,e.x,swarmY(e));sfx('rally');if(first)toast('Defensoras chamadas para dispersar as moscas. Elas precisam chegar à trilha.','',4,e);}}
+    else if(e.kind==='swarm'){if(!e.leaving){const first=!(e.called>0);e.called=30;e.marked=30;orderExteriorAttack(e,30);e.ci=surfCell(e.col);colony.guardReserveAt=0;colony.invT=0;markThreat(e,e.x,swarmY(e));sfx('rally');if(first)toast('Defensoras chamadas para dispersar as moscas. Elas precisam chegar à trilha.','',4,e);}}
     else if(e.kind==='gafanhoto'||e.kind==='grilo'){
       if(e.gone)return true;
       if(e.kind==='grilo'){sfx('cricketTap');e.chirpT=rr(2,5);if(!e.heard){e.heard=true;unlockFact('grilo',false);}}

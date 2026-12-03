@@ -176,7 +176,8 @@ function newGame(kind) {
   makePlants();
   if (kind === 'found') {
     clearRocks(x0, t0 + 10, 8, 10);
-    carveShape(lineCells(x0, t0, x0, t0 + 9, 2), 'plan');
+    carveShape(lineCells(x0, t0, x0, t0 + 12, 2), 'plan');
+    carveShape(lineCells(x0, t0 + 12, x0 + 4, t0 + 12), 'plan');
     carveShape(ellipseCells(x0 - 1, t0 + 12, 3.2, 1.6), 'plan', ROOM_ROYAL);
     carveShape(ellipseCells(x0 + 4, t0 + 12, 2.2, 1.4), 'plan', ROOM_GARDEN);
     colony.founding = true; colony.foundStep = 0; colony.reserve = 26; colony.moist = 70;
@@ -2590,7 +2591,7 @@ function nestInfo(o){
   if(o.kind==='brood'){
     if(!brood.includes(b)||b.dead)return null;
     o.i=b.ci;
-    const names={egg:'Ovo',larva:'Larva',pupa:'Pupa'},duration=({egg:24,larva:30,pupa:24}[b.type])*(1+clamp((b.ox||0)/3,-1,1)*.16),speed=(world.room[b.ci]===ROOM_NURSERY?1:.6)*(colony.founding?1.6:1);
+    const names={egg:'Ovo',larva:'Larva',pupa:'Pupa'},duration=({egg:24,larva:30,pupa:24}[b.type])*(1+clamp((b.ox||0)/3,-1,1)*.16),speed=earlyBroodCare()&&world.room[b.ci]===ROOM_ROYAL?1.30:(world.room[b.ci]===ROOM_NURSERY?1:.6)*(earlyBroodCare()?1.6:1);
     const stalled=b.carried||b.type==='larva'&&(b.hunger>=1.2||b.fed<2)||b.type==='pupa'&&ants.length>=MAX_ANTS;
     const left=Math.max(0,(duration-b.t)/speed,b.type==='pupa'?((colony.nextEmergenceAt||0)-colony.time):0);
     return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?(b.type==='pupa'?'Aguardando espaço na colônia':'Aguardando alimentação'):b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?'Recebe alimento das operárias até se transformar em pupa.':'Última etapa antes do nascimento de uma formiga adulta.',detail:depthCm(cy(b.ci))+' cm · '+(stalled?'Tempo depende das condições':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
@@ -3053,7 +3054,7 @@ function openTasks(taskHint=null){
   const guidance=hints.length?'<div class="task-guidance"><span class="task-guidance-icon">'+inspectIcon('energy')+'</span><div><strong>'+hints.length+' ajuste(s) recomendado(s)</strong><p>As prioridades continuam sob seu controle.</p></div></div>':'';
   openModal('<div class="task-panel"><div class="task-heading"><span class="task-heading-icon">'+svg('tasks')+'</span><div><h2>Divisão de tarefas</h2><p class="small-note">Organize as prioridades da sua colônia.</p></div></div>'+guidance+'<div class="task-list">'+cards+'</div><div class="task-summary"><div>'+inspectIcon('shield')+'<span><b>'+soldiers+'</b> soldados<small>'+reserve+' na reserva</small></span></div><div>'+inspectIcon('ant')+'<span><b>'+(cnt.idle||0)+'</b> sem tarefa<small>Disponíveis para trabalho</small></span></div></div><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>',()=>{
     const sheet=$('sheet');sheet.scrollTop=0;
-    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{const top=sheet.scrollTop;colony.weights[b.dataset.job]=+b.dataset.v;colony.assignT=0;saveSoon();updateTaskBadge(true);openTasks();$('sheet').scrollTop=top;sfx('click');};
+    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{const top=sheet.scrollTop;colony.weights[b.dataset.job]=+b.dataset.v;colony.assignT=0;colony.invT=0;colony.guardReserveAt=0;if(b.dataset.job==='forage'&&+b.dataset.v===0)toast('Exploração externa suspensa. As formigas retornam ao ninho e só saem sob ordem de ataque.','',5);saveSoon();updateTaskBadge(true);openTasks();$('sheet').scrollTop=top;sfx('click');};
     $('mClose').onclick=closeModal;
   });
 }

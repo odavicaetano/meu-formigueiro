@@ -150,7 +150,7 @@ const COLONY_CARE=(()=>{
     }
     if(a.kind==='dry'||a.kind==='hydrate'){
       const live=humidityAction();if(!live||live.kind!==a.kind)return false;
-      if(a.kind==='hydrate'){const plan=waterCarrierPlan(live.i);if(!plan){toast('Não há operárias livres com caminho até a superfície.','',4);return false;}const x=cx(plan.source)*CS+CS/2,y=antFloorY(plan.source);return startCare('hydrate',{...live,plan},plan.workers.map((ant,k)=>({i:plan.targets[k],x,y,ant})));}
+      if(a.kind==='hydrate'){if(exteriorClosed()){toast('Ative a exploração para transportar água da superfície.','',4);return false;}const plan=waterCarrierPlan(live.i);if(!plan){toast('Não há operárias livres com caminho até a superfície.','',4);return false;}const x=cx(plan.source)*CS+CS/2,y=antFloorY(plan.source);return startCare('hydrate',{...live,plan},plan.workers.map((ant,k)=>({i:plan.targets[k],x,y,ant})));}
       const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;
       const targets=Array.from({length:5},(_,k)=>{const h=k*TAU/5-Math.PI/2;return {i,x:x+Math.cos(h)*9,y:y+Math.sin(h)*9};});
       return startCare(a.kind,live,targets);
