@@ -103,7 +103,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careChew:90, careMatch:45 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careChew:90, careMatch:45, careCombo:180, careReward:350, careNurture:80 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
@@ -113,7 +113,10 @@ function sfx(kind) {
     case 'careWater': tone(rr(260,350),.095,'sine',.075,460);tone(rr(820,1050),.045,'sine',.022,-430,.018);noiseBurst(.025,1600,.014);break;
     case 'careChew': noiseBurst(.055,rr(850,1400),.046);noiseBurst(.038,rr(2400,3500),.022,'highpass');tone(rr(155,210),.075,'triangle',.024,-60);tone(rr(220,290),.045,'sine',.018,-70,.065);break;
     case 'careMatch': tone(rr(540,610),.075,'sine',.045,240);tone(950,.045,'sine',.014,-180,.02);break;
-    case 'careDone': tone(440,.16,'sine',.044);tone(554,.18,'sine',.036,0,.075);tone(659,.22,'sine',.028,0,.15);break;
+    case 'careNurture': tone(rr(490,545),.10,'sine',.035,135);tone(880,.065,'sine',.012,-120,.038);break;
+    case 'careCombo': tone(523.25,.16,'sine',.055,0);tone(659.25,.18,'sine',.045,0,.055);tone(783.99,.23,'sine',.039,0,.11);tone(1046.5,.23,'sine',.016,0,.17);break;
+    case 'careDone':
+    case 'careReward': tone(392,.24,'sine',.035,0,.025);tone(523.25,.20,'sine',.055,0,.08);tone(659.25,.25,'sine',.045,0,.14);tone(783.99,.32,'sine',.036,0,.20);tone(1046.5,.31,'sine',.021,0,.26);break;
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
