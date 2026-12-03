@@ -1217,7 +1217,7 @@ function royalWorkerAI(a,dt){
 }
 function queenAI(a, dt) {
   const f=world.fields.r1;
-  if(colony.founding&&colony.foundStep<2)return foundingQueen(a,dt);
+  if(colony.founding){foundingFungus(a,dt);if(colony.foundStep<2)return foundingQueen(a,dt);}
   royalCareInit();
   if(colony.founding){a.royalActivity='Cuidando da primeira cria';}
   else if(colony.time>=(a.royalActivityUntil||0))a.royalActivity='Em repouso';
@@ -1263,20 +1263,21 @@ function queenAI(a, dt) {
     }
     else if(colony.founding&&Math.random()<dt*.7){const opts=[a.ci-1,a.ci+1,a.ci-GW,a.ci+GW].filter(i=>world.walk[i]&&world.room[i]===ROOM_ROYAL&&world.water[i]<.25&&Math.abs(cx(i)-cx(center))+Math.abs(cy(i)-cy(center))<=1);if(opts.length)setWp(a,pick(opts));}
   }else if(colony.founding)wander(a,dt*.5,ROOM_ROYAL);
+  if(colony.founding&&(!colony.seeded||world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL||world.water[a.ci]>.25))return;
   if(colony.layT>0)return;
   const {cap}=broodCapacity(),food=fungusTotal(),pop=ants.length;
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
   // Uma postura por vez em colônias pequenas e médias. Só colônias realmente grandes
   // ganham escala suficiente para repor as perdas naturais, sem nascer tudo de uma vez.
   const scale=Math.sqrt(1+pop/600);
-  const rate=colony.founding?rr(6.5,9.5):healthy?rr(6,9.5)/scale:food>2?rr(8.5,13):rr(13,20);
+  const rate=colony.founding?rr(12,18):healthy?rr(6,9.5)/scale:food>2?rr(8.5,13):rr(13,20);
   colony.layT=rate;
   const spaceFactor=clamp(world.stats.dug/Math.max(1,pop*.65),.2,1);
   const gardenFactor=clamp(world.stats.gardenCells.length/Math.max(1,pop*.4),.2,1);
   const expected=(1+pop/2400)*Math.min(spaceFactor,gardenFactor);
   const batch=colony.founding||!healthy?1:Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
   const replacement=Math.max(8,Math.ceil(pop*.025));
-  const foundingCap=colony.founding?Math.min(cap,Math.max(1,6-colony.born)):cap;
+  const foundingCap=earlyBroodCare()?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
   const count=Math.min(batch,foundingCap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
   if(pop>=MAX_ANTS&&brood.length>=replacement)return;
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
@@ -1323,28 +1324,61 @@ function repairFoundingPlan(a){
   for(let i=end;i>=0;i=prev.get(i)){if(diggable(i)&&!world.plan[i])world.plan[i]=1;}
   world.fieldsDirty=world.planDirty=true;a.wp=false;a.state='start';rebuildFields();return true;
 }
+function foundingFungus(a,dt){
+  if(!colony.founding)return;
+  if(!colony.seeded){
+    const cells=world.stats.gardenCells.filter(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,a.ci));
+    if(!cells.length||colony.reserve<1)return;
+    // Older founding saves may already contain a living culture; do not duplicate it.
+    if(fungusTotal()<=.001){
+      let remaining=.8;
+      for(const i of cells.slice(0,2)){const amount=Math.min(remaining,1-world.fungus[i]);world.fungus[i]+=amount;fungusDelta(amount);remaining-=amount;}
+      colony.reserve=Math.max(0,colony.reserve-.5);
+    }
+    colony.seeded=true;colony.foundFungusAt=colony.time;colony.layT=0;
+    unlockFact('agricultoras',false);saveSoon();
+  }
+  if(fungusTotal()>.005&&fungusTotal()<2.2&&colony.reserve>1&&colony.moist>25&&colony.moist<95){
+    const made=growFungus(Math.min(.025*dt,colony.reserve/2),a.ci);
+    colony.reserve=Math.max(0,colony.reserve-made*2);
+  }
+}
 function foundingFirstEgg(a){
-  if(!colony.founding||colony.foundStep>=2||colony.born>0||brood.some(b=>!b.dead)||colony.reserve<1.2)return false;
+  if(!colony.founding||!colony.seeded||colony.born>0||brood.some(b=>!b.dead)||colony.reserve<1.2)return false;
   if(world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL||world.water[a.ci]>.25)return false;
   const safe=world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,a.ci));
   if(safe.length<2)return false;
-  const egg=newBrood('egg',a.ci);brood.push(egg);colony.reserve-=.5;colony.layT=8;
-  recordEcoAchievement('royalEggs');unlockFact('rainha_postura',false);
-  saveSoon();return true;
+  const egg=newBrood('egg',a.ci);brood.push(egg);colony.reserve-=.5;colony.layT=12;
+  a.royalActivity='Pondo ovos';a.royalActivityUntil=colony.time+2;a.tap=true;
+  recordEcoAchievement('royalEggs');unlockFact('rainha_postura',false);unlockFact('tempo_simulador',false);saveSoon();return true;
 }
-function foundingQueen(a, dt) {
-  // a içá cava sozinha o primeiro canal e a câmara
+function foundingQueen(a,dt){
   repairFoundingPlan(a);
-  foundingFirstEgg(a);
-  const r = digAI(a, dt, true);
-  if (world.stats.plan === 0 && !a.carry) {
-    colony.foundStep = 2;
-    toast(brood.length?'A primeira câmara está pronta. A rainha continua cuidando da cria.':'A rainha terminou a primeira câmara e começa a pôr ovos.', 'good');
+  // Once the fungus is installed, return to a safe royal cell for the first laying.
+  if(colony.seeded&&colony.born===0&&!brood.some(b=>!b.dead)&&colony.reserve>=1.2){
+    if(!foundingFirstEgg(a)&&world.fields.r1[a.ci]!==UNREACH&&world.fields.r1[a.ci]>0&&world.stats.royalCells.length>=2){
+      if(a.state!=='foundLay'){a.state='foundLay';a.wp=false;}
+      follow(a,dt,world.fields.r1);return;
+    }
+    if(a.state==='foundLay'){a.state='go';a.wp=false;}
+  }
+  const r=digAI(a,dt,true);
+  if(world.stats.plan===0&&!a.carry){
+    colony.foundStep=2;colony.layT=Math.max(0,colony.layT||0);
+    if(colony.born>=3)colony.founding=false;
+    toast(brood.length?'O abrigo inicial está pronto. A rainha continua cuidando da cria.':'O abrigo inicial está pronto. A rainha vai iniciar a postura.','good');
   }
   return r;
 }
+const BROOD_TIMINGS=[{egg:24,larva:30,pupa:24},{egg:60,larva:53,pupa:24},{egg:34,larva:30,pupa:14}];
+function broodDuration(b){return (BROOD_TIMINGS[b.timing]||BROOD_TIMINGS[0])[b.type]*(1+clamp((b.ox||0)/3,-1,1)*.16);}
+function broodSpeed(b){
+  const nursery=world.room[b.ci]===ROOM_NURSERY,royal=world.room[b.ci]===ROOM_ROYAL,early=earlyBroodCare();
+  if(!b.timing)return early&&royal?1.30:(nursery?1:.6)*(early?1.6:1);
+  return nursery||early&&royal?1:.65;
+}
 function newBrood(type, ci) {
-  const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false };
+  const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false,timing:earlyBroodCare()?1:2 };
   b.x = cx(ci) * CS + CS / 2 + b.ox; b.y = antFloorY(ci) + b.oy;
   return b;
 }
@@ -2407,6 +2441,7 @@ function consumeFood(dt) {
   need*=dt;
   const cells=world.stats.gardenCells;
   let left=need;
+  if(colony.founding&&colony.reserve>0){const take=Math.min(left,colony.reserve/2);colony.reserve-=take*2;left-=take;}
   if(cells.length&&left>0){
     const offset=(Math.random()*cells.length)|0;
     for(let k=0;k<cells.length&&left>1e-7;k++){
@@ -2437,7 +2472,7 @@ function consumeFood(dt) {
 
 // ---------- cria ----------
 function earlyBroodCare(){
-  return !!colony.founding||!!colony.seeded&&colony.born<6&&ants.length<7&&colony.reserve>0;
+  return !!colony.founding||!!colony.seeded&&colony.born<6&&ants.length<7&&colony.reserve>0||!!colony.recoveryBrood&&ants.length<4;
 }
 function firstBroodOpportunity(){
   if(!colony.founding&&colony.born>3||!brood.length)return;
@@ -2448,27 +2483,23 @@ function firstBroodOpportunity(){
   saveSoon();
 }
 function updateBrood(dt) {
-  const T = { egg: 24, larva: 30, pupa: 24 };
   const cap = MAX_ANTS;
   // Variação individual e intervalo entre emergências: preserva inclusive pupas de saves antigos.
   const ready=colony.time>=(colony.nextEmergenceAt||0);let canEmerge=ready;
   for (const b of brood) {
     if (b.dead||b.carried) continue;
-    const variation=1+clamp((b.ox||0)/3,-1,1)*.16;
-    const inN = world.room[b.ci] === ROOM_NURSERY;
-    const early=earlyBroodCare();
-    const speed = early&&world.room[b.ci]===ROOM_ROYAL?1.30:(inN ? 1 : 0.6) * (early ? 1.6 : 1);
+    const duration=broodDuration(b),speed=broodSpeed(b),early=earlyBroodCare();
     if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; ECO.ensureStats(); colony.stats.deathsBy['alagamento'] = (colony.stats.deathsBy['alagamento'] || 0) + 1; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
-    if (b.type === 'egg') { b.t += dt * speed; if (b.t > T.egg*variation) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
+    if (b.type === 'egg') { b.t += dt * speed; if (b.t > duration) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
       b.hunger = Math.min(2, b.hunger + dt / 46);
       if (early && colony.reserve >= .6 && b.hunger > .5) { b.hunger = 0; b.fed++; colony.reserve = Math.max(0,colony.reserve-.6); }
       if (b.hunger < 1.2) b.t += dt * speed;
       if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
-      if (b.t > T.larva*variation && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
+      if (b.t > duration && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
     } else {
       b.t += dt * speed;
-      if(b.t>T.pupa*variation&&ants.length<cap&&canEmerge){b.dead=true;emerge(b);canEmerge=false;colony.nextEmergenceAt=colony.time+rr(2.8,4.8)/Math.max(1,ants.length/650);}
+      if(b.t>duration&&ants.length<cap&&canEmerge){b.dead=true;emerge(b);canEmerge=false;colony.nextEmergenceAt=colony.time+rr(2.8,4.8)/Math.max(1,ants.length/650);}
     }
   }
   if(brood.some(b=>b.dead))brood=brood.filter(b=>!b.dead);
@@ -2487,7 +2518,7 @@ function emerge(b) {
   sfx('birth');
   if (caste === 'sol' && sol === 0) { toast('Nasceu o primeiro soldado da colônia!', 'good', 5); unlockFact('soldado'); }
   if (colony.born === 1) { toast('Nasceu a primeira operária! Agora você pode dar ordens.', 'good', 5); unlockFact('ciclo'); }
-  if (colony.founding && colony.born >= 3) colony.founding = false;
+  if (colony.founding && colony.foundStep>=2&&colony.born >= 3) colony.founding = false;
   return a;
 }
 
@@ -2757,29 +2788,24 @@ function simStep(dt) {
 }
 function onQueenDeath() { queen = null; }
 // Regra de modo contínuo: perdas são reais, mas nunca há extinção irreversível.
-function recoverColony(dt) {
-  if (colony.founding && queen && ants.includes(queen)&&!queen.dead) return;
-  colony.recoveryT = Math.max(0, (colony.recoveryT || 0) - dt);
-  const home = world.stats.royalCells.find(i => world.walk[i]) ?? world.stats.gardenCells.find(i => world.walk[i]) ?? surfCell(world.entrances[0] ?? (GW >> 1));
-  if (!queen || !ants.includes(queen)) {
-    queen = spawnAntAtCell('queen', home); colony.founding = false;
-    colony.foundStep = 2; colony.recoveryT = 0;
-    toast('A colônia recebeu uma nova rainha. O formigueiro continua!', 'good', 5);
+function recoverColony(dt){
+  if(colony.founding&&queen&&ants.includes(queen)&&!queen.dead)return;
+  colony.recoveryT=Math.max(0,(colony.recoveryT||0)-dt);
+  const home=world.stats.royalCells.find(i=>world.walk[i]&&world.water[i]<.25)??world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25)??surfCell(world.entrances[0]??(GW>>1));
+  if(!queen||!ants.includes(queen)){
+    queen=spawnAntAtCell('queen',home);colony.founding=false;colony.foundStep=2;colony.recoveryT=0;
+    toast('Modo contínuo: uma nova rainha chegou. Cuide das próximas crias.','good',5);
   }
-  queen.hp = Math.min(40, Math.max(1, queen.hp) + (invaders.length ? 0 : dt * 0.1));
-  const workers = ants.length - 1;
-  if (workers >= 4 || colony.recoveryT > 0) return;
-  // A cria de emergência amadurece com auxílio do modo contínuo; não é biologia real.
-  colony.recoveryT = 22;
-  colony.reserve = Math.max(colony.reserve, 8);
-  colony.moist = Math.max(colony.moist, 28);
-  if (workers < 3) {
-    const a = spawnAntAtCell(workers === 0 ? 'min' : 'med', home);
-    colony.born++; colony.recoveryCount = (colony.recoveryCount || 0) + 1;
-    colony.assignT = 0; addFx('sparkle', a.x, a.y - 4);
-    if (colony.founding && ants.length >= 4) colony.founding = false;
-    if (workers === 0) toast('A colônia está se recuperando. Novas operárias vão ajudar a reconstruir o ninho.', 'good', 5);
-  }
-  const garden = world.stats.gardenCells.filter(i => world.walk[i] && world.water[i] < 0.35);
-  if (garden.length && fungusTotal() < 0.6) for (const i of garden.slice(0, 6)) world.fungus[i] = Math.max(world.fungus[i], 0.25);
+  queen.hp=Math.min(40,Math.max(1,queen.hp)+(invaders.length?0:dt*.1));
+  const workers=ants.filter(a=>!a.dead&&a.caste!=='queen').length;
+  if(workers>=4){colony.recoveryBrood=false;return;}
+  if(workers>0||colony.recoveryBrood||colony.recoveryT>0)return;
+  // A single limited, explicit game-mode aid after total worker loss, not an integrity repair.
+  colony.recoveryBrood=true;colony.recoveryT=DAY;colony.reserve=Math.max(colony.reserve,8);
+  colony.recoveryCount=(colony.recoveryCount||0)+1;
+  const garden=world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,queen.ci));
+  if(garden!==undefined&&fungusTotal()<.005){world.fungus[garden]=.35;fungusDelta(.35);}
+  colony.layT=0;
+  toast('Modo contínuo: a rainha recebeu uma reserva limitada para recomeçar. As novas operárias ainda precisam se desenvolver.','',7);
+  saveSoon();
 }

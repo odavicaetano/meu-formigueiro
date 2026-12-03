@@ -229,7 +229,7 @@ function saveGame() {
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until,a.waterTrip.volume??1]:null]),
       reproductives:saveReproductives(),
-      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0]),
+      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0,b.timing||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,p.col||null,p.prepared?1:0,p.fragmented?1:0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0]),
@@ -304,7 +304,7 @@ function loadGame(str) {
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
   loadReproductives(data.reproductives,mapI,off);
-  for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare] of data.brood){const b=newBrood(type,mapI(ci));b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3,3);if(Number.isFinite(oy))b.oy=clamp(oy,-1,1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
+  for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare,timing] of data.brood){const b=newBrood(type,mapI(ci));b.timing=[1,2].includes(timing)?timing:0;b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3,3);if(Number.isFinite(oy))b.oy=clamp(oy,-1,1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
@@ -2591,10 +2591,10 @@ function nestInfo(o){
   if(o.kind==='brood'){
     if(!brood.includes(b)||b.dead)return null;
     o.i=b.ci;
-    const names={egg:'Ovo',larva:'Larva',pupa:'Pupa'},duration=({egg:24,larva:30,pupa:24}[b.type])*(1+clamp((b.ox||0)/3,-1,1)*.16),speed=earlyBroodCare()&&world.room[b.ci]===ROOM_ROYAL?1.30:(world.room[b.ci]===ROOM_NURSERY?1:.6)*(earlyBroodCare()?1.6:1);
-    const stalled=b.carried||b.type==='larva'&&(b.hunger>=1.2||b.fed<2)||b.type==='pupa'&&ants.length>=MAX_ANTS;
+    const names={egg:'Ovo',larva:'Larva',pupa:'Pupa'},duration=broodDuration(b),speed=broodSpeed(b);
+    const stalled=b.carried||b.type==='larva'&&(b.hunger>=1.2||b.t>=duration&&b.fed<2)||b.type==='pupa'&&ants.length>=MAX_ANTS;
     const left=Math.max(0,(duration-b.t)/speed,b.type==='pupa'?((colony.nextEmergenceAt||0)-colony.time):0);
-    return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?(b.type==='pupa'?'Aguardando espaço na colônia':'Aguardando alimentação'):b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?'Recebe alimento das operárias até se transformar em pupa.':'Última etapa antes do nascimento de uma formiga adulta.',detail:depthCm(cy(b.ci))+' cm · '+(stalled?'Tempo depende das condições':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
+    return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?(b.type==='pupa'?'Aguardando espaço na colônia':'Aguardando alimentação'):b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?earlyBroodCare()?'Na fundação, recebe alimento das reservas da rainha, representando ovos nutritivos.':'Recebe alimento das cuidadoras até se transformar em pupa.':'Última etapa antes do nascimento de uma formiga adulta.',detail:depthCm(cy(b.ci))+' cm · '+(stalled?'Tempo depende das condições':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
   }
   if(o.kind==='reproPupa'){
     if(!reproductives.includes(b)||b.state!=='pupa')return null;
@@ -3213,10 +3213,10 @@ function openDiary(focusId=null) {
   const {ids,found,n}=diaryProgress();
   const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
   const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
-  openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo.</p>
+  openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo. A sequência biológica é preservada; os tempos e algumas interações são adaptações lúdicas.</p>
     <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
     ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary>${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</details>`; }).join('')}
-    <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
+    <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Fundação e nutrição: <a href="https://www.scielo.br/j/bjb/a/JJRhMnGxwpPvQ5qTMkgJyFH/" target="_blank" rel="noopener">estudo de postura em Atta sexdens</a>, <a href="https://doi.org/10.3390/agriculture15060642" target="_blank" rel="noopener">revisão de biologia das cortadeiras</a>. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
     <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { 
       $('mClose').onclick = closeModal;
       $('sheet').scrollTop=0;
@@ -3532,10 +3532,6 @@ function frame(now) {
           queen.t -= dtR;
           if (queen.t <= 0) { queen.wings = false; queen.state = 'start'; for (let j = 0; j < 2; j++) addFx('feather', queen.x + rr(-6, 6), queen.y - 8); toast('Ela cortou as próprias asas e começa a cavar o ninho.', '', 5); }
         } else simStep(dtR);
-      }
-      if (colony.founding && colony.foundStep === 2 && !colony.seeded) {
-        colony.seeded = true; for (const i of world.stats.gardenCells) world.fungus[i] = 0.5;
-        unlockFact('agricultoras', false);
       }
     }
     if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);

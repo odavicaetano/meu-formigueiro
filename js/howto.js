@@ -59,7 +59,7 @@ const HOW_PAGES = [
   {
     title: 'Bem-vindo ao seu formigueiro',
     lead: 'Você cuida de uma colônia de saúvas: as formigas que cortam folhas para cultivar o próprio alimento.',
-    tips: [['crown', 'A <b>rainha</b> vive lá no fundo e põe todos os ovos.'], ['leaf', 'As <b>cortadeiras</b> sobem nas plantas e trazem pedaços de folha.'], ['fungus', 'As folhas viram <b>fungo</b>, a comida de todas.']],
+    tips: [['crown', 'A <b>rainha</b> vive lá no fundo e põe todos os ovos.'], ['leaf', 'As <b>cortadeiras</b> sobem nas plantas e trazem pedaços de folha.'], ['fungus', 'As folhas são substrato para o <b>fungo</b>, a principal base alimentar da colônia.']],
     draw(g, W, H, t) {
       const gy = 58; hwSky(g, W, gy); hwSoil(g, W, H, gy);
       hwTunnel(g, [[210, gy], [205, 95], [160, 118], [120, 122]], 14); hwTunnel(g, [[205, 95], [280, 112]], 12);

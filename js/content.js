@@ -3,16 +3,16 @@
 //  CONTEÚDO: curiosidades (adaptadas das referências) e objetivos
 // ============================================================
 const FACTS = {
-  fundacao: { t: 'Toda colônia começa com uma rainha', d: 'Depois da revoada, a içá pousa, corta as próprias asas e cava sozinha um túnel que termina numa pequena câmara. Ali ela põe os primeiros ovos.' },
-  ciclo: { t: 'Ovo, larva, pupa, operária', d: 'As formigas passam por metamorfose completa. Na natureza, as primeiras operárias de uma saúva aparecem cerca de 60 dias depois da fundação; aqui o tempo está acelerado.' },
-  agricultoras: { t: 'Formigas agricultoras', d: 'As cortadeiras não comem as folhas. Elas picam os pedaços e os colocam sobre um fungo que cultivam dentro do ninho. É esse fungo que alimenta a colônia.' },
+  fundacao: { t: 'Toda colônia começa com uma rainha', d: 'Na natureza: após a revoada, a içá perde as asas, escava um abrigo e inicia o cultivo do fungo que trouxe do ninho de origem. Em Atta sexdens, a primeira postura ocorre por volta de cinco dias após a fundação. No simulador: esses passos são comprimidos para que o primeiro ovo possa aparecer no primeiro dia de jogo.' },
+  ciclo: { t: 'Ovo, larva, pupa, operária', d: 'Na natureza: a metamorfose completa passa por ovo, larva, pupa e adulta. Uma referência para saúvas registra cerca de 25 dias de incubação, 22 de larva e 10 de pupa, com variações entre espécies e condições. No simulador: o tempo é comprimido, mas nenhuma fase é pulada. As primeiras operárias são pequenas.' },
+  agricultoras: { t: 'Formigas agricultoras', d: 'Na natureza: as cortadeiras usam a vegetação como substrato do fungo simbionte; adultas também podem ingerir líquidos vegetais. O fungo é essencial à nutrição da colônia. No simulador: o jardim e as reservas da fundadora representam esse sistema alimentar.' },
   trilha: { t: 'Trilhas de cheiro', d: 'O caminho entre a planta e o ninho é marcado com feromônio. Quanto mais formigas passam, mais forte fica o cheiro — e mais formigas seguem por ali.' },
   chuva: { t: 'A chuva apaga a trilha', d: 'Quando a água lava o cheiro da trilha, as cortadeiras esperam o solo secar e marcam o percurso de novo.' },
-  alarme: { t: 'Cheiro de alarme', d: 'Quando o ninho é atacado, as formigas abrem as mandíbulas e liberam um odor de alarme. Em segundos, muitas saem para defender a colônia.' },
+  alarme: { t: 'Cheiro de alarme', d: 'Na natureza: sinais químicos de alarme recrutam defensoras. No simulador: a exploração em zero restringe saídas automáticas; a defesa interna continua e o jogador pode ordenar ataques externos.' },
   odor: { t: 'Cada colônia tem o seu perfume', d: 'Uma mistura única de odores cobre o corpo das operárias e mostra quem é irmã do mesmo ninho. A rainha libera um cheiro que estimula as operárias a cuidarem dela.' },
   castas: { t: 'Tamanhos e tarefas', d: 'Nas saúvas há operárias de vários tamanhos: as menores cuidam do jardim e da cria, as médias cortam e carregam folhas e as maiores, os soldados, defendem o ninho.' },
-  soldado: { t: 'Os soldados', d: 'Os soldados têm cabeça enorme e mandíbulas fortes. Em colônias reais eles só aparecem quando o formigueiro já tem cerca de dois anos.' },
-  larvas: { t: 'Câmaras com funções', d: 'O ninho é feito de câmaras ligadas por túneis. Ovos, larvas e pupas ficam em lugares diferentes, e as larvas são alimentadas com o fungo do jardim.' },
+  soldado: { t: 'Os soldados', d: 'Na natureza: as maiores operárias aparecem à medida que a colônia cresce e amadurece, não nas primeiras gerações. No simulador: soldados surgem a partir de uma população maior, em uma escala de tempo acelerada.' },
+  larvas: { t: 'Câmaras com funções', d: 'Na natureza: crias podem ficar junto ao jardim de fungos; durante a fundação, a rainha cuida delas e pode oferecer ovos nutritivos. Depois, operárias assumem o cuidado. No simulador: berçário, jardim e câmara real são funções separadas para facilitar a organização.' },
   lixo: { t: 'Lixeiras subterrâneas', d: 'Restos velhos do jardim de fungos são levados para câmaras de descarte ou para fora do ninho. Isso ajuda a evitar doenças no cultivo.' },
   murundum: { t: 'O murundum', d: 'Toda a terra escavada é levada para fora e forma um monte em volta das entradas. Nas saúvas, esse monte pode chegar a dois metros de altura!' },
   profundidade: { t: 'Cidades subterrâneas', d: 'Ninhos de saúva podem ter centenas de câmaras e chegar a seis ou oito metros de profundidade. A arquitetura dos túneis ajuda a ventilar o ninho.' },
@@ -26,7 +26,7 @@ const FACTS = {
   ambar: { t: 'Um fóssil em âmbar!', d: 'Formigas existem desde o Período Cretáceo — elas viveram junto com os dinossauros. Muitos fósseis foram preservados em resina endurecida, o âmbar.' },
   fossil: { t: 'A formiga "de Marte"', d: 'Na Amazônia foi descoberta uma formiga de linhagem muito antiga, que recebeu o nome Martialis heureka: algo como "achei a formiga vinda de Marte".' },
   ornitocoria: { t: 'Aves que plantam florestas', d: 'Muitas aves comem frutos e, depois da digestão, deixam as sementes caírem longe da planta-mãe. Isso se chama ornitocoria. No Brasil, sabiás e bem-te-vis são grandes "jardineiros" desse jeito.' },
-  restos: { t: 'Nada se perde', d: 'Algumas formigas cultivadoras de fungo recolhem restos de pequenos insetos e outros materiais para adubar o jardim. No formigueiro, quase tudo vira alimento para o fungo.' },
+  restos: { t: 'Nada se perde', d: 'Na natureza: algumas formigas agricultoras utilizam resíduos orgânicos, mas as saúvas usam principalmente vegetação fresca. No simulador: restos de insetos também são aproveitados como substrato, uma adaptação para ampliar as interações.' },
   semente: { t: 'Uma semente enterrada', d: 'As cortadeiras levam para o ninho folhas, flores, frutos e sementes de dezenas de plantas diferentes para cultivar o fungo.' },
   osso: { t: 'Um ossinho antigo', d: 'Os pesquisadores que estudam formigas são chamados de mirmecólogos. Eles escavam ninhos com cuidado para entender como eles são por dentro.' },
   concha: { t: 'Uma conchinha no solo', d: 'Outras formigas cultivadoras de fungo vivem em praias e restingas, em ninhos rasos de areia com uma única entrada.' },
@@ -59,7 +59,7 @@ const FACTS = {
   borboleta_adulta: {t:'Primeiro voo',d:'Ao emergir da crisálida, a borboleta expande as asas antes de voar. Algumas espécies visitam flores e ajudam na polinização.',cat:'Ecossistema e estações'},
   borboletas: {t:'Asas coloridas',d:'As cores das borboletas resultam de pigmentos e da estrutura das escamas das asas. Algumas visitam flores em busca de néctar. No jogo, elas voam, pousam e completam seu ciclo de vida sem ameaçar a colônia.',cat:'Ecossistema e estações'},
   asas_joaninha: {t:'Asas escondidas',d:'As joaninhas são besouros. Seus élitros rígidos protegem as asas membranosas, que se desdobram para o voo e se recolhem ao pousar.',cat:'Ecossistema e estações'},
-  reciclagem_fragmentos: {t:'Pequenos pedaços, grandes recursos',d:'A decomposição de restos de animais devolve nutrientes ao ambiente. No simulador, as operárias transportam fragmentos de insetos para o jardim de fungos, sem reduzir magicamente o tamanho do corpo restante.',cat:'Ecossistema e estações'},
+  reciclagem_fragmentos: {t:'Pequenos pedaços, grandes recursos',d:'A decomposição de restos de animais devolve nutrientes ao ambiente. No simulador, aproveitar fragmentos de insetos como substrato é uma adaptação lúdica; a coleta retira partes do corpo em vez de simplesmente encolhê-lo.',cat:'Ecossistema e estações'},
   sementes_sabia: {t:'Uma escolha para cada semente',d:'Aves frugívoras ajudam a dispersar sementes. No jogo, uma semente deixada pelo sabiá pode germinar ou ser recolhida pelas operárias para o cultivo do fungo.',cat:'Ecossistema e estações'},
   relacoes: { t: 'Uma rede de relações', d: 'Joaninhas comem pulgões que sugam as plantas, aves espalham sementes, minhocas arejam o solo e formigas reciclam folhas. Cada ser do terreno influencia os outros.', cat: 'Ecossistema e estações' },
   tempestade: { t: 'Pressa antes da tempestade', d: 'Pesquisadores observaram que, quando uma tempestade se aproxima, as cortadeiras aceleram o corte e o transporte de folhas para dentro do ninho.', cat: 'Ecossistema e estações' },
@@ -285,7 +285,7 @@ const DIARY_MILESTONES = [
     "day": 68,
     "cat": "Ciclo de vida",
     "t": "Reservas da fundadora",
-    "d": "Em muitas saúvas, a rainha usa reservas corporais durante a fase inicial, até que as primeiras operárias possam buscar alimento."
+    "d": "Na natureza: a fundadora utiliza reservas corporais e pode produzir ovos nutritivos para alimentar a cria e manter o fungo. No simulador: as reservas finitas pagam a postura, a alimentação inicial e parte do cultivo."
   },
   {
     "id": "pupa",
@@ -488,7 +488,7 @@ GOALS.push(
 
 Object.assign(FACTS,{
   cuidado_corte:{cat:'Comportamento',t:'Pequenas cortadeiras',d:'As cortadeiras recortam material vegetal com as mandíbulas e o transportam ao ninho. No jogo, você pode ajudar sem multiplicar o alimento.'},
-  cuidado_cria:{cat:'Comportamento',t:'Cuidando das próximas gerações',d:'Operárias limpam e protegem ovos e pupas e alimentam larvas. A ajuda manual é uma representação simplificada, sem substituir o desenvolvimento natural.'},
+  cuidado_cria:{cat:'Comportamento',t:'Cuidando das próximas gerações',d:'Na natureza: a fundadora e as operárias higienizam e protegem a cria; larvas recebem alimento. No simulador: os minigames são opcionais, melhoram a saúde e dão um pequeno avanço, sem eliminar estágios nem criar alimento.'},
   cuidado_limpeza:{cat:'Arquitetura',t:'Organização dos resíduos',d:'As saúvas separam resíduos do jardim e da cria. No simulador, o cuidado manual encaminha resíduos reais a uma lixeira disponível.'},
   cuidado_substrato:{cat:'Cultivo',t:'Preparando o alimento do fungo',d:'Jardineiras fragmentam e preparam material vegetal para o fungo simbionte. A ajuda manual acelera moderadamente um lote existente.'}
 });
@@ -505,3 +505,6 @@ GOALS.push(
 
 FACTS.cuidado_agua={cat:'Arquitetura',t:'Protegendo o ninho da água',d:'Câmaras profundas podem acumular água durante chuvas. Formigueiros possuem diferentes estratégias para reduzir alagamentos; neste jogo, o cuidado manual representa a remoção de água em pequenas porções, sem modificar os túneis.'};
 GOALS.push(ec('manual_water','Caminho seco','Cuidados com a colônia','Ajude a retirar água acumulada pela primeira vez',1,metric('manualDrainSessions'),'cuidado','cuidado_agua'),ec('manual_water5','Mestre das gotinhas','Cuidados com a colônia','Realize 5 sessões de drenagem',5,metric('manualDrainSessions'),'sessões'));
+
+// Contexto educativo: tempos e auxílios são regras do jogo, não afirmações biológicas.
+FACTS.tempo_simulador={cat:'Ciclo de vida',t:'O tempo de uma colônia',d:'Na natureza, fundação e crescimento levam semanas, meses e anos. No simulador, um dia equivale a três minutos na velocidade normal. A primeira postura é planejada para o primeiro dia, e as primeiras operárias surgem alguns minutos depois. Alimento, umidade e abrigo continuam importantes. O modo contínuo oferece um auxílio limitado se todas as operárias forem perdidas; isso é uma adaptação do jogo, não uma recuperação natural garantida.'};

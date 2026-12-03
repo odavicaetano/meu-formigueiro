@@ -74,8 +74,8 @@ const COLONY_CARE=(()=>{
     if(a.kind==='brood'){
       const b=a.ref;if(!action({kind:'brood',ref:b})||b.type!==a.type)return false;
       if(b.type==='larva'&&(b.hunger>.4||b.fed<2)){const j=food(b.ci);if(j===undefined){if(!foundingFood())return false;colony.reserve=Math.max(0,colony.reserve-.6);}else{world.fungus[j]-=.12;fungusDelta(-.12);}b.hunger=Math.max(0,b.hunger-.55);b.fed++;recordEcoAchievement('larvaFeeds');}
-      const t=({egg:24,larva:30,pupa:24}[b.type])*(1+clamp((b.ox||0)/3,-1,1)*.16);
-      b.t=Math.min(t+.01,b.t+2);b.hp=Math.min(1,b.hp+.08);b.manualCare=(b.manualCare||0)|bits[b.type];
+      const t=broodDuration(b);
+      b.t=Math.min(t+.01,b.t+Math.min(2,t*.06));b.hp=Math.min(1,b.hp+.08);b.manualCare=(b.manualCare||0)|bits[b.type];
       if(b.t>=t){
         if(b.type==='egg'){b.type='larva';b.t=0;b.hunger=.6;}
         else if(b.type==='larva'&&b.fed>=2&&b.hunger<1.2){b.type='pupa';b.t=0;}
