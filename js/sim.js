@@ -940,7 +940,7 @@ function completeSocial(q){
 function rememberBody(a){
   if(a.caste==='queen'||a.gone||!world.walk[a.ci]||!Number.isFinite(a.x)||!Number.isFinite(a.y)||['climb','cut','down'].includes(a.state))return;
   if(colonyBodies.length>=32)return;
-  colonyBodies.push({ci:a.ci,x:a.x,y:a.y,h:a.h,s:a.s,caste:a.caste,until:colony.time+DAY*.7,claim:null});
+  colonyBodies.push({ci:a.ci,x:a.x,y:a.y,h:a.h,s:a.s,caste:a.caste,until:colony.time+DAY*.7,claim:null});markCollectionAttention(colonyBodies[colonyBodies.length-1],true);
 }
 function socialStep(){
   if(colony.time<socialScanAt)return;socialScanAt=colony.time+rr(2.8,4.5);

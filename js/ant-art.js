@@ -15,7 +15,7 @@ function antDrawScale(a,type){
 }
 function hopperDrawScale(kind){return FAUNA_VISUAL[kind]||1;}
 function carcassDrawScale(c){
-  const base=c.kind==='borboleta'?FAUNA_VISUAL.borboleta:c.kind==='gafanhoto'?1.62:1.50;
+  const base=c.kind==='borboleta'?FAUNA_VISUAL.borboleta:c.kind==='gafanhoto'?1.62:c.kind==='spider'?FAUNA_VISUAL.spider*(c.max>=10?3.35:1.6):1.50;
   return base; // A coleta remove partes; não reduz a escala do animal.
 }
 function birdDrawScale(b){return b.kind==='sabia'?FAUNA_VISUAL.sabia:FAUNA_VISUAL.bird;}
@@ -164,7 +164,7 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
     const eye = side => {
       const v = clamp(side * c * 0.95 + z * 0.55, 0, 1); if (v < 0.12) return;
       const p = P(hx + 0.55 * hs, hy - 0.25 * hs, side * hw * 0.82), s = (male ? hs * 1.65 : army ? 0.45 : hs) * (0.55 + 0.45 * v);
-      drawAntEye(g, p[0], p[1], s, sleeping);
+      if(opts?.dead)drawDeadEye(g,p[0],p[1],.48*s);else drawAntEye(g, p[0], p[1], s, sleeping);
     };
     const backSide = c >= 0 ? -1 : 1;
     antenna(backSide); mandible(backSide);
@@ -583,10 +583,10 @@ function drawButterflyBody(g,palette,openness,t,alive){
 function carcassPieces(c){
   const n=Math.max(1,Math.round(c.max||1));
   if(c.kind==='borboleta'&&n===7)return [
-    {type:'wing',box:[-16,-16,10,16]},{type:'wing',box:[6,-16,10,16]},
-    {type:'wing',box:[-6,-16,5,16]},{type:'wing',box:[1,-16,5,16]},
-    {type:'wing',box:[-16,0,15,10]},{type:'wing',box:[1,0,15,10]},
-    {type:'body',box:[-1,-16,2,26]}
+    {type:'wing',box:[-16,-20,10,18]},{type:'wing',box:[-6,-20,3,18]},
+    {type:'wing',box:[-3,-20,3,18]},{type:'wing',box:[0,-20,3,18]},
+    {type:'wing',box:[3,-20,3,18]},{type:'wing',box:[6,-20,10,18]},
+    {type:'body',box:[-16,-2,32,12]}
   ];
   // Divisões verticais no abdômen, tórax e cabeça. As extremidades
   // inferiores são retiradas como patas antes dos segmentos centrais.
@@ -610,26 +610,59 @@ function carcassCargoColor(c){
   return c.kind==='borboleta'?butterflyPalette(c.palette??0)[0]:c.col||(c.kind==='grilo'?'#6a5640':'#8c9550');
 }
 
-// inseto caído (sem exagero): gafanhoto de lado ou borboleta com asas abertas
-function drawCarcass(g, c, t) {
-  const bx = c.x * CS + CS / 2, gy = world.top[c.x] * CS;
-  const a = c.state === 'fading' ? Math.max(0, c.fade) : 1;
-  g.save(); g.globalAlpha = a;
-  if(c.kind==='borboleta'){
-    const falling=c.state==='falling',s=carcassDrawScale(c),phase=c.t*2.4+c.seed;
-    const sway=falling?Math.sin(phase)*7*Math.min(1,c.drop/14):0;
-    g.translate(bx+sway,gy-2*s-c.drop);g.rotate(falling?Math.sin(phase*.7)*.35:-.08);g.scale(s,s);
-    clipCarcassPieces(g,c);
-    if(!falling)faunaOval(g,'rgba(40,20,5,.12)',0,2,8,1.4);
-    drawButterflyBody(g,c.palette??0,falling?.66+.28*Math.sin(phase*1.7):.85,t,false);
-  } else {
-    const s=carcassDrawScale(c);
-    g.translate(bx, gy - 1.2*s - c.drop * (c.state === 'falling' ? 1 : 0));
-    g.rotate(0.04); g.scale(s,s);clipCarcassPieces(g,c);
-    // mesmo modelo do inseto vivo, deitado; as porções coletadas somem pela máscara
-    if (typeof ECO !== 'undefined' && ECO.drawHopperDead) { g.globalAlpha *= .96; ECO.drawHopperDead(g, c.kind === 'grilo' ? 'grilo' : 'gafanhoto', c.seed || 0); }
+// Sinal estilizado de morte, sem ferimentos.
+function drawDeadEye(g,x,y,r=.55){
+  g.save();g.lineCap='round';g.lineWidth=r*.48;g.strokeStyle='#21160f';g.beginPath();
+  g.moveTo(x-r,y-r);g.lineTo(x+r,y+r);g.moveTo(x+r,y-r);g.lineTo(x-r,y+r);g.stroke();g.restore();
+}
+let carcassTintCanvas=null;
+function paintDeadTint(g,tint,paint){
+  if(!(tint>0)){paint(g);return;}
+  carcassTintCanvas??=makeCanvas(144,144);
+  const b=carcassTintCanvas.getContext('2d');b.setTransform(1,0,0,1,0,0);b.clearRect(0,0,144,144);
+  b.save();b.translate(72,72);b.scale(3,3);paint(b);b.restore();
+  b.save();b.globalCompositeOperation='source-atop';b.globalAlpha=clamp(tint*.8,0,1);b.fillStyle='#ffdb36';b.fillRect(0,0,144,144);b.restore();
+  g.drawImage(carcassTintCanvas,-24,-24,48,48);
+}
+function drawButterflyDeadProfile(g,c){
+  const [base,light,edge,spot]=butterflyPalette(c.palette??0);
+  for(const far of [true,false]){
+    g.save();if(far){g.translate(-1.1,-1.25);g.scale(.88,1.03);g.rotate(-.21);}
+    g.fillStyle=edge;g.beginPath();g.moveTo(1.5,-.2);
+    g.bezierCurveTo(-2,-6,-4,-13,-.4,-14);g.bezierCurveTo(2.8,-15,8,-8,4.6,-3);g.bezierCurveTo(1,-.1,-1.7,.1,1.5,-.2);g.fill();
+    g.fillStyle=base;g.beginPath();g.moveTo(1.5,-.7);g.bezierCurveTo(-1.8,-6,-3,-12,-.2,-13);g.bezierCurveTo(2.3,-13.6,6.8,-8,3.6,-3.4);g.quadraticCurveTo(2.5,-1.5,1.5,-.7);g.fill();
+    g.fillStyle=edge;g.beginPath();g.moveTo(1.5,-.4);g.bezierCurveTo(-5,-.1,-12,-3.5,-10.4,-7);g.bezierCurveTo(-8.7,-10.5,-3.8,-6.6,-.8,-4);g.quadraticCurveTo(2,-2,1.5,-.4);g.fill();
+    g.fillStyle=base;g.beginPath();g.moveTo(.8,-.8);g.bezierCurveTo(-5,-1.1,-10.8,-4,-9.3,-6.5);g.bezierCurveTo(-7.9,-8.5,-4,-5.8,-1,-3.6);g.quadraticCurveTo(.9,-1.8,.8,-.8);g.fill();
+    g.strokeStyle=edge;g.lineWidth=.3;g.beginPath();
+    for(let k=0;k<5;k++){g.moveTo(1.2,-.6);g.quadraticCurveTo(-.6-k*.6,-5.2,-.8+k*1.03,-12+k*.9);}
+    for(let k=0;k<4;k++){g.moveTo(.8,-.6);g.quadraticCurveTo(-3.5,-3,-8.6+k*1.55,-6.5+k*.4);}g.stroke();
+    for(let k=0;k<4;k++){faunaOval(g,light,-.1+k*.85,-11.7+k*.95,.43,.68,-.3);faunaOval(g,spot,-8.1+k*1.3,-5.8+k*.6,.31,.42,-.6);}
+    g.restore();
   }
-  g.restore();
+  faunaOval(g,edge,-1.5,-.15,4.2,.68,-.05);faunaOval(g,'#544337',2.1,-.1,1.45,.83,.08);faunaOval(g,'#49362b',3.8,.15,1.04,.97,.1);
+  g.strokeStyle=edge;g.lineWidth=.28;g.lineCap='round';g.beginPath();
+  for(const d of [-1,1]){g.moveTo(4.4,.2);g.quadraticCurveTo(6.3,.5+d*.55,8.6,-.45+d*.42);}g.stroke();
+  faunaOval(g,edge,8.6,-.87,.38,.23);faunaOval(g,edge,8.6,-.03,.38,.23);drawDeadEye(g,4,.04,.52);
+}
+function drawSpiderDead(g,c){
+  const large=c.max>=10,base=large?'#8b7043':'#614638';
+  g.save();g.rotate(-.12);g.lineCap='round';g.lineJoin='round';
+  for(const side of [-1,1])for(let k=0;k<4;k++){
+    const x=-1.5+k*.8,y=side*.65;g.strokeStyle='#382820';g.lineWidth=.55;g.beginPath();g.moveTo(x,y);g.lineTo(x-1.8,side*(2.5+k*.18)-1);g.lineTo(x+.6,side*(1.2+k*.12)-2);g.stroke();
+  }
+  faunaOval(g,'#37271f',-2.4,-.7,2.7,2.25);faunaOval(g,base,-2.5,-.8,2.35,1.95);
+  if(large)for(let k=0;k<3;k++)faunaOval(g,'#d7ae57',-3.5+k*.8,-1.15,.32,.27);
+  faunaOval(g,'#69503f',.6,-.4,1.65,1.35);faunaOval(g,'#36271f',1.65,.15,.95,.78);drawDeadEye(g,1.9,-.05,.48);g.restore();
+}
+function carcassVisualPosition(c){
+  const s=carcassDrawScale(c),falling=c.state==='falling',phase=c.t*2.4+c.seed;
+  return {x:c.x*CS+CS/2+(falling&&c.kind==='borboleta'?Math.sin(phase)*7*Math.min(1,c.drop/14):0),y:world.top[c.x]*CS-(c.kind==='borboleta'?1.25:1.5)*s-(falling?c.drop:0),s,falling,phase};
+}
+function drawCarcass(g,c,t,tint=0){
+  const {x,y,s,falling,phase}=carcassVisualPosition(c);
+  g.save();g.globalAlpha*=c.state==='fading'?Math.max(0,c.fade):1;g.translate(x,y);
+  g.rotate(falling?(c.kind==='borboleta'?.34*Math.sin(phase*.7)+.24:.22):c.kind==='borboleta'?.04:.08);g.scale(s,s);
+  paintDeadTint(g,tint,b=>{b.save();clipCarcassPieces(b,c);if(c.kind==='borboleta')drawButterflyDeadProfile(b,c);else if(c.kind==='spider')drawSpiderDead(b,c);else if(typeof ECO!=='undefined'&&ECO.drawHopperDead)ECO.drawHopperDead(b,c.kind==='grilo'?'grilo':'gafanhoto',c.seed||0);b.restore();});g.restore();
 }
 
 // miniatura para o cartão de inspeção

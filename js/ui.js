@@ -310,7 +310,7 @@ function loadGame(str) {
   ECO.loadPlantEcology(data.eco,off);
   repairPlantGrounds();
   piles = (data.piles || []).map(([x,n,k,col,prepared,fragmented])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{}),...(prepared===1?{prepared:true}:{}),...(fragmented===1?{fragmented:true,prepared:true}:{})}));
-  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : '#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
+  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : kind==='spider'?(max>=10?'#8b7043':'#614638'):'#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
   if(data.raidState&&Number.isFinite(data.raidState.total)&&Number.isFinite(data.raidState.toSpawn)&&Number.isFinite(data.raidState.side)){
@@ -506,7 +506,7 @@ function render(dt) {
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
   for (const p of piles) {const x=p.x*CS+CS/2,y=world.top[p.x]*CS;if(x>V.x0-22&&x<V.x1+22&&y>V.y0-14&&y<V.y1+8)drawFocusedObject(ctx,p,(g,tint)=>drawPile(p,g,tint));}
   for(const seed of colony.sprouts||[])if(seed.x*CS>V.x0-16&&seed.x*CS<V.x1+16&&world.top[seed.x]*CS>V.y0-12&&world.top[seed.x]*CS<V.y1+12&&seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,(g,tint)=>drawPile({x:seed.x,n:1,kind:'semente'},g,tint));
-  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
+  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,(g,tint)=>drawCarcass(g,c,t,tint)); }
   ECO.drawSurface(ctx, V, t);
   // Resíduos e corpos são leves e limitados; o mesmo desenho acompanha o transporte.
   for(const o of trailDebris){
@@ -517,7 +517,7 @@ function render(dt) {
   for(const o of colonyBodies){
     const carrier=o.claim?.phase==='carry'?o.claim.leader:null,x=carrier?carrier.x+Math.cos(carrier.h)*7:o.x,y=carrier?carrier.y-2:o.y;
     if(x<V.x0-15||x>V.x1+15||y<V.y0-15||y>V.y1+15)continue;
-    ctx.save();ctx.globalAlpha=.72;drawAnt(ctx,x,y,carrier?carrier.h:o.h,o.s*.84,0,false,null,o.caste==='sol'?'soldier':'worker',0,{sleep:true});ctx.restore();
+    ctx.save();ctx.globalAlpha=.85;ctx.translate(x,y);ctx.rotate(carrier?carrier.h:0);ctx.scale(o.s*.84,o.s*.84);drawFocusedObject(ctx,o,(g,tint)=>paintDeadTint(g,tint,b=>drawAnt(b,0,0,.1,1,0,false,null,o.caste==='sol'?'soldier':'worker',0,{sleep:true,dead:true})));ctx.restore();
   }
   // formigas
   for (const a of ants) {
@@ -658,7 +658,7 @@ function resourceAt(w,ptype){
   const tol=clamp((ptype==='touch'?19:12)/Math.max(.2,scale())+4,5,18);
   let hit=null,dist=Infinity;
   const check=(item,x,y)=>{const d=Math.hypot(w.x-x,w.y-y);if(d<tol&&d<dist){hit=item;dist=d;}};
-  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0){const s=carcassDrawScale(c),x=c.x*CS+CS/2+(c.state==='falling'&&c.kind==='borboleta'?Math.sin(c.t*2.4+c.seed)*7*Math.min(1,c.drop/14):0),y=world.top[c.x]*CS-4*s-(c.drop||0);const d=Math.hypot((w.x-x)/(12*s+tol),(w.y-y)/(6*s+tol));if(d<1&&d*tol<dist){hit=c;dist=d*tol;}}
+  for(const c of carcasses)if(['falling','rest'].includes(c.state)&&c.amount>0){const {x,y,s}=carcassVisualPosition(c),d=Math.hypot((w.x-x)/(12*s+tol),(w.y-y+(c.kind==='borboleta'?6*s:0))/((c.kind==='borboleta'?10:6)*s+tol));if(d<1&&d*tol<dist){hit=c;dist=d*tol;}}
   for(const p of piles)if(p.n>0){
     const x=p.x*CS+CS/2,y=world.top[p.x]*CS;
     for(let k=0;k<p.n;k++)check(p,x+(hash1(k*13+p.x)-.5)*16+(p.kind==='fruta'?3:0),y-1-(k%3)*1.5);
@@ -813,8 +813,9 @@ const collectionAttention=new Map();
 let collectionAttentionOwner=null;
 function markCollectionAttention(item,automatic=false){
   if(collectionAttentionOwner!==colony){collectionAttention.clear();collectionAttentionOwner=colony;}
-  if(!item||!Number.isInteger(item.x)||item.x<0||item.x>=GW)return;
-  if(!piles.includes(item)&&!(colony.sprouts||[]).includes(item)&&!carcasses.includes(item))return;
+  if(!item||!Number.isFinite(item.x))return;
+  const body=colonyBodies.includes(item);if(!body&&(!Number.isInteger(item.x)||item.x<0||item.x>=GW))return;
+  if(!body&&!piles.includes(item)&&!(colony.sprouts||[]).includes(item)&&!carcasses.includes(item))return;
   if(item.done){const landed=piles.findLast(p=>p.x===item.x&&p.kind==='semente'&&p.n>0);if(landed)item=landed;}
   collectionAttention.delete(item);
   if(collectionAttention.size>=24)collectionAttention.delete(collectionAttention.keys().next().value);
@@ -833,7 +834,7 @@ function drawCollectionAttention(now){
   g.save();g.setTransform(DPR,0,0,DPR,0,0);
   for(const [item,f] of collectionAttention){
     const insect=carcasses.includes(item)&&item.amount>0&&['falling','rest'].includes(item.state);
-    const live=insect||piles.includes(item)&&item.n>0||(colony.sprouts||[]).includes(item)&&!item.done;
+    const body=colonyBodies.includes(item);const live=body||insect||piles.includes(item)&&item.n>0||(colony.sprouts||[]).includes(item)&&!item.done;
     if(!live){collectionAttention.delete(item);continue;}
     let age=now-f.at;
     if(age>=2200){
@@ -842,8 +843,9 @@ function drawCollectionAttention(now){
         f.reminded=true;f.at=now;age=0;
       }else{collectionAttention.delete(item);continue;}
     }
-    const size=insect?carcassDrawScale(item):1,falling=insect&&item.state==='falling',sway=falling&&item.kind==='borboleta'?Math.sin(item.t*2.4+item.seed)*7*Math.min(1,item.drop/14):0;
-    const p=toScreen(item.x*CS+CS/2+sway,world.top[item.x]*CS-(insect?(item.kind==='borboleta'?2:1.2)*size+(falling?item.drop:0):3));
+    const size=insect?carcassDrawScale(item):body?item.s:1,carrier=body&&item.claim?.phase==='carry'?item.claim.leader:null;
+    const pos=insect?carcassVisualPosition(item):body?{x:carrier?carrier.x+Math.cos(carrier.h)*7:item.x,y:carrier?carrier.y-2:item.y}:{x:item.x*CS+CS/2,y:world.top[item.x]*CS-3};
+    const p=toScreen(pos.x,pos.y-(insect&&item.kind==='borboleta'?size*9:0));
     if(p.x<-35||p.x>SW+35||p.y<-35||p.y>SH+35)continue;
     const fade=Math.min(1,age/130,(2200-age)/420)*(f.reminded?.72:1);
     const pulse=reduced?.5:(1-Math.cos(age*TAU/1050))*.5;
@@ -877,7 +879,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
   if(item.eventCell!=null){const i=item.eventCell;if(i<0||i>=NCELL||world.cell[i]!==DUG||(item.icon==='fungus'&&world.infect[i]<=0))return null;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:item.icon||'fungus'};}
   if(worms.includes(item)&&item.state!=='gone'&&Number.isFinite(item.x)&&Number.isFinite(item.y))return {item,x:item.x,y:item.y,icon:'worm',priority:item.inGallery?3:2};
   const live=ECO.focusMarker(item);if(live)return live;
-  if(carcasses.includes(item)&&item.amount>0&&['rest','falling'].includes(item.state))return {item,x:item.x*CS+CS/2+(item.state==='falling'&&item.kind==='borboleta'?Math.sin(item.t*2.4+item.seed)*7*Math.min(1,item.drop/14):0),y:world.top[item.x]*CS-4*carcassDrawScale(item)-(item.drop||0),icon:item.kind,food:true};
+  if(carcasses.includes(item)&&item.amount>0&&['rest','falling'].includes(item.state)){const p=carcassVisualPosition(item);return {item,x:p.x,y:p.y-(item.kind==='borboleta'?6*p.s:0),icon:item.kind,food:true};}
   if((colony.sprouts||[]).includes(item)&&seedReady(item))return {item,x:item.x*CS+CS/2,y:world.top[item.x]*CS-2,icon:'leaf',food:true};
   if(antSleeping(item)&&!item.dead&&ants.includes(item))return {item,x:item.x,y:item.y-3,icon:'rest'};
   if(invaders.includes(item)&&!item.dead&&!item.gone)return {item,x:item.x,y:item.y-2,icon:'invader'};

@@ -505,7 +505,7 @@ const ECO = (() => {
   function drawHopper(g,h,t){
     const cric=h.kind==='grilo',size=hopperDrawScale(h.kind);
     const body=cric?'#554331':'#84934b',dark=cric?'#32281f':'#536236',light=cric?'#8b7051':'#b0b96e',wing=cric?'#705b44':'#95a55a';
-    const crouch=h.air||h.perch?0:1-clamp(h.jumpT/.32,0,1);
+    const crouch=h.deadPose?1:h.air||h.perch?0:1-clamp(h.jumpT/.32,0,1);
     const rising=h.perch?.mode==='up',falling=h.perch?.mode==='fall',flying=h.air||rising;
     const u=rising?clamp(h.perch.t/(h.perch.duration||1.15),0,1):0;
     const kick=flying?clamp((h.vy+115)/170,0,1):0;
@@ -514,7 +514,7 @@ const ECO = (() => {
     const yaw=h.live?visualYaw(h,h.dir,t):(h.dir<0?Math.PI:0),face=Math.cos(yaw);
     const front=smooth(clamp((.70-Math.abs(face))/.43,0,1));
     g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);g.scale(size,size);
-    if(!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,lerp(7,3.5,front),1);
+    if(!h.deadPose&&!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,lerp(7,3.5,front),1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
     if(front>0){g.save();g.globalAlpha*=front;drawHopperFront(g,h,t,body,dark,light,wing,kick);g.restore();}
     if(front>=.999){g.restore();return;}
@@ -523,7 +523,7 @@ const ECO = (() => {
     const hindLeg=side=>{
       const delta=side*.45,hipX=-.75,hipY=-.65+delta;
       const kneeX=-4.1-extension*1.5,kneeY=-4.6+crouch*.9+kick*2.0+delta;
-      const footX=-9.2-extension*2.6,footY=2.0-crouch*.65+(h.air?kick*.6:0);
+      const footX=h.deadPose?-4.9:-9.2-extension*2.6,footY=h.deadPose?-1.6:2.0-crouch*.65+(h.air?kick*.6:0);
       g.strokeStyle=dark;g.lineWidth=1.55;g.lineCap='round';g.lineJoin='round';
       g.beginPath();g.moveTo(hipX,hipY);g.lineTo(kneeX,kneeY);g.stroke();
       g.strokeStyle=side<0?body:light;g.lineWidth=.85;g.beginPath();g.moveTo(hipX,hipY-.12);g.lineTo(kneeX,kneeY-.12);g.stroke();
@@ -546,8 +546,7 @@ const ECO = (() => {
     faunaOval(g,light,2.65,-2.6,1.2,.6,-.1);
     faunaOval(g,dark,5.2,-1.8,2.1,2.0);
     faunaOval(g,body,5.0,-2.05,1.85,1.72);
-    faunaOval(g,'#201c16',5.95,-2.5,.63,.62);
-    faunaOval(g,'rgba(255,255,230,.55)',5.82,-2.69,.17,.17);
+    if(h.deadPose)drawDeadEye(g,5.95,-2.5,.61);else{faunaOval(g,'#201c16',5.95,-2.5,.63,.62);faunaOval(g,'rgba(255,255,230,.55)',5.82,-2.69,.17,.17);}
     if(h.feeding){const chew=Math.sin(t*20)*.25;faunaPoly(g,dark,6.55,-1.5,7.5,-1.1+chew,6.6,-.7);}
     // A perna traseira próxima fica à frente do abdômen e não desaparece atrás dele.
     hindLeg(1);
@@ -555,7 +554,7 @@ const ECO = (() => {
     // Quatro pernas anteriores, com deslocamento curto durante o salto.
     g.strokeStyle=dark;g.lineWidth=.44;g.beginPath();
     for(let k=0;k<4;k++){
-      const x=1.6+k*.95,y=.15-(k%2)*.65,fold=h.air?-.9+kick*.6:h.perch&&h.perch.mode!=='eat'?Math.sin(t*16+k*Math.PI)*.45:Math.sin(t*5+k)*.08;
+      const x=1.6+k*.95,y=.15-(k%2)*.65,fold=h.deadPose?-2:h.air?-.9+kick*.6:h.perch&&h.perch.mode!=='eat'?Math.sin(t*16+k*Math.PI)*.45:Math.sin(t*5+k)*.08;
       g.moveTo(x,y);g.lineTo(x+1.05,1.35+fold);g.lineTo(x+1.8,2.1+fold);
     }g.stroke();
     // Grilos têm antenas mais longas que gafanhotos.
@@ -633,7 +632,14 @@ const ECO = (() => {
     }
     s.ci = surfCell(s.col); s.fight = clamp((s.fight || 0) + (s.marked > 0 ? dt * 1.5 : -dt * 0.4), 0, 1);
     s.y = groundAt(s.col) - 6 - s.web * 8;
-    if(s.hp<s.max*(s.large?.22:.30)||s.captures>=(s.large?5:3)||s.life<=0){
+    if(s.life<=0||s.hp<=0){
+      const [x,y]=spiderPos(s),col=colOf(x);releaseSpiderWeb(s);s.gone=true;
+      const max=s.large?10:7,drop=clamp(groundAt(col)-y-2,0,180);
+      const c={x:col,kind:'spider',amount:max,max,claims:0,col:s.large?'#8b7043':'#614638',state:drop>3?'falling':'rest',drop:drop>3?drop:0,t:0,seed:Math.random()*10};
+      carcasses.push(c);markCollectionAttention(c,true);unlockFact('restos',false);saveSoon();
+      toast('Uma aranha morreu. Seus restos podem ser coletados.','',5,c);return;
+    }
+    if(s.hp<s.max*(s.large?.22:.30)||s.captures>=(s.large?5:3)){
       const repelled=s.hp<s.max*(s.large?.22:.30);
       const [x,y]=spiderPos(s);s.x=x;s.y=y;s.state='leave';s.dir=x<nestCol()*CS?-1:1;
       if(repelled){colony.stats.repelled++;log('as defensoras afastaram uma aranha');toast('A aranha foi afastada pelas defensoras!','good');}
@@ -2124,7 +2130,7 @@ const ECO = (() => {
     addCarcass: (col, kind) => addCarcass(col, kind),
     // usado em testes: dispara um evento específico
     // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
-    drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.1); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false }, seed); g.restore(); },
+    drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.30); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false,deadPose:true }, 0); g.restore(); },
     regrowFactor: () => { const w = (C || climate()).winter; return w > 0.6 ? 0 : 1; },
     leafToolMult: () => 1 + 1.3 * (C || climate()).winter,
     winterActive: () => (C || climate()).winter > 0.6,
