@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='meu-formigueiro-pwa-v5-16-21';
+const CACHE='meu-formigueiro-pwa-v5-16-22';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{
@@ -10,6 +10,7 @@ self.addEventListener('install',event=>{
     if(!response.ok)throw new Error('Página inicial indisponível');
     const html=await response.clone().text();
     const assets=[...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map(m=>new URL(m[1],ROOT)).filter(u=>local(u)&&/\.(js|css|svg|png|json|webmanifest)$/i.test(u.pathname)).map(u=>u.href);
+    assets.push(new URL('app-icon.svg?v=3',ROOT).href,new URL('icon-512.png?v=3',ROOT).href);
     await cache.addAll([...new Set(assets)].map(url=>new Request(url,{cache:'reload'})));
     await cache.put(start,response.clone());
     await cache.put(new URL('index.html',ROOT).href,response);
