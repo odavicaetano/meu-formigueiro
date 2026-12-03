@@ -497,7 +497,7 @@ function render(dt) {
   drawRoomStuff(t,V);
   ECO.drawUnder(ctx, V, t);
   // água
-  if (world.wet || colony.rain > 0.02) { ctx.globalAlpha = 0.9; if(!COLONY_CARE.drawWashWater(ctx,low))low(ART.waterC); } ctx.globalAlpha = 1;
+  ctx.globalAlpha=.9;if(!COLONY_CARE.drawWashWater(ctx,low)&&(world.wet||colony.rain>.02))low(ART.waterC);ctx.globalAlpha=1;
   // cria
   for (const b of brood) if (!b.carried && b.x > V.x0 && b.x < V.x1 && b.y > V.y0 && b.y < V.y1) drawBroodFast(b, t, sc);
   // superfície
