@@ -504,8 +504,8 @@ function render(dt) {
   drawTrail(V);
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2; S.plantWind = wind;
   for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
-  for (const p of piles) {const x=p.x*CS+CS/2,y=world.top[p.x]*CS;if(x>V.x0-22&&x<V.x1+22&&y>V.y0-14&&y<V.y1+8)drawFocusedObject(ctx,p,g=>drawPile(p,g));}
-  for(const seed of colony.sprouts||[])if(seed.x*CS>V.x0-16&&seed.x*CS<V.x1+16&&world.top[seed.x]*CS>V.y0-12&&world.top[seed.x]*CS<V.y1+12&&seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,g=>drawPile({x:seed.x,n:1,kind:'semente'},g));
+  for (const p of piles) {const x=p.x*CS+CS/2,y=world.top[p.x]*CS;if(x>V.x0-22&&x<V.x1+22&&y>V.y0-14&&y<V.y1+8)drawFocusedObject(ctx,p,(g,tint)=>drawPile(p,g,tint));}
+  for(const seed of colony.sprouts||[])if(seed.x*CS>V.x0-16&&seed.x*CS<V.x1+16&&world.top[seed.x]*CS>V.y0-12&&world.top[seed.x]*CS<V.y1+12&&seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,(g,tint)=>drawPile({x:seed.x,n:1,kind:'semente'},g,tint));
   for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) drawFocusedObject(ctx,c,g=>drawCarcass(g,c,t)); }
   ECO.drawSurface(ctx, V, t);
   // Resíduos e corpos são leves e limitados; o mesmo desenho acompanha o transporte.
@@ -820,7 +820,12 @@ function markCollectionAttention(item){
   if(collectionAttention.size>=24)collectionAttention.delete(collectionAttention.keys().next().value);
   collectionAttention.set(item,{at:performance.now(),reminded:false});
 }
-function drawFocusedObject(g,item,paint){paint(g);}
+function drawFocusedObject(g,item,paint){
+  const f=collectionAttentionOwner===colony&&collectionAttention.get(item),age=f?performance.now()-f.at:Infinity;
+  const reduced=restReducedMotion.matches;
+  const tint=age>=0&&age<2200?Math.min(1,age/100,(2200-age)/400)*(reduced?.48:.22+.76*(.5+.5*Math.cos(age*TAU/780))):0;
+  paint(g,tint);
+}
 function drawCollectionAttention(now){
   if(collectionAttentionOwner!==colony){collectionAttention.clear();collectionAttentionOwner=colony;return;}
   if(!collectionAttention.size)return;
@@ -842,15 +847,13 @@ function drawCollectionAttention(now){
     const pulse=reduced?.5:(1-Math.cos(age*TAU/1050))*.5;
     const r=clamp(sc*8,7,20),y=p.y-r-10-(reduced?0:pulse*3);
     g.save();
-    // O halo expande e desaparece: sem cruz, segmentos ou retículo.
-    g.globalAlpha=fade*(.14+.14*(1-pulse));g.strokeStyle='#ffcf4f';g.lineWidth=1.6;
-    g.beginPath();g.ellipse(p.x,p.y,r+5*pulse,Math.max(5,r*.55)+3*pulse,0,0,TAU);g.stroke();
-    g.globalAlpha=fade*(.16+.1*pulse);g.fillStyle='#ffd458';g.beginPath();g.arc(p.x,y,8+2*pulse,0,TAU);g.fill();
-    g.globalAlpha=fade;g.strokeStyle='rgba(69,46,12,.85)';g.lineWidth=4.8;g.lineCap='round';
-    g.beginPath();g.moveTo(p.x,y-4.5);g.lineTo(p.x,y+.5);g.stroke();
-    g.strokeStyle='#ffdc65';g.lineWidth=2.8;g.stroke();
-    g.fillStyle='rgba(69,46,12,.85)';g.beginPath();g.arc(p.x,y+4.5,2.45,0,TAU);g.fill();
-    g.fillStyle='#ffdc65';g.beginPath();g.arc(p.x,y+4.5,1.45,0,TAU);g.fill();
+    g.globalAlpha=fade;g.fillStyle='#ffcb35';
+    for(const [dx,dy,k,angle,phase] of [[-13,3,.56,-.23,0],[0,-4,1,0,1.2],[13,2,.76,.26,2.4]]){
+      const bob=reduced?0:Math.sin(age/155+phase)*2.6;
+      g.save();g.translate(p.x+dx,y+dy+bob);g.rotate(angle);g.scale(k,k);
+      g.beginPath();g.moveTo(-2.5,-10);g.lineTo(2.5,-10);g.lineTo(1.65,3);g.lineTo(-1.65,3);g.closePath();g.fill();
+      g.beginPath();g.arc(0,7.5,2.25,0,TAU);g.fill();g.restore();
+    }
     g.restore();
   }
   g.restore();
@@ -1210,16 +1213,17 @@ function drawTrail(V) {
   }
   ctx.restore();
 }
-function drawPile(p,g=ctx) {
+function drawPile(p,g=ctx,tint=0) {
+  const yellow=col=>tint>0?mixHex(col,'#ffe04b',tint):col;
   const x = p.x * CS + CS / 2, y = world.top[p.x] * CS;
   const count=p.n-(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.lensSource()===p?1:0);
   for (let k = 0; k < count; k++) {
     g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
-    if(p.kind==='semente'){g.fillStyle='#875b36';ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle='#bb9463';ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
-    if (p.kind === 'fruta'&&p.fragmented) {g.fillStyle=p.col||'#d9823b';g.beginPath();g.moveTo(-2,1);g.quadraticCurveTo(-2,-4,3,-3);g.lineTo(4,1);g.closePath();g.fill();g.restore();continue;}
-    if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
-    if(p.fragmented){g.scale(.5+hash1(k*11+p.x)*.15,.54+hash1(k*19+p.x)*.12);drawCutLeafPiece(g,p.col||'#77944d',k);g.restore();continue;}
-    g.fillStyle = p.col || seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k); leafShape(g, 11, 4.5, 0); g.fill();
+    if(p.kind==='semente'){g.fillStyle=yellow('#875b36');ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle=yellow('#bb9463');ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
+    if (p.kind === 'fruta'&&p.fragmented) {g.fillStyle=yellow(p.col||'#d9823b');g.beginPath();g.moveTo(-2,1);g.quadraticCurveTo(-2,-4,3,-3);g.lineTo(4,1);g.closePath();g.fill();g.restore();continue;}
+    if (p.kind === 'fruta') { g.fillStyle = yellow(p.col||['#d9823b', '#c96a32', '#e0a040'][k % 3]); ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
+    if(p.fragmented){g.scale(.5+hash1(k*11+p.x)*.15,.54+hash1(k*19+p.x)*.12);drawCutLeafPiece(g,yellow(p.col||'#77944d'),k);g.restore();continue;}
+    g.fillStyle = yellow(p.col || seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k)); leafShape(g, 11, 4.5, 0); g.fill();
     g.strokeStyle = 'rgba(240,250,200,0.5)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(1, 0); g.lineTo(9, 0); g.stroke();
     g.restore();
   }
@@ -1256,9 +1260,9 @@ function drawFx(t) {
       g.stroke(); g.fillStyle = '#7a5a34'; ellipse(g, 0, 1, 1.2, 1.8); g.fill(); g.restore();
     });}
     else if (f.type === 'leaffall') {
-      const fall = Math.min(1, f.t / 1.6), y2 = lerp(f.y, f.gy || f.y + 120, smooth(fall)), x2 = f.x + Math.sin(f.t * 5 + f.r) * 10 * (1 - fall);
+      const fall = Math.min(1, f.t / 1.6), y2 = lerp(f.y, f.gy || f.y + 120, smooth(fall)), x2 = lerp(f.x,f.tx??f.x,smooth(fall)) + Math.sin(f.t * 5 + f.r) * 10 * (1 - fall);
       ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 2); ctx.translate(x2, y2); ctx.rotate(f.r + Math.sin(f.t * 6) * 0.8 * (1 - fall));
-      ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, 11, 4.5, 0); ctx.fill(); ctx.restore();
+      ctx.fillStyle = f.col || '#6f9a3c'; leafShape(ctx, f.len||11, f.wid||4.5, 0); ctx.fill();ctx.strokeStyle='rgba(240,250,200,.5)';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo((f.len||11)*.85,0);ctx.stroke(); ctx.restore();
     }
     else if (f.type === 'dropping') {drawFocusedObject(ctx,f,g=>{
       if (!f.landed) {
@@ -1365,7 +1369,7 @@ function endPointer(e) {
       const leaf=ECO.leafAt(w,Math.max(tol,e.pointerType==='touch'?8:5));
       if(leaf&&!hostileAt(w,e.pointerType)){
         const occupied=ECO.leafOccupancy(leaf.plant,leaf.leaf);
-        if(occupied){resetHandTaps();openLeafInspect(leaf.plant,leaf.leaf);return;}
+        if(occupied){resetHandTaps();if(occupied.kind==='aphids'){hideInspect();if(ECO.attractLadybugs(leaf.plant)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');}else toast('A atração de joaninhas já foi solicitada.','',3,null,'ladybug');}else openLeafInspect(leaf.plant,leaf.leaf);return;}
         if(!ECO.observeAt(w,0,false)&&ECO.cuttableLeaf(leaf.plant,leaf.leaf)){resetHandTaps();COLONY_CARE.open({kind:'plantLeaf',plant:leaf.plant,ref:leaf.leaf});return;}
       }
       const creature=ECO.observeAt(w,0,false);
@@ -2516,7 +2520,7 @@ function refreshNestInspect(){
   }else cut?.remove();
   let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action):not(.inspect-drain-action)');if(d.plant&&d.occupied?.kind==='aphids'){
     if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';actions.append(btn);}
-    actionIcon(btn,'ladybug','Atrair joaninhas');btn.onclick=()=>{hideInspect();openPlantEcology(d.plant);};
+    actionIcon(btn,'ladybug','Atrair joaninhas');btn.onclick=()=>{if(ECO.attractLadybugs(d.plant)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');hideInspect();}else toast('A atração de joaninhas já foi solicitada.','',3,null,'ladybug');};
   }else if(d.occupied?.ref){
     if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';actions.append(btn);}
     actionIcon(btn,d.occupied.kind==='ladybug'?'ladybug':'egg','Observar');btn.onclick=()=>openNestInspect({kind:'eco',ref:d.occupied.ref});
