@@ -439,8 +439,9 @@ function setWp(a, j) {
   if(inside){a.wx=clamp(a.wx,cx(j)*CS+1,cx(j)*CS+CS-1);a.wy=clamp(a.wy,cy(j)*CS+1,cy(j)*CS+CS-1);}
 }
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
+function canAntStep(i,j){const dx=cx(j)-cx(i),dy=cy(j)-cy(i);return i===j||Math.abs(dx)<=1&&Math.abs(dy)<=1&&!(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]));}
 function stepMove(a, dt, mul = 1) {
-  if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)){a.wp=false;a.moving=false;return false;}
+  if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)||!canAntStep(a.ci,a.nci)){a.wp=false;a.moving=false;return false;}
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
   let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt;
   a.moving = d>.01;if(!a.moving)a.headOffset=0;
@@ -459,7 +460,7 @@ function stepMove(a, dt, mul = 1) {
 // segue um campo de distância; 0 = andando, 1 = chegou, 2 = inalcançável
 function follow(a, dt, field, mul = 1) {
   if(a.wp&&!exteriorEdgeAllowed(a,a.nci))a.wp=false;
-  if(a.wp&&(!world.walk[a.nci]||field[a.nci]>field[a.ci]))a.wp=false;
+  if(a.wp&&(!world.walk[a.nci]||field[a.nci]>field[a.ci]||!canAntStep(a.ci,a.nci)))a.wp=false;
   if (a.wp) { if (!stepMove(a, dt, mul)) return 0; onCellEnter(a); }
   const here = field[a.ci];
   if (here === 0) return 1;
@@ -1086,7 +1087,7 @@ function updateAnt(a, dt) {
     if(h.dead||h.carry!=='leaf'||h.state!=='home'||!onSurface(h)||colony.alarm>0||a.alarmT>0||a.playerCall||a.chore){detachHitch(a);}
     else{a.age+=dt;a.x=h.x;a.y=h.y;a.ci=h.ci;a.h=h.h;a.moving=false;a.tap=true;return;}
   }
-  if(a.caste==='sol'&&a.guardReserve){a.age+=dt;if(soldierReserveAI(a,dt)){if(a.reserveHidden){const b=brainOf(a);b.energy=Math.min(1,b.energy+dt*.025);}return;}a.age-=dt;}
+  if(a.caste==='sol'&&a.guardReserve){ensureWalkable(a);a.age+=dt;if(soldierReserveAI(a,dt)){if(a.reserveHidden){const b=brainOf(a);b.energy=Math.min(1,b.energy+dt*.025);}return;}a.age-=dt;}
   thinkAnt(a);
   a.age += dt; a.moving = false; a.turning=false; a.tap = false;a.headOffset=(a.headOffset||0)*Math.exp(-dt*8);
   if(a.hopperGrip&&ECO.hopperAntAI(a,dt))return;
@@ -1967,7 +1968,7 @@ function nurseAI(a, dt) {
         let spots = home&&[ROOM_NURSERY,ROOM_ROYAL].includes(home.type)?home.cells.filter(i=>world.cell[i]===DUG&&world.water[i]<.2):[];
         if(!spots.length){const fallback=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.2&&sameWalkRegion(a.ci,i));if(fallback.length)spots=fallback;else if(world.cell[b.ci]===DUG)spots=[b.ci];}
         if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
-        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=spots.length?spots[0]:b.ci;for(const i of spots)if((load.get(i)||0)<(load.get(ci)||0))ci=i;
+        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=spots.length?spots[0]:b.ci;if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;for(const i of spots)if((load.get(i)||0)<(load.get(ci)||0))ci=i;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
         if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
@@ -2115,9 +2116,10 @@ function guardAI(a, dt) {
       if(onSurface(a)){a.postX=pickGuardPost(a);a.state='post';a.t=16;a.postTries=0;}else{a.state='watch';a.t=rr(9,18);}}
   } else if (a.state === 'post') {
     a.t-=dt;
-    const arrived=walkSurface(a,dt,a.postX,.8);
+    const route=travelField(surfCell(a.postX));const arrived=route&&route[a.ci]!==UNREACH?follow(a,dt,route,.8)===1:false;
     if(!arrived&&a.t<=0&&a.postTries<2&&ants.some(o=>o!==a&&o.job==='guard'&&o.state==='watch'&&Math.abs(cx(o.ci)-cx(a.ci))<=1)){a.postTries++;a.postX=pickGuardPost(a);a.t=12;return;}
-    if(arrived||a.t<=0){a.state='watch';a.t=rr(9,18);const e=nearestEntrance(cx(a.ci));a.h=cx(a.ci)<e?Math.PI:0;}
+    if(!arrived&&a.t<=0){a.state='start';a.wp=false;a.patrolCell=null;a.patrolUntil=0;patrolNest(a,dt);return;}
+    if(arrived){a.state='watch';a.t=rr(9,18);const e=nearestEntrance(cx(a.ci));a.h=cx(a.ci)<e?Math.PI:0;}
   } else if (a.state === 'watch') {
     a.t -= dt; a.wp=false;a.moving=false;a.tap=true;
     if (a.t <= 0) { a.state = Math.random() < 0.65 ? 'patrol' : 'go'; a.t = rr(8, 14); }

@@ -128,7 +128,7 @@ const COLONY_CARE=(()=>{
     clean:['Faxina subterrânea','resíduos','Câmara organizada!'],
     water:['Retirar água','gotas','Água retirada!'],
     dry:['Reduzir umidade','pontos','Solo menos úmido!'],
-    hydrate:['Pequenas transportadoras','gotas','Água a caminho das câmaras!'],
+    hydrate:['Hidratar o solo','regiões','Solo hidratado!'],
     garden:['Pequena jardineira','combinações','Substrato preparado!'],
     gardenCut:['Recortar folha','corte','Folha recortada!'],
     pileCut:['Recortar folha avulsa','corte','Folha recortada!'],
@@ -236,7 +236,7 @@ const COLONY_CARE=(()=>{
     const i=candidates.find(j=>cell(j)&&world.water[j]<.03)??(typeof queen!=='undefined'&&queen&&cell(queen.ci)?queen.ci:undefined);
     if(i===undefined)return null;
     if(colony.moist>=82)return {kind:'dry',label:'Ajudar a reduzir umidade',i};
-    if(colony.moist<=35)return {kind:'hydrate',label:'Ajudar a levar água',i};
+    if(colony.moist<=35)return {kind:'hydrate',label:'Hidratar o solo',i};
     return null;
   }
   function moistureNotice(force=false){

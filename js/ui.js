@@ -232,7 +232,7 @@ function saveGame() {
       brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0,b.timing||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,p.col||null,p.prepared?1:0,p.fragmented?1:0]),
-      carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0,c.restAge||0]),
+      carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0,c.restAge||0,c.state==='fading'?(c.fade??1):null]),
       eco: ECO.serialize(),
     };
     data.raidState=colony.raid?{...colony.raid}:null;
@@ -311,7 +311,7 @@ function loadGame(str) {
   ECO.loadPlantEcology(data.eco,off);
   repairPlantGrounds();
   piles = (data.piles || []).map(([x,n,k,col,prepared,fragmented])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{}),...(prepared===1?{prepared:true}:{}),...(fragmented===1?{fragmented:true,prepared:true}:{})}));
-  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed,restAge]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : kind==='spider'?(max>=10?'#8b7043':'#614638'):'#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':'rest', drop:clamp(Number(drop)||0,0,220), t:0, restAge:Math.max(0,Number(restAge)||0), palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
+  carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed,restAge,fade]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : kind==='spider'?(max>=10?'#8b7043':'#614638'):'#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':Number.isFinite(fade)?'fading':'rest', fade:Number.isFinite(fade)?clamp(fade,0,1):1, drop:clamp(Number(drop)||0,0,220), t:0, restAge:Math.max(0,Number(restAge)||0), palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
   ECO.ensureStats();
   if(data.raidState&&Number.isFinite(data.raidState.total)&&Number.isFinite(data.raidState.toSpawn)&&Number.isFinite(data.raidState.side)){
@@ -1879,6 +1879,7 @@ terrainHooks.rooms=()=>{
 // Planeja destinos antes de modificar o terreno, sem sacrificar habitantes.
 function fillSafely(cells,wx,wy){
   const fill=new Set(cells.filter(i=>world.cell[i]===DUG)),source=new Set(fill);
+  // Preserve occupants in newly built surface cells as well, via the normal relocation pass on the next tick.
   const valid=i=>!fill.has(i)&&world.walk[i]&&world.cell[i]===DUG&&world.water[i]<.4;
   const other=[[],[],[],[],[]], types=new Set([...source].map(i=>world.room[i]).filter(Boolean));
   const warn=(reason,message)=>{
@@ -1902,12 +1903,12 @@ function fillSafely(cells,wx,wy){
   // Transfere o cultivo inteiro da câmara que será desativada, sem duplicar biomassa
   // nem apagar contaminações. Lixeira é exceção: o resíduo permanece enterrado.
   const fungusPlan=new Map();
-  if(types.has(ROOM_GARDEN)){
-    const dest=other[ROOM_GARDEN].slice().sort((p,q)=>world.fungus[p]-world.fungus[q]);
+  if([...source].some(i=>world.fungus[i]>0||world.infect[i])){
+    const dest=world.stats.gardenCells.filter(i=>valid(i)&&!source.has(i)).slice().sort((p,q)=>world.fungus[p]-world.fungus[q]);
     let cursor=0;
     for(const i of source){
-      if(world.room[i]!==ROOM_GARDEN)continue;
-      let amount=world.fungus[i];const infection=world.infect[i];
+      if(!world.fungus[i]&&!world.infect[i])continue;
+      let amount=world.fungus[i];const infection=world.infect[i];if(!dest.length)return warn('garden-capacity','Crie um jardim de fungos para preservar o cultivo antes de aterrar.');
       while(amount>0.000001){
         while(cursor<dest.length&&(fungusPlan.get(dest[cursor])?.amount??world.fungus[dest[cursor]])>=1-0.000001)cursor++;
         if(cursor>=dest.length)return warn('garden-capacity','Amplie o novo jardim de fungos para receber todo o cultivo.');
@@ -1975,13 +1976,13 @@ function fillSafely(cells,wx,wy){
     a.ci=dest;a.nci=dest;a.x=cx(dest)*CS+CS/2;a.y=antFloorY(dest);a.wx=a.x;a.wy=a.y;a.wp=false;a.moving=false;
   }
   for(const [i,rec] of fungusPlan){world.fungus[i]=rec.amount;world.infect[i]=rec.infection;}
-  if(types.has(ROOM_GARDEN))for(const i of source)if(world.room[i]===ROOM_GARDEN){world.fungus[i]=0;world.infect[i]=0;}
+  for(const i of source)if(world.fungus[i]||world.infect[i]){world.fungus[i]=0;world.infect[i]=0;}
   let buriedWaste=0,changed=false;
   for(const i of cells.slice().sort((a,b)=>b-a))if(buildSurfaceCell(i))changed=true;
   for(const i of cells){
     if(world.plan[i]){world.plan[i]=0;world.prog[i]=0;changed=true;}
     if(world.cell[i]===DUG){
-      if(world.room[i]===ROOM_TRASH)buriedWaste+=world.junk[i];
+      buriedWaste+=world.junk[i];
       fillCell(i);changed=true;
     }
     else if(world.room[i]){world.room[i]=0;changed=true;}
