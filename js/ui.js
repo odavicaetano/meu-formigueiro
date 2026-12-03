@@ -2427,6 +2427,7 @@ function drawNestPortrait(canvas,d){
   else{g.save();g.translate(80,80);drawChamberArt(g,d.icon,S.t);g.restore();}
 }
 function openNestInspect(o){
+  if(S.tool!=='inspect'&&['room','fungus','leaf','stock','brood','reproPupa','junk'].includes(o?.kind)){const care=COLONY_CARE.action(o);if(care)COLONY_CARE.open(care);return;}
   const d=nestInfo(o);if(!d)return;
   const el=$('inspect'),same=nestInspect&&nestInspect.kind===o.kind&&nestInspect.ref===o.ref&&nestInspect.i===o.i&&!el.hidden;
   if(same){refreshNestInspect();return;}
