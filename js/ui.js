@@ -88,12 +88,11 @@ const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Remove a função da câmara sem fechar a escavação. O conteúdo é realocado quando houver espaço.'};
 const roomChoice=()=>ROOMS[S.roomType]||NATURAL_ROOM;
 const TOOLS = [
-  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la. Toque quatro vezes rapidamente no mesmo local livre para chamar operárias próximas.' },
+  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la ou numa folha livre para cortá-la. Toque quatro vezes rapidamente no mesmo local livre para chamar operárias próximas.' },
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
   { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
   { id: 'sep' },
-  { id: 'leaf', label: 'Folhas', tip: 'Toque na superfície para deixar um monte de folhas.' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
   { id:'inspect',label:'Que é isso?',tip:'Observe animais, plantas, fungos, resíduos e câmaras sem interferir. Toque novamente para voltar ao modo normal.' },
@@ -1260,7 +1259,7 @@ canvas.addEventListener('pointerdown', e => {
   const w = toWorld(e.clientX, e.clientY);
   if(S.tool==='inspect')return;
   // Mover só executa ações ao soltar um toque, não ao começar a arrastar.
-  if(S.tool==='hand'||['leaf','water','plant'].includes(S.tool))return;
+  if(S.tool==='hand'||['water','plant'].includes(S.tool))return;
   const resource=e.button===0?resourceAt(w,e.pointerType):null;
   if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
@@ -1316,7 +1315,8 @@ function endPointer(e) {
       const leaf=ECO.leafAt(w,Math.max(tol,e.pointerType==='touch'?8:5));
       if(leaf&&!hostileAt(w,e.pointerType)){
         const occupied=ECO.leafOccupancy(leaf.plant,leaf.leaf);
-        if(occupied||!ECO.observeAt(w,0,false)){resetHandTaps();openLeafInspect(leaf.plant,leaf.leaf);return;}
+        if(occupied){resetHandTaps();openLeafInspect(leaf.plant,leaf.leaf);return;}
+        if(!ECO.observeAt(w,0,false)&&ECO.cuttableLeaf(leaf.plant,leaf.leaf)){resetHandTaps();COLONY_CARE.open({kind:'plantLeaf',plant:leaf.plant,ref:leaf.leaf});return;}
       }
       const creature=ECO.observeAt(w,0,false);
       if(creature&&(['egg','larva','pupa'].includes(creature.stage)||creature.kind==='ladybug'||creature.kind==='borboleta'&&creature.state==='rest')){resetHandTaps();openNestInspect({kind:'eco',ref:creature});return;}
@@ -1331,7 +1331,7 @@ function endPointer(e) {
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
     if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();const care=COLONY_CARE.action({kind:'resource',ref:item});if(care&&COLONY_CARE.open(care))return;}
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
-    if(S.tool==='hand'){const p=ECO.plantAt(w,10),L=p&&ECO.nearestCutLeaf(p,w);if(L){resetHandTaps();openLeafInspect(p,L);return;}if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
+    if(S.tool==='hand'){if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
     onTap(w);
   }
 }
@@ -1367,7 +1367,7 @@ addEventListener('keydown', e => {
   if (S.mode !== 'play' || !$('modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
   if(e.target?.closest?.('button,[role="button"],input,textarea,select'))return;
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
-  const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 5: 'leaf', 6: 'water', 7: 'plant', 8:'inspect' }[e.key];
+  const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 6: 'water', 7: 'plant', 8:'inspect' }[e.key];
   if (k) selectTool(k);
   if (e.key === '+' || e.key === '=') zoomTo((S.zoomTarget || cam.z) * 1.25, SW / 2, SH / 2);
   if (e.key === '-') zoomTo((S.zoomTarget || cam.z) / 1.25, SW / 2, SH / 2);
@@ -1460,7 +1460,7 @@ function onTap(w) {
     const o=observationAt(w);if(o){if(o.kind==='ant'){S.follow=o.ref;showInspect(o.ref);}else openNestInspect(o);return;}
     hideInspect(!!nestInspect);return;
   }
-  if (S.tool === 'leaf' || S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
+  if (S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
   if (S.tool !== 'hand') return;
   const royal=antHitAt(w,true),hit=royal||antHitAt(w),local=royal?null:nestObjectAt(w,false);
   if(local&&(!hit||local.d<=hit.d+1.5)){const care=COLONY_CARE.action(local);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}if(['leaf','stock','fungus','room','brood','reproPupa','junk'].includes(local.kind)&&!hit){resetHandTaps();hideInspect();return;}}
@@ -1527,13 +1527,7 @@ function surfaceTool(w) {
   if (toolCharge(S.tool) < 1) { pulseTool(S.tool, 'tool-wait'); return; }
   if (w.y > gy + 60) return rejectSurface(w, 'surface', 'Use essa ferramenta na superfície, sobre a grama.');
   
-  if (S.tool === 'leaf') {
-    colony.leafCdDur = TOOL_CD.leaf * ECO.leafToolMult(); // no inverno as folhas demoram mais para chegar
-    piles.push({ x, n: 7 }); colony.leafPileT = now + colony.leafCdDur; sfx('leaf');
-    if (ECO.winterActive() && !colony.leafWinterTip) { colony.leafWinterTip = 1; toast('No inverno há poucas folhas: a ferramenta Folhas demora mais para recarregar.', '', 6); }
-    for (let k = 0; k < 9; k++) { const f = addFx('leaffall', x * CS + rr(-26, 26), gy - rr(110, 190)); f.gy = gy - rr(1, 5); f.col = seasonalLeafColor(pick(LEAF_COLS),x*13+k); f.life = 3.2; }
-    for (let k = 0; k < 5; k++) addFx('sparkle', x * CS + rr(-8, 8), gy - rr(2, 10));
-  } else if (S.tool === 'water') {
+  if (S.tool === 'water') {
     const wasWet = colony.moist > 92;
     colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + TOOL_CD.water; sfx('rainpour');
     const watered = plants.filter(p => Math.abs(p.x - x) <= 7);
@@ -1897,7 +1891,7 @@ function buildHUD() {
     if (t.id === 'sep') { nav.append(document.createElement('hr')); continue; }
     const b = document.createElement('button');
     b.id = 'tool-' + t.id; b.title = t.tip; b.setAttribute('aria-label', t.label);
-    b.innerHTML = (['leaf', 'water', 'plant'].includes(t.id) ? '<i class="charge" aria-hidden="true"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
+    b.innerHTML = (['water', 'plant'].includes(t.id) ? '<i class="charge" aria-hidden="true"></i>' : '') + (t.id === 'brush' ? svg('brush1') : svg(t.id)) + `<span>${t.label}</span>`;
     b.classList.add('tool-' + t.id);
     b.onclick = () => { audioInit(); if(!['dig','fill','room'].includes(t.id))sfx('click'); t.id === 'brush' ? toggleBrush() : selectTool(t.id); };
     if(t.id==='dig'||t.id==='fill'){
@@ -1967,16 +1961,16 @@ function buildHUD() {
   $('btnRevoada').onclick = revoada;
   refreshTools();
 }
-const TOOL_CD = { leaf: 25, water: 12, plant: 20 };
+const TOOL_CD = { water: 12, plant: 20 };
 // 0..1: quanto a ferramenta já recarregou
 function toolCharge(id) {
-  const until = id === 'leaf' ? colony.leafPileT : id === 'water' ? colony.waterToolT : id === 'plant' ? colony.plantT : 0;
+  const until = id === 'water' ? colony.waterToolT : id === 'plant' ? colony.plantT : 0;
   if (!TOOL_CD[id]) return 1;
-  const dur = id === 'leaf' ? (colony.leafCdDur || TOOL_CD.leaf) : TOOL_CD[id];
+  const dur = TOOL_CD[id];
   return clamp(1 - ((until || 0) - colony.time) / dur, 0, 1);
 }
 function updateToolCharges() {
-  for (const id of ['leaf', 'water', 'plant']) {
+  for (const id of ['water', 'plant']) {
     const b = $('tool-' + id); if (!b) continue;
     const c = toolCharge(id), was = b.dataset.ready === '1', now = c >= 1;
     const value = c.toFixed(3);
@@ -1989,13 +1983,13 @@ function updateToolCharges() {
     if (now && !was && b.dataset.ready !== undefined) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); if (S.tool === id) sfx('ready'); }
     b.dataset.ready = now ? '1' : '0';
   }
-  const item = ['leaf', 'water', 'plant'].includes(S.tool);
+  const item = ['water', 'plant'].includes(S.tool);
   canvas.style.cursor = S.mode !== 'play' ? 'default' : item || ['dig', 'room', 'fill'].includes(S.tool) ? 'crosshair' : 'grab';
 }
 // cursor desenhado: nuvem enche de água, folha fica verde, muda cresce
 function drawToolCursor(t) {
   // Mesmo anel amarelo tracejado do Cavar, sem preenchimento.
-  if (!S.hover || !['leaf', 'water', 'plant'].includes(S.tool) || S.mode !== 'play') return;
+  if (!S.hover || !['water', 'plant'].includes(S.tool) || S.mode !== 'play') return;
   const sc = scale(), p = S.hover, ready = toolCharge(S.tool) >= 1;
   const r = S.tool === 'water' ? 7 * CS : 1.6 * CS;
   ctx.save();
@@ -2086,6 +2080,7 @@ function closeToolOptions(){
   Promise.allSettled(animations.map(a=>a.finished)).then(finish);
 }
 function selectTool(id) {
+  if(id==='leaf')id='hand';
   resetHandTaps();
   if(id==='inspect'&&S.tool==='inspect')id='hand';
   if(S.tool!==id&&nestInspect)hideInspect();
