@@ -1648,12 +1648,12 @@ function requestGardenHelp(o){
   if(gardenHelpRequests.size>=12)return false;
   if(o.kind==='stock'){
     const k=o.ref,art=colony.leafStockArt?.[k]||['#6f9a3c',1.15,'leaf',Math.random(),null,2.4];
-    if(!Number.isInteger(k)||k<0||k>=Math.floor(colony.leaves||0)||!['leaf','petal','fruit'].includes(art[2]||'leaf')||world.cell[o.i]!==DUG||world.room[o.i]!==ROOM_GARDEN||!world.walk[o.i]||world.water[o.i]>=.3||(colony.leafCulture||[]).length>=64||!travelField(o.i))return false;
+    if(!Number.isInteger(k)||k<0||k>=Math.floor(colony.leaves||0)||!['leaf','petal','fruit','seed'].includes(art[2]||'leaf')||world.cell[o.i]!==DUG||world.room[o.i]!==ROOM_GARDEN||!world.walk[o.i]||world.water[o.i]>=.3||(colony.leafCulture||[]).length>=64||!travelField(o.i))return false;
     colony.leaves--;if(k<(colony.leafStockArt||[]).length)colony.leafStockArt.splice(k,1);
     b=[colony.time+rr(45,65),art[5]===.8?.8:2.4,o.i,0,...art.slice(0,5),0,art[5]===.8?1:0];
     (colony.leafCulture??=[]).push(b);saveSoon();
   }
-  if(!gardenHelpLive(b)||!['leaf','petal','fruit'].includes(b[6]||'leaf'))return false;
+  if(!gardenHelpLive(b)||!['leaf','petal','fruit','seed'].includes(b[6]||'leaf'))return false;
   if(gardenHelpPending(b))return true;
   const field=travelField(b[2]);if(!field)return false;
   const req={b,owner:colony,until:colony.time+Math.max(90,Math.ceil(GW*CS/10)),worker:null,work:0};

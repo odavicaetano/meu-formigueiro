@@ -807,7 +807,8 @@ function drawPlantFast(g,p,t,wind,sc){
   const b=plantBase(p),sw=Math.sin(t*1.3+(p.sway||0))*(1.5+wind*4);
   g.save();g.translate(b.x,b.y);g.transform(1,0,-sw/80,1,0,0);g.drawImage(c.canvas,-c.ox,-c.oy,c.w,c.h);g.restore();
 }
-function drawFocusedObject(g,item,paint){paint(g);}
+const collectionFlash=new WeakMap();
+function drawFocusedObject(g,item,paint){const at=collectionFlash.get(item),age=performance.now()-(at??-Infinity);if(age>=0&&age<1800&&!matchMedia('(prefers-reduced-motion: reduce)').matches){g.save();g.globalAlpha*=.82+.18*Math.cos(age/115);paint(g);g.restore();}else paint(g);}
 function drawHandPulse(){
   const f=S.handPulse;if(!f)return;const t=(performance.now()-f.at)/780;if(t>=1){S.handPulse=null;return;}
   const p=toScreen(f.x,f.y);ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.strokeStyle='rgba(247,217,130,'+(.65*(1-t))+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,5+14*t,0,TAU);ctx.stroke();ctx.restore();
@@ -1127,7 +1128,7 @@ function drawRoomStuff(t,V) {
       }
       if(amount<=.81){ctx.translate(-2.5,0);drawCutLeafPiece(ctx,col,Math.floor(seed*3));}else{ctx.translate(-5.25,0);drawLeafFragment(ctx,col);}
       if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+Math.floor(seed*1e8))-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
-    }else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
+    }else if(['fruit','seed'].includes(kind)&&entryKind==='leaf'&&ref?.[10]&&amount>.81){for(let k=0;k<3;k++){ctx.save();ctx.translate((k-1)*3.2,k===1?-1.3:.6);ctx.rotate((k-1)*.35);ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-1.5,1.2);ctx.quadraticCurveTo(-2,-2.5,.8,-2.4);ctx.lineTo(2,1);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(255,235,185,.45)';ctx.lineWidth=.4;ctx.stroke();ctx.restore();}}else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();
   };
   for(const item of gardenSubstrateLayout())drawSubstrate(item);
@@ -1332,8 +1333,7 @@ function endPointer(e) {
     if(tryHit(w,e.pointerType)){resetHandTaps();return;}
     const at=resourceAt(w,e.pointerType);
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
-    if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();openNestInspect({kind:'resource',ref:item});return;}
-    if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
+    if(item&&collectTappedResource(item)){resetHandTaps();sfx('antWhistle');collectionFlash.set(item,performance.now());saveSoon();return;}
     if(S.tool==='hand'){if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(['leaf','stock'].includes(local.kind)&&care){resetHandTaps();openNestInspect(local);return;}if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
     onTap(w);
   }
@@ -2456,7 +2456,7 @@ function refreshNestInspect(){
   if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',garden:'fungus',gardenLeaf:'leaf',stockCut:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
   else careBtn?.remove();
   const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
-  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('click');saveSoon();hideInspect();}};}else if(['leaf','stock'].includes(nestInspect?.kind)&&['leaf','petal','fruit'].includes(d.art)){
+  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta'||resource.kind==='semente')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('antWhistle');collectionFlash.set(resource,performance.now());saveSoon();hideInspect();}};}else if(['leaf','stock'].includes(nestInspect?.kind)&&['leaf','petal','fruit','seed'].includes(d.art)){
     if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actions.prepend(collect);}
     const pending=nestInspect.kind==='leaf'&&gardenHelpPending(nestInspect.ref);
     actionIcon(collect,'ant',pending?'Ajuda solicitada':'Chamar ajuda');collect.disabled=pending;
