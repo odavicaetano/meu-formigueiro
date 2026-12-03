@@ -24,12 +24,21 @@ function titleTargets() {
   const L = title.layout, r = $('titleSpace').getBoundingClientRect();
   if (!L || r.height < 5 || SW < 50 || SH < 50) return [];
   const off = makeCanvas(SW, SH), g = off.getContext('2d');
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#000';
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#000';
+  // O bloco continua centralizado na tela, mas as duas linhas compartilham
+  // a borda esquerda visível, sem depender da margem interna de cada glifo.
+  const metrics=L.lines.map(([txt,k])=>{
+    const font=TITLE_FONT.replace('100px',(L.fs*k).toFixed(1)+'px');g.font=font;
+    const m=g.measureText(txt),left=Number.isFinite(m.actualBoundingBoxLeft)?m.actualBoundingBoxLeft:0,
+      right=Number.isFinite(m.actualBoundingBoxRight)?m.actualBoundingBoxRight:m.width;
+    return {font,left,width:left+right};
+  });
+  const blockW=Math.max(...metrics.map(m=>m.width)),x=r.left+(r.width-blockW)/2;
   let y = r.top;
   L.lines.forEach(([txt, k], i) => {
-    g.font = TITLE_FONT.replace('100px', (L.fs * k).toFixed(1) + 'px');
-    g.fillText(txt, r.left + r.width / 2, y + L.fs * k * 0.8);
-    y += L.lh[i];
+    const m=metrics[i];g.font=m.font;
+    g.fillText(txt,x+m.left,y+L.fs*k*.8);
+    y+=L.lh[i];
   });
   const img = g.getImageData(0, 0, SW, SH).data;
   const y0 = Math.max(0, Math.floor(r.top - 10)), y1 = Math.min(SH - 1, Math.ceil(r.bottom + L.fs * 0.3));
