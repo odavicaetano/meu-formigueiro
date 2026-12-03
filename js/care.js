@@ -18,7 +18,7 @@ const COLONY_CARE=(()=>{
   }
   function drainPool(cells,amount){
     let left=Math.max(0,amount),removed=0;
-    for(const i of cells){if(left<=1e-6)break;if(world.cell[i]!==DUG)continue;const v=Math.min(left,Math.max(0,world.water[i]));world.water[i]-=v;left-=v;removed+=v;}
+    for(const i of cells){if(left<=1e-6)break;if(world.cell[i]!==DUG)continue;const v=Math.min(left,Math.max(0,world.water[i]));setWater(i,world.water[i]-v);left-=v;removed+=v;}
     if(removed>0){world.wet=world.water.some(v=>v>.003);colony.moist=Math.max(0,colony.moist-Math.min(3,removed*.7));paintWater();}
     return removed;
   }
