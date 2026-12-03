@@ -3059,6 +3059,7 @@ function openAccount(tab) {
         if ($('fPass').value !== $('fPass2').value) throw new Error('As senhas não são iguais.');
         const playing = S.mode === 'play' ? SLOTS.current : null;
         if (playing) saveGame();
+        await SLOTS.flushLocal();
         await CLOUD.signUp($('fUser').value, $('fPass').value, $('fEmail').value);
         const n = await SLOTS.adoptGuest();
         closeModal(); refreshAccountBtn();
@@ -3072,6 +3073,7 @@ function openAccount(tab) {
         await CLOUD.confirmReset($('fUser').value, $('fCode').value, $('fPass').value);
         formMsg('Senha trocada! Entrando…', 'good');
         if (S.mode === 'play') saveGame();
+        await SLOTS.flushLocal();
         await CLOUD.signIn($('fUser').value, $('fPass').value); closeModal(); await afterAccountChange(`Olá, @${esc(CLOUD.user)}!`);
       });
     }
@@ -3110,7 +3112,7 @@ function openAccountInfo() {
     $('fDelete').onclick = () => busy($('fDelete'), async () => {
       const uid = CLOUD.userId;
       await CLOUD.deleteAccount($('fConfirm').value);
-      for (let s = 1; s <= SLOTS.N; s++) localStorage.removeItem(`mf-espaco-${uid}-${s}`);
+      await SLOTS.purgeOwner(uid);
       SLOTS.current = null; S.loaded = false;
       closeModal(); await afterAccountChange('Sua conta e seus formigueiros foram apagados.');
     });
@@ -3161,7 +3163,8 @@ async function goMenu() {
   if (S.mode === 'play') {
     showLoading('Salvando seu formigueiro…');
     saveGame();
-    await withTimeout(SLOTS.pushNow(), 5000);
+    try{await SLOTS.flushLocal();}catch(e){await hideLoading(0);toast(e.message,'alert',8);return;}
+    await withTimeout(SLOTS.pushNow().catch(()=>{}), 5000);
     await hideLoading(450);
     toast(CLOUD.enabled && CLOUD.loggedIn && SLOTS.status === 'offline' ? 'Progresso salvo neste aparelho (vai para a nuvem quando a conexão voltar).' : 'Progresso salvo.', 'good');
   }
@@ -3287,8 +3290,8 @@ function frame(now) {
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play');
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.pushNow(true); } });
-addEventListener('pagehide', () => { if (S.mode === 'play') saveGame(); SLOTS.pushNow(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); } });
+addEventListener('pagehide', () => { if (S.mode === 'play') saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); });
 
 // ---------- partida ----------
 function boot() {
@@ -3297,6 +3300,6 @@ function boot() {
   MENU.init();
   SLOTS.onStatus(refreshAccountBtn);
   const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
+  Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve()]).then(go);
 }
 boot();
