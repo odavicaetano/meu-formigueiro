@@ -86,7 +86,7 @@ function prepareArtBuffers(){
   ART.roomC = makeCanvas(GW, GH); ART.rg = ART.roomC.getContext('2d');
   ART.planC = makeCanvas(GW, GH); ART.pg = ART.planC.getContext('2d');
   ART.waterC = makeCanvas(GW, GH); ART.wg = ART.waterC.getContext('2d');
-  ART.waterImg = ART.wg.createImageData(GW, GH);
+  ART.waterImg = ART.wg.createImageData(GW, GH); resetWaterIndex();
   ART.dirty = null;ART.dirtyBlocks=new Map();terrainLODCache.clear();
 }
 function ensureGameArt(){
@@ -551,7 +551,16 @@ function paintPlan() {
 }
 function paintWater() {
   const d=ART.waterImg.data,w=world.water;let x0=GW,y0=GH,x1=-1,y1=-1;
-  for(let i=0;i<NCELL;i++){const p=i*4,v=w[i],alpha=v<.03?0:Math.round(clamp(60+v*150,0,200));if(d[p+3]===alpha)continue;d[p]=70;d[p+1]=130;d[p+2]=170;d[p+3]=alpha;const x=i%GW,y=(i/GW)|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+  for(let y=0;y<GH;y++){
+    const a=waterDirtyMin[y],b=waterDirtyMax[y];if(b<a)continue;
+    for(let x=a;x<=b;x++){
+      const i=y*GW+x,p=i*4,v=w[i],alpha=v<.03?0:Math.round(clamp(60+v*150,0,200));
+      if(d[p+3]===alpha)continue;
+      d[p]=70;d[p+1]=130;d[p+2]=170;d[p+3]=alpha;
+      x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    }
+    waterDirtyMin[y]=GW;waterDirtyMax[y]=-1;
+  }
   if(x1>=0)ART.wg.putImageData(ART.waterImg,0,0,x0,y0,x1-x0+1,y1-y0+1);
 }
 
