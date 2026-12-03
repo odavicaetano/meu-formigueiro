@@ -1635,9 +1635,57 @@ function depositLeafCulture(ci,fromStock=false,carrier=null){
   if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;art=colony.leafStockArt.shift()||art;}
   q.push([colony.time+rr(45,65),art[5]===.8?.8:2.4,ci,0,...art.slice(0,5),0,0]);return true;
 }
+// Solicitações locais, temporárias e limitadas à colônia atual.
+const gardenHelpRequests=new Map(),gardenHelpWorkers=new WeakMap();
+let gardenHelpOwner=null;
+function resetGardenHelp(){if(gardenHelpOwner!==colony){gardenHelpRequests.clear();gardenHelpOwner=colony;}}
+function gardenHelpLive(b){return (colony.leafCulture||[]).includes(b)&&b[1]>.05&&Number.isInteger(b[2])&&world.cell[b[2]]===DUG&&world.room[b[2]]===ROOM_GARDEN&&world.water[b[2]]<.3;}
+function gardenHelpPending(b){const r=gardenHelpOwner===colony&&gardenHelpRequests.get(b);return !!(r&&r.until>colony.time&&gardenHelpLive(b));}
+function requestGardenHelp(o){
+  resetGardenHelp();if(!o||!['leaf','stock'].includes(o.kind))return false;
+  let b=o.ref;
+  for(const [p,r] of gardenHelpRequests)if(r.until<=colony.time||!gardenHelpLive(p))gardenHelpRequests.delete(p);
+  if(gardenHelpRequests.size>=12)return false;
+  if(o.kind==='stock'){
+    const k=o.ref,art=colony.leafStockArt?.[k]||['#6f9a3c',1.15,'leaf',Math.random(),null,2.4];
+    if(!Number.isInteger(k)||k<0||k>=Math.floor(colony.leaves||0)||!['leaf','petal','fruit'].includes(art[2]||'leaf')||world.cell[o.i]!==DUG||world.room[o.i]!==ROOM_GARDEN||!world.walk[o.i]||world.water[o.i]>=.3||(colony.leafCulture||[]).length>=64||!travelField(o.i))return false;
+    colony.leaves--;if(k<(colony.leafStockArt||[]).length)colony.leafStockArt.splice(k,1);
+    b=[colony.time+rr(45,65),art[5]===.8?.8:2.4,o.i,0,...art.slice(0,5),0,art[5]===.8?1:0];
+    (colony.leafCulture??=[]).push(b);saveSoon();
+  }
+  if(!gardenHelpLive(b)||!['leaf','petal','fruit'].includes(b[6]||'leaf'))return false;
+  if(gardenHelpPending(b))return true;
+  const field=travelField(b[2]);if(!field)return false;
+  const req={b,owner:colony,until:colony.time+Math.max(90,Math.ceil(GW*CS/10)),worker:null,work:0};
+  gardenHelpRequests.set(b,req);
+  let best=null,dist=Infinity;
+  for(const a of ants)if(!a.dead&&a.job==='garden'&&!a.carry&&!a.playerCall&&!a.chore&&!a.task&&!a.alarmT&&!a.fearT&&(!gardenHelpWorkers.get(a)||!gardenHelpPending(gardenHelpWorkers.get(a).b))&&field[a.ci]!==UNREACH&&field[a.ci]<dist){best=a;dist=field[a.ci];}
+  if(best){req.worker=best;gardenHelpWorkers.set(best,req);best.wp=false;}
+  return true;
+}
+function gardenHelpAI(a,dt){
+  if(a.carry||a.playerCall||a.alarmT||a.fearT)return false;
+  resetGardenHelp();let req=gardenHelpWorkers.get(a);
+  if(req&&(!gardenHelpPending(req.b)||req.worker!==a||req.owner!==colony)){if(req.worker===a)req.worker=null;gardenHelpWorkers.delete(a);req=null;}
+  if(!req&&gardenHelpRequests.size){
+    for(const [b,r] of gardenHelpRequests){
+      if(!gardenHelpPending(b)){gardenHelpRequests.delete(b);continue;}
+      if(r.worker&&(r.worker.dead||r.worker.job!=='garden')){gardenHelpWorkers.delete(r.worker);r.worker=null;}
+      if(!r.worker&&sameWalkRegion(a.ci,b[2])){req=r;r.worker=a;gardenHelpWorkers.set(a,r);a.wp=false;break;}
+    }
+  }
+  if(!req)return false;
+  const b=req.b,f=travelField(b[2]);if(!f||f[a.ci]===UNREACH){req.worker=null;gardenHelpWorkers.delete(a);return false;}
+  a.state='tend';const r=follow(a,dt,f);
+  if(r===1){a.chew=true;a.moving=false;req.work+=dt;if(req.work>=2.2){
+    b[10]=1;b[0]=Math.min(b[0],colony.time);b[3]=0;
+    gardenHelpRequests.delete(b);gardenHelpWorkers.delete(a);a.state='tend';a.t=rr(2.5,4.5);gainExperience(a,'garden');saveSoon();
+  }}
+  return true;
+}
 function processLeafCulture(ci,amount){
   const q=colony.leafCulture||[];
-  const i=q.findIndex(b=>b[0]<=colony.time&&(b[3]||0)<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||sameWalkRegion(ci,b[2])));
+  const i=q.findIndex(b=>!gardenHelpPending(b)&&b[0]<=colony.time&&(b[3]||0)<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||sameWalkRegion(ci,b[2])));
   if(i<0)return false;
   const b=q[i];const target=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:ci;
   b[3]=colony.time+4; // um mesmo lote não pode ser consumido por dezenas de jardineiras no mesmo instante
@@ -1648,6 +1696,7 @@ function processLeafCulture(ci,amount){
 function gardenAI(a, dt) {
   const f2 = world.fields.r2;
   if (f2[a.ci] === UNREACH && !a.carry) { a.job = 'idle'; a.state='start'; return; }
+  if(gardenHelpAI(a,dt))return;
   const st = a.state;
   if (st === 'start' || st === 'go') {
     if (a.carry === 'waste') { a.state = 'trash'; return; }

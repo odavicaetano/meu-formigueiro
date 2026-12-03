@@ -1311,7 +1311,7 @@ function endPointer(e) {
     if(['hand','inspect'].includes(S.tool)&&world.cell[ci]===DUG&&world.junk[ci]>0&&COLONY_CARE.action({kind:'junk',i:ci})){resetHandTaps();if(S.tool==='inspect')openNestInspect({kind:'junk',i:ci});else COLONY_CARE.open(COLONY_CARE.action({kind:'junk',i:ci}));return;}
     if(S.tool==='inspect'){onTap(w);return;}
     if(S.tool==='hand'&&antHitAt(w,true)){onTap(w);return;}
-    if(S.tool==='hand'&&world.cell[ci]===DUG){const food=nestObjectAt(w,false,true);if(food&&['leaf','stock'].includes(food.kind)){const care=COLONY_CARE.action(food);if(care&&['gardenLeaf','stockCut'].includes(care.kind)){resetHandTaps();COLONY_CARE.open(care);return;}}}
+    if(S.tool==='hand'&&world.cell[ci]===DUG){const food=nestObjectAt(w,false,true);if(food&&['leaf','stock'].includes(food.kind)){const care=COLONY_CARE.action(food);if(care&&['gardenLeaf','stockCut'].includes(care.kind)){resetHandTaps();openNestInspect(food);return;}}}
     // Primeiro seres e objetos interativos; a coleta não engole cliques.
     if(S.tool==='hand'){
       const tol=clamp((e.pointerType==='touch'?7:4)/Math.max(.2,scale()),1.5,5);
@@ -1334,7 +1334,7 @@ function endPointer(e) {
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
     if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();openNestInspect({kind:'resource',ref:item});return;}
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
-    if(S.tool==='hand'){if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
+    if(S.tool==='hand'){if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(['leaf','stock'].includes(local.kind)&&care){resetHandTaps();openNestInspect(local);return;}if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
     onTap(w);
   }
 }
@@ -1466,7 +1466,7 @@ function onTap(w) {
   if (S.tool === 'water' || S.tool === 'plant') return surfaceTool(w);
   if (S.tool !== 'hand') return;
   const royal=antHitAt(w,true),hit=royal||antHitAt(w),local=royal?null:nestObjectAt(w,false);
-  if(local&&(!hit||local.d<=hit.d+1.5)){const care=COLONY_CARE.action(local);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}if(['leaf','stock','fungus','room','brood','reproPupa','junk'].includes(local.kind)&&!hit){resetHandTaps();hideInspect();return;}}
+  if(local&&(!hit||local.d<=hit.d+1.5)){const care=COLONY_CARE.action(local);if(['leaf','stock'].includes(local.kind)&&care){resetHandTaps();openNestInspect(local);return;}if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}if(['leaf','stock','fungus','room','brood','reproPupa','junk'].includes(local.kind)&&!hit){resetHandTaps();hideInspect();return;}}
   if(hit){resetHandTaps();S.follow=hit.ant;showInspect(hit.ant);if(hit.ant.caste==='queen')unlockFact('rainha');return;}
   const preferred=ants.includes(S.follow)?S.follow:null;hideInspect(!!S.follow||!!nestInspect);
   if(!registerHandTap(w,performance.now(),scale()))return;
@@ -2382,7 +2382,7 @@ function nestInfo(o){
   if(o.kind==='leaf'){
     if(!(colony.leafCulture||[]).includes(b))return null;
     const ready=b[0]<=colony.time,kind=b[6]||'leaf';
-    return {title:({leaf:b[10]?'Folha recortada':'Folha do jardim',petal:'Pétala',seed:'Semente',fruit:'Fruto',morsel:'Fragmento de alimento'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
+    return {title:({leaf:b[10]?'Folha recortada':'Folha do jardim',petal:'Pétala',seed:'Semente',fruit:'Fruto',morsel:'Fragmento de alimento'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:gardenHelpPending(b)?'Aguardando jardineira':ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
   }
   if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva',morsel:'Alimento em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
   if(o.kind==='fungus'){
@@ -2429,7 +2429,7 @@ function drawNestPortrait(canvas,d){
   else{g.save();g.translate(80,80);drawChamberArt(g,d.icon,S.t);g.restore();}
 }
 function openNestInspect(o){
-  if(S.tool!=='inspect'&&['room','fungus','leaf','stock','brood','reproPupa','junk'].includes(o?.kind)){const care=COLONY_CARE.action(o);if(care)COLONY_CARE.open(care);return;}
+  if(S.tool!=='inspect'&&['room','fungus','brood','reproPupa','junk'].includes(o?.kind)){const care=COLONY_CARE.action(o);if(care)COLONY_CARE.open(care);return;}
   const d=nestInfo(o);if(!d)return;
   const el=$('inspect'),same=nestInspect&&nestInspect.kind===o.kind&&nestInspect.ref===o.ref&&nestInspect.i===o.i&&!el.hidden;
   if(same){refreshNestInspect();return;}
@@ -2456,7 +2456,13 @@ function refreshNestInspect(){
   if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',garden:'fungus',gardenLeaf:'leaf',stockCut:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
   else careBtn?.remove();
   const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
-  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('click');saveSoon();hideInspect();}};}else collect?.remove();
+  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('click');saveSoon();hideInspect();}};}else if(['leaf','stock'].includes(nestInspect?.kind)&&['leaf','petal','fruit'].includes(d.art)){
+    if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actions.prepend(collect);}
+    const pending=nestInspect.kind==='leaf'&&gardenHelpPending(nestInspect.ref);
+    actionIcon(collect,'ant',pending?'Ajuda solicitada':'Chamar ajuda');collect.disabled=pending;
+    collect.onclick=()=>{if(requestGardenHelp(nestInspect)){sfx('antWhistle');hideInspect();toast('As jardineiras vão ajudar com este material.','',4);}else toast('Não foi possível solicitar ajuda agora. Verifique o acesso ao jardim e tente novamente.','',4);};
+  }else collect?.remove();
+  if(collect&&resource)collect.disabled=false;
   let cut=el.querySelector('.inspect-cut-action');
   if(d.cutLeaf){
     if(!cut){cut=document.createElement('button');cut.className='inspect-plant-action inspect-cut-action';actionIcon(cut,'leaf','Ajudar a remover '+(d.cutLeaf.petal?'pétala':'folha'));actions.append(cut);}
