@@ -1653,3 +1653,10 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #cleanCareHud.water-care .care-progress span{background:#559eb6}
 .stat-water-help{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;margin-top:8px;width:100%;min-height:38px}
 .stat-water-help svg{width:19px;height:19px;flex:none}
+
+/* Feedback de cuidado: barra suave e celebração curta, sem flashes. */
+#cleanCareHud .care-progress span{transition:width .24s cubic-bezier(.22,.72,.25,1),background .25s ease}
+#cleanCareHud.care-celebrate{animation:care-hud-reward .56s ease-out both;border-color:#9cb176}
+#cleanCareHud.care-celebrate .care-progress span{background:#92b66a}
+@keyframes care-hud-reward{0%,100%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.035);box-shadow:0 0 18px #cbd99a55}}
+@media(prefers-reduced-motion:reduce){#cleanCareHud.care-celebrate{animation:none}#cleanCareHud .care-progress span{transition:none}}
