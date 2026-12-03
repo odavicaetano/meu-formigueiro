@@ -215,8 +215,8 @@ function drawLeafFragment(g,col){
 // Fragmentos de uma lâmina cortada: bordas irregulares, nervuras interrompidas.
 function drawCutLeafPiece(g,col,variant=0){
   const k=((variant%3)+3)%3,shapes=[[[0,-1],[2,-3],[5,-2.5],[6,0],[3.5,1.7],[1,2]],[[0,0],[1,-2.8],[4,-3],[6,-.8],[4.2,2.2],[2,1.6]],[[0,-2],[3,-2.8],[5,-1],[5.8,1.6],[2,2.3],[1,1]]];
-  const pts=shapes[k];g.save();g.fillStyle=col;g.strokeStyle='rgba(52,56,23,.5)';g.lineWidth=.32;g.lineJoin='round';g.beginPath();
-  pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();
+  const pts=shapes[k];g.save();g.fillStyle=col;g.beginPath();
+  pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
   g.clip();g.strokeStyle='rgba(240,250,200,.5)';g.lineWidth=.38;g.beginPath();g.moveTo(-.5,.5);g.lineTo(6.5,-.5);g.moveTo(2.5,0);g.lineTo(4,-3);g.stroke();g.restore();
 }
 function drawCargo(g, carry, x, y, t, opts) {
