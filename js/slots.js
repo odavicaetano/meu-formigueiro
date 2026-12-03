@@ -13,8 +13,65 @@ const SLOTS = (() => {
   let pushTimer = null, pushing = false, pending = false, lastPushT = 0, status = 'ok';
   const listeners = [];
 
-  function readLocal(o, s) { try { return JSON.parse(localStorage.getItem(key(o, s))); } catch (e) { return null; } }
-  function writeLocal(o, s, rec) { try { localStorage.setItem(key(o, s), JSON.stringify(rec)); } catch (e) { } }
+  // Saves estruturados no IndexedDB, cache em memória e fallback compatível.
+  const records=new Map(),writes=new Map(),failed=new Set(),legacy=new Set();
+  let db=null,readyDone=false;
+  function legacyRead(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}}
+  function legacyWrite(k,v){localStorage.setItem(k,JSON.stringify(v));legacy.add(k);}
+  function openDB(){return new Promise(resolve=>{
+    if(typeof indexedDB==='undefined'){resolve(null);return;}
+    let done=false;const finish=v=>{if(done){v?.close();return;}done=true;clearTimeout(timer);resolve(v);};
+    const timer=setTimeout(()=>finish(null),2500);
+    try{const q=indexedDB.open('meu-formigueiro-saves',1);
+      q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('slots'))q.result.createObjectStore('slots');};
+      q.onsuccess=()=>finish(q.result);q.onerror=q.onblocked=()=>finish(null);
+    }catch{finish(null);}
+  });}
+  function tx(mode,fn){return new Promise((resolve,reject)=>{
+    if(!db){reject(Error('IndexedDB indisponível'));return;}
+    try{const t=db.transaction('slots',mode),q=fn(t.objectStore('slots'));t.oncomplete=()=>resolve(q?.result);t.onerror=t.onabort=()=>reject(t.error||Error('Falha na gravação'));}catch(e){reject(e);}
+  });}
+  function readLocal(o,s){
+    const k=key(o,s);if(!records.has(k)){const v=legacyRead(k);if(v)legacy.add(k);records.set(k,v);}return records.get(k)||null;
+  }
+  function writeLocal(o,s,rec){
+    const k=key(o,s),v={...rec};records.set(k,v);
+    const work=(async()=>{
+      try{await tx('readwrite',store=>store.put(v,k));
+        if(records.get(k)===v&&legacy.has(k)){try{localStorage.removeItem(k);legacy.delete(k);}catch{}}
+      }catch{
+        if(records.get(k)!==v)return true;
+        try{legacyWrite(k,v);}catch{failed.add(k);return false;}
+      }
+      if(records.get(k)===v)failed.delete(k);return true;
+    })();
+    writes.set(k,work);work.finally(()=>{if(writes.get(k)===work)writes.delete(k);});return work;
+  }
+  async function flushLocal(o=owner()){
+    await Promise.all([...writes].filter(([k])=>k.startsWith('mf-espaco-'+o+'-')).map(([,p])=>p));
+    if([...failed].some(k=>k.startsWith('mf-espaco-'+o+'-')))throw Error('Não foi possível salvar neste aparelho. Exporte um backup antes de sair.');
+  }
+  function emergencyLocal(){for(const [k,v] of records)if(v?.data&&(writes.has(k)||failed.has(k)))try{legacyWrite(k,v);failed.delete(k);}catch{}}
+  async function hydrate(){
+    db=await openDB();
+    if(db){db.onversionchange=()=>{db?.close();db=null;};
+      try{const entries=await new Promise((resolve,reject)=>{
+        const t=db.transaction('slots','readonly'),q=t.objectStore('slots').openCursor(),out=[];
+        q.onsuccess=()=>{const c=q.result;if(c){out.push([c.key,c.value]);c.continue();}};
+        t.oncomplete=()=>resolve(out);t.onerror=t.onabort=()=>reject(t.error);
+      });
+      for(const [k,v] of entries){
+        const old=legacyRead(k);
+        if(old&&(old.t||0)>=(v?.t||0)){records.set(k,old);legacy.add(k);}
+        else{records.set(k,v);if(old)try{localStorage.removeItem(k);}catch{}}
+      }}catch{db?.close();db=null;}
+    }
+    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mf-espaco-.+-[1-3]$/.test(k||'')||records.has(k))continue;const v=legacyRead(k);if(v){records.set(k,v);legacy.add(k);}}}catch{}
+    await migrateLegacy();
+    if(db){const tasks=[];for(const k of legacy){const m=/^mf-espaco-(.+)-([1-3])$/.exec(k),v=records.get(k);if(m&&v)tasks.push(writeLocal(m[1],+m[2],v));}await Promise.all(tasks);}
+    readyDone=true;
+  }
+  const ready=hydrate().catch(()=>{readyDone=true;});
   const renameKey=(o,s)=>key(o,s)+'-pending-name';
   function pendingName(o,s){try{return JSON.parse(localStorage.getItem(renameKey(o,s)));}catch{return null;}}
   function metadata(o=owner()){if(metaOwner!==o){cloudMeta={};metaOwner=o;}return cloudMeta;}
@@ -45,23 +102,30 @@ const SLOTS = (() => {
     nameRequests.set(k,work);
     try{return await work;}finally{nameRequests.delete(k);}
   }
-  function dropLocal(o, s) { localStorage.removeItem(key(o, s));localStorage.removeItem(renameKey(o,s)); }
+  async function dropLocal(o,s){
+    const k=key(o,s);await writes.get(k);
+    if(db)await tx('readwrite',store=>store.delete(k));
+    else if(typeof indexedDB!=='undefined'&&!legacy.has(k)&&records.get(k))throw Error('Banco de saves indisponível. Tente novamente.');
+    localStorage.removeItem(k);localStorage.removeItem(renameKey(o,s));records.delete(k);legacy.delete(k);failed.delete(k);
+  }
+  async function purgeOwner(o){await ready;for(let s=1;s<=N;s++)await dropLocal(o,s);}
   function setStatus(st) { status = st; listeners.forEach(f => f(st)); }
   function metaOf(str) {
     try { const p = JSON.parse(str); return { day: Math.floor((p.colony.time || 0) / 180) + 1, ants: p.ants.length }; } catch (e) { return { day: 1, ants: 0 }; }
   }
 
   // save antigo (um só) vira o espaço 1 de quem estiver neste aparelho
-  function migrateLegacy() {
+  async function migrateLegacy() {
     const old = localStorage.getItem('meu-formigueiro-v4');
     if (!old) return;
     const o = owner();
-    if (!readLocal(o, 1)) writeLocal(o, 1, { name: 'Meu formigueiro', t: (JSON.parse(old).t || Date.now()), ...metaOf(old), data: old, dirty: o !== GUEST });
+    if(!readLocal(o,1)){if(!await writeLocal(o,1,{name:'Meu formigueiro',t:JSON.parse(old).t||Date.now(),...metaOf(old),data:old,dirty:o!==GUEST}))return;}
     localStorage.removeItem('meu-formigueiro-v4');
     localStorage.removeItem('meu-formigueiro-dono');
   }
 
   async function refresh() {
+    await ready;
     const o=owner();metadata(o);
     if(o===GUEST)return;
     try {
@@ -80,6 +144,7 @@ const SLOTS = (() => {
     return out;
   }
   async function load(s) {
+    await ready;
     const o = owner(); let L = readLocal(o, s); const C = metadata(o)[s];
     if (C && (!L || C.t > L.t) && CLOUD.loggedIn) {
       const r = await CLOUD.loadSlot(s);
@@ -90,6 +155,7 @@ const SLOTS = (() => {
     return L ? L.data : null;
   }
   async function peek(s) {
+    await ready;
     const o = owner(); let L = readLocal(o, s); const C = metadata(o)[s];
     if (C && (!L || C.t > L.t) && CLOUD.loggedIn) {
       try { const r = await CLOUD.loadSlot(s); if(o!==owner())return null;if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); } } catch (e) { }
@@ -100,10 +166,10 @@ const SLOTS = (() => {
   function nameOf(s = current) { const o=owner();return resolvedName(o,s,readLocal(o,s),metadata(o)[s]); }
 
   // grava agora no aparelho e agenda o envio para a nuvem
-  function save(str) {
+  function save(str,meta) {
     if (!current) return;
     const o = owner(), L = readLocal(o, current) || {};
-    writeLocal(o, current, { name: resolvedName(o,current,L,metadata(o)[current]), t: Date.now(), ...metaOf(str), data: str, dirty: true });
+    writeLocal(o,current,{name:resolvedName(o,current,L,metadata(o)[current]),t:Math.max(Date.now(),(L.t||0)+1),...(meta||metaOf(str)),data:str,dirty:true}).then(ok=>{if(!ok&&o===owner())setStatus('storage-error');});
     schedulePush();
   }
   function schedulePush(delay = 1500) {
@@ -111,9 +177,10 @@ const SLOTS = (() => {
     pending = true;
     clearTimeout(pushTimer);
     const wait = Math.max(delay, 3000 - (Date.now() - lastPushT));
-    pushTimer = setTimeout(() => pushNow(), wait);
+    pushTimer = setTimeout(() => pushNow().catch(()=>setStatus('storage-error')), wait);
   }
   async function pushNow(keepalive = false) {
+    if(!keepalive)await flushLocal();
     if (!(CLOUD.enabled && CLOUD.loggedIn) || !current || pushing) return;
     const o = owner(), slot=current,L = readLocal(o, slot);metadata(o);
     if (!L || !L.data || !L.dirty) { pending = false; if(pendingName(o,slot))await syncName(o,slot);return; }
@@ -134,25 +201,27 @@ const SLOTS = (() => {
     name = String(name || '').trim().slice(0, 24) || `Formigueiro ${s}`;
     const o=owner(),L=readLocal(o,s);metadata(o);
     if(o!==GUEST)localStorage.setItem(renameKey(o,s),JSON.stringify({name,id:Date.now()+'-'+Math.random()}));
-    if(L){L.name=name;writeLocal(o,s,L);}
+    if(L&&!await writeLocal(o,s,{...L,name}))throw Error('Não foi possível salvar o nome.');
     if(o===GUEST)return true;
     const ok=await syncName(o,s);
     if(!ok)scheduleNameRetry();
     return ok;
   }
   async function remove(s) {
-    metadata();dropLocal(owner(), s);
+    await ready;metadata();await dropLocal(owner(),s);
     if (cloudMeta[s]) { await CLOUD.deleteSlot(s); delete cloudMeta[s]; }
     if (current === s) current = null;
   }
   // ao criar conta: leva os formigueiros jogados sem conta
   async function adoptGuest() {
-    const o = owner(); if (o === GUEST) return 0;
+    await ready;const o = owner(); if (o === GUEST) return 0;
+    await flushLocal(GUEST);
     let n = 0;
     for (let s = 1; s <= N; s++) {
       const G = readLocal(GUEST, s); if (!G || !G.data || readLocal(o, s)) continue;
-      writeLocal(o, s, { ...G, dirty: true }); dropLocal(GUEST, s);
-      try { await CLOUD.saveSlot(s, G.name, G.data, { day: G.day, ants: G.ants }, G.t); const r = readLocal(o, s); r.dirty = false; writeLocal(o, s, r); } catch (e) { }
+      if(!await writeLocal(o,s,{...G,dirty:true}))continue;
+      await dropLocal(GUEST,s);
+      try { await CLOUD.saveSlot(s, G.name, G.data, { day: G.day, ants: G.ants }, G.t); const r = readLocal(o,s);if(r&&r.t===G.t)writeLocal(o,s,{...r,dirty:false}); } catch (e) { }
       n++;
     }
     return n;
@@ -189,7 +258,7 @@ const SLOTS = (() => {
       if(Array.from({length:N},(_,i)=>pendingName(o,i+1)).some(Boolean))scheduleNameRetry();
     },15000);
   }
-  if(typeof addEventListener==='function')addEventListener('online',()=>{refresh().then(flushDirty);});
+  if(typeof addEventListener==='function')addEventListener('online',()=>{refresh().then(flushDirty).catch(()=>setStatus('storage-error'));});
   // Backups portáteis: somente dados do jogo, sem credenciais da conta.
   async function exportBackup(s, fresh) {
     const o = owner();
@@ -307,7 +376,8 @@ const SLOTS = (() => {
     // Uma restauração mantém o nome do formigueiro de destino e atualiza sua data.
     const record={name:occupied?info.name:rec.name,t:Math.max(Date.now(),(info?.t||0)+1),day:rec.day,ants:rec.ants,data:rec.str,dirty:o!==GUEST};
     // Não usar writeLocal aqui: é necessário informar caso falhe por falta de espaço.
-    try { localStorage.setItem(key(o,s),JSON.stringify(record)); } catch { throw Error('Não foi possível salvar o backup neste aparelho.'); }
+    const previous=readLocal(o,s);
+    if(!await writeLocal(o,s,record)){records.set(key(o,s),previous);failed.delete(key(o,s));throw Error('Não foi possível salvar o backup neste aparelho.');}
     if(active) { clearTimeout(pushTimer); pending=false; }
     if (o!==GUEST) {
       try {
@@ -318,11 +388,10 @@ const SLOTS = (() => {
     }
     return {name:record.name,pending:record.dirty,str:record.data};
   }
-  migrateLegacy();
   return {
-    N, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, importBackup,
+    N, ready, get readyDone(){return readyDone;}, flushLocal, emergencyLocal, purgeOwner, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, importBackup,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },
-    get hasPending() { return pending || pushing || Array.from({length:N},(_,i)=>pendingName(owner(),i+1)).some(Boolean); },
+    get hasPending() { return writes.size>0 || pending || pushing || Array.from({length:N},(_,i)=>pendingName(owner(),i+1)).some(Boolean); },
   };
 })();
