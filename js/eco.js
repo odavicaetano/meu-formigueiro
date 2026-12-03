@@ -1890,7 +1890,7 @@ const ECO = (() => {
     if (colony.hailTick > 0) return;
     colony.hailTick = 0.5;
     const grown = plants.filter(p => p.grow > 0.4 && p.kind !== 'capim');
-    if (grown.length) { const p = pick(grown); let n = 0; for (const L of p.leaves) if (L.hp > 0.3 && Math.random() < 0.35 && n < 3) { L.hp = 0; L.regrow = rr(DAY * 0.3, DAY * 0.6); n++; } if (n) { const gx = p.x * CS + 4, gy = groundAt(p.x); for (let k = 0; k < n; k++) { const f = addFx('leaffall', gx + rr(-10, 10), gy - rr(25, 60)); f.gy = gy - 2; f.col = pick(LEAF_COLS); } } }
+    if (grown.length) { const p = pick(grown); let n = 0; for (const L of p.leaves) if (L.hp > 0.3 && !leafOccupancy(p,L) && Math.random() < 0.35 && n < 3) { L.hp = 0; L.regrow = rr(DAY * 0.3, DAY * 0.6); n++; } if (n) { const gx = p.x * CS + 4, gy = groundAt(p.x); for (let k = 0; k < n; k++) { const f = addFx('leaffall', gx + rr(-10, 10), gy - rr(25, 60)); f.gy = gy - 2; f.col = pick(LEAF_COLS); } } }
     // no máximo uma planta derrubada por granizo; mudas jovens quebram mais fácil
     if (!colony.hailToppled && plants.length > 4 && Math.random() < 0.06) {
       const cand = plants.filter(p => p.kind !== 'capim').sort((a, b) => a.grow - b.grow);
@@ -1934,7 +1934,7 @@ const ECO = (() => {
     if(C.winter<.6)return;
     for(const p of plants){
       for(const L of p.leaves){
-        if(L.hp<=0)continue;L.hp=0;L.regrow=Math.max(L.regrow||0,rr(DAY*.08,DAY*.35));
+        if(L.hp<=0||leafOccupancy(p,L))continue;L.hp=0;L.regrow=Math.max(L.regrow||0,rr(DAY*.08,DAY*.35));
       }
     }
   }
