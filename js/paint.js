@@ -78,16 +78,16 @@ function initArt() {
 function prepareArtBuffers(){
   if(ART.waterImg)return;
   ART.soil = makeCanvas(WW, WH); ART.inter = makeCanvas(512, 512);
-  ART.mask = makeCanvas(WW, WH); ART.comp = makeCanvas(WW, WH);
+  ART.mask = makeCanvas(WW, WH); // composição final por blocos, sem canvas do mundo inteiro
   ART.sg = ART.soil.getContext('2d'); ART.ig = ART.inter.getContext('2d');
-  ART.mg = ART.mask.getContext('2d'); ART.cg = ART.comp.getContext('2d');
+  ART.mg = ART.mask.getContext('2d');
   ART.grassTop = (MOUND_LIMIT - 10) * CS;
   ART.grass = makeCanvas(1, (SURF + 6) * CS - ART.grassTop); // só guarda a altura; a pintura fica nos blocos 2x
   ART.roomC = makeCanvas(GW, GH); ART.rg = ART.roomC.getContext('2d');
   ART.planC = makeCanvas(GW, GH); ART.pg = ART.planC.getContext('2d');
   ART.waterC = makeCanvas(GW, GH); ART.wg = ART.waterC.getContext('2d');
   ART.waterImg = ART.wg.createImageData(GW, GH); resetWaterIndex();
-  ART.dirty = null;ART.dirtyBlocks=new Map();terrainLODCache.clear();
+  ART.dirty = null;ART.dirtyBlocks=new Map();clearTerrainTiles();
 }
 function ensureGameArt(){
   prepareArtBuffers();
@@ -264,15 +264,56 @@ function blobPath(g, i, scale = 1) {
   }
   g.closePath();
 }
-const TERRAIN_BLOCK=256,terrainLODCache=new Map();
-function invalidateTerrainLOD(r){for(const [key,t] of terrainLODCache)if(t.x<r.x1&&t.x+t.w>r.x0&&t.y<r.y1&&t.y+t.h>r.y0)terrainLODCache.delete(key);}
+const TERRAIN_BLOCK=256,TERRAIN_GUTTER=2,terrainLODCache=new Map(),terrainDetailCache=new Map();
+let surfacePaintCache=null;
+function clearTerrainTiles(){terrainLODCache.clear();terrainDetailCache.clear();surfacePaintCache=null;}
+function invalidateTerrainLOD(r){
+  // Invalida também o halo usado para calcular sombra e interpolação na borda.
+  const pad=32;
+  for(const cache of [terrainLODCache,terrainDetailCache])for(const [key,t] of cache){
+    if(t.x<r.x1+pad&&t.x+t.w>r.x0-pad&&t.y<r.y1+pad&&t.y+t.h>r.y0-pad)cache.delete(key);
+  }
+  if(r.y0<(SURF+6)*CS+pad)surfacePaintCache=null;
+}
+function terrainTile(tx,ty,low){
+  const cache=low?terrainLODCache:terrainDetailCache,key=tx+':'+ty;
+  let t=cache.get(key);
+  if(t){cache.delete(key);cache.set(key,t);return t;}
+  const w=Math.min(TERRAIN_BLOCK,WW-tx),h=Math.min(TERRAIN_BLOCK,WH-ty);
+  if(w<=0||h<=0)return null;
+  // Dois pixels além da borda mantêm as amostras de interpolação consistentes.
+  const ox=Math.max(0,tx-TERRAIN_GUTTER),oy=Math.max(0,ty-TERRAIN_GUTTER);
+  const x1=Math.min(WW,tx+w+TERRAIN_GUTTER),y1=Math.min(WH,ty+h+TERRAIN_GUTTER),pw=x1-ox,ph=y1-oy;
+  let c=makeCanvas(pw,ph);
+  composeTerrainTile(c.getContext('2d'),ox,oy,x1,y1);
+  if(low){
+    const small=makeCanvas(Math.ceil(pw/2),Math.ceil(ph/2)),q=small.getContext('2d');
+    q.imageSmoothingEnabled=true;q.imageSmoothingQuality='medium';q.drawImage(c,0,0,pw,ph,0,0,small.width,small.height);
+    c.width=1;c.height=1;c=small;
+  }
+  t={x:tx,y:ty,w,h,ox,oy,pw,ph,c};
+  // Toda a visão distante cabe no cache; detalhes próximos têm teto de memória.
+  const max=low?Math.ceil(WW/TERRAIN_BLOCK)*Math.ceil(WH/TERRAIN_BLOCK):24;
+  while(cache.size>=max){const k=cache.keys().next().value;cache.delete(k);}
+  cache.set(key,t);return t;
+}
+function drawTerrainSlice(g,t,x,y,w,h,dx=x,dy=y,dw=w,dh=h){
+  g.drawImage(t.c,(x-t.ox)*t.c.width/t.pw,(y-t.oy)*t.c.height/t.ph,w*t.c.width/t.pw,h*t.c.height/t.ph,dx,dy,dw,dh);
+}
 function drawTerrainView(g,x,y,w,h,low){
-  if(!low){g.drawImage(ART.comp,x,y,w,h,x,y,w,h);return;}
   for(let ty=Math.floor(y/TERRAIN_BLOCK)*TERRAIN_BLOCK;ty<y+h;ty+=TERRAIN_BLOCK)for(let tx=Math.floor(x/TERRAIN_BLOCK)*TERRAIN_BLOCK;tx<x+w;tx+=TERRAIN_BLOCK){
-    const key=tx+':'+ty;let t=terrainLODCache.get(key);
-    if(!t){const tw=Math.min(TERRAIN_BLOCK,WW-tx),th=Math.min(TERRAIN_BLOCK,WH-ty);if(tw<=0||th<=0)continue;const c=makeCanvas(Math.ceil(tw/2),Math.ceil(th/2)),q=c.getContext('2d');q.imageSmoothingQuality='medium';q.drawImage(ART.comp,tx,ty,tw,th,0,0,c.width,c.height);t={x:tx,y:ty,w:tw,h:th,c};if(terrainLODCache.size>=48)terrainLODCache.delete(terrainLODCache.keys().next().value);}
-    terrainLODCache.delete(key);terrainLODCache.set(key,t);const x0=Math.max(x,tx),y0=Math.max(y,ty),x1=Math.min(x+w,tx+t.w),y1=Math.min(y+h,ty+t.h),dw=x1-x0,dh=y1-y0;if(dw<=0||dh<=0)continue;
-    g.drawImage(t.c,(x0-tx)*t.c.width/t.w,(y0-ty)*t.c.height/t.h,dw*t.c.width/t.w,dh*t.c.height/t.h,x0,y0,dw,dh);
+    const t=terrainTile(tx,ty,low);if(!t)continue;
+    const x0=Math.max(x,tx),y0=Math.max(y,ty),x1=Math.min(x+w,tx+t.w),y1=Math.min(y+h,ty+t.h),dw=x1-x0,dh=y1-y0;
+    if(dw>0&&dh>0)drawTerrainSlice(g,t,x0,y0,dw,dh);
+  }
+}
+function drawTerrainEdge(g,left,x,w,y,h,low){
+  if(w<=0||h<=0)return;
+  const sx=left?0:WW-1,tx=Math.floor(sx/TERRAIN_BLOCK)*TERRAIN_BLOCK;
+  for(let ty=Math.floor(y/TERRAIN_BLOCK)*TERRAIN_BLOCK;ty<y+h;ty+=TERRAIN_BLOCK){
+    const t=terrainTile(tx,ty,low);if(!t)continue;
+    const a=Math.max(y,ty),b=Math.min(y+h,ty+t.h);
+    if(b>a)drawTerrainSlice(g,t,sx,a,1,b-a,x,a,w,b-a);
   }
 }
 function markDirty(i, pad = 16) {
@@ -334,20 +375,17 @@ function moundVisual(i, bulk = false) {
   }
 }
 // composição: interior (só onde escavado) + solo com sombra interna
-function composite(rect) {
-  const g = ART.cg;
-  const x0 = clamp(Math.floor(rect.x0), 0, WW), y0 = clamp(Math.floor(rect.y0), 0, WH);
-  const x1 = clamp(Math.ceil(rect.x1), 0, WW), y1 = clamp(Math.ceil(rect.y1), 0, WH);
+function composeTerrainTile(g,x0,y0,x1,y1) {
   const w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
   g.save();
+  g.translate(-x0,-y0);
   g.beginPath(); g.rect(x0, y0, w, h); g.clip();
   g.globalCompositeOperation = 'source-over';
   g.clearRect(x0, y0, w, h);
   g.drawImage(ART.mask, x0, y0, w, h, x0, y0, w, h);
   // A camada superficial é reconstruída abaixo a partir da grade real.
   g.globalCompositeOperation = 'source-in';
-  if (!ART.interPat) ART.interPat = g.createPattern(ART.inter, 'repeat');
-  g.fillStyle = ART.interPat; g.fillRect(x0, y0, w, h);
+  g.fillStyle = g.createPattern(ART.inter, 'repeat'); g.fillRect(x0, y0, w, h);
   // sombra do solo projetada para dentro dos túneis
   const ex = 24, ax = clamp(x0 - ex, 0, WW), ay = clamp(y0 - ex, 0, WH), aw = clamp(x1 + ex, 0, WW) - ax, ah = clamp(y1 + ex, 0, WH) - ay;
   g.globalCompositeOperation = 'source-atop';
@@ -357,8 +395,7 @@ function composite(rect) {
   g.globalCompositeOperation = 'source-over';
   g.drawImage(ART.soil, ax, ay, aw, ah, ax, ay, aw, ah);
   g.restore();
-  repaintSurfaceStrip(x0,y0,x1,y1);
-  invalidateTerrainLOD({x0,y0,x1,y1});
+  repaintSurfaceStrip(g,x0,y0,x1,y1);
 }
 // Reconstitui o corte superficial em pixels, usando a mesma grade que move as formigas.
 // Três classes: solo real, fundo de galeria/funil e ar exterior. A interpolação
@@ -395,12 +432,16 @@ function surfaceOpeningRim(inside,solid){
   }
   return rim;
 }
-function repaintSurfaceStrip(x0,y0,x1,y1){
+function repaintSurfaceStrip(g,x0,y0,x1,y1){
   const limit=(SURF+6)*CS;
   y1=Math.min(y1,limit);if(y1<=y0||x1<=x0)return;
-  const w=x1-x0,h=y1-y0,inside=surfaceVoidMap(),solid=new Uint8Array(SURFACE_ROWS*GW);
-  for(let i=0;i<solid.length;i++)solid[i]=isSolidT(world.cell[i])?1:0;
-  const rim=surfaceOpeningRim(inside,solid);
+  const w=x1-x0,h=y1-y0;
+  if(!surfacePaintCache){
+    const inside=surfaceVoidMap(),solid=new Uint8Array(SURFACE_ROWS*GW);
+    for(let i=0;i<solid.length;i++)solid[i]=isSolidT(world.cell[i])?1:0;
+    surfacePaintCache={inside,solid,rim:surfaceOpeningRim(inside,solid)};
+  }
+  const {inside,solid,rim}=surfacePaintCache;
   // Calculado por coluna de pixels, sem degraus na transição entre células.
   const lip=new Float32Array(w).fill(-1),lipWeight=new Float32Array(w);
   for(let x=x0;x<x1;x++){
@@ -409,7 +450,7 @@ function repaintSurfaceStrip(x0,y0,x1,y1){
     else if(rim[a]>=0){lip[x-x0]=rim[a];lipWeight[x-x0]=1-t;}
     else if(rim[b]>=0){lip[x-x0]=rim[b];lipWeight[x-x0]=t;}
   }
-  const g=ART.cg,src=ART.sg.getImageData(x0,y0,w,h).data,out=g.getImageData(x0,y0,w,h),d=out.data;
+  const src=ART.sg.getImageData(x0,y0,w,h).data,out=g.getImageData(0,0,w,h),d=out.data;
   if(!ART.interPixels)ART.interPixels=ART.ig.getImageData(0,0,512,512).data;
   const tex=ART.interPixels;
   for(let y=y0;y<y1;y++){
@@ -443,18 +484,18 @@ function repaintSurfaceStrip(x0,y0,x1,y1){
       d[off+3]=oa*255;
     }
   }
-  g.putImageData(out,x0,y0);
+  g.putImageData(out,0,0);
 }
 function flushArt() {
-  if (ART.dirty) { composite(ART.dirty); ART.dirty = null; }
-  if(ART.dirtyBlocks?.size){const blocks=[...ART.dirtyBlocks.values()];ART.dirtyBlocks.clear();for(const r of blocks)composite(r);}
+  if (ART.dirty) { invalidateTerrainLOD(ART.dirty); ART.dirty = null; }
+  if(ART.dirtyBlocks?.size){const blocks=[...ART.dirtyBlocks.values()];ART.dirtyBlocks.clear();for(const r of blocks)invalidateTerrainLOD(r);}
   if (ART.grassDirty && (!ART.grassT || performance.now() - ART.grassT > 250)) { paintGrass(); ART.grassDirty = false; ART.grassT = performance.now(); }
 }
 function fullRepaint() {
-  ART.dirtyBlocks?.clear();terrainLODCache.clear();
+  ART.dirtyBlocks?.clear();clearTerrainTiles();
   ART.mg.clearRect(0, 0, WW, WH);
   paintSoil(); paintInterior();
-  composite({ x0: 0, y0: 0, x1: WW, y1: WH });
+  // Os blocos compostos serão criados apenas quando visíveis.
   paintGrass(); paintRooms(); paintPlan();
 }
 
