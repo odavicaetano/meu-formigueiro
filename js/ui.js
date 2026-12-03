@@ -1033,18 +1033,19 @@ function antSupport(a){
   const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0,travel=Math.hypot(dx,dy)>.45;
   if(plant&&Number.isFinite(a.supportTangent)){
     axis=a.supportTangent;heading=axis+(a.state==='down'?Math.PI:0);
-  }else if(inside&&travel)axis=Math.atan2(dy,dx);
+  }else if(inside&&travel){heading=Math.atan2(dy,dx);axis=heading;const j=a.ci,shaft=world.cell[j-1]!==DUG||world.cell[j+1]!==DUG;if(shaft&&Math.abs(dy)>Math.abs(dx)*1.5)axis=Math.sign(dy)*Math.PI/2;}
   else if(inside&&p)axis=p.axis;
   // Canonical support always has its local down vector toward the ground.
   // Do not accumulate half-turns: that previously left ants upside down on the surface.
   axis=((axis+Math.PI/2)%Math.PI+Math.PI)%Math.PI-Math.PI/2;
   if((inside||plant)&&Math.abs(axis)>1.22&&p&&Math.abs(p.axis)>.8)axis=Math.sign(p.axis)*Math.abs(axis);
+  if(inside&&travel&&Math.abs(axis)>1.4&&p&&Math.abs(p.axis)>1.1&&Math.sign(axis)!==Math.sign(p.axis))axis=Math.sign(p.axis)*Math.abs(axis);
   if(!inside&&!plant)axis=0;
   if(!p){p={axis,t:S.t};antSupportPose.set(a,p);}
   const dt=clamp(S.t-p.t,0,.08);p.t=S.t;
   p.axis=clamp(p.axis+clamp(axis-p.axis,-dt*9,dt*9),-Math.PI/2,Math.PI/2);
   if(!inside&&!plant)p.axis=clamp(p.axis,-.22,.22);
-  const facing=Math.cos(heading-p.axis);
+  const facing=Math.cos(heading-axis);
   if(Math.abs(facing)>.24||p.dir==null)p.dir=facing<0?-1:1;
   return {axis:p.axis,yaw:visualYaw(a,p.dir,S.t)};
 }
@@ -1114,7 +1115,7 @@ function drawRoomStuff(t,V) {
     const {x,y}=substratePosition(i,seed);
     if(x<V.x0-16||x>V.x1+16||y<V.y0-16||y>V.y1+16)return;
     const original=Number.isFinite(art?.[1])?clamp(art[1],.7,2):1.15;
-    const remain=clamp(amount/2.4,.02,1),size=original*Math.sqrt(remain);
+    const remain=clamp(amount/2.4,.02,1),size=original*Math.max(.54,Math.sqrt(remain));
     const col=typeof art?.[0]==='string'?art[0]:kind==='petal'?'#e98aa0':'#6f9a3c';
     ctx.save();ctx.globalAlpha=1;ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
@@ -1168,6 +1169,7 @@ function drawPile(p,g=ctx) {
   for (let k = 0; k < count; k++) {
     g.save(); g.translate(x + (hash1(k * 13 + p.x) - 0.5) * 16, y - 1 - (k % 3) * 1.5); g.rotate(-0.4 + hash1(k * 7) * 0.8 + (k % 2 ? Math.PI : 0));
     if(p.kind==='semente'){g.fillStyle='#875b36';ellipse(g,0,-.4,2.2,1.5,-.35);g.fill();g.fillStyle='#bb9463';ellipse(g,-.6,-1,.7,.4);g.fill();g.restore();continue;}
+    if (p.kind === 'fruta'&&p.fragmented) {g.fillStyle=p.col||'#d9823b';g.beginPath();g.moveTo(-2,1);g.quadraticCurveTo(-2,-4,3,-3);g.lineTo(4,1);g.closePath();g.fill();g.restore();continue;}
     if (p.kind === 'fruta') { g.fillStyle = ['#d9823b', '#c96a32', '#e0a040'][k % 3]; ellipse(g, 3, 0, 3.4, 3); g.fill(); g.fillStyle = 'rgba(255,240,200,.45)'; ellipse(g, 2, -1.2, 1.2, 0.8); g.fill(); g.restore(); continue; }
     if(p.fragmented){g.scale(.5+hash1(k*11+p.x)*.15,.54+hash1(k*19+p.x)*.12);drawCutLeafPiece(g,p.col||'#77944d',k);g.restore();continue;}
     g.fillStyle = p.col || seasonalLeafColor(LEAF_COLS[k % LEAF_COLS.length],p.x*13+k); leafShape(g, 11, 4.5, 0); g.fill();
@@ -1309,6 +1311,7 @@ function endPointer(e) {
     if(['hand','inspect'].includes(S.tool)&&world.cell[ci]===DUG&&world.junk[ci]>0&&COLONY_CARE.action({kind:'junk',i:ci})){resetHandTaps();if(S.tool==='inspect')openNestInspect({kind:'junk',i:ci});else COLONY_CARE.open(COLONY_CARE.action({kind:'junk',i:ci}));return;}
     if(S.tool==='inspect'){onTap(w);return;}
     if(S.tool==='hand'&&antHitAt(w,true)){onTap(w);return;}
+    if(S.tool==='hand'&&world.cell[ci]===DUG){const food=nestObjectAt(w,false,true);if(food&&['leaf','stock'].includes(food.kind)){const care=COLONY_CARE.action(food);if(care&&['gardenLeaf','stockCut'].includes(care.kind)){resetHandTaps();COLONY_CARE.open(care);return;}}}
     // Primeiro seres e objetos interativos; a coleta não engole cliques.
     if(S.tool==='hand'){
       const tol=clamp((e.pointerType==='touch'?7:4)/Math.max(.2,scale()),1.5,5);
@@ -1329,7 +1332,7 @@ function endPointer(e) {
     if(tryHit(w,e.pointerType)){resetHandTaps();return;}
     const at=resourceAt(w,e.pointerType);
     const item=at&&(S.tool==='hand'||at.kind==='fruta'||at.kind==='semente'||(colony.sprouts||[]).includes(at))?at:null;
-    if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();const care=COLONY_CARE.action({kind:'resource',ref:item});if(care&&COLONY_CARE.open(care))return;}
+    if(item&&S.tool==='hand'&&COLONY_CARE.leafPile(item)){resetHandTaps();openNestInspect({kind:'resource',ref:item});return;}
     if(item&&collectTappedResource(item)){resetHandTaps();sfx('click');saveSoon();return;}
     if(S.tool==='hand'){if(world.cell[ci]===DUG&&!antHitAt(w)){const local=nestObjectAt(w);if(local){const care=COLONY_CARE.action(local);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}}
     onTap(w);
@@ -2331,7 +2334,7 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   if(broodOnly)return best;
   // Use o contorno real do depósito, não um raio amplo que captura o fungo vizinho.
   for(const item of gardenSubstrateLayout(true)){
-    const {x,y}=substratePosition(item.i,item.seed),size=(Number.isFinite(item.art?.[1])?clamp(item.art[1],.7,2):1.15)*Math.sqrt(clamp(item.amount/2.4,.02,1)),h=(item.seed-.5)*1.6,c=Math.cos(h),ss=Math.sin(h),dx=w.x-x,dy=w.y-y;
+    const {x,y}=substratePosition(item.i,item.seed),size=(Number.isFinite(item.art?.[1])?clamp(item.art[1],.7,2):1.15)*Math.max(.54,Math.sqrt(clamp(item.amount/2.4,.02,1))),h=(item.seed-.5)*1.6,c=Math.cos(h),ss=Math.sin(h),dx=w.x-x,dy=w.y-y;
     const lx=dx*c+dy*ss,ly=-dx*ss+dy*c,pad=clamp(4/scale(),.25,1.4),kind=item.art?.[2]||'leaf',isLeaf=kind==='leaf'||kind==='petal';
     const rx=(isLeaf?5.25:3.5)*size+pad,ry=(isLeaf?3.3:3)*size+pad;
     if((lx/rx)**2+(ly/ry)**2<=1){const d=Math.hypot(dx,dy);if(!best||d<best.d)best={kind:item.kind,ref:item.ref,i:item.i,d};}
@@ -2450,10 +2453,10 @@ function refreshNestInspect(){
   const waterAction=nestInspect?.kind!=='water'&&COLONY_CARE.action({kind:'water',i:nestInspect?.i});
   if(waterAction){if(!drain){drain=document.createElement('button');drain.className='inspect-plant-action inspect-drain-action';actionIcon(drain,'ant','Ajudar a retirar água');drain.classList.add('water-help');actions.append(drain);}drain.onclick=()=>{hideInspect();COLONY_CARE.open(waterAction);};}else drain?.remove();
   let careBtn=el.querySelector('.inspect-care-action');
-  if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',garden:'fungus',gardenLeaf:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
+  if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',garden:'fungus',gardenLeaf:'leaf',stockCut:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){hideInspect();COLONY_CARE.open(next);}};}
   else careBtn?.remove();
   const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
-  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Pedir coleta');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('click');saveSoon();hideInspect();}};}else collect?.remove();
+  if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('click');saveSoon();hideInspect();}};}else collect?.remove();
   let cut=el.querySelector('.inspect-cut-action');
   if(d.cutLeaf){
     if(!cut){cut=document.createElement('button');cut.className='inspect-plant-action inspect-cut-action';actionIcon(cut,'leaf','Ajudar a remover '+(d.cutLeaf.petal?'pétala':'folha'));actions.append(cut);}
