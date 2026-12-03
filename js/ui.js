@@ -2511,6 +2511,7 @@ function onGoal(g) {
 }
 // Ficha individual: ícones vetoriais, estrutura estável e valores atualizados sem remontar o card.
 const inspectIcons={
+  royalHand:'<path d="M3 13h3l4 3h4a2 2 0 0 0 0-4h-3l-2-2H6l-3 2v5l6 4h6l6-4a2 2 0 0 0-2-3l-3 2"/><path d="M15 9c-1-1-5-3-5-5a2.5 2.5 0 0 1 5-1 2.5 2.5 0 0 1 5 1c0 2-4 4-5 5Z"/>',
   time:'<path d="M6 3h12M6 21h12M7 3v3c0 3 3 4.5 5 6-2 1.5-5 3-5 6v3M17 3v3c0 3-3 4.5-5 6 2 1.5 5 3 5 6v3"/>',
   chat:'<path d="M20 11c0 4-3.6 7-8 7H8l-4 3 1-5a6.5 6.5 0 0 1-1-5c0-4 3.5-7 8-7s8 3 8 7Z"/><path d="M8 11h.1M12 11h.1M16 11h.1"/>',
   energy:'<path d="m13 2-9 12h7l-1 8 10-13h-8z" fill="currentColor" stroke="none"/>',
@@ -2737,7 +2738,13 @@ function showInspect(a) {
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
-  let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});if(care){if(!hygiene){hygiene=document.createElement('button');hygiene.className='inspect-plant-action inspect-groom-action';hygiene.innerHTML=inspectIcon('hygiene')+'<span>Ajudar na higiene</span>';el.querySelector('.inspect-main').append(hygiene);}hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));}else hygiene?.remove();
+  let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
+  if(royal||care){
+    if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon(royal?'royalHand':'hygiene')+'<span></span>';(royal?el.querySelector('.inspect-metrics'):el.querySelector('.inspect-main')).append(hygiene);}
+    hygiene.disabled=!care;const label=royal?(care?'Cuidar da rainha':(colony.royalHygiene??90)>=94?'Rainha bem cuidada':'Cuidados indisponíveis agora'):'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
+    hygiene.title=royal?'Cuidado opcional. As formigas também cuidam da rainha naturalmente.':'Ajudar na higiene';
+    hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
+  }else hygiene?.remove();
   antThumb(el.querySelector('canvas'),a);
 }
 function hideInspect(sound=false){

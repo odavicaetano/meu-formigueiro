@@ -1190,7 +1190,9 @@ function royalCareStep(dt){
   royalCareInit();
   if(!queen||queen.dead||colony.founding)return;
   colony.royalNutrition=clamp(colony.royalNutrition-dt*.045,0,100);
-  colony.royalHygiene=clamp(colony.royalHygiene-dt*.035,0,100);
+  // A higiene é bem-estar, não requisito para postura. Autolimpeza mantém um piso natural.
+  const hygiene=Number.isFinite(colony.royalHygiene)?colony.royalHygiene:90;
+  colony.royalHygiene=clamp(hygiene+dt*(hygiene<68?.055:-.018),0,100);
   if(world.cell[queen.ci]===DUG&&world.water[queen.ci]<.2&&colony.moist>=22&&colony.moist<=95)colony.royalComfortTime+=dt;
   else colony.royalComfortTime=0;
   if(colony.royalNutrition>=70)colony.royalFedTime+=dt;else colony.royalFedTime=0;

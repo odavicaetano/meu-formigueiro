@@ -1664,3 +1664,8 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 /* Ajuda de umidade usa o mesmo símbolo da colônia, em azul plano. */
 #inspect .water-help{color:#397f96;background:#e3f2f6;border-color:#b6d6df}
 #toast .water-care .event-toast-icon,.stat-water-help svg,#inspect .water-help svg{color:#397f96}
+
+/* Cuidados reais: botão integrado aos indicadores, com toque confortável. */
+#inspect .royal-hand-action{grid-column:1/-1;justify-self:stretch;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 12px;margin-top:4px;border:1px solid #c8a96f;border-radius:12px;background:linear-gradient(145deg,#f7edcf,#e6d0a0);color:#76562c;font-size:12px;font-weight:650;box-shadow:inset 0 1px 0 #fff8,0 2px 4px #51371c16;transition:background .18s,transform .18s}
+#inspect .royal-hand-action svg{width:21px;height:21px;flex:none}#inspect .royal-hand-action:not(:disabled):active{transform:scale(.98)}#inspect .royal-hand-action:disabled{background:#e9e0c8;border-color:#d5c4a0;color:#8a7b60;box-shadow:none;cursor:default}#inspect .royal-hand-action:focus-visible{outline:2px solid #a47b2e;outline-offset:2px}
+#cleanCareHud.royal-care{background:var(--paper-solid,#f8efd9);border-color:#c8a96f;color:#76562c}#cleanCareHud.royal-care .care-progress span{background:#bd9651}#cleanCareHud.royal-care.care-celebrate .care-progress span{background:#92b66a}

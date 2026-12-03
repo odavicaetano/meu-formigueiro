@@ -34,9 +34,49 @@ const COLONY_CARE=(()=>{
     if(removed>0){world.wet=world.water.some(v=>v>.003);colony.moist=Math.max(0,colony.moist-Math.min(3,removed*.7));paintWater();}
     return removed;
   }
+  // Cuidado opcional. Sujeira corporal é visual; resíduos reais só mudam de lugar
+  // quando existe destino sanitário. Não gera recursos nem modifica a postura.
+  function royalCleanAction(a){
+    if(!a||a!==queen||a.dead||!cell(a.ci)||world.room[a.ci]!==ROOM_ROYAL||world.water[a.ci]>.2||a.royalEscape!=null||a.wings||a.webTrap||a.alarmT>0||colony.alarm>0||colony.time<(colony.royalManualAt||0))return null;
+    const room=world.chambers[world.chamberAt[a.ci]],sites=(room?.cells||[a.ci]).filter(i=>cell(i)&&world.room[i]===ROOM_ROYAL&&world.water[i]<.2&&Math.abs(cx(i)-cx(a.ci))<=4&&Math.abs(cy(i)-cy(a.ci))<=3);
+    const dirty=sites.some(i=>world.junk[i]>0&&(trash(i)!==undefined||!exteriorClosed()&&surfaceReach(i)));
+    if((colony.royalHygiene??90)>=94&&!dirty)return null;
+    return {kind:'royalClean',label:'Cuidar da rainha',ref:a,i:a.ci};
+  }
+  function royalCleanTargets(a){
+    const q=a.ref,i=q.ci,room=world.chambers[world.chamberAt[i]];
+    const cells=(room?.cells||[i]).filter(j=>cell(j)&&world.room[j]===ROOM_ROYAL&&world.water[j]<.2&&Math.abs(cx(j)-cx(i))<=4&&Math.abs(cy(j)-cy(i))<=3);
+    const out=[];
+    for(const j of cells){if(trash(j)===undefined&&(exteriorClosed()||!surfaceReach(j)))continue;
+      for(let k=0;k<Math.min(2,world.junk[j])&&out.length<3;k++)out.push({i:j,source:'junk',x:cx(j)*CS+CS/2+(k?2:-2),y:antFloorY(j)-2});
+      if(out.length>=3)break;
+    }
+    // Escolhe pontos espalhados na própria câmara, sem marcar terra sólida nem ovos.
+    const candidates=[];
+    for(const j of cells){for(const [ox,oy] of [[-.25,-.22],[.25,.22]]){
+      const x=(cx(j)+.5+ox)*CS,y=(cy(j)+.5+oy)*CS;
+      if(brood.some(b=>!b.dead&&!b.carried&&Math.hypot(b.x-x,b.y-y)<3))continue;
+      candidates.push({i:j,x,y,source:'royalDust'});
+    }}
+    const wanted=clamp(Math.ceil((100-(colony.royalHygiene??90))/6),3,6);
+    while(candidates.length&&out.length<Math.max(wanted,4)){
+      let k=0,best=-Infinity;
+      for(let n=0;n<candidates.length;n++){const p=candidates[n],score=out.length?Math.min(...out.map(v=>Math.hypot(v.x-p.x,v.y-p.y))):-Math.hypot(p.x-q.x,p.y-q.y);
+        if(score>best){best=score;k=n;}}
+      const p=candidates.splice(k,1)[0];if(out.length&&best<3)break;out.push(p);
+    }
+    if(!out.length)out.push({i,x:(cx(i)+.5)*CS,y:(cy(i)+.5)*CS,source:'royalDust'});
+    return out;
+  }
+  function finishRoyalClean(q){
+    const a=q.action.ref;if(a!==queen||a.dead||q.owner!==colony||!cell(a.ci)||world.room[a.ci]!==ROOM_ROYAL)return false;
+    colony.royalHygiene=clamp((colony.royalHygiene??90)+16,0,100);
+    colony.royalManualAt=colony.time+DAY*.5;a.royalActivity='Recebendo higiene';a.royalActivityUntil=colony.time+3;
+    recordEcoAchievement('manualCare');recordEcoAchievement('manualRoyalCare');unlockFact('cuidado_rainha',false);saveSoon();return true;
+  }
   function action(o){
     if(!o)return null;
-    if(o.kind==='ant'){const a=o.ref;if(ants.includes(a)&&!a.dead&&a.caste!=='queen'&&cell(a.ci)&&!a.carry&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!a.socialActivity&&!a.chore&&!a.task&&!a.waterTrip&&!a.royalVisit&&brainOf(a).hygiene<.88&&colony.time>=(a.manualGroomAt||0))return {kind:'groom',label:'Ajudar na higiene',ref:a,i:a.ci};return null;}
+    if(o.kind==='ant'){const a=o.ref;if(a?.caste==='queen')return royalCleanAction(a);if(ants.includes(a)&&!a.dead&&a.caste!=='queen'&&cell(a.ci)&&!a.carry&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!a.socialActivity&&!a.chore&&!a.task&&!a.waterTrip&&!a.royalVisit&&brainOf(a).hygiene<.88&&colony.time>=(a.manualGroomAt||0))return {kind:'groom',label:'Ajudar na higiene',ref:a,i:a.ci};return null;}
     if(o.kind==='water'&&wetPool(o.i).length)return {kind:'water',label:'Ajudar a retirar água',i:o.i};
     // Materiais caídos são coletados, nunca abrem o minijogo.
     if(o.kind==='brood'){
@@ -124,6 +164,7 @@ const COLONY_CARE=(()=>{
   }
   // Os cuidados contextuais usam o mesmo cenário e painel da faxina.
   const careNames={
+    royalClean:['Cuidar da rainha','resíduos','Rainha bem cuidada!'],
     groom:['Higiene da formiga','resíduos','Formiga cuidada!'],
     clean:['Faxina subterrânea','resíduos','Câmara organizada!'],
     water:['Retirar água','gotas','Água retirada!'],
@@ -153,6 +194,7 @@ const COLONY_CARE=(()=>{
   }
   function open(a){
     if(!a)return false;
+    if(a.kind==='royalClean'){const live=royalCleanAction(a.ref);if(!live)return false;return startCare('royalClean',live,royalCleanTargets(live));}
     if(a.kind==='groom'){if(!action({kind:'ant',ref:a.ref}))return false;const x=a.ref.x,y=a.ref.y;return startCare('groom',a,Array.from({length:6},()=>({x,y})));}
     if(a.kind==='clean')return startClean(a.i);
     if(a.kind==='water'){
@@ -276,7 +318,8 @@ const COLONY_CARE=(()=>{
     if(kind==='hydrate'){cleaning.soil=makeCareSoil(cleaning);cleaning.transport={source:{x:-.48,y:.38},spots:[{x:.38,y:-.46},{x:-.13,y:-.54},{x:.57,y:.03},{x:.30,y:.50},{x:-.13,y:.10}],x:-.48,y:.38,tx:-.48,ty:.38,yaw:0,gait:0,walking:false,loaded:true,lastAt:performance.now(),feedback:'Leve a água até a terra rachada.'};}
     if(kind==='garden'){const size=ECO.winterActive()?4:3,palette=matchPalette(action,size);cleaning.match={size,path:[],colors:matchBoard(palette.length,size),palette,cursor:null,entryAt:performance.now(),burst:[],roundPending:false};}
     if(kind==='brood'){const type=action.type;cleaning.nursery={type,grime:type==='larva'?[]:makeNurseryGrime(type),food:[{x:-.55,y:.49},{x:-.13,y:.68},{x:.46,y:.58}],target:{x:.30,y:.18,r:.16},grab:null};}
-    if(kind==='clean')targets.forEach((p,i)=>{p.smellSeed=Math.random()*1000+i;p.artScale=rr(.105,.145);});
+    if(kind==='royalClean'){cleaning.x=action.ref.x;cleaning.y=action.ref.y;cleaning.spanX=Math.max(30,...targets.map(p=>Math.abs(p.x-cleaning.x)*2+CS*3));cleaning.spanY=Math.max(30,...targets.map(p=>Math.abs(p.y-cleaning.y)*2+CS*3));}
+    if(kind==='clean'||kind==='royalClean')targets.forEach((p,i)=>{p.smellSeed=Math.random()*1000+i;p.artScale=rr(.105,.145);});
     if(['cut','gardenCut','pileCut'].includes(kind)){
       const p=action.ref,k=kind==='pileCut'?p.n-1:0,art=action.kind==='stockCut'?action.art:null;
       const material=kind==='cut'?(p.petal?'petal':'leaf'):kind==='gardenCut'?(action.kind==='stockCut'?art?.[2]:p[6]):p.kind==='fruta'?'fruit':p.kind==='petala'?'petal':'leaf';
@@ -287,7 +330,7 @@ const COLONY_CARE=(()=>{
     }
     S.paused=true;$('hud').inert=true;document.body.classList.add('cleaning-active');
     if(!panel){panel=document.createElement('section');panel.id='cleanCareHud';panel.innerHTML='<div><b id="cleanCareTitle"></b><small id="cleanCareText" role="status"></small><div class="care-progress"><span id="cleanCareProgress"></span></div></div><button type="button" class="cozy-close" aria-label="Encerrar cuidado">'+cozyCloseSVG+'</button>';document.body.appendChild(panel);panel.querySelector('button').onclick=()=>stopClean(false);}
-    panel.classList.toggle('water-care', ['water','dry','hydrate'].includes(kind));
+    panel.classList.toggle('water-care', ['water','dry','hydrate'].includes(kind));panel.classList.toggle('royal-care',kind==='royalClean');
     const title=action.kind==='purify'?'Purificar o jardim':action.internal?'Hidratar o solo interno':cleaning.lens?.stem?(cleaning.lens.petal?'Soltar pétala':'Soltar folha'):cleaning.lens?.seed?'Cortar semente':cleaning.lens?.fruit?'Cortar fruto':cleaning.lens?.petal?'Recortar pétala':kind==='brood'?({egg:'Limpar o ovo',larva:'Alimentar a larva',pupa:'Cuidar da pupa'}[action.type]||careNames[kind][0]):careNames[kind][0];
     panel.setAttribute('aria-label',title);$('cleanCareTitle').textContent=title;
     panel.hidden=false;panel.classList.remove('care-celebrate');updateCleanProgress();audioInit();sfx('uiDrop');return true;
@@ -295,14 +338,14 @@ const COLONY_CARE=(()=>{
   function updateCleanProgress(){
     const q=cleaning;if(!q)return;const n=q.removed,total=q.targets.length,names=careNames[q.kind];
     const finished=q.finishAt&&(q.applied||q.kind==='clean'||q.kind==='water');
-    $('cleanCareText').textContent=q.newborn?'Uma nova formiga nasceu!':finished?(q.lens?.stem?'Material solto!':q.lens?.fruit?'Fruto recortado!':q.lens?.seed?'Semente recortada!':q.lens?.petal?'Pétala recortada!':(q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':names[2])):q.finishAt?'Cuidado indisponível':q.lens?(q.lens.stem?'Deslize sobre o tracejado na base.':Math.round(leafCutProgress(q.lens)*100)+'% · Recorte livremente até preencher a barra.'):q.kind==='garden'?(q.match.size===4?'Inverno · ':'')+n+' '+(n===1?'combinação':'combinações')+' · Ligue 2 ou mais iguais.':q.kind==='groom'?n+' de '+total+' · Deslize sobre as sujeiras.':q.kind==='cut'?'Ajude a remover a folha.':q.wash?Math.floor(100*q.wash.removed/q.wash.total)+'% · Passe o dedo para retirar a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?n+' de '+total+' · '+(q.transport.feedback||'Leve a água até a terra rachada.'):q.nursery?(q.nursery.type==='larva'?n+' de 3 · Aproxime o alimento da cabeça.':n+' de '+q.nursery.grime.length+' · Passe o dedo sobre os resíduos.'):n+' de '+total+' '+names[1]+(q.kind==='clean'?' · Deslize para limpar.':'');
+    $('cleanCareText').textContent=q.newborn?'Uma nova formiga nasceu!':finished?(q.lens?.stem?'Material solto!':q.lens?.fruit?'Fruto recortado!':q.lens?.seed?'Semente recortada!':q.lens?.petal?'Pétala recortada!':(q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':names[2])):q.finishAt?'Cuidado indisponível':q.lens?(q.lens.stem?'Deslize sobre o tracejado na base.':Math.round(leafCutProgress(q.lens)*100)+'% · Recorte livremente até preencher a barra.'):q.kind==='garden'?(q.match.size===4?'Inverno · ':'')+n+' '+(n===1?'combinação':'combinações')+' · Ligue 2 ou mais iguais.':q.kind==='groom'?n+' de '+total+' · Deslize sobre as sujeiras.':q.kind==='cut'?'Ajude a remover a folha.':q.wash?Math.floor(100*q.wash.removed/q.wash.total)+'% · Passe o dedo para retirar a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?n+' de '+total+' · '+(q.transport.feedback||'Leve a água até a terra rachada.'):q.nursery?(q.nursery.type==='larva'?n+' de 3 · Aproxime o alimento da cabeça.':n+' de '+q.nursery.grime.length+' · Passe o dedo sobre os resíduos.'):n+' de '+total+' '+names[1]+(q.kind==='clean'||q.kind==='royalClean'?' · Deslize para limpar.':'');
     $('cleanCareProgress').style.width=(finished?100:q.lens?100*leafCutProgress(q.lens):q.wash?100*q.wash.removed/q.wash.total:q.match?Math.min(95,100*(1-q.match.colors.filter((c,i)=>c>=0&&!(q.match.roundPending&&q.match.path.includes(i))).length/(q.match.size**2))):100*n/(q.nursery?(q.nursery.type==='larva'?3:q.nursery.grime.length):total))+'%';
     if(q.applied&&q.finishAt&&!q.celebrated){q.celebrated=true;q.celebrateAt=performance.now();carePlus(q,0,0,15);panel.classList.add('care-celebrate');if(q.match)q.rewardAt=q.celebrateAt+540;else{audioInit();sfx('careReward');q.rewardPlayed=true;}}
   }
   function stopClean(done=false){
     const q=cleaning;if(!q)return;cleaning=null;panel.hidden=true;document.body.classList.remove('cleaning-active');$('hud').inert=false;
     if(q.pointer!==null){try{if(canvas.hasPointerCapture(q.pointer))canvas.releasePointerCapture(q.pointer);}catch{}}
-    if(q.owner===colony&&S.mode==='play'){S.paused=q.previousPause;if(q.previousCam)S.eventCamera={...q.previousCam};if(q.transport&&q.removed){const carrier=q.transport.plan.workers.find(a=>a.waterTrip);if(carrier){S.eventCamera={x:carrier.x,y:carrier.y,z:Math.min(5,Math.max(camZMin(),q.previousCam.z,2.4))};S.waterFollow=carrier;}}if(q.applied||q.kind==='clean'&&q.removed||q.kind==='water'&&q.removed)saveSoon();if(done){if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let i=0;i<9;i++)addFx('sparkle',q.x+rr(-6,6),q.y+rr(-6,4),rr(.65,1.2));audioInit();if(!q.rewardPlayed)sfx('careReward');toast(q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':careNames[q.kind][2],'good',4);}}
+    if(q.owner===colony&&S.mode==='play'){S.paused=q.previousPause;if(q.previousCam)S.eventCamera={...q.previousCam};if(q.transport?.plan?.workers&&q.removed){const carrier=q.transport.plan.workers.find(a=>a.waterTrip);if(carrier){S.eventCamera={x:carrier.x,y:carrier.y,z:Math.min(5,Math.max(camZMin(),q.previousCam.z,2.4))};S.waterFollow=carrier;}}if(q.applied||q.kind==='clean'&&q.removed||q.kind==='water'&&q.removed)saveSoon();if(done){if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let i=0;i<9;i++)addFx('sparkle',q.x+rr(-6,6),q.y+rr(-6,4),rr(.65,1.2));audioInit();if(!q.rewardPlayed)sfx('careReward');toast(q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':careNames[q.kind][2],'good',4);}}
   }
   function cleanCamera(dt){
     const q=cleaning;if(!q)return false;if(q.owner!==colony||S.mode!=='play'){stopClean(false);return false;}
@@ -327,10 +370,20 @@ const COLONY_CARE=(()=>{
     if(q.nursery){nurserySweep(q,from,to);return;}
     if(q.kind==='hydrate')return; // captura de gotas tem controle próprio
     if(q.kind==='cut'&&q.action.kind==='plantLeaf'){const live=cutTargets(q.action);if(!live.length){stopClean(false);return;}live.forEach((p,i)=>Object.assign(q.targets[i],p));}
-    const r=q.kind==='clean'?cleanBrush():q.kind==='water'?clamp(30/Math.max(.2,scale()),5,18):q.kind==='brood'?Math.max(1.8,16/Math.max(.2,scale())):clamp(18/Math.max(.2,scale()),2.2,8),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
+    const r=q.kind==='clean'||q.kind==='royalClean'?cleanBrush():q.kind==='water'?clamp(30/Math.max(.2,scale()),5,18):q.kind==='brood'?Math.max(1.8,16/Math.max(.2,scale())):clamp(18/Math.max(.2,scale()),2.2,8),dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy;
     for(const p of q.targets){
       if(p.done)continue;const t=len?clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/len,0,1):0;
       if(Math.hypot(p.x-from.x-t*dx,p.y-from.y-t*dy)>r)continue;
+      if(q.kind==='royalClean'){
+        if(p.source==='junk'){
+          if(!world.junk[p.i]){p.done=true;p.doneAt=performance.now();q.removed++;continue;}
+          const j=trash(p.i);if(j===undefined&&(exteriorClosed()||!surfaceReach(p.i))){p.done=true;p.doneAt=performance.now();q.removed++;continue;}
+          world.junk[p.i]--;if(j!==undefined){world.junk[j]++;recordEcoAchievement('wasteDelivered');}else colony.trash=Math.max(0,(colony.trash||0)-1);saveSoon();
+        }
+        p.done=true;p.doneAt=performance.now();q.removed++;
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<5;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-6,6),vy:rr(-12,-3),life:rr(.25,.5)});
+        audioInit();sfx('careBrush');continue;
+      }
       if(q.kind!=='clean'){
         if(q.kind==='dry'){
           const before=colony.moist;colony.moist=Math.max(65,before-3);q.applied=q.applied||colony.moist<before;saveSoon();
@@ -353,6 +406,7 @@ const COLONY_CARE=(()=>{
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<7;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-7,7),vy:rr(-13,-3),life:rr(.25,.55)});
       audioInit();sfx('careBrush');
     }
+    if(q.kind==='royalClean'&&q.removed===q.targets.length){q.applied=finishRoyalClean(q);q.finishAt=performance.now()+850;}
     if(q.removed===q.targets.length&&['clean','water','dry'].includes(q.kind)){q.applied=true;q.finishAt=performance.now()+650;}updateCleanProgress();
   }
   function cleanPointer(e,type){
@@ -859,9 +913,9 @@ const COLONY_CARE=(()=>{
   }
   function drawClean(dt){drawCleanBody(dt);drawCarePlus(cleaning);drawCareCursor(cleaning);}
   function drawCareCursor(q){
-    if(!q||q.finishAt||!q.ready||!(q.kind==='clean'||q.nursery&&q.nursery.type!=='larva'||q.wash))return;
+    if(!q||q.finishAt||!q.ready||!(q.kind==='clean'||q.kind==='royalClean'||q.nursery&&q.nursery.type!=='larva'||q.wash))return;
     const w=q.pointer!==null?q.last:q.hover;if(!w)return;
-    const p=toScreen(w.x,w.y),r=q.kind==='clean'?cleanBrush()*scale():q.wash?washBrush()*scale():careCircle(q).radius*.23;
+    const p=toScreen(w.x,w.y),r=q.kind==='clean'||q.kind==='royalClean'?cleanBrush()*scale():q.wash?washBrush()*scale():careCircle(q).radius*.23;
     const g=ctx;g.save();g.setTransform(DPR,0,0,DPR,0,0);g.beginPath();g.arc(p.x,p.y,r,0,TAU);g.fillStyle='rgba(252,234,179,.075)';g.fill();g.strokeStyle='rgba(255,240,198,.9)';g.lineWidth=1.6;g.setLineDash([5,4]);g.stroke();g.restore();
   }
   let rotSmokeSprite=null;
@@ -896,10 +950,10 @@ const COLONY_CARE=(()=>{
     ctx.save();ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
     for(const p of q.targets){
       const fade=p.done?clamp(1-(now-p.doneAt)/380,0,1):1;if(!fade)continue;
-      if(q.kind==='clean'){ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);const z=p.artScale||.105;ctx.scale(z*fade,z*fade);drawJunkArt(ctx);ctx.restore();if(!p.done)drawRotSmell(ctx,p,sc,now);}
+      if(q.kind==='clean'||q.kind==='royalClean'){ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);const z=p.artScale||.105;ctx.scale(z*fade,z*fade);drawJunkArt(ctx);ctx.restore();if(!p.done)drawRotSmell(ctx,p,sc,now);}
       else if(['water','dry','hydrate'].includes(q.kind)&&!p.done){const x=q.grab===p&&q.last?q.last.x:p.x,y=q.grab===p&&q.last?q.last.y:p.y;ctx.save();ctx.translate(x,y);ctx.fillStyle='#9bd4e3';const r=Math.max(1.8,8/sc);ctx.beginPath();ctx.moveTo(0,-r*1.7);ctx.bezierCurveTo(r*.4,-r*.65,r*1.1,0,r, r*.55);ctx.bezierCurveTo(r*.7,r*1.6,-r*.7,r*1.6,-r,r*.55);ctx.bezierCurveTo(-r*1.1,0,-r*.4,-r*.65,0,-r*1.7);ctx.fill();ctx.restore();}
-      if(q.kind!=='clean'&&p.done&&fade>.05&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const u=1-fade;ctx.save();ctx.globalAlpha=fade*.75;ctx.strokeStyle=['water','dry','hydrate'].includes(q.kind)?'#a9dfec':'#e3c98e';ctx.lineWidth=1.5/sc;ctx.beginPath();ctx.arc(p.x,p.y,(9+u*16)/sc,0,TAU);ctx.stroke();ctx.restore();}
-      if(q.kind!=='clean'&&!p.done&&q.grab!==p){
+      if(q.kind!=='clean'&&q.kind!=='royalClean'&&p.done&&fade>.05&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const u=1-fade;ctx.save();ctx.globalAlpha=fade*.75;ctx.strokeStyle=['water','dry','hydrate'].includes(q.kind)?'#a9dfec':'#e3c98e';ctx.lineWidth=1.5/sc;ctx.beginPath();ctx.arc(p.x,p.y,(9+u*16)/sc,0,TAU);ctx.stroke();ctx.restore();}
+      if(q.kind!=='clean'&&q.kind!=='royalClean'&&!p.done&&q.grab!==p){
         const r=q.kind==='clean'?Math.max(4,14/sc):q.kind==='brood'?Math.max(1.4,10/sc):Math.max(1.7,12/sc);
         if(q.kind==='brood'||q.kind==='garden'||['water','dry','hydrate'].includes(q.kind)){
           ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.strokeStyle=['water','dry','hydrate'].includes(q.kind)?'#69a9bc':'#c1965a';ctx.lineWidth=1.6/sc;ctx.setLineDash([4/sc,3/sc]);ctx.stroke();ctx.restore();
