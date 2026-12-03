@@ -92,9 +92,9 @@ function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, ambient
   g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
   o.connect(g); g.connect(ambient ? SND.ambientBus : SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
 }
-function noiseBurst(dur, freq, vol, type = 'bandpass') {
+function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
   if (!SND.ctx||!audioForeground()) return;
-  const ctx = SND.ctx, t0 = ctx.currentTime;
+  const ctx = SND.ctx, t0 = ctx.currentTime + delay;
   const s = ctx.createBufferSource(); s.buffer = SND.white;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
   const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
@@ -103,15 +103,16 @@ function noiseBurst(dur, freq, vol, type = 'bandpass') {
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:80, careChew:90, careMatch:45, careCombo:180, careReward:350, careNurture:80 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180, careMatch:45, careCombo:180, careReward:350, careNurture:80 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
     case 'careBrush': noiseBurst(.065,rr(1400,2100),.025);tone(rr(520,610),.075,'sine',.018,-100);break;
     case 'careCrumb': noiseBurst(.042,rr(2700,3900),.034,'highpass');tone(rr(310,400),.06,'triangle',.012,-55);break;
     case 'careDrop': tone(430,.10,'sine',.048,190);tone(760,.085,'sine',.018,-160,.04);break;
-    case 'careWash': noiseBurst(.075,rr(580,1050),.023);tone(rr(280,390),.09,'sine',.043,250);tone(rr(680,890),.05,'sine',.014,-240,.022);break;
+    case 'careWash': noiseBurst(.12,rr(460,760),.026,'lowpass');noiseBurst(.07,rr(1500,2200),.011,'bandpass',.035);tone(rr(190,280),.095,'sine',.036,420);tone(rr(480,640),.085,'sine',.018,-230,.035);tone(rr(330,440),.075,'sine',.012,280,.075);break;
     case 'careWater': tone(rr(260,350),.095,'sine',.075,460);tone(rr(820,1050),.045,'sine',.022,-430,.018);noiseBurst(.025,1600,.014);break;
+    case 'careEat': for(let k=0;k<3;k++){const d=k*.105;noiseBurst(.052,rr(620,1050),.032,'bandpass',d);noiseBurst(.034,rr(1800,2400),.013,'lowpass',d+.014);tone(rr(145,205),.061,'triangle',.015,-45,d);}tone(320,.12,'sine',.012,-120,.33);break;
     case 'careChew': noiseBurst(.055,rr(850,1400),.046);noiseBurst(.038,rr(2400,3500),.022,'highpass');tone(rr(155,210),.075,'triangle',.024,-60);tone(rr(220,290),.045,'sine',.018,-70,.065);break;
     case 'careMatch': tone(rr(540,610),.075,'sine',.045,240);tone(950,.045,'sine',.014,-180,.02);break;
     case 'careNurture': tone(rr(490,545),.10,'sine',.035,135);tone(880,.065,'sine',.012,-120,.038);break;
