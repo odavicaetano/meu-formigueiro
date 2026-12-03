@@ -34,7 +34,7 @@ const COLONY_CARE=(()=>{
     if(['junk','room'].includes(o.kind)&&cleanTargets(o.i).length)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
     if(o.kind==='leaf'){
       const b=o.ref,a={kind:'gardenLeaf',label:b?.[6]==='petal'?'Recortar pétala':'Recortar folha',ref:b,i:b?.[2]};
-      return canCutGarden(a)?a:null;
+      return canCutGarden(a)?a:validBatch(b)?{kind:'garden',label:'Preparar substrato',ref:b,i:o.i}:null;
     }
     if(o.kind==='fungus'||o.kind==='room'&&world.room[o.i]===ROOM_GARDEN){
       const b=(colony.leafCulture||[]).find(b=>b[2]===o.i&&validBatch(b))||(colony.leafCulture||[]).find(b=>validBatch(b)&&cell(o.i)&&world.chamberAt[o.i]>=0&&world.chamberAt[b[2]]===world.chamberAt[o.i]);
@@ -294,21 +294,27 @@ const COLONY_CARE=(()=>{
     const l=q.lens,k=radius/128,now=performance.now(),u=clamp((now-q.at)/300,0,1);ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=u;
     ctx.beginPath();ctx.arc(center.x,center.y,radius,0,TAU);ctx.clip();ctx.translate(center.x-radius,center.y-radius);ctx.scale(k,k);
     ctx.drawImage(l.cv,0,0);
-    for(const p of l.parts){p.t+=dt;ctx.save();ctx.globalAlpha=clamp(1-p.t/1.1,0,1);ctx.translate(p.x+p.h*p.t*10,p.y+p.t*28);ctx.rotate(p.h+p.t);ctx.scale(.85,.85);drawLeafFragment(ctx,l.col);ctx.restore();}
+    for(const p of l.parts){p.t+=dt;ctx.save();ctx.globalAlpha=clamp(1-p.t/1.1,0,1);ctx.translate(p.x+p.h*p.t*10,p.y+p.t*28);ctx.rotate(p.h+p.t);ctx.scale(.85,.85);drawCutLeafPiece(ctx,l.col,Math.floor(p.x)%3);ctx.restore();}
     l.parts=l.parts.filter(p=>p.t<1.1);ctx.restore();
   }
   function drawClean(dt){
     const q=cleaning;if(!q)return;
     if(q.kind==='cut'&&q.action.kind==='plantLeaf'&&!q.finishAt){const live=cutTargets(q.action);if(live.length)live.forEach((p,i)=>Object.assign(q.targets[i],p));}
     const sc=scale(),now=performance.now(),{center,radius}=careCircle(q);
-    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='rgba(32,20,10,.25)';ctx.beginPath();ctx.rect(0,0,SW,SH);ctx.arc(center.x,center.y,radius,0,TAU);ctx.fill('evenodd');ctx.restore();
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='rgba(24,16,10,.40)';ctx.beginPath();ctx.rect(0,0,SW,SH);ctx.arc(center.x,center.y,radius,0,TAU);ctx.fill('evenodd');ctx.strokeStyle='rgba(47,31,20,.85)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(center.x,center.y,radius,0,TAU);ctx.stroke();ctx.restore();
     if(q.lens){drawGardenLens(q,dt,center,radius);return;}
     ctx.save();ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
     for(const p of q.targets){
       const fade=p.done?clamp(1-(now-p.doneAt)/380,0,1):1;if(!fade)continue;
       if(q.kind==='clean'){ctx.save();ctx.globalAlpha=fade;ctx.translate(p.x,p.y);ctx.scale(.22*fade,.22*fade);drawJunkArt(ctx);ctx.restore();}
       else if(q.kind==='water'&&!p.done){ctx.save();ctx.fillStyle='rgba(132,203,224,.6)';ellipse(ctx,p.x,p.y,Math.max(1.5,4/sc),Math.max(1.8,6/sc));ctx.fill();ctx.restore();}
-      if(!p.done)drawSelectionRing(ctx,p.x,p.y,q.kind==='clean'?Math.max(4,14/sc):q.kind==='brood'?Math.min(1.1,8/sc):Math.max(1.7,9/sc),sc,.72);
+      if(!p.done){
+        const r=q.kind==='clean'?Math.max(4,14/sc):q.kind==='brood'?Math.max(1.15,7/sc):Math.max(1.7,9/sc);
+        if(q.kind==='brood'||q.kind==='garden'){
+          ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.strokeStyle='#493121';ctx.lineWidth=3.5/sc;ctx.stroke();
+          ctx.strokeStyle='#ffe5a4';ctx.lineWidth=1.35/sc;ctx.setLineDash([3/sc,2/sc]);ctx.stroke();ctx.restore();
+        }else drawSelectionRing(ctx,p.x,p.y,r,sc,.9);
+      }
     }
     for(const p of q.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=28*dt;ctx.save();ctx.globalAlpha=clamp(p.life*2,0,1);ctx.fillStyle=q.kind==='water'?'#b7e9ec':q.kind==='cut'||q.kind==='garden'?'#b5cb79':'#e3c69c';ellipse(ctx,p.x,p.y,.6,.4);ctx.fill();ctx.restore();}
     q.particles=q.particles.filter(p=>p.life>0);
