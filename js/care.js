@@ -7,7 +7,9 @@ const COLONY_CARE=(()=>{
   const food=i=>world.stats.gardenCells.find(j=>cell(j)&&world.fungus[j]>=.12&&sameWalkRegion(i,j));
   const liveBatch=b=>!!b&&(colony.leafCulture||[]).includes(b)&&b[1]>.05&&cell(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.water[b[2]]<.3;
   const validBatch=b=>liveBatch(b)&&!b[9];
-  const canCutGarden=a=>a?.kind==='gardenLeaf'&&liveBatch(a.ref)&&!a.ref[10]&&['leaf','petal','fruit','seed'].includes(a.ref[6]||'leaf');
+  const gardenMaterial=k=>['leaf','petal','fruit','seed'].includes(k||'leaf');
+  const gardenSite=i=>Number.isInteger(i)&&i>=0&&i<NCELL&&world.cell[i]===DUG&&world.room[i]===ROOM_GARDEN&&world.water[i]<.3;
+  const canCutGarden=a=>a?.kind==='gardenLeaf'&&(colony.leafCulture||[]).includes(a.ref)&&a.ref[1]>.05&&gardenSite(a.i)&&!a.ref[10]&&gardenMaterial(a.ref[6]);
   // Busca a água visualmente próxima, inclusive se o toque cair na borda da poça.
   function waterAt(w,tol=4){
     const x=Math.floor(w.x/CS),y=Math.floor(w.y/CS),r=Math.ceil(tol/CS)+1;let best=-1,bd=Infinity;
@@ -42,12 +44,12 @@ const COLONY_CARE=(()=>{
     }
     if(['junk','room'].includes(o.kind)&&cleanTargets(o.i).length)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
     if(o.kind==='leaf'){
-      const b=o.ref,a={kind:'gardenLeaf',label:b?.[6]==='seed'?'Cortar semente':b?.[6]==='fruit'?'Cortar fruto':b?.[6]==='petal'?'Recortar pétala':'Recortar folha',ref:b,i:b?.[2]};
-      return canCutGarden(a)?a:validBatch(b)?{kind:'garden',label:'Preparar substrato',ref:b,i:o.i}:null;
+      const b=o.ref,a={kind:'gardenLeaf',label:b?.[6]==='seed'?'Cortar semente':b?.[6]==='fruit'?'Cortar fruto':b?.[6]==='petal'?'Recortar pétala':'Recortar folha',ref:b,i:o.i};
+      return canCutGarden(a)?a:null;
     }
     if(o.kind==='stock'){
       const k=o.ref,art=colony.leafStockArt?.[k],kind=art?.[2]||'leaf';
-      if(Number.isInteger(k)&&k>=0&&k<Math.floor(colony.leaves||0)&&cell(o.i)&&world.room[o.i]===ROOM_GARDEN&&world.water[o.i]<.3&&['leaf','petal','fruit','seed'].includes(kind)&&art?.[5]!==.8&&(colony.leafCulture||[]).length<64)
+      if(Number.isInteger(k)&&k>=0&&k<Math.floor(colony.leaves||0)&&gardenSite(o.i)&&gardenMaterial(kind)&&!art?.[6])
         return {kind:'stockCut',label:kind==='seed'?'Cortar semente':kind==='fruit'?'Cortar fruto':kind==='petal'?'Recortar pétala':'Recortar folha',ref:k,i:o.i,art};
     }
     if(o.kind==='fungus'||o.kind==='room'&&world.room[o.i]===ROOM_GARDEN){
@@ -92,14 +94,17 @@ const COLONY_CARE=(()=>{
     }
     if(a.kind==='gardenLeaf'){
       if(!canCutGarden(a))return false;
-      a.ref[10]=1;record('cut',a.ref[4]);return true;
+      a.ref[2]=a.i;a.ref[10]=1;record('cut',a.ref[4]);return true;
     }
     if(a.kind==='stockCut'){
       const live=action({kind:'stock',ref:a.ref,i:a.i});if(!live||live.art!==a.art)return false;
       const art=a.art||['#6f9a3c',1.15,'leaf',Math.random(),null,2.4];
-      colony.leaves--;if(a.art)colony.leafStockArt.splice(a.ref,1);
-      (colony.leafCulture??=[]).push([colony.time+rr(45,65),2.4,a.i,0,...art.slice(0,5),0,1]);
-      record('cut',art[0]);return true;
+      // Cut stock in place even when the 64 active deposits are full.
+      // Preserve its original mass, color and type; the normal gardener transfers it later.
+      colony.leafStockArt??=[];
+      while(colony.leafStockArt.length<=a.ref)colony.leafStockArt.push(['#6f9a3c',1.15,'leaf',Math.random(),null,2.4]);
+      const stored=colony.leafStockArt[a.ref];stored[6]=1;
+      record('cut',stored[0]);return true;
     }
     if(a.kind==='garden'){
       const b=a.ref;if(!validBatch(b))return false;
@@ -157,7 +162,7 @@ const COLONY_CARE=(()=>{
       return startCare('gardenCut',a,[substratePosition(item.i,item.seed)]);
     }
     if(canCutGarden(a)){
-      const item=gardenSubstrateLayout().find(p=>p.ref===a.ref);if(!item)return false;
+      const item=gardenSubstrateLayout(true).find(p=>p.kind==='leaf'&&p.ref===a.ref);if(!item)return false;
       return startCare('gardenCut',a,[substratePosition(item.i,item.seed)]);
     }
     if(a.kind==='garden'){
@@ -337,6 +342,10 @@ const COLONY_CARE=(()=>{
   }
   function cleanPointer(e,type){
     const q=cleaning;if(!q)return false;
+    if(q.ready&&!q.finishAt&&(q.lens||q.match||q.nursery||q.transport||q.wash)){const {center,radius}=careCircle(q),w=toWorld(e.clientX,e.clientY),p=toScreen(w.x,w.y);const outside=Math.hypot(p.x-center.x,p.y-center.y)>radius+18;
+      if(type==='down'&&e.button===0&&q.pointer===null&&outside){q.outsideTap={id:e.pointerId,x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId);}catch{}return true;}
+      if(q.outsideTap?.id===e.pointerId){if(type==='move'&&Math.hypot(e.clientX-q.outsideTap.x,e.clientY-q.outsideTap.y)>10)q.outsideTap.moved=true;if(type==='up'||type==='cancel'){const close=type==='up'&&!q.outsideTap.moved&&outside;q.outsideTap=null;if(close)stopClean(false);}return true;}
+    }
     if(type==='down'){if(e.button>0||q.pointer!==null||!q.ready||q.finishAt)return true;e.preventDefault();q.pointer=e.pointerId;q.hover=null;if(q.lens){q.lens.before=q.lens.g.getImageData(0,0,256,256);q.lens.dirty=false;}try{canvas.setPointerCapture(e.pointerId);}catch{}q.last=toWorld(e.clientX,e.clientY);if(q.transport){hydratePointer(q,q.last,true);}else cleanSweep(q.last,q.last);}
     else if(q.pointer===e.pointerId){
       if(type==='move'||type==='up'){const p=toWorld(e.clientX,e.clientY);if(q.transport){q.last=p;hydratePointer(q,p,false);}else{cleanSweep(q.last||p,p);q.last=p;}}
@@ -845,5 +854,5 @@ const COLONY_CARE=(()=>{
     if(tip){colony.manualTips.push(tip[0]);colony.manualTipAt=colony.time+DAY*.75;toast(tip[1],'',7,null,tip[2]);saveSoon();}
     else colony.manualTipAt=colony.time+DAY*.25;
   }
-  return {action,open,record,tips,waterAt,humidityAction,moistureNotice,waterEventAction,leafPile,colorBit,complete,canCutGarden,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,drawWashWater,cleanPointer,cleanMarker,lensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind!=='stockCut'?cleaning.action.ref:null,isEmerging:a=>cleaning?.newborn===a,isCleaning:()=>!!cleaning};
+  return {action,open,record,tips,waterAt,humidityAction,moistureNotice,waterEventAction,leafPile,colorBit,complete,canCutGarden,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,drawWashWater,cleanPointer,cleanMarker,lensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind!=='stockCut'?cleaning.action.ref:null,stockLensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind==='stockCut'?cleaning.action.ref:null,isEmerging:a=>cleaning?.newborn===a,isCleaning:()=>!!cleaning};
 })();

@@ -1633,7 +1633,7 @@ function depositLeafCulture(ci,fromStock=false,carrier=null){
     }return false;
   }
   if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;art=colony.leafStockArt.shift()||art;}
-  q.push([colony.time+rr(45,65),art[5]===.8?.8:2.4,ci,0,...art.slice(0,5),0,0]);return true;
+  q.push([colony.time+rr(45,65),art[5]===.8?.8:2.4,ci,0,...art.slice(0,5),0,art[6]===1?1:0]);return true;
 }
 // Solicitações locais, temporárias e limitadas à colônia atual.
 const gardenHelpRequests=new Map(),gardenHelpWorkers=new WeakMap();
@@ -1650,7 +1650,7 @@ function requestGardenHelp(o){
     const k=o.ref,art=colony.leafStockArt?.[k]||['#6f9a3c',1.15,'leaf',Math.random(),null,2.4];
     if(!Number.isInteger(k)||k<0||k>=Math.floor(colony.leaves||0)||!['leaf','petal','fruit','seed'].includes(art[2]||'leaf')||world.cell[o.i]!==DUG||world.room[o.i]!==ROOM_GARDEN||!world.walk[o.i]||world.water[o.i]>=.3||(colony.leafCulture||[]).length>=64||!travelField(o.i))return false;
     colony.leaves--;if(k<(colony.leafStockArt||[]).length)colony.leafStockArt.splice(k,1);
-    b=[colony.time+rr(45,65),art[5]===.8?.8:2.4,o.i,0,...art.slice(0,5),0,art[5]===.8?1:0];
+    b=[colony.time+rr(45,65),art[5]===.8?.8:2.4,o.i,0,...art.slice(0,5),0,art[6]===1?1:0];
     (colony.leafCulture??=[]).push(b);saveSoon();
   }
   if(!gardenHelpLive(b)||!['leaf','petal','fruit','seed'].includes(b[6]||'leaf'))return false;
