@@ -1791,7 +1791,7 @@ function applyTerrainHistory(reverse){
     const geometry=current[0]!==target[0],role=current[1]!==target[1];
     const contents=world.fungus[i]>.00001||world.infect[i]||world.junk[i]||world.water[i]>.001||batch.has(i)||young.has(i);
     const protectedRole=role&&(contents||queen?.ci===i);
-    if((geometry&&(contents||occupied.has(i)||world.block[i]||world.treasure.has(i)||ECO.protects((cx(i)+.5)*CS,(cy(i)+.5)*CS,CS*.6)))||protectedRole){blocked.push(e);continue;}
+    if((geometry&&(contents||occupied.has(i)||world.block[i]||world.treasure.has(i)||cy(i)<=(world.naturalTop[cx(i)]||SURF)&&plants.some(p=>Math.abs(p.x-cx(i))<=1)||ECO.protects((cx(i)+.5)*CS,(cy(i)+.5)*CS,CS*.6)))||protectedRole){blocked.push(e);continue;}
     valid.push({e,current,target});
   }
   if(!valid.length){toast('Esta edição já está ocupada ou foi alterada pelas formigas. Preserve a área antes de desfazer.','',5);return;}
@@ -1799,7 +1799,7 @@ function applyTerrainHistory(reverse){
   for(const {e,current,target} of valid){const i=e.i;if(current[0]!==target[0]){world.cell[i]=target[0];geometry=true;recalcTop(cx(i));refreshWalkAround(i);}
     world.room[i]=target[1];world.plan[i]=target[2];if(current[2]!==target[2]||current[0]!==target[0])world.prog[i]=0;
   }
-  if(geometry){for(const {e} of valid)refreshWalkAround(e.i);repairPlantGrounds();fullRepaint();}
+  if(geometry){for(const {e} of valid)refreshWalkAround(e.i);fullRepaint();}
   world.fieldsDirty=world.roomsDirty=world.planDirty=true;colony.fieldT=0;rebuildFields();
   // Reversão guarda os estados realmente aplicados, inclusive escavações já executadas.
   to.push(valid.map(({e,current,target})=>reverse?{i:e.i,before:target,after:current}:{i:e.i,before:current,after:target}));
@@ -2789,12 +2789,13 @@ function showInspect(a) {
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
   let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
   if(royal||care){
-    if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon(royal?'royalHand':'hygiene')+'<span></span>';(royal?el.querySelector('.inspect-metrics'):el.querySelector('.inspect-main')).append(hygiene);}
+    if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon(royal?'royalHand':'hygiene')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
     hygiene.disabled=!care;const label=royal?(care?'Cuidar da rainha':(colony.royalHygiene??90)>=94?'Rainha bem cuidada':'Cuidados indisponíveis agora'):'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
     hygiene.title=royal?'Cuidado opcional. As formigas também cuidam da rainha naturalmente.':'Ajudar na higiene';
     hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
   }else hygiene?.remove();
   let sleep=el.querySelector('.inspect-sleep-action');if(!royal&&!repro&&manualSleepEligible(a)){if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast('A formiga vai procurar um lugar para descansar.','good',4);showInspect(a);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};}else sleep?.remove();
+  el.classList.toggle('inspect-two-care',!!(hygiene?.isConnected&&sleep?.isConnected&&!royal));
   antThumb(el.querySelector('canvas'),a);
 }
 function hideInspect(sound=false){
