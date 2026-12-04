@@ -103,6 +103,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
+  if(kind==='careDone'||kind==='leaf')kind='careReward';
   const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180, careMatch:45, careCombo:180, careReward:350, careNurture:80 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
@@ -118,7 +119,11 @@ function sfx(kind) {
     case 'careNurture': tone(rr(490,545),.10,'sine',.035,135);tone(880,.065,'sine',.012,-120,.038);break;
     case 'careCombo': tone(523.25,.16,'sine',.055,0);tone(659.25,.18,'sine',.045,0,.055);tone(783.99,.23,'sine',.039,0,.11);tone(1046.5,.23,'sine',.016,0,.17);break;
     case 'careDone':
-    case 'careReward': tone(392,.24,'sine',.035,0,.025);tone(523.25,.20,'sine',.055,0,.08);tone(659.25,.25,'sine',.045,0,.14);tone(783.99,.32,'sine',.036,0,.20);tone(1046.5,.31,'sine',.021,0,.26);break;
+    case 'careReward':
+    case 'leaf': { // Uma conclusão tátil: o recorte original, com um brilho curto e suave.
+      for(let k=0;k<5;k++)noiseBurst(.055,rr(2500,4500),.021,'highpass',k*.013);
+      tone(520,.12,'sine',.05,180);tone(783.99,.17,'sine',.025,0,.09);tone(1046.5,.18,'sine',.013,0,.15);break;
+    }
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
@@ -188,7 +193,7 @@ function sfx(kind) {
     case 'scare': [0, 0.07, 0.14].forEach(d => tone(rr(3800, 4400), 0.06, 'triangle', 0.08, -900, d)); noiseBurst(0.25, 3000, 0.05); break;
     case 'ready': tone(1320, 0.09, 'sine', 0.06, 300); tone(1760, 0.14, 'sine', 0.05, 0, 0.08); break;
     case 'rally': [440, 554, 659, 880].forEach((f, k) => tone(f, 0.16, 'square', 0.035, 0, k * 0.07)); break;
-    case 'leaf': for (let k = 0; k < 5; k++) noiseBurst(0.07, rr(2500, 4500), 0.03); tone(520, 0.12, 'sine', 0.05, 180); break;
+
     case 'rainpour': noiseBurst(1.6, 2200, 0.09); break;
     case 'cricket': cricket(); break;
     case 'cricketTap': cricket(false); break;
