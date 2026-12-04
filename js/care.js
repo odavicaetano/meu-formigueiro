@@ -1,6 +1,7 @@
 'use strict';
 const COLONY_CARE=(()=>{
   const bits={egg:1,larva:2,pupa:4};
+  const safeBroodCell=i=>Number.isInteger(i)&&i>=0&&i<NCELL&&world.cell[i]===DUG&&world.water[i]<.3;
   const cell=i=>Number.isInteger(i)&&i>=0&&i<NCELL&&world.cell[i]===DUG&&world.walk[i];
   const leafPile=p=>piles.includes(p)&&p.n>0&&!p.prepared&&(!p.kind||p.kind==='petala'||p.kind==='fruta');
   const trash=i=>cell(i)?world.stats.trashCells.find(j=>j!==i&&cell(j)&&world.junk[j]<4&&world.water[j]<.3&&sameWalkRegion(i,j)):undefined;
@@ -88,11 +89,11 @@ const COLONY_CARE=(()=>{
     if(o.kind==='water'&&wetPool(o.i).length)return {kind:'water',label:'Ajudar a retirar água',i:o.i};
     // Materiais caídos são coletados, nunca abrem o minijogo.
     if(o.kind==='brood'){
-      const b=o.ref;if(!brood.includes(b)||b.dead||b.carried||!bits[b.type]||!cell(b.ci)||world.water[b.ci]>.3||(b.careStage===b.type&&colony.time<(b.careAt||0)))return null;
+      const b=o.ref;if(!brood.includes(b)||b.dead||b.carried||!bits[b.type]||!safeBroodCell(b.ci)||(b.careStage===b.type&&colony.time<(b.careAt||0)))return null;
       const feed=b.type==='larva'&&(b.hunger>.4||b.fed<2)&&(food(b.ci)!==undefined||foundingFood(b.ci));
       return {kind:'brood',label:b.type==='egg'?'Cuidar do ovo':b.type==='larva'?(feed?'Alimentar larva':'Limpar larva'):'Cuidar da pupa',ref:b,type:b.type,feed};
     }
-    if(o.kind==='reproPupa'){const b=o.ref;if(reproductives.includes(b)&&b.state==='pupa'&&!b.gone&&cell(b.ci)&&world.water[b.ci]<.3&&colony.time>=(b.careAt||0))return {kind:'reproPupa',label:b.sex==='M'?'Cuidar do futuro bitu':'Cuidar da futura içá',ref:b,type:'pupa',feed:false};return null;}
+    if(o.kind==='reproPupa'){const b=o.ref;if(reproductives.includes(b)&&b.state==='pupa'&&!b.gone&&safeBroodCell(b.ci)&&colony.time>=(b.careAt||0))return {kind:'reproPupa',label:b.sex==='M'?'Cuidar do futuro bitu':'Cuidar da futura içá',ref:b,type:'pupa',feed:false};return null;}
     if(['fungus','room'].includes(o.kind)&&gardenSite(o.i)){const id=world.chamberAt[o.i],i=world.infect[o.i]>0?o.i:world.stats.gardenCells.find(j=>id>=0&&world.chamberAt[j]===id&&gardenSite(j)&&world.infect[j]>0);if(i!=null)return {kind:'purify',label:'Purificar jardim',i};}
     if(['junk','room'].includes(o.kind)&&cleanTargets(o.i).length)return {kind:'clean',label:'Ajudar na limpeza',i:o.i};
     if(o.kind==='leaf'){
