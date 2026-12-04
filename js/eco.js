@@ -1578,8 +1578,8 @@ const ECO = (() => {
     if (T.fv !== world.fieldsVer) {
       T.fv = world.fieldsVer;
       if (T.kind === 'branch') {
-        const set = new Set(T.cells);
-        bfs(T.field, i => { if (set.has(i)) return false; const x = i % GW; for (const d of [1, -1, GW, -GW, GW + 1, GW - 1, -GW + 1, -GW - 1]) { const j = i + d; if (set.has(j) && Math.abs((j % GW) - x) <= 1) return true; } return false; });
+        const set = new Set(T.cells),p=T.pose||branchPose(T),cs=Math.cos(p.ang),sn=Math.sin(p.ang);
+        bfs(T.field, i => { if(set.has(i))return false;const x=i%GW;for(const d of [1,-1,GW,-GW,GW+1,GW-1,-GW+1,-GW-1]){const j=i+d;if(set.has(j)&&Math.abs(j%GW-x)<=1)return true;}if(world.cell[i]!==AIR)return false;const px=(x+.5)*CS,py=antFloorY(i);return segmentDistance(px,py,p.x-p.L*cs,p.y-p.L*sn,p.x+p.L*cs,p.y+p.L*sn)<CS*1.6; });
       } else if (T.kind === 'pit') {
         const c0 = T.col; bfs(T.field, i => world.cell[i] === AIR && Math.abs(cx(i) - c0) <= 1 && cy(i) >= world.top[cx(i)] - 2);
       }
@@ -1604,7 +1604,7 @@ const ECO = (() => {
       let have = busy.get(T) || 0;
       if (have >= want) continue;
       const f = kind === 'weed' ? T.field : targetField(T);
-      const cands = ants.filter(a => !a.playerCall && !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
+      const cands = ants.filter(a => !a.restVisit && !a.playerCall && !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
         && (kind === 'weed' ? (a.job === 'garden' || a.job === 'nurse' || a.job === 'idle') : a.caste !== 'sol' || kind === 'clear' || kind === 'fill'));
       cands.sort((p,q)=>(kind==='fill'||kind==='clear'?Number(q.caste==='sol')-Number(p.caste==='sol'):0)||f[p.ci]-f[q.ci]);
       for (const a of cands) { if (have >= want) break; a.wp=false;a.chore = { kind, target: T, st: 'go', t: 0 }; have++; }

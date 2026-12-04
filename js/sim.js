@@ -1069,7 +1069,7 @@ function socialAI(a,dt){
   return true;
 }
 function updateAnt(a, dt) {
-  if(a.restVisit?.manual&&a.caste==='queen'){if(a.royalEscape!=null||!manualRestCell(a,a.ci)||colony.alarm||colony.starveT)endRest(a);else{thinkAnt(a);a.age+=dt;queenAI(a,dt);if(a.moving||a.wp||a.royalEscape!=null)endRest(a);else restAI(a,dt);return;}}
+  if(a.restVisit?.manual&&a.caste==='queen'){if(a.royalEscape!=null||!manualRestCell(a,a.ci)||colony.alarm||colony.starveT)endRest(a);else{thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;queenAI(a,dt);if(a.moving||a.wp||a.royalEscape!=null)endRest(a);else restAI(a,dt);return;}}
   if(a.restVisit?.manual){ensureWalkable(a);thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;if(restAI(a,dt))return;a.age-=dt;}
   if(exteriorClosed()&&a.caste!=='queen'){
     if(!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!['climb','down','cut','landing'].includes(a.state))ensureWalkable(a);

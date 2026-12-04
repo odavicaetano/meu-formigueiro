@@ -2791,8 +2791,8 @@ function showInspect(a) {
   let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
   if(royal||!a.dead){
     if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon('royalHand')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
-    hygiene.disabled=!care;const label=royal?(care?'Cuidar da rainha':(colony.royalHygiene??90)>=94?'Rainha bem cuidada':'Cuidados indisponíveis agora'):'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
-    hygiene.title=royal?'Cuidado opcional. As formigas também cuidam da rainha naturalmente.':'Ajudar na higiene';
+    hygiene.disabled=!care;const label=royal?'Cuidar da rainha':'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
+    hygiene.title=care?(royal?'Cuidado opcional. As formigas também cuidam da rainha naturalmente.':'Ajudar na higiene'):'Disponível quando a formiga precisar de higiene e estiver em segurança.';
     hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
   }else hygiene?.remove();
   let sleep=el.querySelector('.inspect-sleep-action');if(!a.dead){if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}sleep.disabled=!manualSleepEligible(a);sleep.querySelector('span').textContent=a.restVisit?.arrived?'Descansando':a.restVisit?.manual?'Indo descansar':'Colocar para dormir';sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast('A formiga vai procurar um lugar para descansar.','good',4);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};}else sleep?.remove();
