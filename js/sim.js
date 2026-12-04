@@ -389,7 +389,7 @@ function releaseReproductives(){
   return true;
 }
 function saveReproductives(){
-  return reproductives.map(a=>[a.sex,a.name,a.ci,a.age,a.readyAt,a.state,a.h,packBrain(a),a.x,a.y,a.flightT||0,a.hatchAt||0,a.emergeAt||0,a.pupaAt||0]);
+  return reproductives.map(a=>[a.sex,a.name,a.ci,a.age,a.readyAt,a.state,a.h,packBrain(a),a.x,a.y,a.flightT||0,a.hatchAt||0,a.emergeAt||0,a.pupaAt||0,a.careAt||0,a.manualPupaCare?1:0]);
 }
 function loadReproductives(rows,mapI,off){
   if(!Array.isArray(rows))return;
@@ -399,7 +399,7 @@ function loadReproductives(rows,mapI,off){
     const key=typeof row[1]==='string'&&row[1].length<=120?antNameKey(row[1]):'',name=key&&!usedAntNames.has(key)?row[1]:nextAntName(row[0]==='M');
     usedAntNames.add(antNameKey(name));const a=reproductiveAt(row[0],i,name);
     a.age=clamp(Number(row[3])||0,0,DAY*8);a.readyAt=Number.isFinite(row[4])?row[4]:colony.time+DAY*.25;
-    a.state=['pupa','emerging','maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';a.hatchAt=Number.isFinite(row[11])?row[11]:colony.time+25;a.emergeAt=Number.isFinite(row[12])?row[12]:colony.time;a.pupaAt=Number.isFinite(row[13])?row[13]:Math.min(colony.time,a.hatchAt-35);a.wings=a.state!=='pupa';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
+    a.state=['pupa','emerging','maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';a.hatchAt=Number.isFinite(row[11])?row[11]:colony.time+25;a.emergeAt=Number.isFinite(row[12])?row[12]:colony.time;a.pupaAt=Number.isFinite(row[13])?row[13]:Math.min(colony.time,a.hatchAt-35);a.careAt=Number.isFinite(row[14])?row[14]:0;a.manualPupaCare=row[15]===1;a.wings=a.state!=='pupa';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
     if(a.state==='flying'){a.x=clamp((Number(row[8])||a.x)+off*CS,0,WW);a.y=clamp(Number(row[9])||a.y,-600,WH);a.flightT=clamp(Number(row[10])||0,0,6);}
   }
   colony.reproFlight=reproductives.some(a=>a.state==='departing'||a.state==='flying');
@@ -1421,9 +1421,10 @@ function broodSpeed(b){
   if(!b.timing)return (early&&royal?1.30:(nursery?1:.6)*(early?1.6:1))*comfort;
   return (nursery||b.timing===1&&royal||early&&royal?1:.65)*comfort;
 }
+function placeBrood(b,i){b.ci=i;b.ox=rr(-3.3,3.3);b.oy=rr(-2.7,2.1);b.x=cx(i)*CS+CS/2+b.ox;b.y=antFloorY(i)+b.oy;}
 function newBrood(type, ci) {
   const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false,timing:earlyBroodCare()?1:2 };
-  b.x = cx(ci) * CS + CS / 2 + b.ox; b.y = antFloorY(ci) + b.oy;
+  placeBrood(b,ci);
   return b;
 }
 
@@ -1997,9 +1998,9 @@ function nurseAI(a, dt) {
         let spots = home&&[ROOM_NURSERY,ROOM_ROYAL].includes(home.type)?home.cells.filter(i=>world.cell[i]===DUG&&world.water[i]<.2):[];
         if(!spots.length){const fallback=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.2&&sameWalkRegion(a.ci,i));if(fallback.length)spots=fallback;else if(world.cell[b.ci]===DUG)spots=[b.ci];}
         if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
-        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=spots.length?spots[0]:b.ci;if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;for(const i of spots)if((load.get(i)||0)<(load.get(ci)||0))ci=i;
+        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=b.ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);ci=pick(pool);}if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
-        b.ci = ci; b.x = cx(ci) * CS + CS / 2 + rr(-3, 3); b.y = antFloorY(ci) + rr(-1, 1); b.carried = false; b.claim = 0;
+        placeBrood(b,ci);b.carried = false; b.claim = 0;
         if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
         if(a.task.fromUnassigned&&world.room[ci]===ROOM_NURSERY){toast('As formigas transferiram crias preservadas para o berçário!','good',5);saveSoon();}
       }
