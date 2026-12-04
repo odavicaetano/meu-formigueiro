@@ -1735,3 +1735,46 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 .journey-board .journey-tile:disabled{cursor:default;transform:none}
 @media(max-width:600px) and (orientation:portrait){.journey-board-game .journey-layout{grid-template-columns:1fr;gap:7px}.journey-board-game #journeyView{max-height:25dvh}.journey-board{max-width:min(85vw,39dvh,340px)}}
 @media(max-height:500px) and (orientation:landscape){.journey-board{max-width:57dvh}.journey-board-game #journeyView{max-height:54dvh}}
+
+
+/* Exploração em tela escura: a iluminação do Canvas é a própria moldura. */
+#modal:has(.journey-spotlight){padding:0;background:#100f0c;align-items:stretch;justify-content:center}
+#sheet:has(.journey-spotlight){box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:100dvh;min-height:0;margin:0;padding:max(9px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));border:0;border-radius:0;box-shadow:none;background:#100f0c;color:#f1e5c9;overflow:auto;overscroll-behavior:contain}
+#modal.cozy-opening:has(.journey-spotlight) .sheet{animation:journeyFadeIn .28s ease-out both}
+#modal.cozy-closing:has(.journey-spotlight) .sheet{animation:journeyFadeOut .25s ease-in both}
+@keyframes journeyFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes journeyFadeOut{from{opacity:1}to{opacity:0}}
+.journey-spotlight{width:min(100%,680px);margin:0 auto;gap:8px;align-items:center}
+.journey-spotlight .journey-head{width:100%;padding:0 2px;flex-shrink:0}
+.journey-spotlight .journey-head b{font-size:15px;color:#f1e5c9;font-weight:650}
+.journey-spotlight .journey-head small{color:#b9ae98;font-size:11px}
+#sheet .journey-spotlight button.cozy-close{background:#302b21;border-color:#75654d;color:#e6d6b4;box-shadow:none;width:34px;height:34px;min-width:34px;min-height:34px;flex-basis:34px}
+#sheet .journey-spotlight button.cozy-close:hover{background:#443b2b;color:#fff3d6}
+.journey-spotlight .journey-stage{width:100%;border-radius:0;background:#100f0c;overflow:visible;display:flex;justify-content:center;flex-shrink:0}
+.journey-spotlight #journeyView{display:block;width:min(100%,580px);height:auto;max-height:36dvh;border-radius:0;background:#100f0c;object-fit:contain;cursor:default}
+.journey-spotlight .journey-notice{display:flex;align-items:center;gap:8px;width:min(100%,360px);min-height:38px;padding:7px 10px;border:1px solid #65543c;border-radius:12px;background:#29251c;color:#e7d9b8;box-shadow:none;transition:background .2s,border-color .2s;flex-shrink:0}
+.journey-notice-icon{width:23px;height:23px;flex:0 0 23px;display:grid;place-items:center;color:#c5b58a}
+.journey-notice-icon svg{width:18px;height:18px}
+#sheet .journey-notice p{font-size:12px;line-height:1.35;margin:0;min-height:0;color:inherit}
+.journey-spotlight .journey-notice[data-kind="found"]{background:#363021;border-color:#af8d4b;color:#f2d692}
+.journey-spotlight .journey-notice[data-kind="found"] .journey-notice-icon{color:#e9c575}
+.journey-spotlight .journey-notice[data-kind="rest"]{background:#242c35;border-color:#62798c;color:#c3d6e2}
+.journey-board-area{display:flex;flex-direction:column;align-items:center;gap:7px;width:100%;flex-shrink:0}
+.journey-spotlight .journey-info{width:min(100%,340px);gap:5px;text-align:center;color:#e5d8b9}
+.journey-spotlight .journey-info b{font-size:12px;font-variant-numeric:tabular-nums;font-weight:600}
+.journey-spotlight #journeyProgress{appearance:none;border:0;width:100%;height:5px;background:#38372a;border-radius:8px;overflow:hidden;accent-color:#a2b47a}
+.journey-spotlight #journeyProgress::-webkit-progress-bar{background:#38372a}
+.journey-spotlight #journeyProgress::-webkit-progress-value{background:#a2b47a;border-radius:8px}
+.journey-spotlight #journeyProgress::-moz-progress-bar{background:#a2b47a;border-radius:8px}
+.journey-spotlight .journey-board{width:min(100%,340px,max(240px,40dvh));max-width:none;padding:4px;gap:3px;background:transparent;border:0;border-radius:0;box-shadow:none}
+#sheet .journey-spotlight .journey-tile{background:#2a281f;color:#a8b78a;border:1px solid #554c38;border-radius:5px;opacity:1;min-width:0;min-height:0;padding:0;box-shadow:none}
+#sheet .journey-spotlight .journey-tile.visited{background:#48563b;border-color:#657650;color:#d5dfb7}
+#sheet .journey-spotlight .journey-tile.found{background:#a98a49;border-color:#d6b770;color:#ffedb8}
+#sheet .journey-spotlight .journey-tile.home{border-color:#81985d}
+#sheet .journey-spotlight .journey-tile.current{background:#859a60;border-color:#c2d59e;color:#fff6db}
+#sheet .journey-spotlight .journey-tile.reachable{outline:1.5px solid #a2b67c;outline-offset:-2px;cursor:pointer}
+#sheet .journey-spotlight .journey-tile.reachable:hover{background:#556044;color:#e8ebd1}
+#sheet .journey-spotlight .journey-tile:focus-visible{outline:2px solid #f5dc9d;outline-offset:-2px}
+@media(max-width:600px) and (orientation:portrait){.journey-spotlight #journeyView{max-height:29dvh}.journey-spotlight .journey-board{width:min(100%,340px,max(260px,39dvh))}}
+@media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-spotlight){padding:6px 12px 10px}.journey-spotlight{gap:5px}.journey-spotlight #journeyView{max-height:35dvh}.journey-spotlight .journey-board{width:min(100%,340px,240px)}.journey-spotlight .journey-notice{min-height:30px;padding:4px 8px}}
+@media(prefers-reduced-motion:reduce){#modal:has(.journey-spotlight) .sheet,.journey-spotlight .journey-notice{animation:none!important;transition:none!important}}
