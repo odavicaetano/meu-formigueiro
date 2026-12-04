@@ -205,18 +205,11 @@ const COLONY_JOURNEY=(()=>{
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesFor(model.n);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
-    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><div class="journey-nav"><button id="mClose" type="button" class="cozy-close" aria-label="Voltar ao Meu Formigueiro">'+cozyCloseSVG+'</button><div class="journey-more-wrap"><button id="journeyMore" type="button" aria-label="Abrir menu" title="Menu" aria-expanded="false" aria-controls="journeyMoreMenu">'+svg('menu')+'</button><div id="journeyMoreMenu" class="journey-more-menu" hidden><button id="journeyAchievements" type="button">'+svg('achievement')+'<span>Conquistas</span></button><button id="journeyHome" type="button">'+svg('home')+'<span>Menu inicial</span></button></div></div></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div></div>',()=>{
+    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><button id="mClose" type="button" class="journey-return"><span>Retornar à colônia</span></button></div>',()=>{
       cv=$('journeyView');g=cv.getContext('2d');
-      // O instalador genérico reposiciona o botão de fechar; devolve-o ao cabeçalho da jornada.
-      const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),nav=head.querySelector('.journey-nav'),generic=close.parentElement;head.prepend(close);if(generic!==head&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
-      close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
-      const more=$('journeyMore'),menu=$('journeyMoreMenu'),ach=$('journeyAchievements'),home=$('journeyHome');
-      const toggle=show=>{menu.hidden=!show;more.setAttribute('aria-expanded',String(show));};
-      more.onclick=()=>{audioInit();sfx('uiDrop');toggle(menu.hidden);};
-      head.closest('.journey-game').addEventListener('pointerdown',e=>{if(!e.target.closest('.journey-more-wrap'))toggle(false);});
+      const close=$('mClose'),stage=$('sheet').querySelector('.journey-game'),generic=close.parentElement;stage.append(close);if(generic!==stage&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
+      close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg><span>Retornar à colônia</span>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
       const preserve=()=>{clearTimeout(noticeTimer);cancelAnimationFrame(raf);raf=0;busy=false;saveGame();};
-      ach.onclick=()=>{toggle(false);preserve();openAchievements();const back=$('mClose');back.title='Voltar à exploração';back.setAttribute('aria-label','Voltar à exploração');back.onclick=()=>{if(!open(item,true))closeModal();};};
-      home.onclick=async()=>{toggle(false);preserve();close.disabled=more.disabled=home.disabled=true;try{await goMenu();}finally{close.disabled=more.disabled=home.disabled=false;if(S.mode==='menu'){S.modalPaused=false;closeModal();}}};
       const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status('Escolha uma casa vizinha para explorar.');
       $('mClose').onclick=()=>{preserve();closeModal();if(returnTo)S.eventCamera={...returnTo};};
       if(owner[4].length===model.seeds.length)finish();saveSoon();
@@ -318,5 +311,33 @@ const COLONY_JOURNEY=(()=>{
   GOALS.push({id:'journey_seeds20',title:'Caçadora de sementes',category:'Exploração',text:'Encontre 20 sementes raras.',check:()=>Number(colony.stats?.journeySeeds||0)>=20,prog:()=>Math.min(20,Number(colony.stats?.journeySeeds||0))+'/20 sementes',bonus:false},{id:'journey_board9',title:'Mestre da exploração',category:'Exploração',text:'Complete um tabuleiro 9 × 9.',check:()=>Number(colony.stats?.journeyBoard9||0)>=1,prog:()=>Math.min(1,Number(colony.stats?.journeyBoard9||0))+'/1 tabuleiro',bonus:false});
   let nextScan=0;const oldHUD=updateHUD;updateHUD=function(){const now=performance.now();if(now>=nextScan){nextScan=now+1000;tick();}return oldHUD();};
   const oldTrail=drawTrail;drawTrail=function(V){oldTrail(V);draw(V);};
+  // Usa os próprios elementos do HUD e do menu, sem duplicar indicadores.
+  const journeyVisible=()=>!$('modal').hidden&&!$('modal').classList.contains('cozy-closing')&&!!$('sheet').querySelector('.journey-spotlight');
+  let suspended=null;
+  const baseOpen=openModal,baseClose=closeModal,baseGoMenu=goMenu;
+  function preserveJourney(){clearTimeout(noticeTimer);cancelAnimationFrame(raf);raf=0;busy=false;saveGame();}
+  openModal=function(html,onReady){
+    if(journeyVisible()&&!html.includes('journey-spotlight')){
+      preserveJourney();suspended={item:{journeyEvent:true,ref:activeEntrance},state:owner};closeQuickMenu();setGoalPanel('closed');
+    }
+    return baseOpen(html,onReady);
+  };
+  closeModal=function(){
+    if(S.restoreBusy||$('mClose')?.disabled)return baseClose();
+    if(suspended){const old=suspended;suspended=null;
+      if(S.mode==='play'&&old.state===colony.journeyBoard&&old.state[6]<=colony.time&&open(old.item,true))return;
+    }
+    if(journeyVisible()){preserveJourney();closeQuickMenu();setGoalPanel('closed');closeHudStat(false);}
+    return baseClose();
+  };
+  goMenu=async function(){
+    const was=journeyVisible()||!!suspended;
+    if(was){preserveJourney();closeQuickMenu();closeHudStat(false);setGoalPanel('closed');}
+    await baseGoMenu();
+    if(was&&S.mode==='menu'){suspended=null;S.modalPaused=false;baseClose();}
+  };
+  $('btnPause').addEventListener('click',e=>{
+    if(journeyVisible()){e.preventDefault();e.stopImmediatePropagation();audioInit();sfx('uiDrop');status('A colônia aguarda enquanto você explora.');}
+  },true);
   return {open,build,discovered,marker,markers,tap,bonus,collection};
 })();
