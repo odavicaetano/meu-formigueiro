@@ -1818,3 +1818,10 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 @media(max-width:600px) and (orientation:portrait){.journey-spotlight #journeyView{max-height:32dvh}.journey-spotlight .journey-board{max-width:min(340px,43dvh,90vw)}}
 @media(max-height:500px) and (orientation:landscape){.journey-spotlight{padding:5px 12px 8px;gap:4px}.journey-spotlight .journey-head{min-height:28px}.journey-spotlight .journey-stage{min-height:70px;flex:1 0 auto}.journey-spotlight #journeyView{max-height:24dvh}.journey-spotlight .journey-notice{min-height:25px;padding:3px 9px}.journey-spotlight .journey-info b{font-size:11px}.journey-board-area{gap:4px}.journey-spotlight .journey-board{max-width:clamp(175px,44dvh,220px);gap:2px;padding:4px}}
 @media(prefers-reduced-motion:reduce){#modal:has(.journey-spotlight),#modal:has(.journey-spotlight) .sheet{animation:none!important}}
+
+
+/* Avisos transitórios sem deslocar o tabuleiro; as descobertas também ficam nas casas douradas. */
+.journey-spotlight .journey-notice{opacity:0;pointer-events:none;transition:opacity .25s ease,background .2s,border-color .2s}
+.journey-spotlight .journey-notice.visible{opacity:1}
+#sheet .journey-spotlight .journey-tile.current.found{position:relative}
+#sheet .journey-spotlight .journey-tile.current.found:after{content:'';position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:#ffe1a0;box-shadow:0 0 0 1px #7b6237}
