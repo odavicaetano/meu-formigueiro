@@ -102,7 +102,7 @@ const TOOLS = [
 const QUALITY_CAP={auto:2,eco:1.25,balanced:1.5,high:2};
 function qualityMode(){return Object.hasOwn(QUALITY_CAP,S.quality)?S.quality:'auto';}
 function graphicsLOD(sc=scale()){const px=sc*DPR;return px<.85?0:px<1.65?1:2;}
-function spritePPU(px){const cap=qualityMode()==='eco'?8:16;return Math.min(cap,Math.pow(2,Math.ceil(Math.log2(Math.max(1,px)))));}
+function spritePPU(px){const cap=qualityMode()==='eco'?8:16;const need=Math.max(1,px);return Math.min(cap,need<=1?1:need<=2?2:need<=3?3:need<=4?4:need<=6?6:need<=8?8:need<=12?12:16);}
 function resize() {
   SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'?(S.renderDprCap||2):2);
   canvas.width = Math.round(SW * DPR); canvas.height = Math.round(SH * DPR);
@@ -195,7 +195,7 @@ function newGame(kind) {
     carveShape(ellipseCells(x0 + 13, t0 + 15, 5, 2.4), 'dig', ROOM_GARDEN);
     carveShape(ellipseCells(x0 - 15, t0 + 19, 4, 2), 'dig', ROOM_NURSERY);
     carveShape(ellipseCells(x0 + 2, t0 + 28, 4, 2), 'dig', ROOM_ROYAL);
-    for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+    for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);invalidateNavAll();
     rebuildFields();
     for (let k = 0; k < 70; k++) depositSoil(x0 + Math.round(rr(-10, 10)));
     rebuildFields();
@@ -208,7 +208,7 @@ function newGame(kind) {
     colony.leaves = 5;
     colony.nextBird = DAY * 0.9; colony.nextRain = DAY * 1.4; colony.nextRaid = DAY * 3.2;
   }
-  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);invalidateNavAll();
   for (let x = 0; x < GW; x++) recalcTop(x);
   rebuildFields();
   colony.startDug = world.stats.dug + (kind === 'found' ? world.stats.plan : 0);
@@ -289,7 +289,7 @@ function loadGame(str) {
   // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
   // Repara também partidas existentes sem alterar câmaras ou conteúdo.
   {const protectedCells=new Set([...data.brood.map(b=>mapI(b[1])),...(data.reproductives||[]).map(a=>mapI(a[2]))]);surfaceTerrainDirty=true;repairSurfaceTerrain(protectedCells);colony.moundRepairV1=1;rebuildStats();}
-  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);
+  for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);invalidateNavAll();
   rebuildFields();
   if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras
     const tc = world.stats.trashCells; let left = Math.min(colony.trash, tc.length * 4);
@@ -1121,7 +1121,7 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
   let c = antCache.get(cacheKey);
   if (c) {antCache.delete(cacheKey);antCache.set(cacheKey,c);return c;}
   const bytes=SPR_W*SPR_H*ppu*ppu*4;
-  while(antCache.size&&(antCache.size>=600||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);}
+  while(antCache.size&&(antCache.size>=600||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);old.width=0;old.height=0;}
   c = makeCanvas(SPR_W * ppu, SPR_H * ppu);
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
@@ -3285,6 +3285,7 @@ function openSettings() {
   <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
   <label>Consequências de ataques durante ausência <input type="checkbox" id="sOfflineCombat" ${S.offlineCombat!==false?'checked':''}></label>
   <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
+  ${perfLast?`<p class="small-note">Última medição em jogo: ${perfLast.fps} FPS · Simulação ${perfLast.simMs} ms · Desenho ${perfLast.renderMs} ms por quadro · ${perfLast.ants} formigas.</p>`:'<p class="small-note">A medição de desempenho estará disponível após alguns segundos de jogo.</p>'}
   `, () => {
     $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
@@ -3554,6 +3555,9 @@ function updateLanding(dt) {
 
 // ---------- laço principal ----------
 let last = performance.now();
+const perfWindow={start:0,frames:0,sim:0,render:0,max:0,steps:0};let perfLast=null;
+function samplePerformance(now,sim,render,steps,elapsed){if(!perfWindow.start)perfWindow.start=now;perfWindow.frames++;perfWindow.sim+=sim;perfWindow.render+=render;perfWindow.steps+=steps;perfWindow.max=Math.max(perfWindow.max,elapsed*1000);const sec=(now-perfWindow.start)/1000;if(sec>=2){perfLast={fps:Math.round(perfWindow.frames/sec),simMs:+(perfWindow.sim/perfWindow.frames).toFixed(1),renderMs:+(perfWindow.render/perfWindow.frames).toFixed(1),maxFrameMs:Math.round(perfWindow.max),simSteps:Math.round(perfWindow.steps/sec),ants:ants.length,brood:brood.length,dpr:DPR};Object.assign(perfWindow,{start:now,frames:0,sim:0,render:0,max:0,steps:0});}}
+window.MFPerformance=()=>perfLast?{...perfLast}:null;
 let simAccumulator=0,simOwner=null,simSpeed=0,simQuantum=0;
 function simulationBudget(dt,pop,speed){
   const quantum=pop>=1000?1/30:pop>=500?1/40:0;
@@ -3586,8 +3590,9 @@ function frame(now) {
   if (S.mode === 'menu') {
     simAccumulator=0;updateTitle(dtR); drawTitleScreen();
   } else {
+    const simStart=performance.now();let measuredSteps=0;
     if (!S.paused) {
-      const budget=simulationBudget(dtR,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
+      const budget=simulationBudget(dtR,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;measuredSteps=steps;
       for (let k = 0; k < steps; k++) {
         if (queen && queen.state === 'landing') { updateLanding(dtSim); colony.time += dtSim; }
         else if (queen && queen.state === 'shed') {
@@ -3596,6 +3601,7 @@ function frame(now) {
         } else simStep(dtSim);
       }
     }else simAccumulator=0;
+    const simMs=performance.now()-simStart,renderStart=performance.now();
     if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);
     if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
@@ -3613,7 +3619,7 @@ function frame(now) {
     }
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
-    render(dtR);COLONY_CARE.drawClean(dtR);
+    render(dtR);COLONY_CARE.drawClean(dtR);if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }

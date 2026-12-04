@@ -524,12 +524,8 @@ function sameWalkRegion(a,b){
     for(let i=0;i<NCELL;i++)if(world.walk[i]&&!walkRegion[i]){
       let h=0,t=0;walkRegion[i]=++label;regionQueue[t++]=i;
       while(h<t){
-        const j=regionQueue[h++],x=cx(j);
-        for(const [dx,dy] of NB){const nx=x+dx,k=j+dy*GW+dx;
-          if(nx<0||nx>=GW||k<0||k>=NCELL||!world.walk[k]||walkRegion[k])continue;
-          if(dx&&dy&&isSolidT(world.cell[j+dx])&&isSolidT(world.cell[j+dy*GW]))continue;
-          walkRegion[k]=label;regionQueue[t++]=k;
-        }
+        const j=regionQueue[h++];let mask=navMask(j);
+        while(mask){const bit=mask&-mask,k=j+navOffsets[31-Math.clz32(bit)];mask^=bit;if(walkRegion[k])continue;walkRegion[k]=label;regionQueue[t++]=k;}
       }
     }
     regionVersion=world.graphVer;

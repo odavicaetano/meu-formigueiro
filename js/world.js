@@ -134,7 +134,7 @@ function repairSurfaceTerrain(protectedCells=new Set()){
   for(let i=0;i<n;i++)if(cy(i)<(world.naturalTop[cx(i)]||SURF)&&world.cell[i]===DUG&&!inside[i]&&!preserve(i))clear(i);
   if(changed){
     for(let x=0;x<GW;x++)recalcTop(x);
-    for(let i=0;i<Math.min(NCELL,n+GW);i++)world.walk[i]=computeWalk(i);
+    for(let i=0;i<Math.min(NCELL,n+GW);i++)world.walk[i]=computeWalk(i);invalidateNavAll();
     world.fieldsDirty=world.roomsDirty=world.planDirty=true;
   }
   return changed;
@@ -160,7 +160,7 @@ function refreshWalkAround(i,terrainChanged=true) {
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     const xx=x+dx,yy=y+dy;if(xx>=0&&xx<GW&&yy>=0&&yy<GH){const j=idx(xx,yy);world.walk[j]=computeWalk(j);}
   }
-  if(terrainChanged)invalidateSurfaceTerrain(i);
+  invalidateNavAround(i);if(terrainChanged)invalidateSurfaceTerrain(i);
 }
 function recalcTop(x) {
   let y = 0; while (y < GH && world.cell[idx(x, y)] === AIR) y++;
@@ -292,7 +292,7 @@ function reshapeMounds() {
     for (let r = 3; r < 40 && !ok; r++) for (const s of k % 2 ? [1, -1] : [-1, 1]) if (!ok && depositSoil(e + s * r, 0)) ok = true;
     if (!ok) lost++;
   }
-  return moved - lost;
+  if(moved)invalidateNavAll();return moved - lost;
 }
 // A silhueta do monte vem da terra sólida, não do primeiro pixel de túnel.
 function moundEnvelope(x){
@@ -316,7 +316,7 @@ function repairExposedMoundTunnels(protectedCells=new Set()){
     }
     recalcTop(x);
   }
-  if(n)world.fieldsDirty=world.roomsDirty=world.planDirty=true;
+  if(n){invalidateNavAll();world.fieldsDirty=world.roomsDirty=world.planDirty=true;}
   return n;
 }
 function validPlantGround(x){
@@ -342,22 +342,25 @@ function holeNear(x) {
 // ---------- campos de distância (BFS multi-fonte) ----------
 const BFSQ = new Int32Array(NCELL);
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+// A geometria é compartilhada por todos os campos. 0 = não calculada;
+// os 8 bits seguintes guardam exatamente as mesmas arestas do BFS original.
+const navOffsets=Int32Array.from(NB,([dx,dy])=>dy*GW+dx),navMasks=new Uint16Array(NCELL);
+function navMask(i){
+  const cached=navMasks[i];if(cached)return cached-1;
+  const x=i%GW;let mask=0;
+  for(let k=0;k<8;k++){const dx=NB[k][0],dy=NB[k][1],j=i+navOffsets[k];if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;mask|=1<<k;}
+  navMasks[i]=mask+1;return mask;
+}
+function invalidateNavAround(i){const x=i%GW,y=(i/GW)|0;for(let yy=Math.max(0,y-2);yy<=Math.min(GH-1,y+2);yy++)navMasks.fill(0,yy*GW+Math.max(0,x-2),yy*GW+Math.min(GW,x+3));}
+function invalidateNavAll(){navMasks.fill(0);}
+function runNavBfs(out,tail){let h=0,t=tail;while(h<t){const i=BFSQ[h++],d=out[i]+1;let mask=navMask(i);while(mask){const bit=mask&-mask,k=31-Math.clz32(bit),j=i+navOffsets[k];mask^=bit;if(out[j]>d){out[j]=d;BFSQ[t++]=j;}}}return t;}
+
 function bfs(out, test) {
   out.fill(UNREACH);
   const walk = world.walk;
   let h = 0, t = 0;
   for (let i = 0; i < NCELL; i++) if (walk[i] && test(i)) { out[i] = 0; BFSQ[t++] = i; }
-  while (h < t) {
-    const i = BFSQ[h++], d = out[i] + 1, x = i % GW;
-    for (let k = 0; k < 8; k++) {
-      const dx = NB[k][0], dy = NB[k][1];
-      const nx = x + dx; if (nx < 0 || nx >= GW) continue;
-      const j = i + dy * GW + dx; if (j < 0 || j >= NCELL || !walk[j]) continue;
-      if (dx && dy && isSolidT(world.cell[i + dx]) && isSolidT(world.cell[i + dy * GW])) continue;
-      const dd = (dx && dy) ? d + 0 : d;
-      if (out[j] > dd) { out[j] = dd; BFSQ[t++] = j; }
-    }
-  }
+  t=runNavBfs(out,t);
   return t;
 }
 function digFrontier(i) {
@@ -375,15 +378,16 @@ function digFrontier(i) {
 const navWalk=new Uint8Array(NCELL),navSolid=new Uint8Array(NCELL);
 let navReady=false,navDelta={kind:'full',nodes:[],from:-1};
 const navSources=new WeakMap(),navQueued=new Uint8Array(NCELL),navScratchSolid=new Uint8Array(NCELL);
-function resetNavigation(){navReady=false;world.graphVer++;navDelta={kind:'full',nodes:[],from:-1};}
+function resetNavigation(){invalidateNavAll();navReady=false;world.graphVer++;navDelta={kind:'full',nodes:[],from:-1};}
 function navEdge(i,j,dx,dy,walk,solid){
   return !!walk[i]&&!!walk[j]&&(!dx||!dy||!(solid[i+dx]&&solid[i+dy*GW]));
 }
 function updateNavigationGraph(){
   const previous=world.graphVer,walk=world.walk,solid=navScratchSolid,changed=[];
   for(let i=0;i<NCELL;i++){solid[i]=Number(isSolidT(world.cell[i]));if(walk[i]!==navWalk[i]||solid[i]!==navSolid[i])changed.push(i);}
-  if(!navReady){navReady=true;navWalk.set(walk);navSolid.set(solid);world.graphVer++;return navDelta={kind:'full',nodes:[],from:previous};}
+  if(!navReady){invalidateNavAll();navReady=true;navWalk.set(walk);navSolid.set(solid);world.graphVer++;return navDelta={kind:'full',nodes:[],from:previous};}
   if(!changed.length)return navDelta={kind:'same',nodes:[],from:previous};
+  for(const i of changed)invalidateNavAround(i);
   const affected=new Set();
   for(const i of changed){const x=i%GW,y=(i/GW)|0;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&xx<GW&&yy>=0&&yy<GH)affected.add(yy*GW+xx);}
@@ -404,16 +408,9 @@ function updateNavigationGraph(){
   return navDelta={kind:'same',nodes:[],from:previous};
 }
 function bfsSources(out,sources){
-  out.fill(UNREACH);let h=0,t=0;
+  out.fill(UNREACH);let t=0;
   for(const i of sources)if(world.walk[i]&&out[i]!==0){out[i]=0;BFSQ[t++]=i;}
-  while(h<t){
-    const i=BFSQ[h++],d=out[i]+1,x=i%GW;
-    for(const [dx,dy] of NB){
-      const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;
-      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
-      if(out[j]>d){out[j]=d;BFSQ[t++]=j;}
-    }
-  }
+  runNavBfs(out,t);
 }
 // Fila circular com marca de presença: cada célula ocupa no máximo uma vaga.
 function relaxNavigation(out,added,nodes){
@@ -421,21 +418,15 @@ function relaxNavigation(out,added,nodes){
   const enqueue=i=>{if(navQueued[i])return;navQueued[i]=1;BFSQ[tail]=i;tail=(tail+1)%NCELL;count++;};
   for(const i of added)if(world.walk[i]&&out[i]!==0){out[i]=0;enqueue(i);}
   for(const i of nodes)if(world.walk[i]){
-    let best=out[i],x=i%GW;
-    for(const [dx,dy] of NB){const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;
-      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
-      if(out[j]<UNREACH&&out[j]+1<best)best=out[j]+1;
-    }
+    let best=out[i],mask=navMask(i);
+    while(mask){const bit=mask&-mask,j=i+navOffsets[31-Math.clz32(bit)];mask^=bit;if(out[j]<UNREACH&&out[j]+1<best)best=out[j]+1;}
     if(best<out[i]){out[i]=best;enqueue(i);}
     else if(best<UNREACH)enqueue(i);
   }
   while(count){
     const i=BFSQ[head];head=(head+1)%NCELL;count--;navQueued[i]=0;
-    const d=out[i]+1,x=i%GW;if(d>=UNREACH)continue;
-    for(const [dx,dy] of NB){const j=i+dy*GW+dx;if(x+dx<0||x+dx>=GW||j<0||j>=NCELL||!world.walk[j])continue;
-      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
-      if(out[j]>d){out[j]=d;enqueue(j);}
-    }
+    const d=out[i]+1;if(d>=UNREACH)continue;let mask=navMask(i);
+    while(mask){const bit=mask&-mask,j=i+navOffsets[31-Math.clz32(bit)];mask^=bit;if(out[j]>d){out[j]=d;enqueue(j);}}
   }
 }
 function updateNavField(out,sources,delta){
