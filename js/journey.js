@@ -182,7 +182,7 @@ const COLONY_JOURNEY=(()=>{
     openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><div class="journey-nav"><button id="mClose" type="button" class="cozy-close" aria-label="Voltar ao Meu Formigueiro">'+cozyCloseSVG+'</button><div class="journey-more-wrap"><button id="journeyMore" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="journeyMoreMenu">'+svg('menu')+'</button><div id="journeyMoreMenu" class="journey-more-menu" hidden><button id="journeyAchievements" type="button">'+svg('achievement')+'<span>Conquistas</span></button><button id="journeyHome" type="button">'+svg('home')+'<span>Menu inicial</span></button></div></div></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div></div>',()=>{
       cv=$('journeyView');g=cv.getContext('2d');
       // O instalador genérico reposiciona o botão de fechar; devolve-o ao cabeçalho da jornada.
-      const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),nav=head.querySelector('.journey-nav'),generic=close.parentElement;nav.prepend(close);if(generic!==nav&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
+      const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),nav=head.querySelector('.journey-nav'),generic=close.parentElement;head.prepend(close);if(generic!==head&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
       close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
       const more=$('journeyMore'),menu=$('journeyMoreMenu'),ach=$('journeyAchievements'),home=$('journeyHome');
       const toggle=show=>{menu.hidden=!show;more.setAttribute('aria-expanded',String(show));};
@@ -261,30 +261,30 @@ const COLONY_JOURNEY=(()=>{
   function draw(V){
     for(const m of markers()){
       if(m.x<V.x0||m.x>V.x1||m.y<V.y0||m.y>V.y1)continue;
-      const i=m.item.ref[0],excavated=world.cell[i]===DUG,x=m.x,y=m.y,sc=scale(),r=CS*.62;
+      const i=m.item.ref[0],excavated=world.cell[i]===DUG,x=m.x,y=m.y,sc=scale(),r=CS*.48;
       const flip=hash1(i*17+5)>.5?-1:1;
       ctx.save();ctx.translate(x,y);ctx.scale(flip*r,r);
       if(!excavated){
-        // Mancha natural e assimétrica, integrada à textura do solo.
-        ctx.fillStyle='rgba(62,40,24,.31)';ctx.beginPath();
-        ctx.moveTo(-.89,.12);ctx.bezierCurveTo(-1.08,-.21,-.61,-.73,-.31,-.59);
-        ctx.bezierCurveTo(.03,-.91,.57,-.61,.69,-.29);ctx.bezierCurveTo(1.06,.02,.62,.32,.38,.45);
-        ctx.bezierCurveTo(.05,.65,-.31,.44,-.58,.47);ctx.quadraticCurveTo(-.83,.41,-.89,.12);ctx.fill();
-        ctx.strokeStyle='rgba(52,34,22,.38)';ctx.lineWidth=.095;ctx.lineCap='round';
-        ctx.beginPath();ctx.moveTo(-.53,-.13);ctx.quadraticCurveTo(-.2,-.28,.02,-.14);ctx.lineTo(.35,-.32);ctx.moveTo(.02,-.14);ctx.lineTo(.23,.14);ctx.stroke();
-        for(let k=0;k<7;k++){const a=hash1(i*31+k*17)*TAU,d=.28+hash1(i*13+k*5)*.4;ctx.fillStyle=k%2?'rgba(211,169,114,.18)':'rgba(47,29,17,.24)';ctx.beginPath();ctx.ellipse(Math.cos(a)*d,Math.sin(a)*d,.06+hash1(i+k)*.08,.045,a,0,TAU);ctx.fill();}
+        // Vestígio na terra: mancha opaca irregular, com bordas diluídas e pequenas fissuras.
+        const stain=()=>{ctx.beginPath();ctx.moveTo(-.94,.08);ctx.bezierCurveTo(-.98,-.26,-.62,-.53,-.31,-.51);ctx.bezierCurveTo(-.06,-.75,.36,-.7,.57,-.36);ctx.bezierCurveTo(.89,-.26,1.03,.04,.75,.24);ctx.bezierCurveTo(.55,.5,.12,.54,-.17,.45);ctx.bezierCurveTo(-.56,.63,-.82,.4,-.94,.08);ctx.closePath();};
+        ctx.save();ctx.scale(1.12,1.12);stain();ctx.fillStyle='rgba(64,42,27,.11)';ctx.fill();ctx.restore();
+        stain();ctx.fillStyle='rgba(65,42,26,.30)';ctx.fill();
+        ctx.strokeStyle='rgba(50,33,21,.45)';ctx.lineWidth=.085;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(-.66,.02);ctx.quadraticCurveTo(-.34,-.29,-.11,-.17);ctx.lineTo(.18,-.30);ctx.lineTo(.48,-.19);ctx.moveTo(-.11,-.17);ctx.lineTo(.02,.16);ctx.lineTo(.27,.24);ctx.stroke();
+        for(let k=0;k<8;k++){const a=hash1(i*31+k*17)*TAU,d=.25+hash1(i*13+k*5)*.4;ctx.fillStyle=k%2?'rgba(211,169,114,.16)':'rgba(47,29,17,.22)';ctx.beginPath();ctx.ellipse(Math.cos(a)*d,Math.sin(a)*d,.055+hash1(i+k)*.07,.04,a,0,TAU);ctx.fill();}
       }else{
-        // Boca escavada, recorte pequeno com topo irregular e base apoiada.
-        const shape=()=>{ctx.beginPath();ctx.moveTo(-.85,.49);ctx.lineTo(-.83,.04);ctx.bezierCurveTo(-.82,-.34,-.55,-.65,-.22,-.68);ctx.bezierCurveTo(.06,-.83,.36,-.61,.52,-.53);ctx.quadraticCurveTo(.85,-.24,.78,.12);ctx.lineTo(.82,.49);ctx.quadraticCurveTo(.06,.6,-.85,.49);ctx.closePath();};
-        shape();ctx.fillStyle='#846046';ctx.fill();
-        ctx.save();ctx.translate(.025,.035);ctx.scale(.8,.81);shape();
-        const depth=ctx.createLinearGradient(0,-.7,0,.6);depth.addColorStop(0,'#36271c');depth.addColorStop(.65,'#211b14');depth.addColorStop(1,'#59402d');ctx.fillStyle=depth;ctx.fill();ctx.restore();
-        ctx.strokeStyle='rgba(215,171,120,.45)';ctx.lineWidth=.09;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.78,.48);ctx.quadraticCurveTo(-.22,.56,.77,.48);ctx.stroke();
+        // Abertura recortada: base quase plana e bordas assimétricas, sem moldura circular.
+        const shape=()=>{ctx.beginPath();ctx.moveTo(-.85,.45);ctx.lineTo(-.79,.05);ctx.quadraticCurveTo(-.78,-.30,-.55,-.43);ctx.lineTo(-.37,-.58);ctx.quadraticCurveTo(-.08,-.72,.17,-.60);ctx.lineTo(.43,-.48);ctx.quadraticCurveTo(.72,-.43,.78,-.09);ctx.lineTo(.85,.45);ctx.quadraticCurveTo(.13,.49,-.23,.46);ctx.closePath();};
+        shape();ctx.fillStyle='#876347';ctx.fill();
+        ctx.save();ctx.translate(.015,.015);ctx.scale(.88,.87);shape();
+        const depth=ctx.createLinearGradient(0,-.7,0,.55);depth.addColorStop(0,'#30251c');depth.addColorStop(.57,'#221b15');depth.addColorStop(1,'#51402e');ctx.fillStyle=depth;ctx.fill();ctx.restore();
+        ctx.strokeStyle='rgba(222,177,124,.39)';ctx.lineWidth=.075;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.81,.45);ctx.quadraticCurveTo(-.25,.5,.82,.45);ctx.stroke();
+        for(let k=0;k<3;k++){ctx.fillStyle='rgba(74,47,28,.35)';ctx.beginPath();ctx.ellipse(-.62+k*.62,.49,.10,.045,0,0,TAU);ctx.fill();}
       }
       ctx.restore();
       // Apenas o ponto de atenção: sem anel tracejado, sem aumentar o buraco no zoom.
-      const dot=Math.max(1.15,2.7/sc),dx=x+r*.68,dy=y-r*.72;
-      ctx.save();ctx.fillStyle='#a7c77d';ctx.strokeStyle='#536841';ctx.lineWidth=.8/sc;ctx.beginPath();ctx.arc(dx,dy,dot,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
+      const dot=3/sc,dx=x+r*.84,dy=y-r*.83;
+      ctx.save();ctx.fillStyle='#a7c77d';ctx.strokeStyle='#536841';ctx.lineWidth=.85/sc;ctx.beginPath();ctx.arc(dx,dy,dot,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
     }
   }
   GOALS.push({id:'journey_first',title:'Exploradora subterrânea',category:'Exploração',text:'Encontre todas as sementes de uma <b>expedição subterrânea</b>.',check:()=>roundNumber()>=1,prog:()=>Math.min(1,roundNumber())+'/1 jornada',bonus:false},
