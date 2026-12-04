@@ -277,7 +277,6 @@ const COLONY_CARE=(()=>{
     }return out;
   }
   function cleanMarker(i){const p=cleanTargets(i)[0];return p?{x:p.x,y:p.y}:null;}
-  let moistureOwner=null,moistureNoticeAt=0,moistureNoticeKind=null,moistureSlot=null,moistureLastTime=-1;
   // O convite de hidratação usa a mesma disponibilidade do cuidado manual.
   function hydrationAction(){
     if(!world.stats||!Number.isFinite(colony.moist)||colony.moist>=48)return null;
@@ -302,16 +301,23 @@ const COLONY_CARE=(()=>{
     if(colony.moist>=82)return {kind:'dry',label:'Ajudar a reduzir umidade',i};
     return null;
   }
-  function moistureNotice(force=false){
-    if(moistureOwner!==colony||moistureSlot!==SLOTS.current||colony.time<moistureLastTime){moistureOwner=colony;moistureSlot=SLOTS.current;moistureNoticeAt=0;moistureNoticeKind=null;}
-    moistureLastTime=colony.time;
-    if(cleaning||S.paused||S.mode!=='play'||!$('modal').hidden)return;
-    const a=humidityAction()||hydrationAction();if(!a){moistureNoticeKind=null;return;}
-    if(a.kind===moistureNoticeKind&&colony.time<moistureNoticeAt)return;
-    // Intervalo em tempo simulado, sem duplicar a notificação ativa.
-    moistureNoticeKind=a.kind;moistureNoticeAt=colony.time+45;
-    const html=a.kind==='water'?'<b>Água acumulada</b>Ajude a retirar a água do formigueiro.':a.kind==='dry'?'<b>Umidade elevada</b>Ajude a secar o solo.':'<b>O solo precisa de água</b>Veja onde as operárias precisam de ajuda para levar água.';
+  // Convites opcionais, espaçados por tempo simulado e persistidos no save.
+  // Um alagamento novo pode ter prioridade sobre um convite de hidratação,
+  // mas nenhuma categoria ignora seu próprio intervalo.
+  function moistureNotice(){
+    if(cleaning||S.paused||S.mode!=='play'||!$('modal').hidden||S.restoreBusy||!S.loaded)return;
+    const a=humidityAction()||hydrationAction();if(!a)return;
+    const key={hydrate:'waterNoticeHydrateAt',dry:'waterNoticeDryAt',water:'waterNoticeFloodAt'}[a.kind];
+    if(!key)return;
+    const now=colony.time;
+    const deadline=k=>Number.isFinite(colony[k])&&colony[k]<=now+DAY*2?colony[k]:0;
+    if(now<deadline(key)||(a.kind!=='water'&&now<deadline('waterNoticeAnyAt')))return;
+    // Levar água/secar: entre 0,9 e 1,6 dias de jogo. Alagamento: 0,55 a 0,95.
+    colony[key]=now+DAY*(a.kind==='water'?rr(.55,.95):rr(.9,1.6));
+    colony.waterNoticeAnyAt=now+DAY*rr(.25,.45);
+    const html=a.kind==='water'?'<b>Água acumulada</b>As operárias estão lidando com a água. Quer ajudar?':a.kind==='dry'?'<b>Umidade elevada</b>Se quiser, ajude as operárias a secar o solo.':'<b>O solo precisa de água</b>Veja onde as operárias precisam de ajuda para levar água.';
     toast(html,'water-care',15,{eventCell:a.i,icon:'ant',waterEvent:a.kind},'ant');
+    saveSoon();
   }
   function waterEventAction(t){
     if(t.waterEvent==='water'){const a=action({kind:'water',i:t.eventCell})||humidityAction();return a?.kind==='water'?a:null;}
