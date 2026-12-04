@@ -229,7 +229,7 @@ function saveGame() {
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
       ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until,a.waterTrip.volume??1]:null,a.sleepAfterWork?1:0]),
       reproductives:saveReproductives(),
-      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0,b.timing||0]),
+      brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0,b.timing||0,b.careAt||0,b.careStage||null]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
       piles: piles.map(p => [p.x,p.n,p.kind==='semente'?2:p.kind==='fruta'?1:p.kind==='petala'?3:0,p.col||null,p.prepared?1:0,p.fragmented?1:0]),
       carc: carcasses.filter(c => c.amount > 0).map(c => [c.x, c.kind, c.amount, c.max,c.palette??0,c.drop||0,c.seed||0,c.restAge||0,c.state==='fading'?(c.fade??1):null]),
@@ -308,7 +308,7 @@ function loadGame(str) {
   }
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
   loadReproductives(data.reproductives,mapI,off);
-  for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare,timing] of data.brood){const b=newBrood(type,mapI(ci));b.timing=[1,2].includes(timing)?timing:0;b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3,3);if(Number.isFinite(oy))b.oy=clamp(oy,-1,1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
+  for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare,timing,careAt,careStage] of data.brood){const b=newBrood(type,mapI(ci));b.timing=[1,2].includes(timing)?timing:0;b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.careAt=Number.isFinite(careAt)?careAt:0;b.careStage=['egg','larva','pupa'].includes(careStage)?careStage:null;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3.3,3.3);if(Number.isFinite(oy))b.oy=clamp(oy,-2.7,2.1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
@@ -1524,6 +1524,7 @@ function endPointer(e) {
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY),ci=cellAt(w.x,w.y);
     if(S.tool==='hand'&&!antHitAt(w,true)&&((typeof COLONY_JOURNEY!=='undefined'&&COLONY_JOURNEY.tap(w))||(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.tap(w)))){resetHandTaps();return;}
+    if(S.tool==='hand'&&world.cell[ci]===DUG){const baby=nestObjectAt(w,true);if(baby&&baby.d<=clamp(9/scale(),3.4,7)){const care=COLONY_CARE.action(baby);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}
     if(S.tool==='hand'&&colony.infectionOn){const area=gardenAlertCache.owner===colony&&gardenAlertCache.areas.find(a=>Math.hypot(w.x-a.x,w.y-a.y)<=Math.max(a.r,12/scale())+8/scale());const i=world.infect[ci]>0?ci:area?.cells.find(j=>world.infect[j]>0);if(i!=null){const care=COLONY_CARE.action({kind:'fungus',i});if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}
     if(['hand','inspect'].includes(S.tool)){const material=gardenMaterialAt(w);if(material&&!antHitAt(w,true)){resetHandTaps();openNestInspect(material);return;}}
     if(['hand','inspect','water'].includes(S.tool)&&world.cell[ci]===DUG){const wi=COLONY_CARE.waterAt(w,clamp(9/scale(),2,6));if(wi>=0){resetHandTaps();const a=COLONY_CARE.action({kind:'water',i:wi});if(a){if(S.tool==='inspect')openNestInspect({kind:'water',i:wi});else COLONY_CARE.open(a);return;}}}
@@ -2711,7 +2712,7 @@ function openNestInspect(o){
       if(care){if(!COLONY_CARE.open(care))toast('O material mudou de posição. Toque nele novamente.','',3);return;}
       // Non-cuttable fragments retain their information and help panel.
     }else if(['room','fungus','brood','reproPupa','junk','water'].includes(o?.kind)){
-      const care=COLONY_CARE.action(o);if(care)COLONY_CARE.open(care);return;
+      const care=COLONY_CARE.action(o);if(care&&COLONY_CARE.open(care))return;if(!['brood','reproPupa'].includes(o.kind))return;
     }
   }
   const d=nestInfo(o);if(!d)return;
@@ -2738,7 +2739,7 @@ function refreshNestInspect(){
   const waterAction=nestInspect?.kind!=='water'&&COLONY_CARE.action({kind:'water',i:nestInspect?.i});
   if(waterAction){if(!drain){drain=document.createElement('button');drain.className='inspect-plant-action inspect-drain-action';actionIcon(drain,'ant','Ajudar a retirar água');drain.classList.add('water-help');actions.append(drain);}drain.onclick=()=>{hideInspect();COLONY_CARE.open(waterAction);};}else drain?.remove();
   let careBtn=el.querySelector('.inspect-care-action');
-  if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',garden:'fungus',gardenLeaf:'leaf',stockCut:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){if(COLONY_CARE.open(next))hideInspect();else toast('O material mudou de posição. Toque nele novamente.','',3);}};}
+  if(care){if(!careBtn){careBtn=document.createElement('button');careBtn.className='inspect-plant-action inspect-care-action';actions.append(careBtn);}actionIcon(careBtn,({water:'ant',pile:'leaf',brood:'egg',reproPupa:'egg',garden:'fungus',gardenLeaf:'leaf',stockCut:'leaf',clean:'trash'})[care.kind]||'ant',care.label);careBtn.classList.toggle('water-help',care.kind==='water');careBtn.onclick=()=>{const next=COLONY_CARE.action(nestInspect);if(next){if(COLONY_CARE.open(next))hideInspect();else toast('O material mudou de posição. Toque nele novamente.','',3);}};}
   else careBtn?.remove();
   const resource=nestInspect?.kind==='resource'?nestInspect.ref:null;let collect=el.querySelector('.inspect-collect-action');
   if(resource&&piles.includes(resource)&&resource.n>0&&(!resource.kind||resource.kind==='petala'||resource.kind==='fruta'||resource.kind==='semente')){if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actionIcon(collect,'ant','Chamar ajuda');actions.prepend(collect);}collect.onclick=()=>{if(collectTappedResource(resource)){sfx('antWhistle');markCollectionAttention(resource);saveSoon();hideInspect();}};}else if(['leaf','stock'].includes(nestInspect?.kind)&&['leaf','petal','fruit','seed'].includes(d.art)){
