@@ -203,7 +203,7 @@ const EXPERIENCE_JOBS=['forage','dig','garden','nurse'];
 function gainExperience(a,job=a.job){
   const i=EXPERIENCE_JOBS.indexOf(job);if(i<0||a.dead||a.caste==='queen')return;
   const b=brainOf(a),old=b.experience[i]||0;
-  b.experience[i]=Math.min(100,old+1);
+  b.experience[i]=Math.min(100,old+(typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('xp'):1));
   if(old<20&&b.experience[i]>=20){recordEcoAchievement('experiencedWorkers');unlockFact('experiencia_individual',false);}
 }
 function jobExperience(a,job=a.job){const i=EXPERIENCE_JOBS.indexOf(job);return i<0?0:(brainOf(a).experience[i]||0);}
@@ -444,7 +444,7 @@ function canAntStep(i,j){const dx=cx(j)-cx(i),dy=cy(j)-cy(i);return i===j||Math.
 function stepMove(a, dt, mul = 1) {
   if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)||!canAntStep(a.ci,a.nci)){a.wp=false;a.moving=false;return false;}
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
-  let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt;
+  let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * (['min','med'].includes(a.caste)&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
   a.moving = d>.01;if(!a.moving)a.headOffset=0;
   if(d>.01){
     const want=Math.atan2(dy,dx),err=angDiff(a.h,want);
@@ -1472,6 +1472,7 @@ function forageAI(a, dt) {
     if (r===1) {
       const resource=a.carc||a.pile||a.leaf;
       if(resource&&!approachFoodSlot(a,resource,a.leaf&&!a.carc&&!a.pile?2:3,dt))return;
+      if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.foundFood(a,a.carc||a.pile||a.plant);
       if (a.carc) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
@@ -1732,11 +1733,11 @@ function digAI(a, dt, isQueen) {
     const tx = cx(t) * CS + CS / 2, ty = cy(t) * CS + CS / 2;
     a.h += angDiff(a.h, Math.atan2(ty - a.y, tx - a.x)) * Math.min(1, dt * 8);
     a.chew = true;
-    world.prog[t] += dt * digPower(a) * (colony.moist > 30 ? 1 : 0.75);
+    world.prog[t] += dt * digPower(a) * (colony.moist > 30 ? 1 : 0.75) * (!isQueen&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('dig'):1);
     if (Math.random() < dt * 5) sfx('dig');
     if (Math.random() < dt * 8) addFx('dust', tx + rr(-3, 3), ty + rr(-3, 3));
     if (world.prog[t] >= hardness(t)) {
-      digCell(t);if(!isQueen)gainExperience(a,'dig');
+      const opened=digCell(t);if(!isQueen){gainExperience(a,'dig');if(opened&&typeof COLONY_JOURNEY!=='undefined')COLONY_JOURNEY.discovered(t);}
       if (isQueen) { a.carry = null; a.state = 'go'; colony.layT = 2; }
       else { a.carry = 'soil'; a.state = 'haul'; }
     }
