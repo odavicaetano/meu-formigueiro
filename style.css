@@ -1687,3 +1687,25 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #menu .menu-credit a:focus-visible{outline:2px solid var(--accent-dark);outline-offset:2px}
 @media(max-width:700px){#menu .menu-credit{font-size:11px;gap:0 8px;padding-top:3px}}
 @media(max-height:500px) and (orientation:landscape){#menu .menu-credit{padding-top:2px;font-size:10.5px}#menu .menu-credit a{min-height:24px}}
+
+
+/* Jornada imersiva: sem painel de controles, gestos sobre a própria cena. */
+#modal:has(.journey-game){padding:0;background:#352318;align-items:center;justify-content:center}
+#sheet:has(.journey-game){width:min(900px,100vw);max-width:none;max-height:100dvh;height:auto;padding:12px;border-radius:0;border:0;background:var(--paper-solid);overflow:auto;box-shadow:none}
+.journey-game{display:flex;flex-direction:column;gap:8px}
+.journey-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.journey-head div{display:flex;flex-direction:column;gap:2px}
+.journey-head b{font-size:16px}
+.journey-head small,.journey-info small{color:var(--ink-soft);font-size:11px}
+.journey-stage{position:relative;overflow:hidden;border-radius:10px;background:#493225}
+#journeyView{display:block;width:100%;height:auto;max-height:60dvh;object-fit:contain;touch-action:none;cursor:grab;outline-offset:-3px}
+#journeyView:active{cursor:grabbing}
+#journeyMap{position:absolute;right:8px;top:8px;width:91px;height:77px;border-radius:7px;background:#eee3cae8;pointer-events:none}
+.journey-hint{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);padding:5px 12px;border-radius:99px;background:#302116cc;color:#fff3d4;font-size:11px;white-space:nowrap;pointer-events:none}
+.journey-info{display:grid;gap:4px}
+.journey-info b{font-size:13px}
+.journey-info p{margin:0;font-size:12px;min-height:1.3em}
+#journeyProgress{width:100%;height:7px;accent-color:var(--leaf)}
+.journey-notes{font-size:12px}
+.journey-notes summary{cursor:pointer;color:var(--ink-soft)}
+@media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-game){padding:6px 12px}#journeyView{max-height:57dvh}.journey-info small{display:none}.journey-game{gap:4px}#journeyMap{width:72px;height:61px}}
