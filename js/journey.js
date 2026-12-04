@@ -12,7 +12,8 @@ const COLONY_JOURNEY=(()=>{
   let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,offer=null,held=null,drag=null,returnTo=null;
   const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
   function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
-  function bonus(kind){const i=relics.findIndex(r=>r[2]===kind);return i<0?1:1+level(i)*[.05,.03,.15][i];}
+  function bonus(kind){const i=kind==='dig'?0:kind==='speed'?1:kind==='xp'?2:-1;return i<0?1:1+level(i)*(i===0?.05:i===1?.03:.15);}
+  function collection(){return relics.map((r,i)=>({name:r[0],desc:r[1],level:level(i)}));}
   const pos=i=>[i%MW,Math.floor(i/MW)];
   const cell=(x,y)=>y*MW+x;
   const bit=n=>1<<n;
@@ -182,10 +183,10 @@ const COLONY_JOURNEY=(()=>{
     return true;
   }
   function live(){return !!cv?.isConnected&&!$('modal').hidden&&!$('modal').classList.contains('cozy-closing')&&S.mode==='play'&&owner===colony.journeyState;}
-  function down(e){if(!live()||drag||e.button!==0)return;e.preventDefault();audioInit();cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};held='forward';$('journeyHint').hidden=true;drive();}
+  function down(e){if(!live()||drag||e.button!==0)return;e.preventDefault();audioInit();cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};held='forward';$('journeyHint').hidden=true;drive(drag);}
   function pointerMove(e){if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;held=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'forward':'back');}
   function up(e){if(drag?.id!==e.pointerId)return;held=null;drag=null;}
-  function drive(){if(!held||!live())return;move(held);setTimeout(drive,held==='left'||held==='right'?260:195);}
+  function drive(token){if(!held||!live()||drag!==token)return;move(held);setTimeout(()=>drive(token),held==='left'||held==='right'?260:195);}
   function key(e){
     if(!live())return;
     const command={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'forward',ArrowDown:'back',a:'left',d:'right',w:'forward',s:'back'}[e.key];
@@ -193,7 +194,7 @@ const COLONY_JOURNEY=(()=>{
   }
   function validEntrance(i){return Number.isInteger(i)&&i>GW*SURF&&i<NCELL-GW&&world.cell[i]===DUG&&world.walk[i]&&!world.room[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH;}
   function discovered(i){
-    if(colony.founding||colony.journeyEntrance!=null||colony.time<(Number(colony.journeyNext)||0)||!Number.isInteger(i)||cy(i)<SURF+4)return;
+    if(colony.founding||colony.journeyEntrance!=null||colony.time<(Number(colony.journeyNext)||0)||!Number.isInteger(i)||cy(i)<SURF+4||world.room[i])return;
     colony.journeyDigCount=(Number(colony.journeyDigCount)||0)+1;
     if(colony.journeyDigCount<3&&!Array.isArray(colony.journeyState))return;
     colony.journeyCandidate=i;
@@ -219,5 +220,5 @@ const COLONY_JOURNEY=(()=>{
     {id:'journey_three',title:'Conhecedora do solo',category:'Exploração',text:'Conclua <b>três expedições subterrâneas</b>.',check:()=>roundNumber()>=3,prog:()=>Math.min(3,roundNumber())+'/3 jornadas',bonus:false});
   let nextScan=0;const oldHUD=updateHUD;updateHUD=function(){const now=performance.now();if(now>=nextScan){nextScan=now+1000;tick();}return oldHUD();};
   const oldTrail=drawTrail;drawTrail=function(V){oldTrail(V);draw(V);};
-  return {open,build,discovered,marker,markers,tap,bonus};
+  return {open,build,discovered,marker,markers,tap,bonus,collection};
 })();
