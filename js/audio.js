@@ -100,6 +100,56 @@ function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
   const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
   s.connect(f); f.connect(g); g.connect(SND.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
 }
+// Foley sintético de fibras vegetais: microfissuras irregulares, sem osciladores
+// tonais ou ataques de impacto. Pequenas variantes são geradas uma vez por contexto.
+const chewBuffers=new Map();
+function chewTexture(ctx,kind,variant){
+  const sr=ctx.sampleRate,larva=kind==='larvaEat',single=kind==='careChew';
+  const duration=single?.14:larva?.49:.46;
+  const buf=ctx.createBuffer(1,Math.ceil(sr*duration),sr),data=buf.getChannelData(0);
+  const bites=single?[.008]:larva?[.008,.165,.342]:[.012,.195,.322];
+  let seed=(variant+1)*17389+(larva?901:single?371:613);
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  for(let b=0;b<bites.length;b++){
+    const at=bites[b]+rand()*.009,level=(larva?.88:.76)*(1-b*.12);
+    // Várias fissuras pequenas e próximas, como uma folha fina sendo amassada.
+    let offset=0;
+    for(let k=0;k<9;k++){
+      offset+=.004+rand()*.009;
+      const from=Math.floor((at+offset)*sr),len=Math.floor((.012+rand()*.020)*sr);
+      const freq=larva?1800+rand()*1300:1250+rand()*1200;
+      const lp=1-Math.exp(-2*Math.PI*freq/sr),hp=1-Math.exp(-2*Math.PI*620/sr);
+      let low=0,base=0;
+      const amp=level*(.12+rand()*.10)*(1-k*.045);
+      for(let i=0;i<len&&from+i<data.length;i++){
+        low+=lp*((rand()*2-1)-low);base+=hp*(low-base);
+        const t=i/Math.max(1,len-1),env=Math.min(1,i/(sr*.0035))*Math.pow(1-t,1.5);
+        data[from+i]+=(low-base)*amp*env;
+      }
+    }
+    // Uma cauda muito discreta de fricção, não uma pancada.
+    const from=Math.floor((at+.018)*sr),len=Math.floor(.104*sr);
+    let low=0,base=0;
+    const lp=1-Math.exp(-2*Math.PI*1550/sr),hp=1-Math.exp(-2*Math.PI*430/sr);
+    for(let i=0;i<len&&from+i<data.length;i++){
+      low+=lp*((rand()*2-1)-low);base+=hp*(low-base);
+      const t=i/Math.max(1,len-1);
+      data[from+i]+=(low-base)*.072*level*Math.sin(Math.PI*t)**1.6;
+    }
+  }
+  let peak=0;for(let i=0;i<data.length;i++)peak=Math.max(peak,Math.abs(data[i]));
+  const gain=(larva?.38:.30)/Math.max(.04,peak);
+  for(let i=0;i<data.length;i++)data[i]*=gain*Math.min(1,(data.length-1-i)/(sr*.012));
+  return buf;
+}
+function playChew(kind){
+  const ctx=SND.ctx;if(!ctx||!audioForeground())return;
+  const variant=Math.floor(Math.random()*4),key=kind+':'+variant;
+  let buf=chewBuffers.get(key);
+  if(!buf||buf.sampleRate!==ctx.sampleRate){buf=chewTexture(ctx,kind,variant);chewBuffers.set(key,buf);}
+  const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=kind==='larvaEat'?.70:.57;
+  src.connect(gain);gain.connect(SND.master);src.start();
+}
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
@@ -116,17 +166,7 @@ function sfx(kind) {
     case 'careDrop': tone(430,.10,'sine',.048,190);tone(760,.085,'sine',.018,-160,.04);break;
     case 'careWash': noiseBurst(.12,rr(460,760),.026,'lowpass');noiseBurst(.07,rr(1500,2200),.011,'bandpass',.035);tone(rr(190,280),.095,'sine',.036,420);tone(rr(480,640),.085,'sine',.018,-230,.035);tone(rr(330,440),.075,'sine',.012,280,.075);break;
     case 'careWater': tone(rr(260,350),.095,'sine',.075,460);tone(rr(820,1050),.045,'sine',.022,-430,.018);noiseBurst(.025,1600,.014);break;
-    case 'larvaEat': { // Três mordidinhas macias e audíveis, independentes do som de vitória.
-      for(let k=0;k<3;k++){
-        const d=[0,.18,.37][k];
-        noiseBurst(.095,rr(1250,1750),.24,'bandpass',d);
-        noiseBurst(.042,rr(2800,3600),.09,'bandpass',d+.009);
-        tone(rr(300,365),.095,'triangle',.11,-125,d);
-        tone(rr(520,620),.07,'sine',.055,-220,d+.035);
-      }break;
-    }
-    case 'careEat': for(let k=0;k<3;k++){const d=k*.105;noiseBurst(.052,rr(620,1050),.032,'bandpass',d);noiseBurst(.034,rr(1800,2400),.013,'lowpass',d+.014);tone(rr(145,205),.061,'triangle',.015,-45,d);}tone(320,.12,'sine',.012,-120,.33);break;
-    case 'careChew': noiseBurst(.055,rr(850,1400),.046);noiseBurst(.038,rr(2400,3500),.022,'highpass');tone(rr(155,210),.075,'triangle',.024,-60);tone(rr(220,290),.045,'sine',.018,-70,.065);break;
+    case 'larvaEat': case 'careEat': case 'careChew': playChew(kind);break;
     case 'careMatch': tone(rr(540,610),.075,'sine',.045,240);tone(950,.045,'sine',.014,-180,.02);break;
     case 'careNurture': tone(rr(490,545),.10,'sine',.035,135);tone(880,.065,'sine',.012,-120,.038);break;
     case 'careCombo': tone(523.25,.16,'sine',.055,0);tone(659.25,.18,'sine',.045,0,.055);tone(783.99,.23,'sine',.039,0,.11);tone(1046.5,.23,'sine',.016,0,.17);break;
