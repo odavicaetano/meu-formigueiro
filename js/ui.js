@@ -674,6 +674,7 @@ function resourceAt(w,ptype){
   return hit;
 }
 const EVENT_GLYPHS={
+  royalHand:'<path d="M3 13h3l4 3h4a2 2 0 0 0 0-4h-3l-2-2H6l-3 2v5l6 4h6l6-4a2 2 0 0 0-2-3l-3 2"/><path d="M15 9c-1-1-5-3-5-5a2.5 2.5 0 0 1 5-1 2.5 2.5 0 0 1 5 1c0 2-4 4-5 5Z"/>',
   attention:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>',
   grilo:'<ellipse cx="11" cy="12" rx="6" ry="3.4" transform="rotate(-18 11 12)"/><circle cx="17.5" cy="9.6" r="2.3"/><path d="m15.5 8-1-5m4 4 3-4M7 13l-3-6-2 10m7-2-4 5m8-5 3 4M7 12l6-2"/>',
   gafanhoto:'<path d="M3 14c5-3 9-6 14-5l3 2-2 3-12 2Z M8 14 5 7l-3 11m12-4-3 6m7-11 3-5m-2 5 3-2"/><circle cx="17.5" cy="10.5" r=".55"/>',
@@ -943,6 +944,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
     if(v)return {item,x:v.x,y:v.y-2,icon:'invader',priority:4};
     if(item===colony.raid){const i=surfCell(item.side);return {item,x:cx(i)*CS+CS/2,y:antFloorY(i),icon:'invader',priority:4};}
   }
+  if(item.royalCare)return queen&&queen.id===item.queenId&&COLONY_CARE.royalOpportunity(queen)?{item,x:queen.x,y:queen.y,icon:'royalHand',priority:1}:null;
   if(item.waterEvent){const a=COLONY_CARE.waterEventAction(item);return a?{item,x:cx(a.i)*CS+CS/2,y:cy(a.i)*CS+CS/2,icon:'ant'}:null;}
   if(item.cleanEvent){const p=COLONY_CARE.cleanMarker(item.eventCell);return p?{item,...p,icon:'trash'}:null;}
   if(item.fungusCare){const origin=item.eventCell;const i=world.infect[origin]>0?origin:world.stats.gardenCells.find(j=>world.infect[j]>0&&world.chamberAt[j]===world.chamberAt[origin])??world.stats.gardenCells.find(j=>world.infect[j]>0);if(i==null)return null;item.eventCell=i;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'fungus'};}
@@ -1013,6 +1015,7 @@ function drawThreatReticle(){
 function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
   const live=eventMarkerFor(m.item);if(!live)return false;m=live;
+  if(m.item.royalCare){closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=Math.max(cam.z,2.5);S.follow=queen;showInspect(queen);return true;}
   closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
@@ -2853,7 +2856,7 @@ function stripTouchHint(html){
 }
 function eventToastIcon(kind,iconKey){
   if(iconKey==='ant')return '<span class="event-toast-icon" aria-hidden="true">'+statSvg('ant')+'</span>';
-  if(['leaf','egg','dig','trash','fungus','water'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
+  if(['leaf','egg','dig','trash','fungus','water','royalHand'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';

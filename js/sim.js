@@ -1212,6 +1212,7 @@ function royalCareStep(dt){
   if(colony.royalNutrition>=70)colony.royalFedTime+=dt;else colony.royalFedTime=0;
   if(colony.time<colony.royalCareAt)return;
   colony.royalCareAt=colony.time+2;
+  COLONY_CARE.royalOpportunityStep();
   const n=ants.length-1,limit=n<6?0:Math.min(6,Math.max(1,Math.floor(n*.08)));
   const active=ants.filter(a=>a.royalVisit&&royalEligible(a)&&a.royalVisit.until>colony.time);
   if(active.length>=limit||colony.alarm>0||colony.starveT>0)return;
