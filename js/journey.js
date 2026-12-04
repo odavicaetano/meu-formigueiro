@@ -65,7 +65,7 @@ const COLONY_JOURNEY=(()=>{
     const hit=side===0?y+dy*dist:x+dx*dist;
     return {d:Math.max(.045,dist),side,u:hit-Math.floor(hit)};
   }
-  function render(x,y,a,gait=0,moving=false){
+  function render(x,y,a,gait=0,moving=false,discovery=0){
     if(!g||!cv?.isConnected||!model)return;
     const horizon=H*.43,dx=Math.cos(a),dy=Math.sin(a),px=-dy*.65,py=dx*.65;
     const ceil=g.createLinearGradient(0,0,0,horizon);ceil.addColorStop(0,'#291b14');ceil.addColorStop(1,model.theme.walls[0]);g.fillStyle=ceil;g.fillRect(0,0,W,horizon);
@@ -92,7 +92,21 @@ const COLONY_JOURNEY=(()=>{
     // A mesma formiga vetorial do simulador, vista por trás.
     g.save();g.globalAlpha=.22;g.fillStyle='#1d150f';g.beginPath();g.ellipse(W/2,H*.86,24,10,0,0,TAU);g.fill();g.restore();
     drawAnt(g,W/2,H*.86,-Math.PI/2,3.25,gait,moving,null,'worker',gait,{});
-    const vignette=g.createRadialGradient(W/2,horizon,65,W/2,horizon,245);vignette.addColorStop(0,'rgba(22,14,9,0)');vignette.addColorStop(1,'rgba(22,14,9,.52)');g.fillStyle=vignette;g.fillRect(0,0,W,H);
+    // Dois focos macios: luz de reconhecimento e brilho localizado da descoberta.
+    // Uma máscara elíptica funde a imagem no fundo, sem moldura retangular.
+    g.save();g.translate(W/2,H*.55);g.scale(W*.48,H*.51);
+    const shade=g.createRadialGradient(0,0,.12,0,0,1);
+    shade.addColorStop(0,'rgba(16,15,12,0)');shade.addColorStop(.46,'rgba(16,15,12,.04)');
+    shade.addColorStop(.69,'rgba(16,15,12,.42)');shade.addColorStop(.88,'rgba(16,15,12,.92)');shade.addColorStop(1,'#100f0c');
+    g.fillStyle=shade;g.fillRect(-2,-2,4,4);g.restore();
+    // Iluminação localizada, nunca revela sementes de casas ainda não visitadas.
+    const home=owner[2]===0,alpha=clamp(discovery,0,1);
+    if(alpha>0||home){
+      const sx=W*.5,sy=H*.67,r=alpha>0?44:32,glow=g.createRadialGradient(sx,sy,1,sx,sy,r);
+      glow.addColorStop(0,alpha>0?'rgba(237,196,105,'+(.29*alpha)+')':'rgba(141,180,103,.14)');
+      glow.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=glow;g.fillRect(sx-r,sy-r,r*2,r*2);
+      if(alpha>0){g.save();g.translate(sx,sy);g.rotate(-.35);g.globalAlpha=alpha;g.fillStyle='#e7c37c';g.strokeStyle='#ffe2a2';g.lineWidth=1;g.beginPath();g.ellipse(0,0,6,10,0,0,TAU);g.fill();g.stroke();g.beginPath();g.moveTo(0,-7);g.quadraticCurveTo(-3,0,0,7);g.stroke();g.restore();}
+    }
   }
   function adjacentTile(a,b,n){return Math.abs(a%n-b%n)+Math.abs(Math.floor(a/n)-Math.floor(b/n))===1;}
   function board(){
@@ -108,7 +122,9 @@ const COLONY_JOURNEY=(()=>{
   }
   function status(message=''){
     if(!$('journeyStatus'))return;const total=model.seeds.length,count=owner[4].length;
-    $('journeyStatus').textContent=message||(owner[6]>colony.time?'A exploradora está descansando. Volte quando receber o aviso.':'Escolha uma casa vizinha. Procure todas as sementes escondidas.');
+    const notice=$('journeyStatus'),msg=message||(owner[6]>colony.time?'A exploradora está descansando.':'Escolha uma casa vizinha para explorar.');
+    if(notice.textContent!==msg)notice.textContent=msg;
+    const note=$('journeyNotice');if(note){note.dataset.kind=/semente rara|Semente recolhida/i.test(msg)?'found':owner[6]>colony.time?'rest':'hint';}
     $('journeyCount').textContent=count+' / '+total+' sementes · '+owner[5]+' movimentos';
     $('journeyProgress').max=total;$('journeyProgress').value=count;board();
   }
@@ -119,11 +135,11 @@ const COLONY_JOURNEY=(()=>{
     const [x,y]=pos(tileCell(from,n)),[nx,ny]=pos(tileCell(i,n));
     owner[2]=i;owner[8]=dir;owner[5]--;if(!owner[3].includes(i))owner[3].push(i);
     const found=model.seeds.includes(i)&&!owner[4].includes(i);if(found){owner[4].push(i);recordEcoAchievement('journeySeeds');unlockFact('exploracao_sementes',false);}
-    recordEcoAchievement('journeyMoves');if(owner[5]===0&&owner[4].length<model.seeds.length){owner[6]=colony.time+DAY*.3;owner[7]=0;recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');}saveSoon();busy=true;status(found?'Uma semente rara!':'Explorando um novo trecho...');
+    recordEcoAchievement('journeyMoves');if(owner[5]===0&&owner[4].length<model.seeds.length){owner[6]=colony.time+DAY*.3;owner[7]=0;recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');}saveSoon();busy=true;status('Explorando um novo trecho...');
     const done=()=>{busy=false;raf=0;if(found){audioInit();sfx('careReward');}if(owner[4].length===model.seeds.length){finish();return;}if(owner[5]===0){rest();return;}status(found?'Semente recolhida! Continue explorando.':'');};
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle);done();return;}
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle,0,false,found?1:0);done();return;}
     const start=performance.now();
-    const frame=now=>{if(!live()){busy=false;raf=0;return;}const t=Math.min(1,(now-start)/360),u=t*t*(3-2*t);render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,angle,t*13,true);if(t<1)raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
+    const frame=now=>{if(!live()){busy=false;raf=0;return;}const t=Math.min(1,(now-start)/360),u=t*t*(3-2*t);render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,angle,t*13,true,found?Math.max(0,(t-.65)/.35):0);if(t<1)raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
   }
   function rest(){
     saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};
@@ -150,8 +166,12 @@ const COLONY_JOURNEY=(()=>{
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesFor(model.n);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
-    openModal('<div class="journey-game journey-board-game"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><button id="mClose" type="button" class="cozy-close" aria-label="Sair e salvar">'+cozyCloseSVG+'</button></header><div class="journey-layout"><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação da exploradora nos túneis"></canvas></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0"></progress><p id="journeyStatus" role="status"></p><small>Verde: caminho explorado. Dourado: semente. Casas vizinhas: destinos disponíveis. O descanso recupera movimentos.</small></div></div>',()=>{
-      cv=$('journeyView');g=cv.getContext('2d');const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status();
+    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><button id="mClose" type="button" class="cozy-close" aria-label="Sair e salvar">'+cozyCloseSVG+'</button></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div></div>',()=>{
+      cv=$('journeyView');g=cv.getContext('2d');
+      // O instalador genérico reposiciona o botão de fechar; devolve-o ao cabeçalho da jornada.
+      const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),generic=close.parentElement;head.append(close);if(generic!==head&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
+      close.setAttribute('aria-label','Sair e salvar');close.title='Sair e salvar';
+      const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status('Escolha uma casa vizinha. Verde: caminho; dourado: semente.');
       $('mClose').onclick=()=>{saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};};
       if(owner[4].length===model.seeds.length)finish();saveSoon();
     });return true;
