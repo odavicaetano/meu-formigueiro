@@ -822,19 +822,21 @@ function restEligible(a){
     (a.job==='idle'||a.job==='forage'&&['start','out','loiter'].includes(a.state)||a.job==='garden'&&a.state==='go');
 }
 function endRest(a){a.restVisit=null;a.wp=false;a.pause=0;}
-function manualSleepEligible(a){
-  if(!a||a.dead||a.gone||!['min','med','sol','queen','ica','bitu'].includes(a.caste)||brainOf(a).energy>=.48||a.restVisit||a.brain?.microRestUntil>colony.time||a.reserveHidden||a.webTrap||a.hitchHost||a.hopperGrip||a.carry||a.task||a.chore||a.playerCall||a.royalVisit||a.socialActivity||a.waterTrip||a.alarmT||a.fearT||colony.alarm||colony.starveT)return false;
+function canQueueAntSleep(a){return !!a&&!a.dead&&!a.gone&&['min','med','sol'].includes(a.caste)&&['leaf','petal'].includes(a.carry)&&!a.sleepAfterWork&&!a.restVisit&&!a.webTrap&&!a.hopperGrip&&!a.alarmT&&!a.fearT&&!colony.alarm&&!colony.starveT;}
+function manualSleepEligible(a,queued=false){
+  if(!queued&&canQueueAntSleep(a))return true;
+  if(!a||a.dead||a.gone||!['min','med','sol','queen','ica','bitu'].includes(a.caste)||(!queued&&a.sleepAfterWork)||(!queued&&brainOf(a).energy>=.48)||a.restVisit||a.brain?.microRestUntil>colony.time||a.reserveHidden||a.webTrap||a.hitchHost||a.hopperGrip||a.carry||a.task||a.chore||a.playerCall||a.royalVisit||a.socialActivity||a.waterTrip||a.alarmT||a.fearT||colony.alarm||colony.starveT)return false;
   if(['ica','bitu'].includes(a.caste))return ['maturing','ready'].includes(a.state)&&!colony.reproFlight;
   if(a.caste==='queen')return !colony.founding&&!a.wings&&a.royalEscape==null&&world.cell[a.ci]===DUG&&world.room[a.ci]===ROOM_ROYAL&&world.water[a.ci]<.18;
   return !a.wings&&!['climb','cut','down','landing'].includes(a.state);
 }
 function manualRestCell(a,i){if(a.caste==='queen')return i===a.ci&&world.cell[i]===DUG&&world.room[i]===ROOM_ROYAL&&world.water[i]<.18;if(['ica','bitu'].includes(a.caste))return restCell(i)||world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.18&&[ROOM_NURSERY,ROOM_ROYAL].includes(world.room[i]);return restCell(i);}
-function requestAntSleep(a){if(!manualSleepEligible(a))return false;
+function requestAntSleep(a,queued=false){if(!queued&&canQueueAntSleep(a)){a.sleepAfterWork=true;a.sleepRetryAt=0;return true;}if(!manualSleepEligible(a,queued))return false;
   const taken=new Set([...ants,...reproductives].filter(o=>o!==a&&o.restVisit).map(o=>o.restVisit.cell));let best=-1,score=Infinity;
   if(a.caste==='queen')best=a.ci;else for(const i of world.stats.dugCells){if(!manualRestCell(a,i)||taken.has(i)||!sameWalkRegion(a.ci,i))continue;const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci)),cost=d+(restCenter(i)?0:18)+(nestTraffic[i]||0)*5;if(cost<score){best=i;score=cost;}}
   if(best<0)return false;const f=travelField(best);if(!f||f[a.ci]===UNREACH)return false;
   if(!['queen','ica','bitu'].includes(a.caste)){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.guardReserve=false;a.reserveHidden=false;a.exitCol=null;a.state='start';}
-  a.wp=false;a.pause=0;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/a.spd*3+20)};return true;
+  a.wp=false;a.pause=0;a.sleepAfterWork=false;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/a.spd*3+20)};return true;
 }
 function restAI(a,dt){
   const v=a.restVisit;if(!v)return false;
@@ -1066,6 +1068,8 @@ function socialAI(a,dt){
   return true;
 }
 function updateAnt(a, dt) {
+  // Não interrompe a entrega nem abandona a carga. A solicitação aguarda um momento seguro.
+  if(a.sleepAfterWork&&!a.carry&&colony.time>=(a.sleepRetryAt||0)){a.sleepRetryAt=colony.time+3;if(requestAntSleep(a,true))saveSoon();}
   if(a.restVisit?.manual&&a.caste==='queen'){if(a.royalEscape!=null||!manualRestCell(a,a.ci)||colony.alarm||colony.starveT)endRest(a);else{thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;queenAI(a,dt);if(a.moving||a.wp||a.royalEscape!=null)endRest(a);else restAI(a,dt);return;}}
   if(a.restVisit?.manual){ensureWalkable(a);thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;if(restAI(a,dt))return;a.age-=dt;}
   if(exteriorClosed()&&a.caste!=='queen'){
@@ -1225,6 +1229,13 @@ function royalCareStep(dt){
     active.push(a);
   }
 }
+let naturalFeedSoundAt=-Infinity;
+function naturalFeedingSound(a){
+  if(S.mode!=='play'||S.paused||!a||!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
+  const now=performance.now();if(now-naturalFeedSoundAt<1600)return;
+  const p=toScreen(a.x,a.y);if(p.x<0||p.y<0||p.x>SW||p.y>SH)return;
+  naturalFeedSoundAt=now;sfx('careEat');
+}
 function royalWorkerAI(a,dt){
   const v=a.royalVisit;if(!v)return false;
   const finish=()=>{a.royalVisit=null;a.royalCooldown=colony.time+rr(12,25);a.wp=false;a.state='start';};
@@ -1241,7 +1252,7 @@ function royalWorkerAI(a,dt){
   a.h+=angDiff(a.h,Math.atan2(queen.y-a.y,queen.x-a.x))*Math.min(1,dt*3);
   queen.tap=true;v.care+=dt;
   if(v.care>=2.5){
-    if(v.feed){colony.royalNutrition=clamp(colony.royalNutrition+12,0,100);queen.royalActivity='Alimentando-se';queen.royalActivityUntil=colony.time+3;}
+    if(v.feed){colony.royalNutrition=clamp(colony.royalNutrition+12,0,100);queen.royalActivity='Alimentando-se';queen.royalActivityUntil=colony.time+3;naturalFeedingSound(queen);}
     else{colony.royalHygiene=clamp(colony.royalHygiene+8,0,100);queen.royalActivity='Recebendo higiene';queen.royalActivityUntil=colony.time+3;}
     recordEcoAchievement('royalCareVisits');unlockFact('corte_real',false);finish();
   }
@@ -2002,7 +2013,7 @@ function nurseAI(a, dt) {
     const b = a.task && a.task.b;
     if (!b || b.dead||b.type!=='larva'||b.carried) { clearFeed(a);a.carry = null; a.state = 'decide'; return; }
     const r = followBrood(a,dt,b,1.15);
-    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; gainExperience(a,'nurse');recordEcoAchievement('larvaFeeds'); b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
+    if (r === 1 || near(a, b.x, b.y, 10)) { b.hunger = 0; b.fed++; naturalFeedingSound(b);gainExperience(a,'nurse');recordEcoAchievement('larvaFeeds'); b.feedClaim = 0; a.carry = null; a.state = 'rest'; a.t = 1; }
     else if (r === 2) { a.carry = null; clearFeed(a); a.state = 'decide'; }
   } else if (st === 'rest') {
     a.t -= dt;
