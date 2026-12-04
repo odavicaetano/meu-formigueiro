@@ -519,3 +519,6 @@ GOALS.push(ec('manual_royal_first','Cuidado real','Cuidados com a colônia','Aju
 
 // Contexto educativo: tempos e auxílios são regras do jogo, não afirmações biológicas.
 FACTS.tempo_simulador={cat:'Ciclo de vida',t:'O tempo de uma colônia',d:'Na natureza, fundação e crescimento levam semanas, meses e anos. No simulador, um dia equivale a três minutos na velocidade normal. A primeira postura é planejada para o primeiro dia de jogo. Em condições favoráveis, a primeira operária emerge cerca de dois a três minutos após a postura; isso não corresponde a dias biológicos. Alimento, umidade e abrigo continuam importantes. O modo contínuo oferece um auxílio limitado se todas as operárias forem perdidas; isso é uma adaptação do jogo, não uma recuperação natural garantida.'};
+
+FACTS.exploracao_sementes={cat:'Exploração',t:'Sementes raras',d:'Na natureza, formigas podem transportar sementes e participar da dispersão vegetal. No jogo, as sementes raras são recompensas fictícias de exploração e melhoram capacidades da colônia dentro de limites.'};
+FACTS.exploracao_tabuleiro={cat:'Exploração',t:'Mapeando o subsolo',d:'A busca em tabuleiro é uma mecânica lúdica: cada casa vizinha revela um trecho do caminho e pode conter uma semente. A exploradora recupera movimentos ao descansar, e suas descobertas ficam registradas.'};
