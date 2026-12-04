@@ -227,7 +227,7 @@ function saveGame() {
       cell: rleEncode(world.cell), room: rleEncode(world.room), plan: rleEncode(world.plan), fungus: rleEncode(fq), junk: rleEncode(world.junk), infect: rleEncode(world.infect),
       treasure: [...world.treasure.keys()],
       colony: Object.fromEntries(Object.entries(colony).filter(([k, v]) => typeof v !== 'object' || Array.isArray(v) || k === 'weights' || k === 'stats' || k === 'cd')),
-      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until,a.waterTrip.volume??1]:null]),
+      ants: ants.map(a => [a.caste, a.job, Math.round(a.age), Math.round(a.life), a.name, a.ci, packBrain(a),a.hp,a.h,a.waterTrip?[a.waterTrip.source,a.waterTrip.target,a.waterTrip.phase,a.waterTrip.until,a.waterTrip.volume??1]:null,a.sleepAfterWork?1:0]),
       reproductives:saveReproductives(),
       brood: brood.map(b => [b.type,b.ci,+b.t.toFixed(2),b.fed,b.hunger,b.hp,b.ox,b.oy,b.manualCare||0,b.timing||0]),
       plants: plants.map(p => [p.x, p.kind, p.seed, +p.grow.toFixed(2), p.leaves.map(L => +L.hp.toFixed(2)), p.planted ? 1 : 0]),
@@ -285,6 +285,9 @@ function loadGame(str) {
     for (let i = 0; i < ow * oh; i++) if (oi[i]) { const j = mapI(i); if (j >= 0 && j < NCELL && world.cell[j] === DUG) world.infect[j] = oi[i]; }
   }
   for (let x = 0; x < GW; x++) recalcTop(x);
+  if(Array.isArray(colony.journeyEntrances))colony.journeyEntrances=colony.journeyEntrances.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<ow*oh&&Number.isFinite(r[1])).slice(0,2).map(r=>[mapI(r[0]),r[1]]);
+  if(Array.isArray(colony.journeyEntrance)&&Number.isInteger(colony.journeyEntrance[0]))colony.journeyEntrance=[mapI(colony.journeyEntrance[0])];
+  for(const k of ['journeyLastSite','journeyCandidate'])if(Number.isInteger(colony[k]))colony[k]=mapI(colony[k]);
   ECO.load(data.eco, off, mapI);
   // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
   // Repara também partidas existentes sem alterar câmaras ou conteúdo.
@@ -295,10 +298,11 @@ function loadGame(str) {
     const tc = world.stats.trashCells; let left = Math.min(colony.trash, tc.length * 4);
     for (let k = 0; left > 0 && tc.length; k++) { const i = tc[k % tc.length]; if (world.junk[i] < 4) { world.junk[i]++; left--; } if (k > tc.length * 5) break; }
   }
-  for (const [caste, job, age, life, name, ci, brain,hp,heading,waterTrip] of data.ants) {
+  for (const [caste, job, age, life, name, ci, brain,hp,heading,waterTrip,sleepAfterWork] of data.ants) {
     let c = mapI(ci); if (!world.walk[c]) c = pick(world.stats.royalCells.length ? world.stats.royalCells : [surfCell(GW >> 1)]);
     const a = spawnAntAtCell(caste, c,true); a.job = job; a.age = age; a.life = caste==='queen'?life:!data.colony.lifeBalanceVersion&&life<DAY*14?life*3:life; a.name = name; a.state = 'start';
     restoreBrain(a,brain,off,mapI);if(Number.isFinite(hp)&&hp>0)a.hp=Math.min(a.hp,hp);if(Number.isFinite(heading))a.h=heading;
+    if(sleepAfterWork===1&&['min','med','sol'].includes(caste)){a.sleepAfterWork=true;a.sleepRetryAt=0;}
     if(Array.isArray(waterTrip)&&['min','med'].includes(caste)&&Number.isInteger(waterTrip[0])&&Number.isInteger(waterTrip[1])){const source=mapI(waterTrip[0]),target=mapI(waterTrip[1]);if(world.cell[source]===AIR&&world.walk[source]&&world.cell[target]===DUG&&world.walk[target]&&sameWalkRegion(c,source)&&sameWalkRegion(source,target)){a.waterTrip={source,target,phase:waterTrip[2]==='carry'?'carry':'fetch',until:Number.isFinite(waterTrip[3])?waterTrip[3]:colony.time+DAY*2,volume:clamp(Number.isFinite(waterTrip[4])?waterTrip[4]:1,.38,1)};a.state=a.waterTrip.phase==='carry'?'waterCarry':'waterFetch';if(a.waterTrip.phase==='carry')a.carry='water';}}
     if (caste === 'queen') queen = a;
   }
@@ -675,6 +679,7 @@ function resourceAt(w,ptype){
   return hit;
 }
 const EVENT_GLYPHS={
+  journey:'<path d="M3 19v-4a9 9 0 0 1 18 0v4Z"/><path d="M8 19v-4a4 4 0 0 1 8 0v4"/><path d="M12 2v3m-5 1 2 2m8-2-2 2"/>',
   royalHand:'<path d="M3 13h3l4 3h4a2 2 0 0 0 0-4h-3l-2-2H6l-3 2v5l6 4h6l6-4a2 2 0 0 0-2-3l-3 2"/><path d="M15 9c-1-1-5-3-5-5a2.5 2.5 0 0 1 5-1 2.5 2.5 0 0 1 5 1c0 2-4 4-5 5Z"/>',
   attention:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>',
   grilo:'<ellipse cx="11" cy="12" rx="6" ry="3.4" transform="rotate(-18 11 12)"/><circle cx="17.5" cy="9.6" r="2.3"/><path d="m15.5 8-1-5m4 4 3-4M7 13l-3-6-2 10m7-2-4 5m8-5 3 4M7 12l6-2"/>',
@@ -2796,11 +2801,19 @@ function showInspect(a) {
   let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
   if(royal||!a.dead){
     if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon('royalHand')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
-    hygiene.disabled=!care;const label=royal?'Cuidar da rainha':'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
+    hygiene.disabled=!care||!!a.carry;const label=royal?'Cuidar da rainha':'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
     hygiene.title=care?(royal?(care.kind==='royalGroom'?'Higiene da rainha':'Limpar a câmara real')+' · Cuidado opcional.':'Ajudar na higiene'):'Disponível quando a formiga precisar de higiene e estiver em segurança.';
     hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
   }else hygiene?.remove();
-  let sleep=el.querySelector('.inspect-sleep-action');if(!a.dead){if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}sleep.disabled=!manualSleepEligible(a);sleep.querySelector('span').textContent=a.restVisit?.arrived?'Descansando':a.restVisit?.manual?'Indo descansar':'Colocar para dormir';sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast('A formiga vai procurar um lugar para descansar.','good',4);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};}else sleep?.remove();
+  let sleep=el.querySelector('.inspect-sleep-action');
+  if(!a.dead){
+    if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}
+    sleep.disabled=!manualSleepEligible(a);
+    sleep.classList.toggle('sleep-pending',!!a.sleepAfterWork);
+    sleep.querySelector('span').textContent=a.restVisit?.arrived?'Descansando':a.restVisit?.manual?'Indo descansar':a.sleepAfterWork?'Descanso programado':'Colocar para dormir';
+    sleep.title=a.sleepAfterWork?'A formiga irá dormir após finalizar sua atividade.':canQueueAntSleep(a)?'Programar descanso após entregar a folha.':'Colocar para dormir';
+    sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast(a.sleepAfterWork?'A formiga irá dormir após finalizar sua atividade.':'A formiga vai procurar um lugar para descansar.','good',5);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};
+  }else sleep?.remove();
   el.classList.toggle('inspect-two-care',!!(hygiene?.isConnected&&sleep?.isConnected));
   antThumb(el.querySelector('canvas'),a);
 }
