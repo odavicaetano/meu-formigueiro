@@ -70,8 +70,9 @@ const COLONY_FIELDWORK=(()=>{
       }
     }
   }
+  function routeComplete(r){const a=Math.min(r[0],r[2]),b=Math.max(r[0],r[2]);if(expiry[a]<=colony.time||expiry[b]<=colony.time)return false;let n=0,marked=0;for(let j=a;j<=b;j++){if(!isSolidT(world.cell[idx(j,world.top[j])]))continue;n++;if(expiry[j]>colony.time)marked++;}return n>0&&marked/n>=.8;}
   function endStroke(){
-    if(stroke.size&&mode==='trail'){const r=colony.fieldTrailOffer;if(Array.isArray(r)&&expiry[Math.round(r[0])]>colony.time&&expiry[Math.round(r[2])]>colony.time){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');colony.fieldTrailOffer=null;toast('Trilha marcada! As operárias podem aproveitar o caminho.','good',5,null,'leaf');mode='';if(bar){bar.hidden=true;bar.style.display='none';}}saveSoon();}
+    if(stroke.size&&mode==='trail'){const r=colony.fieldTrailOffer;if(Array.isArray(r)&&routeComplete(r)){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');colony.fieldTrailOffer=null;toast('Trilha marcada! As operárias podem aproveitar o caminho.','good',5,null,'leaf');mode='';canvas.style.cursor='grab';if(bar){bar.hidden=true;bar.style.display='none';}}saveSoon();}
     if(stroke.size&&mode==='rescue')saveSoon();
     pointer=null;last=null;stroke.clear();
   }
@@ -99,7 +100,7 @@ const COLONY_FIELDWORK=(()=>{
   function begin(kind){
     state();closeModal();selectTool('hand');hideInspect();S.follow=null;clearEventFocus();S.zoomTarget=0;S.eventCamera=null;
     mode=kind;ensureBar();bar.hidden=false;bar.style.display='inline-flex';
-    bar.innerHTML=(kind==='trail'?statSvg('leaf'):svg('dig'))+'<span><b>'+(kind==='trail'?'Trilha de feromônios':'Operação de resgate')+'</b><br><small>'+(kind==='trail'?'Arraste junto ao chão':'Esfregue os torrões marcados')+' · toque aqui para sair</small></span>';
+    bar.innerHTML=(kind==='trail'?statSvg('leaf'):svg('dig'))+'<span><b>'+(kind==='trail'?'Trilha de feromônios':'Operação de resgate')+'</b><br><small>'+(kind==='trail'?'Ligue a entrada à fonte de alimento pelo chão':'Esfregue os torrões marcados')+' · toque aqui para sair</small></span>';
     bar.querySelector('svg').style.cssText='width:22px;height:22px;flex:none';
     if(kind==='trail'){const r=colony.fieldTrailOffer;if(!Array.isArray(r)){endMode();return;}const x=(r[0]+r[2])/2*CS;S.eventCamera={x,y:groundSmooth(x),z:Math.max(camZMin(),Math.min(cam.z,SW/(Math.abs(r[0]-r[2])*CS*1.3*baseScale())))};}
     if(kind==='rescue'){
@@ -116,7 +117,7 @@ const COLONY_FIELDWORK=(()=>{
     if(!item||colony.founding||colony.rain>.35||colony.alarm>0||!Number.isFinite(item.x)||!foodAt(item.x)||world.entrances.every(x=>!Number.isFinite(x)))return;
     const now=colony.time,old=colony.fieldTrailOffer;
     if(now<(Number(colony.fieldTrailNext)||0)||Array.isArray(old)&&old[1]>now)return;
-    const x=item.x,entry=world.entrances.reduce((best,v)=>Math.abs(v-x)<Math.abs(best-x)?v:best);
+    const x=Math.round(item.x),entry=Math.round(world.entrances.reduce((best,v)=>Math.abs(v-x)<Math.abs(best-x)?v:best));
     if(Math.abs(entry-x)<8||Math.abs(entry-x)>70)return;
     colony.fieldTrailOffer=[x,now+DAY*.65,entry];colony.fieldTrailNext=now+DAY*rr(.8,1.4);
     trailEvent={fieldEvent:'trail',ref:colony.fieldTrailOffer};saveSoon();
@@ -171,6 +172,7 @@ const COLONY_FIELDWORK=(()=>{
         ctx.beginPath();ctx.moveTo(px+2,groundSmooth(px+2)+.8);ctx.lineTo(px+CS-2,groundSmooth(px+CS-2)+.8);ctx.stroke();
       }ctx.restore();
     }
+    if(mode==='trail'){const r=colony.fieldTrailOffer;if(Array.isArray(r)){ctx.save();ctx.strokeStyle='rgba(255,228,171,.75)';ctx.lineWidth=1.1/scale();ctx.setLineDash([4/scale(),5/scale()]);ctx.beginPath();for(let j=Math.min(r[0],r[2]);j<=Math.max(r[0],r[2]);j++){const x=j*CS+CS/2,y=groundSmooth(x)-3;if(j===Math.min(r[0],r[2]))ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();ctx.restore();}}
     if(mode!=='rescue'){
       for(const m of markers()){if(m.x<V.x0||m.x>V.x1||m.y<V.y0||m.y>V.y1)continue;ctx.save();ctx.strokeStyle='#f7dd9d';ctx.fillStyle='rgba(126,82,42,.28)';ctx.lineWidth=1/scale();ctx.setLineDash([3/scale(),3/scale()]);ctx.beginPath();ctx.arc(m.x,m.y,Math.max(CS*.55,8/scale()),0,TAU);ctx.fill();ctx.stroke();ctx.restore();}
       return;
