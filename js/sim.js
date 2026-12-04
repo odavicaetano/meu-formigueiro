@@ -1229,12 +1229,12 @@ function royalCareStep(dt){
     active.push(a);
   }
 }
-let naturalFeedSoundAt=-Infinity;
+const naturalFeedSoundAt={larva:-Infinity,queen:-Infinity};
 function naturalFeedingSound(a){
   if(S.mode!=='play'||S.paused||!a||!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
-  const now=performance.now();if(now-naturalFeedSoundAt<1600)return;
+  const now=performance.now(),kind=a.type==='larva'?'larva':'queen';if(now-naturalFeedSoundAt[kind]<1600)return;
   const p=toScreen(a.x,a.y);if(p.x<0||p.y<0||p.x>SW||p.y>SH)return;
-  naturalFeedSoundAt=now;sfx(a.type==='larva'?'larvaEat':'careEat');
+  if(!SND.ctx||SND.ctx.state!=='running'||!audioForeground())return;naturalFeedSoundAt[kind]=now;sfx(kind==='larva'?'larvaEat':'careEat');
 }
 function royalWorkerAI(a,dt){
   const v=a.royalVisit;if(!v)return false;
