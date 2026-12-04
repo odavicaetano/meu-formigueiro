@@ -812,7 +812,7 @@ function drawEventFocus(now){
   const alpha=Math.min(1,elapsed/180,Math.max(0,(5000-elapsed)/650))*(.58+.20*pulse);
   const radius=eventFocusSize(m,scale());
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
-  if(!(m.icon==='fungus'&&m.item?.eventCell!=null&&colony.infectionOn))drawSelectionRing(ctx,p.x,p.y,radius,1,alpha,reduced?0:-elapsed*.004);
+  if(!m.item?.journeyEvent&&!(m.icon==='fungus'&&m.item?.eventCell!=null&&colony.infectionOn))drawSelectionRing(ctx,p.x,p.y,radius,1,alpha,reduced?0:-elapsed*.004);
   ctx.restore();
 }
 // Plantas em cache: a pintura só é refeita quando folhas, crescimento ou estação mudam.
