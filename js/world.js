@@ -155,12 +155,12 @@ function computeWalk(i) {
   }
   return 0;
 }
-function refreshWalkAround(i) {
+function refreshWalkAround(i,terrainChanged=true) {
   const x=cx(i),y=cy(i);
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     const xx=x+dx,yy=y+dy;if(xx>=0&&xx<GW&&yy>=0&&yy<GH){const j=idx(xx,yy);world.walk[j]=computeWalk(j);}
   }
-  invalidateSurfaceTerrain(i);
+  if(terrainChanged)invalidateSurfaceTerrain(i);
 }
 function recalcTop(x) {
   let y = 0; while (y < GH && world.cell[idx(x, y)] === AIR) y++;
@@ -374,13 +374,13 @@ function digFrontier(i) {
 // usam BFS completo para impedir que uma região isolada mantenha distâncias antigas.
 const navWalk=new Uint8Array(NCELL),navSolid=new Uint8Array(NCELL);
 let navReady=false,navDelta={kind:'full',nodes:[],from:-1};
-const navSources=new WeakMap(),navQueued=new Uint8Array(NCELL);
+const navSources=new WeakMap(),navQueued=new Uint8Array(NCELL),navScratchSolid=new Uint8Array(NCELL);
 function resetNavigation(){navReady=false;world.graphVer++;navDelta={kind:'full',nodes:[],from:-1};}
 function navEdge(i,j,dx,dy,walk,solid){
   return !!walk[i]&&!!walk[j]&&(!dx||!dy||!(solid[i+dx]&&solid[i+dy*GW]));
 }
 function updateNavigationGraph(){
-  const previous=world.graphVer,walk=world.walk,solid=new Uint8Array(NCELL),changed=[];
+  const previous=world.graphVer,walk=world.walk,solid=navScratchSolid,changed=[];
   for(let i=0;i<NCELL;i++){solid[i]=Number(isSolidT(world.cell[i]));if(walk[i]!==navWalk[i]||solid[i]!==navSolid[i])changed.push(i);}
   if(!navReady){navReady=true;navWalk.set(walk);navSolid.set(solid);world.graphVer++;return navDelta={kind:'full',nodes:[],from:previous};}
   if(!changed.length)return navDelta={kind:'same',nodes:[],from:previous};
@@ -441,6 +441,7 @@ function relaxNavigation(out,added,nodes){
 function updateNavField(out,sources,delta){
   const prev=navSources.get(out);
   if(!prev||delta.kind==='full'){bfsSources(out,sources);}
+  else if(prev.length===sources.length&&prev.every((i,k)=>i===sources[k])){if(delta.kind==='add')relaxNavigation(out,[],delta.nodes);else return;}
   else{
     const next=new Set(sources);
     if(prev.some(i=>!next.has(i)))bfsSources(out,sources);
@@ -492,11 +493,11 @@ function rebuildInvField(cells) {
 function rebuildStats() {
   const { cell, room, plan } = world, st = world.stats;
   st.plan = 0; st.dug = 0; st.rooms = [0, 0, 0, 0, 0]; st.maxDepth = 0;
-  st.gardenCells = []; st.nurseryCells = []; st.royalCells = []; st.trashCells = []; st.looseFungusCells=[];st.looseTrashCells=[];
+  st.gardenCells = []; st.nurseryCells = []; st.royalCells = []; st.trashCells = []; st.looseFungusCells=[];st.looseTrashCells=[];st.dugCells=[];
   for (let i = 0; i < NCELL; i++) {
     if (plan[i] && diggable(i)) st.plan++;
     if (cell[i] === DUG) {
-      st.dug++;
+      st.dug++;st.dugCells.push(i);
       const y = cy(i); if (y > st.maxDepth) st.maxDepth = y;
       const r = room[i];
       if(r!==ROOM_GARDEN&&(world.fungus[i]>0||world.infect[i]))st.looseFungusCells.push(i);

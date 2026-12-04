@@ -504,10 +504,10 @@ function render(dt) {
   drawGrass(ctx, V);
   drawTrail(V);
   const wind = 0.3 + rain * 0.8 + (colony.windPow || 0) * 2.2; S.plantWind = wind;
-  for (const p of plants) { const px = p.x * CS; if (px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
+  for (const p of plants) { const px = p.x * CS,py=world.top[p.x]*CS;if(py+18<V.y0)continue;if(px > V.x0 - 100 && px < V.x1 + 100) drawFocusedObject(ctx,p,g=>drawPlantFast(g,p,t,wind,sc)); }
   for (const p of piles) {const x=p.x*CS+CS/2,y=world.top[p.x]*CS;if(x>V.x0-22&&x<V.x1+22&&y>V.y0-14&&y<V.y1+8)drawFocusedObject(ctx,p,(g,tint)=>drawPile(p,g,tint));}
   for(const seed of colony.sprouts||[])if(seed.x*CS>V.x0-16&&seed.x*CS<V.x1+16&&world.top[seed.x]*CS>V.y0-12&&world.top[seed.x]*CS<V.y1+12&&seedReady(seed)&&!seedHasVisual(seed))drawFocusedObject(ctx,seed,(g,tint)=>drawPile({x:seed.x,n:1,kind:'semente'},g,tint));
-  for (const c of carcasses) { const px = c.x * CS; if (px > V.x0 - 14*carcassDrawScale(c) && px < V.x1 + 14*carcassDrawScale(c)) {ctx.save();ctx.globalAlpha*=c.fade??1;drawFocusedObject(ctx,c,(g,tint)=>drawCarcass(g,c,t,tint));ctx.restore();} }
+  for (const c of carcasses) { const px = c.x * CS,py=world.top[c.x]*CS-(c.drop||0),margin=25*carcassDrawScale(c); if (px > V.x0 - margin && px < V.x1 + margin&&py>V.y0-margin&&py<V.y1+margin) {ctx.save();ctx.globalAlpha*=c.fade??1;drawFocusedObject(ctx,c,(g,tint)=>drawCarcass(g,c,t,tint));ctx.restore();} }
   ECO.drawSurface(ctx, V, t);
   // Resíduos e corpos são leves e limitados; o mesmo desenho acompanha o transporte.
   for(const o of trailDebris){
@@ -703,8 +703,7 @@ Object.assign(EVENT_GLYPHS,{
 function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
 function drawEnvironmentalMarkers(t){
   const now=performance.now();
-  if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();}
-  refreshEventEdges();
+  if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();refreshEventEdges();}
   // O contorno é desenhado ao final do quadro, acima do cenário.
 }
 function refreshEventEdges(){
@@ -1278,13 +1277,13 @@ function drawPlanOutline(V) {
   ctx.globalAlpha = 1;
 }
 function drawFungus(V, t) {
+  const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
   const cells = world.stats.gardenCells.concat(world.stats.looseFungusCells||[]);
   for (const i of cells) {
     const f = world.fungus[i]; if (f < 0.04) continue;
     const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
     if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
     const s=(7+f*13)*(.91+hash1(i*71)*.22),w=s*(.86+hash1(i*107)*.25),h=s*(.82+hash1(i*137)*.24);
-    const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
     const n=set.length,k=Math.floor(hash1(i*293+7)*n)%n;
     ctx.drawImage(set[k],x-w*.5+(hash1(i*13)-.5)*2,y-h*.55+(hash1(i*31)-.5)*2,w,h);
   }
@@ -3555,6 +3554,15 @@ function updateLanding(dt) {
 
 // ---------- laço principal ----------
 let last = performance.now();
+let simAccumulator=0,simOwner=null,simSpeed=0,simQuantum=0;
+function simulationBudget(dt,pop,speed){
+  const quantum=pop>=1000?1/30:pop>=500?1/40:0;
+  if(simOwner!==colony||simSpeed!==speed||simQuantum!==quantum){simAccumulator=0;simOwner=colony;simSpeed=speed;simQuantum=quantum;}
+  if(!quantum)return {steps:speed,dt};
+  simAccumulator+=Math.max(0,dt)*speed;
+  const steps=Math.min(8,Math.floor((simAccumulator+1e-9)/quantum));simAccumulator=Math.max(0,simAccumulator-steps*quantum);
+  return {steps,dt:quantum};
+}
 // Ajuste de resolução somente quando a queda de quadros é sustentada.
 let renderSlow=0,renderFast=0,renderQualityAt=0;
 function updateRenderBudget(dt,now){
@@ -3576,18 +3584,18 @@ function frame(now) {
   updateRenderBudget(elapsed,now);
   S.t += dtR;
   if (S.mode === 'menu') {
-    updateTitle(dtR); drawTitleScreen();
+    simAccumulator=0;updateTitle(dtR); drawTitleScreen();
   } else {
     if (!S.paused) {
-      const steps = S.speed;
+      const budget=simulationBudget(dtR,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
       for (let k = 0; k < steps; k++) {
-        if (queen && queen.state === 'landing') { updateLanding(dtR); colony.time += dtR; }
+        if (queen && queen.state === 'landing') { updateLanding(dtSim); colony.time += dtSim; }
         else if (queen && queen.state === 'shed') {
-          queen.t -= dtR;
+          queen.t -= dtSim;
           if (queen.t <= 0) { queen.wings = false; queen.state = 'start'; for (let j = 0; j < 2; j++) addFx('feather', queen.x + rr(-6, 6), queen.y - 8); toast('Ela cortou as próprias asas e começa a cavar o ninho.', '', 5); }
-        } else simStep(dtR);
+        } else simStep(dtSim);
       }
-    }
+    }else simAccumulator=0;
     if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);
     if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }

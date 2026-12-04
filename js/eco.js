@@ -818,23 +818,26 @@ const ECO = (() => {
     return best||{x,y:(world.naturalTop[clamp(Math.floor(x/CS),1,GW-2)]||SURF)*CS-4,ang:0,L,score:0};
   }
   function restTop(b){return (branchPose(b).y+4)/CS;}
-  function releaseBranchBlocks(b){for(const i of b.cells||[]){world.block[i]=0;refreshWalkAround(i);}b.cells=[];world.fieldsDirty=true;}
+  function releaseBranchBlocks(b){const old=b.cells||[];for(const i of old)world.block[i]=0;for(const i of old)refreshWalkAround(i,false);b.cells=[];if(old.length)world.fieldsDirty=true;}
   function syncBranchBlocks(b,p){
-    releaseBranchBlocks(b);const cells=new Set(),cs=Math.cos(p.ang),sn=Math.sin(p.ang),left=p.x-p.L*cs,right=p.x+p.L*cs;
+    const previous=new Set(b.cells||[]),cells=new Set(),cs=Math.cos(p.ang),sn=Math.sin(p.ang),left=p.x-p.L*cs,right=p.x+p.L*cs;
     for(let x=clamp(Math.floor(left/CS),1,GW-2);x<=clamp(Math.floor(right/CS),1,GW-2);x++){
       const dx=clamp((x+.5)*CS-p.x,-p.L*cs,p.L*cs),y=p.y+dx*sn/cs,top=world.top[x];
       const row=Math.floor((y+2)/CS);
       if(row<1||row>=GH-1)continue;
       // Só ocupa o espaço físico do galho. Não preenche o poço inteiro.
-      const i=idx(x,row);if(world.cell[i]===AIR&&!world.block[i])cells.add(i);
-      if(isHoleCol(x)&&Math.abs(row-(top-1))<=1){const j=idx(x,top-1);if(world.cell[j]===AIR&&!world.block[j])cells.add(j);}
+      const i=idx(x,row);if(world.cell[i]===AIR&&(!world.block[i]||previous.has(i)))cells.add(i);
+      if(isHoleCol(x)&&Math.abs(row-(top-1))<=1){const j=idx(x,top-1);if(world.cell[j]===AIR&&(!world.block[j]||previous.has(j)))cells.add(j);}
     }
-    b.cells=[...cells];for(const i of b.cells){world.block[i]=1;refreshWalkAround(i);}
-    b.blocks=b.cells.some(i=>isHoleCol(cx(i))&&cy(i)>=world.top[cx(i)]-2);b.field=null;b.fv=-1;world.fieldsDirty=true;
+    const changed=[];for(const i of previous)if(!cells.has(i)){world.block[i]=0;changed.push(i);}for(const i of cells)if(!previous.has(i)){world.block[i]=1;changed.push(i);}
+    b.cells=[...cells];for(const i of changed)refreshWalkAround(i,false);
+    b.blocks=b.cells.some(i=>isHoleCol(cx(i))&&cy(i)>=world.top[cx(i)]-2);
+    if(changed.length){b.fv=-1;world.fieldsDirty=true;}
+    const target=b.fieldPose;if(!target||Math.abs(target.x-p.x)+Math.abs(target.y-p.y)+Math.abs(target.L-p.L)+Math.abs(target.ang-p.ang)*p.L>=CS*.5){b.fieldPose=p;b.fv=-1;}
   }
   function branchTerrainKey(b){let key=Math.round(b.hp*10)+'|';for(let c=Math.max(1,b.x0-1);c<Math.min(GW-1,b.x0+b.len+1);c++)key+=world.top[c]+','+world.cell[idx(c,world.top[c])]+',';return key;}
   function landBranch(b){
-    b.state='rest';b.fy=0;const p=branchPose(b);b.pose=p;b.ang=p.ang;b.ry=p.y+4;b.terrainKey=branchTerrainKey(b);syncBranchBlocks(b,p);b.n0=b.cells.length;
+    b.state='rest';b.fy=0;const p=b.pose&&b.terrainKey===branchTerrainKey(b)?b.pose:branchPose(b);b.pose=p;b.ang=p.ang;b.ry=p.y+4;b.terrainKey=branchTerrainKey(b);syncBranchBlocks(b,p);b.n0=b.cells.length;
     addFx('dust',p.x,p.y);
     if(b.blocks){toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.','alert',0,b);log('um galho caiu e bloqueou uma entrada');}
     else{log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5,b);}
@@ -842,7 +845,7 @@ const ECO = (() => {
   function updateBranch(b,dt){
     b.t+=dt;
     if(b.state==='fall'){
-      const p=branchPose(b);b.pose=p;b.ry=p.y+4;b.fy+=240*dt;b.ang+=(p.ang-b.ang)*Math.min(1,dt*3);
+      const key=branchTerrainKey(b),p=b.pose&&b.terrainKey===key?b.pose:branchPose(b);b.pose=p;b.terrainKey=key;b.ry=p.y+4;b.fy+=240*dt;b.ang+=(p.ang-b.ang)*Math.min(1,dt*3);
       if(b.fy>=0)landBranch(b);return;
     }
     b.life-=dt;const key=branchTerrainKey(b);
@@ -1714,6 +1717,7 @@ const ECO = (() => {
   // =====================================================================
   //  PASSO PRINCIPAL
   // =====================================================================
+  let winterCleanupOwner=null,winterCleanupAt=0;
   function step(dt) {
     // Rainwater uses the existing terrain/water simulation, not decorative random puddles.
     if(puddles.length)puddles.length=0;
@@ -1758,7 +1762,8 @@ const ECO = (() => {
     if (colony.droughtOn && !droughtActive()) { colony.droughtOn = 0; if(fungusTotal()>0&&queen&&!queen.dead)colony.stats.droughtSurvived++; log('a seca terminou'); toast('A seca terminou. As chuvas devem voltar aos poucos.', 'good'); }
     if (colony.rainbowT > 0) colony.rainbowT -= dt;
     // Inverno: criaturas de superfície se recolhem; não deixar referências ou presas órfãs.
-    if(C.winter>=.6){
+    if(C.winter>=.6&&(winterCleanupOwner!==colony||colony.time>=winterCleanupAt||hoppers.length||spiders.length||swarms.length||butterflies.length||butterflyBrood.length||ladybugs.length||pits.length)){
+      winterCleanupOwner=colony;winterCleanupAt=colony.time+.75;
       for(const a of ants)if(a.hopperGrip){a.hopperGrip=null;placeOnSurface(a);a.state=a.carry?'home':'out';}
       for(const h of hoppers)fleeHopper(h);hoppers=[];
       for(const sp of spiders)releaseSpiderWeb(sp);spiders=[];
@@ -1783,7 +1788,7 @@ const ECO = (() => {
     butterflyBrood=butterflyBrood.filter(e=>!e.gone);
     for(const b of butterflies)updateButterfly(b,dt);
     butterflies=butterflies.filter(b=>!b.gone);
-    updateAphids(dt);
+    if(C.winter<.6)updateAphids(dt);
     for(const l of ladybugs)updateLadybug(l,dt);
     ladybugs=ladybugs.filter(l=>!l.gone);
     if(ladybugs.filter(l=>l.state!=='leave').length>=3)colony.stats.ladyPeak=Math.max(3,colony.stats.ladyPeak||0);
@@ -2028,7 +2033,7 @@ const ECO = (() => {
       else{g.fillStyle=d.col;leafShape(g,d.len,d.w*.5,0);g.fill();}g.restore();
     }
     for (const p of pits) if (p.col * CS > V.x0 - 30 && p.col * CS < V.x1 + 30) drawFocusedObject(g,p,layer=>drawPit(layer,p, t));
-    for (const b of branches) drawFocusedObject(g,b,layer=>drawBranch(layer,b, t));
+    for(const b of branches){const p=b.pose||branchPose(b),y=p.y+(b.fy||0);if(p.x+p.L+12<V.x0||p.x-p.L-12>V.x1||y+p.L+14<V.y0||y-p.L-14>V.y1)continue;drawFocusedObject(g,b,layer=>drawBranch(layer,b,t));}
     for (const s of spiders) drawFocusedObject(g,s,layer=>drawSpider(layer,s, t));
     for (const h of hoppers) if (h.x > V.x0 - 15*hopperDrawScale(h.kind) && h.x < V.x1 + 15*hopperDrawScale(h.kind)) {h.live=true;drawFocusedObject(g,h,layer=>drawHopper(layer,h, t));}
     for(const p of plants)if(p.aphids&&p.x*CS>V.x0-100&&p.x*CS<V.x1+100)drawAphids(g,p,t);

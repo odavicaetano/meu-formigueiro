@@ -549,7 +549,8 @@ function travelField(i){
     travelFields.delete(i);travelFields.set(i,entry);return entry.field;
   }
   const field=new Uint16Array(NCELL);bfsSources(field,[i]);
-  if(travelFields.size>=96)travelFields.delete(travelFields.keys().next().value);
+  const limit=ants.length>=700?192:ants.length>=350?144:96;
+  if(travelFields.size>=limit)travelFields.delete(travelFields.keys().next().value);
   travelFields.set(i,{field,ver});
   return field;
 }
@@ -623,7 +624,7 @@ function patrolTargets(a){
   if(!sameWalkRegion(a.ci,a.ci))return [];
   if(!patrolCache||patrolCache.version!==world.fieldsVer){
     const sectors=new Map();
-    for(let i=0;i<NCELL;i++){
+    for(const i of world.stats.dugCells){
       if(world.cell[i]!==DUG||!world.walk[i]||world.water[i]>=.25)continue;
       const region=walkRegion[i];if(!region)continue;
       const sector=patrolSector(i),key=region+':'+sector;
@@ -834,7 +835,7 @@ function manualSleepEligible(a){
 function manualRestCell(a,i){if(a.caste==='queen')return i===a.ci&&world.cell[i]===DUG&&world.room[i]===ROOM_ROYAL&&world.water[i]<.18;if(['ica','bitu'].includes(a.caste))return restCell(i)||world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.18&&[ROOM_NURSERY,ROOM_ROYAL].includes(world.room[i]);return restCell(i);}
 function requestAntSleep(a){if(!manualSleepEligible(a))return false;
   const taken=new Set([...ants,...reproductives].filter(o=>o!==a&&o.restVisit).map(o=>o.restVisit.cell));let best=-1,score=Infinity;
-  if(a.caste==='queen')best=a.ci;else for(let i=0;i<NCELL;i++){if(!manualRestCell(a,i)||taken.has(i)||!sameWalkRegion(a.ci,i))continue;const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci)),cost=d+(restCenter(i)?0:18)+(nestTraffic[i]||0)*5;if(cost<score){best=i;score=cost;}}
+  if(a.caste==='queen')best=a.ci;else for(const i of world.stats.dugCells){if(!manualRestCell(a,i)||taken.has(i)||!sameWalkRegion(a.ci,i))continue;const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci)),cost=d+(restCenter(i)?0:18)+(nestTraffic[i]||0)*5;if(cost<score){best=i;score=cost;}}
   if(best<0)return false;const f=travelField(best);if(!f||f[a.ci]===UNREACH)return false;
   if(!['queen','ica','bitu'].includes(a.caste)){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.guardReserve=false;a.reserveHidden=false;a.exitCol=null;a.state='start';}
   a.wp=false;a.pause=0;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/a.spd*3+20)};return true;
@@ -2099,7 +2100,7 @@ function updateSoldierReserve(){
     return score(a)-score(b)||a.id-b.id;
   });
   const active=new Set(ranked.slice(0,limit));
-  const cells=[];for(let i=GW*(SURF+4);i<NCELL-GW;i++){if(world.cell[i]!==DUG||world.room[i]||world.water[i]>.2||world.fields.out[i]===UNREACH||world.fungus[i]>.04||world.junk[i]||world.plan[i])continue;if(world.cell[i+GW]===DUG&&world.cell[i-GW]===DUG)continue;cells.push(i);}
+  const cells=[];for(const i of world.stats.dugCells){if(i<GW*(SURF+4)||i>=NCELL-GW||world.cell[i]!==DUG||world.room[i]||world.water[i]>.2||world.fields.out[i]===UNREACH||world.fungus[i]>.04||world.junk[i]||world.plan[i])continue;if(world.cell[i+GW]===DUG&&world.cell[i-GW]===DUG)continue;cells.push(i);}
   if(cells.length<soldiers.length)for(const i of [...world.stats.royalCells,...world.stats.gardenCells,...world.stats.nurseryCells])if(world.walk[i]&&world.water[i]<.2&&world.fields.out[i]!==UNREACH)cells.push(i);
   // Cada soldado de reserva tem um posto fixo e só seu; o posto só muda se deixar de existir.
   const valid=new Set(cells),used=new Set();
@@ -2864,13 +2865,13 @@ function onQueenDeath() { queen = null; }
 function recoverColony(dt){
   if(colony.founding&&queen&&ants.includes(queen)&&!queen.dead)return;
   colony.recoveryT=Math.max(0,(colony.recoveryT||0)-dt);
-  const home=world.stats.royalCells.find(i=>world.walk[i]&&world.water[i]<.25)??world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25)??surfCell(world.entrances[0]??(GW>>1));
   if(!queen||!ants.includes(queen)){
+    const home=world.stats.royalCells.find(i=>world.walk[i]&&world.water[i]<.25)??world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25)??surfCell(world.entrances[0]??(GW>>1));
     queen=spawnAntAtCell('queen',home);colony.founding=false;colony.foundStep=2;colony.recoveryT=0;
     toast('Modo contínuo: uma nova rainha chegou. Cuide das próximas crias.','good',5);
   }
   queen.hp=Math.min(40,Math.max(1,queen.hp)+(invaders.length?0:dt*.1));
-  const workers=ants.filter(a=>!a.dead&&a.caste!=='queen').length;
+  let workers=0;for(const a of ants)if(!a.dead&&a.caste!=='queen'&&++workers>=4)break;
   if(workers>=4){colony.recoveryBrood=false;return;}
   if(workers>0||colony.recoveryBrood||colony.recoveryT>0)return;
   // A single limited, explicit game-mode aid after total worker loss, not an integrity repair.
