@@ -211,7 +211,7 @@ const COLONY_CARE=(()=>{
       return startCare('water',a,targets);
     }
     if(a.kind==='dry'||a.kind==='hydrate'){
-      const live=humidityAction();if(!live||live.kind!==a.kind)return false;
+      const live=a.kind==='hydrate'?hydrationAction():humidityAction();if(!live||live.kind!==a.kind)return false;
       if(a.kind==='hydrate'){const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2,layout=makeHydrationLayout(colony.moist);return startCare('hydrate',{...live,internal:true,layout},Array.from({length:layout.spots.length},()=>({i,x,y})));}
       const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;
       const targets=Array.from({length:5},(_,k)=>{const h=k*TAU/5-Math.PI/2;return {i,x:x+Math.cos(h)*9,y:y+Math.sin(h)*9};});
@@ -278,6 +278,19 @@ const COLONY_CARE=(()=>{
   }
   function cleanMarker(i){const p=cleanTargets(i)[0];return p?{x:p.x,y:p.y}:null;}
   let moistureOwner=null,moistureNoticeAt=0,moistureNoticeKind=null;
+  // A ajuda manual continua disponível antes de a seca ficar crítica.
+  // O aviso automático conserva o limiar original de 35%.
+  function hydrationAction(){
+    if(!world.stats||!Number.isFinite(colony.moist)||colony.moist>=48)return null;
+    const dry=i=>cell(i)&&world.water[i]<.03;
+    let i;
+    for(const list of [world.stats.gardenCells,world.stats.nurseryCells,world.stats.royalCells]){
+      i=list?.find(dry);if(i!==undefined)break;
+    }
+    if(i===undefined&&queen&&!queen.dead&&dry(queen.ci))i=queen.ci;
+    if(i===undefined)i=world.stats.dugCells?.find(dry);
+    return i===undefined?null:{kind:'hydrate',label:'Ajudar a levar água',i};
+  }
   function humidityAction(){
     if(!world.stats)return null;
     let pool=-1,amount=0;
@@ -285,9 +298,9 @@ const COLONY_CARE=(()=>{
     if(pool>=0)return {kind:'water',label:'Ajudar a retirar água',i:pool};
     const candidates=[...(world.stats.gardenCells||[]),...(world.stats.nurseryCells||[]),...(world.stats.royalCells||[])];
     const i=candidates.find(j=>cell(j)&&world.water[j]<.03)??(typeof queen!=='undefined'&&queen&&cell(queen.ci)?queen.ci:undefined);
+    if(colony.moist<=35)return hydrationAction();
     if(i===undefined)return null;
     if(colony.moist>=82)return {kind:'dry',label:'Ajudar a reduzir umidade',i};
-    if(colony.moist<=35)return {kind:'hydrate',label:'Hidratar o solo',i};
     return null;
   }
   function moistureNotice(force=false){
@@ -789,7 +802,7 @@ const COLONY_CARE=(()=>{
     if(!t.loaded)return;
     const p=t.spots.find(p=>!p.done&&Math.hypot(t.x-p.x,t.y-p.y)<Math.max(.13,p.r*.86));if(!p)return;
     const item=q.targets[q.removed];if(!cell(item.i)){stopClean(false);return;}
-    const before=colony.moist;colony.moist=Math.min(48,before+t.reward);
+    const before=colony.moist;colony.moist=Math.max(before,Math.min(48,before+t.reward));
     if(colony.moist>before){if(!q.applied){recordEcoAchievement('manualCare');recordEcoAchievement('manualHydration');unlockFact('cuidado_hidratacao',false);}recordEcoAchievement('manualHydrationDrops');q.applied=true;}
     p.done=true;p.wetAt=now;t.loaded=false;q.removed++;carePlus(q,p.x,p.y,5);audioInit();sfx('careWater');saveSoon();
     t.feedback=q.removed===q.targets.length?'Solo hidratado!':'Volte à reserva de água.';if(q.removed===q.targets.length)q.finishAt=now+850;updateCleanProgress();
@@ -1004,5 +1017,5 @@ const COLONY_CARE=(()=>{
     if(tip){colony.manualTips.push(tip[0]);colony.manualTipAt=colony.time+DAY*.75;toast(tip[1],'',7,null,tip[2]);saveSoon();}
     else colony.manualTipAt=colony.time+DAY*.25;
   }
-  return {action,open,record,tips,royalOpportunity,royalOpportunityStep,waterAt,humidityAction,moistureNotice,waterEventAction,leafPile,colorBit,complete,canCutGarden,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,drawWashWater,cleanPointer,cleanMarker,lensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind!=='stockCut'?cleaning.action.ref:null,stockLensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind==='stockCut'?cleaning.action.ref:null,isEmerging:a=>cleaning?.newborn===a,isCleaning:()=>!!cleaning};
+  return {action,open,record,tips,royalOpportunity,royalOpportunityStep,waterAt,humidityAction,hydrationAction,moistureNotice,waterEventAction,leafPile,colorBit,complete,canCutGarden,wetPool,drainPool,startClean,stopClean,cleanCamera,drawClean,drawWashWater,cleanPointer,cleanMarker,lensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind!=='stockCut'?cleaning.action.ref:null,stockLensSource:()=>cleaning?.lens&&!cleaning.applied&&cleaning.action.kind==='stockCut'?cleaning.action.ref:null,isEmerging:a=>cleaning?.newborn===a,isCleaning:()=>!!cleaning};
 })();
