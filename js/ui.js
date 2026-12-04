@@ -635,6 +635,7 @@ const eventSeen=new WeakMap();
 let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
+  if(typeof COLONY_FIELDWORK!=='undefined')list.push(...COLONY_FIELDWORK.markers());if(typeof COLONY_JOURNEY!=='undefined')list.push(...COLONY_JOURNEY.markers());
   if(colony.raid){const m=eventMarkerFor(colony.raid,[]);if(m)list.push({...m,label:'Formigas-de-correição'});}
   for(const b of birds)if(!b.gone&&b.state!=='leave'&&(b.kind!=='sabia'||b.fruit||b.state==='seedRise'))list.push({item:b,x:b.x,y:b.y-10*birdDrawScale(b),label:b.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',priority:b.kind==='sabia'?1:3});
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
@@ -939,6 +940,8 @@ function drawHandPulse(){
 // Usa a identidade do objeto, nunca o texto do aviso ou outro animal parecido.
 function eventMarkerFor(item,list=eventMarkersNow){
   if(!item||item.gone||item.dead||item.done||item.leaving)return null;
+  if(item.fieldEvent)return typeof COLONY_FIELDWORK!=='undefined'?COLONY_FIELDWORK.marker(item):null;
+  if(item.journeyEvent)return typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.marker(item):null;
   if(item===colony.raid||item.raidEvent){
     const v=invaders.find(a=>!a.dead&&!a.gone&&a.state==='in')||invaders.find(a=>!a.dead&&!a.gone);
     if(v)return {item,x:v.x,y:v.y-2,icon:'invader',priority:4};
@@ -1016,7 +1019,7 @@ function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
   const live=eventMarkerFor(m.item);if(!live)return false;m=live;
   if(m.item.royalCare){closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=Math.max(cam.z,2.5);S.follow=queen;showInspect(queen);return true;}
-  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.waterEvent?Math.max(cam.z,2.5):m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.waterEvent||m.item?.fieldEvent||m.item?.journeyEvent?Math.max(cam.z,2.5):m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
   // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
@@ -1515,6 +1518,7 @@ function endPointer(e) {
   if (p.paint) { finishTerrainStroke();S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY),ci=cellAt(w.x,w.y);
+    if(S.tool==='hand'&&!antHitAt(w,true)&&((typeof COLONY_JOURNEY!=='undefined'&&COLONY_JOURNEY.tap(w))||(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.tap(w)))){resetHandTaps();return;}
     if(S.tool==='hand'&&colony.infectionOn){const area=gardenAlertCache.owner===colony&&gardenAlertCache.areas.find(a=>Math.hypot(w.x-a.x,w.y-a.y)<=Math.max(a.r,12/scale())+8/scale());const i=world.infect[ci]>0?ci:area?.cells.find(j=>world.infect[j]>0);if(i!=null){const care=COLONY_CARE.action({kind:'fungus',i});if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}
     if(['hand','inspect'].includes(S.tool)){const material=gardenMaterialAt(w);if(material&&!antHitAt(w,true)){resetHandTaps();openNestInspect(material);return;}}
     if(['hand','inspect','water'].includes(S.tool)&&world.cell[ci]===DUG){const wi=COLONY_CARE.waterAt(w,clamp(9/scale(),2,6));if(wi>=0){resetHandTaps();const a=COLONY_CARE.action({kind:'water',i:wi});if(a){if(S.tool==='inspect')openNestInspect({kind:'water',i:wi});else COLONY_CARE.open(a);return;}}}
@@ -2872,6 +2876,7 @@ function pumpToasts() {
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
     if(q.target?.waterEvent&&!COLONY_CARE.waterEventAction(q.target))continue;
+    if((q.target?.fieldEvent||q.target?.journeyEvent)&&!eventMarkerFor(q.target))continue;
     if(q.owner&&q.owner!==colony)continue;
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
@@ -2889,18 +2894,18 @@ function pumpToasts() {
         const ic=row.querySelector('.event-toast-icon');if(gk&&ic)ic.innerHTML=eventGlyph(gk);
         row.insertAdjacentHTML('beforeend','<button type="button" class="toast-action">'+act.label+'</button><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>');
         const close=()=>{clearTimeout(expireTimer);m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
-        if(q.target.waterEvent){m._viewWater=()=>{
+        if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater=()=>{
           if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
-          const live=COLONY_CARE.waterEventAction(q.target);if(!live){close();return;}
-          if(waterViewed){if(COLONY_CARE.open(live))close();return;}
+          const live=q.target.waterEvent?COLONY_CARE.waterEventAction(q.target):eventMarkerFor(q.target);if(!live){close();return;}
+          if(waterViewed){const ok=q.target.waterEvent?COLONY_CARE.open(live):q.target.fieldEvent?COLONY_FIELDWORK.activate(q.target):COLONY_JOURNEY.open(q.target);if(ok)close();return;}
           const marker=eventMarkerFor(q.target);if(!marker||!navigateToEvent(marker))return;
-          waterViewed=true;row.querySelector('.toast-action').textContent='Ajudar';row.querySelector('.toast-action').setAttribute('aria-label',live.label);
+          waterViewed=true;row.querySelector('.toast-action').textContent=q.target.journeyEvent?'Explorar':'Ajudar';row.querySelector('.toast-action').setAttribute('aria-label',q.target.journeyEvent?'Explorar galeria':live.label||'Ajudar');
           clearTimeout(expireTimer);expireTimer=setTimeout(close,18000);
         };}
         row.querySelector('.toast-x').onclick=e=>{e.stopPropagation();close();};
         row.querySelector('.toast-action').onclick=e=>{
           e.stopPropagation();audioInit();
-          if(q.target.waterEvent){m._viewWater();return;}
+          if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater();return;}
           const mk=eventMarkerFor(q.target);
           if(mk){if(q.target.cleanEvent)COLONY_CARE.startClean(q.target.eventCell);else if(q.target.fungusCare)COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}));else navigateToEvent(mk);}
           close();
@@ -2938,7 +2943,7 @@ function pumpToasts() {
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
         const target=eventMarkerFor(q.target);
         if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
-        if(q.target.waterEvent){m._viewWater?.();}else if(q.target.cleanEvent){if(COLONY_CARE.startClean(q.target.eventCell)){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else if(q.target.fungusCare){if(COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}))){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else navigateToEvent(target);
+        if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater?.();}else if(q.target.cleanEvent){if(COLONY_CARE.startClean(q.target.eventCell)){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else if(q.target.fungusCare){if(COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}))){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else navigateToEvent(target);
       };
       m.classList.add('locatable');m._eventTarget=q.target;
       m.setAttribute('role','button');m.tabIndex=0;
