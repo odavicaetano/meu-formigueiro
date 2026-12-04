@@ -179,11 +179,11 @@ const COLONY_JOURNEY=(()=>{
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesFor(model.n);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
-    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><div class="journey-nav"><button id="mClose" type="button" class="cozy-close" aria-label="Voltar ao Meu Formigueiro">'+cozyCloseSVG+'</button><div class="journey-more-wrap"><button id="journeyMore" type="button" aria-label="Mais opções" aria-expanded="false" aria-controls="journeyMoreMenu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button><div id="journeyMoreMenu" class="journey-more-menu" hidden><button id="journeyAchievements" type="button">'+svg('achievement')+'<span>Conquistas</span></button><button id="journeyHome" type="button">'+svg('home')+'<span>Menu inicial</span></button></div></div></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div></div>',()=>{
+    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><div class="journey-nav"><button id="mClose" type="button" class="cozy-close" aria-label="Voltar ao Meu Formigueiro">'+cozyCloseSVG+'</button><div class="journey-more-wrap"><button id="journeyMore" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="journeyMoreMenu">'+svg('menu')+'</button><div id="journeyMoreMenu" class="journey-more-menu" hidden><button id="journeyAchievements" type="button">'+svg('achievement')+'<span>Conquistas</span></button><button id="journeyHome" type="button">'+svg('home')+'<span>Menu inicial</span></button></div></div></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div></div>',()=>{
       cv=$('journeyView');g=cv.getContext('2d');
       // O instalador genérico reposiciona o botão de fechar; devolve-o ao cabeçalho da jornada.
       const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),nav=head.querySelector('.journey-nav'),generic=close.parentElement;nav.prepend(close);if(generic!==nav&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
-      close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg><span>Meu Formigueiro</span>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
+      close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
       const more=$('journeyMore'),menu=$('journeyMoreMenu'),ach=$('journeyAchievements'),home=$('journeyHome');
       const toggle=show=>{menu.hidden=!show;more.setAttribute('aria-expanded',String(show));};
       more.onclick=()=>{audioInit();sfx('uiDrop');toggle(menu.hidden);};
@@ -199,8 +199,8 @@ const COLONY_JOURNEY=(()=>{
   // Pontos temporários na terra comum, independentes das câmaras e da malha de navegação.
   const neighbors=i=>[i-1,i+1,i-GW,i+GW];
   function plainTunnel(i){return world.cell[i]===DUG&&world.walk[i]&&!world.room[i]&&world.water[i]<.2&&!world.plan[i]&&world.fields.out[i]!==UNREACH;}
-  function validEntrance(i){
-    if(!Number.isInteger(i)||i<=GW*(SURF+3)||i>=NCELL-GW*2||cx(i)<3||cx(i)>GW-4||cy(i)<=world.top[cx(i)]+3||world.room[i]||world.plan[i]||world.treasure.has(i)||world.water[i]>.15)return false;
+  function validEntrance(i,existing=false){
+    if(!Number.isInteger(i)||i<=GW*(SURF+3)||i>=NCELL-GW*2||cx(i)<3||cx(i)>GW-4||cy(i)<=world.top[cx(i)]+3||world.room[i]||(!existing&&world.plan[i])||world.treasure.has(i)||world.water[i]>.15)return false;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(world.room[i+dy*GW+dx])return false;
     const n=neighbors(i);if(world.cell[i]===SOIL)return n.some(plainTunnel);
     // Só um trecho estreito de túnel, nunca o interior de uma câmara ampla.
@@ -233,7 +233,7 @@ const COLONY_JOURNEY=(()=>{
     return choices[Math.floor(Math.random()*choices.length)];
   }
   function marker(item){
-    if(item?.journeyEvent!==true||!entrances().includes(item.ref)||item.ref[1]<=colony.time||!validEntrance(item.ref[0]))return null;
+    if(item?.journeyEvent!==true||!entrances().includes(item.ref)||item.ref[1]<=colony.time||!validEntrance(item.ref[0],true))return null;
     const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:colony.journeyBoard?.[6]>colony.time?'Exploradora descansando':'Ponto de exploração',priority:2};
   }
   function markers(){
@@ -243,7 +243,7 @@ const COLONY_JOURNEY=(()=>{
   function tick(){
     if(S.mode!=='play'||!S.loaded||S.restoreBusy||S.paused||colony.founding||COLONY_CARE.isCleaning()||!$('modal').hidden||world.fieldsDirty)return;
     if(!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return;
-    const old=entrances(),now=colony.time,rows=old.filter(r=>Array.isArray(r)&&Number.isFinite(r[1])&&r[1]>now&&validEntrance(r[0])).slice(0,2);
+    const old=entrances(),now=colony.time,rows=old.filter(r=>Array.isArray(r)&&Number.isFinite(r[1])&&r[1]>now&&validEntrance(r[0],true)).slice(0,2);
     if(rows.length!==old.length){
       const lost=old.find(r=>Array.isArray(r)&&!rows.includes(r));
       if(lost)colony.journeyLastSite=lost[0];
@@ -255,17 +255,36 @@ const COLONY_JOURNEY=(()=>{
     if(i==null){colony.journeyNext=now+DAY*.2;return;}
     const row=[i,now+DAY*rr(1.2,2.1)];entrances().push(row);colony.journeyCandidate=null;colony.journeyNext=now+DAY*rr(.45,.8);
     const item={journeyEvent:true,ref:row};offerCache.set(row,item);
-    toast('<b>Um novo ponto de exploração</b>Uma abertura surgiu na terra. Procure a marca verde no mapa.','',13,item,'journey');saveSoon();
+    toast('<b>Um novo ponto de exploração</b>Um vestígio surgiu na terra. Procure o pontinho verde no mapa.','',13,item,'journey');saveSoon();
   }
   function tap(w){const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(10/scale(),CS*.6,CS*1.4));return !!m&&open(m.item);}
   function draw(V){
     for(const m of markers()){
       if(m.x<V.x0||m.x>V.x1||m.y<V.y0||m.y>V.y1)continue;
-      const r=Math.max(CS*.65,9/scale()),x=m.x,y=m.y;ctx.save();
-      ctx.fillStyle='#4b3829';ctx.beginPath();ctx.ellipse(x,y,r*.89,r*.7,-.15,0,TAU);ctx.fill();
-      ctx.fillStyle='#29271b';ctx.beginPath();ctx.ellipse(x,y+r*.07,r*.56,r*.48,-.15,0,TAU);ctx.fill();
-      ctx.lineWidth=1.6/scale();ctx.strokeStyle='#89a970';ctx.setLineDash([3/scale(),2/scale()]);ctx.beginPath();ctx.ellipse(x,y,r*1.04,r*.88,0,0,TAU);ctx.stroke();ctx.setLineDash([]);
-      ctx.fillStyle='#bad392';ctx.beginPath();ctx.arc(x+r*.7,y-r*.66,Math.max(1.1,2.4/scale()),0,TAU);ctx.fill();ctx.restore();
+      const i=m.item.ref[0],excavated=world.cell[i]===DUG,x=m.x,y=m.y,sc=scale(),r=CS*.62;
+      const flip=hash1(i*17+5)>.5?-1:1;
+      ctx.save();ctx.translate(x,y);ctx.scale(flip*r,r);
+      if(!excavated){
+        // Mancha natural e assimétrica, integrada à textura do solo.
+        ctx.fillStyle='rgba(62,40,24,.31)';ctx.beginPath();
+        ctx.moveTo(-.89,.12);ctx.bezierCurveTo(-1.08,-.21,-.61,-.73,-.31,-.59);
+        ctx.bezierCurveTo(.03,-.91,.57,-.61,.69,-.29);ctx.bezierCurveTo(1.06,.02,.62,.32,.38,.45);
+        ctx.bezierCurveTo(.05,.65,-.31,.44,-.58,.47);ctx.quadraticCurveTo(-.83,.41,-.89,.12);ctx.fill();
+        ctx.strokeStyle='rgba(52,34,22,.38)';ctx.lineWidth=.095;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(-.53,-.13);ctx.quadraticCurveTo(-.2,-.28,.02,-.14);ctx.lineTo(.35,-.32);ctx.moveTo(.02,-.14);ctx.lineTo(.23,.14);ctx.stroke();
+        for(let k=0;k<7;k++){const a=hash1(i*31+k*17)*TAU,d=.28+hash1(i*13+k*5)*.4;ctx.fillStyle=k%2?'rgba(211,169,114,.18)':'rgba(47,29,17,.24)';ctx.beginPath();ctx.ellipse(Math.cos(a)*d,Math.sin(a)*d,.06+hash1(i+k)*.08,.045,a,0,TAU);ctx.fill();}
+      }else{
+        // Boca escavada, recorte pequeno com topo irregular e base apoiada.
+        const shape=()=>{ctx.beginPath();ctx.moveTo(-.85,.49);ctx.lineTo(-.83,.04);ctx.bezierCurveTo(-.82,-.34,-.55,-.65,-.22,-.68);ctx.bezierCurveTo(.06,-.83,.36,-.61,.52,-.53);ctx.quadraticCurveTo(.85,-.24,.78,.12);ctx.lineTo(.82,.49);ctx.quadraticCurveTo(.06,.6,-.85,.49);ctx.closePath();};
+        shape();ctx.fillStyle='#846046';ctx.fill();
+        ctx.save();ctx.translate(.025,.035);ctx.scale(.8,.81);shape();
+        const depth=ctx.createLinearGradient(0,-.7,0,.6);depth.addColorStop(0,'#36271c');depth.addColorStop(.65,'#211b14');depth.addColorStop(1,'#59402d');ctx.fillStyle=depth;ctx.fill();ctx.restore();
+        ctx.strokeStyle='rgba(215,171,120,.45)';ctx.lineWidth=.09;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.78,.48);ctx.quadraticCurveTo(-.22,.56,.77,.48);ctx.stroke();
+      }
+      ctx.restore();
+      // Apenas o ponto de atenção: sem anel tracejado, sem aumentar o buraco no zoom.
+      const dot=Math.max(1.15,2.7/sc),dx=x+r*.68,dy=y-r*.72;
+      ctx.save();ctx.fillStyle='#a7c77d';ctx.strokeStyle='#536841';ctx.lineWidth=.8/sc;ctx.beginPath();ctx.arc(dx,dy,dot,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
     }
   }
   GOALS.push({id:'journey_first',title:'Exploradora subterrânea',category:'Exploração',text:'Encontre todas as sementes de uma <b>expedição subterrânea</b>.',check:()=>roundNumber()>=1,prog:()=>Math.min(1,roundNumber())+'/1 jornada',bonus:false},
