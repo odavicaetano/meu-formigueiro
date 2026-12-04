@@ -309,6 +309,7 @@ function loadGame(str) {
   restoreAntNames(!Number.isSafeInteger(data.colony.nameSerial)||data.colony.nameSerial<0);
   loadReproductives(data.reproductives,mapI,off);
   for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare,timing,careAt,careStage] of data.brood){const b=newBrood(type,mapI(ci));b.timing=[1,2].includes(timing)?timing:0;b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.careAt=Number.isFinite(careAt)?careAt:0;b.careStage=['egg','larva','pupa'].includes(careStage)?careStage:null;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3.3,3.3);if(Number.isFinite(oy))b.oy=clamp(oy,-2.7,2.1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
+  if(!colony.broodOrganicV1){for(const b of brood)placeBrood(b,b.ci);colony.broodOrganicV1=1;}
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
