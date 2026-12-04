@@ -1750,7 +1750,7 @@ function surfaceTool(w) {
     const cl = addFx('raincloud', x * CS, gy - 110); cl.gy = gy;
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { setWater(c,world.water[c]+0.5); world.wet = true; } }
     if (colony.moist > 92 && !wasWet) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
-    COLONY_CARE.moistureNotice(true);
+    COLONY_CARE.moistureNotice();
   } else if (S.tool === 'plant') {
     if (plants.length >= plantCapacity()) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
     const near = plants.find(p => Math.abs(p.x - x) < 4);
@@ -2107,8 +2107,7 @@ function refreshHudStat(){
   if(!hudStatId)return;
   if(!positionHudStat()){closeHudStat(false);return;}
   const p=$('hudStatPanel'),data=hudStatInfo(hudStatId);if(!data)return;
-  const moisture=hudStatId==='moist'?COLONY_CARE.humidityAction():null,hydrate=hudStatId==='moist'?COLONY_CARE.hydrationAction():null;
-  const signature=JSON.stringify([data,moisture?.kind,hydrate?.i]);if(signature===hudStatSignature)return;hudStatSignature=signature;
+  const signature=JSON.stringify(data);if(signature===hudStatSignature)return;hudStatSignature=signature;
   const icon=data.icon==='season'?seasonSvg(ECO.seasonInfo().season.id):statSvg(data.icon);
   const tipIcon=data.status==='Babás ocupadas'?svg('tasks'):mi('ant');
   p.querySelector('.stat-pop-icon').innerHTML=icon;
@@ -2119,15 +2118,6 @@ function refreshHudStat(){
   p.querySelector('.stat-pop-tip').innerHTML=esc(data.tip);
   p.querySelector('.stat-pop-tip-icon').innerHTML=tipIcon;
   const note=p.querySelector('.stat-guide-note');note.textContent=data.extra;note.hidden=!data.extra;
-  if(hudStatId==='moist'){
-    let b=p.querySelector('.stat-water-help:not(.stat-hydrate-help)');
-    const a=moisture?.kind!=='hydrate'?moisture:null;
-    if(a){if(!b){b=document.createElement('button');b.type='button';b.className='stat-water-help';p.append(b);}b.innerHTML=statSvg('ant')+'<span>'+esc(a.label)+'</span>';b.onclick=()=>{const live=COLONY_CARE.humidityAction();if(live&&live.kind!=='hydrate')COLONY_CARE.open(live);};}else b?.remove();
-    let h=p.querySelector('.stat-hydrate-help');if(!h){h=document.createElement('button');h.type='button';h.className='stat-water-help stat-hydrate-help';h.innerHTML=statSvg('ant')+'<span>Ajudar a levar água</span>';p.append(h);}
-    h.disabled=!hydrate;h.style.opacity=hydrate?'1':'.55';h.title=hydrate?'Leve água até o solo seco.':colony.moist>=48?'A umidade já é suficiente.':'É necessária uma área escavada e seca.';
-    h.setAttribute('aria-label',hydrate?'Ajudar a levar água':'Ajudar a levar água. '+h.title);
-    h.onclick=()=>{const live=COLONY_CARE.hydrationAction();if(live)COLONY_CARE.open(live);};
-  }
 }
 function openHudStat(id){
   if(hudStatId===id){closeHudStat();return;}
