@@ -63,7 +63,7 @@ const COLONY_FIELDWORK=(()=>{
         // Recalcula conectividade imediatamente para liberar o próximo torrão.
         rebuildFields();
         if(!colony.fieldRescue.some(r=>valid(r[0]))){
-          recordEcoAchievement('manualRescueSessions');ECO.log('o jogador ajudou a reabrir uma passagem obstruída');
+          recordEcoAchievement('manualRescueSessions');audioInit();sfx('careReward');ECO.log('o jogador ajudou a reabrir uma passagem obstruída');
           toast('Passagem desobstruída! As formigas podem continuar a trabalhar.','good',5,null,'dig');
           endMode();
         }
@@ -71,7 +71,7 @@ const COLONY_FIELDWORK=(()=>{
     }
   }
   function endStroke(){
-    if(stroke.size&&mode==='trail'){recordEcoAchievement('manualTrailStrokes');saveSoon();}
+    if(stroke.size&&mode==='trail'){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');saveSoon();}
     if(stroke.size&&mode==='rescue')saveSoon();
     pointer=null;last=null;stroke.clear();
   }
