@@ -13,6 +13,8 @@ const COLONY_HISTORY=(()=>{
     flight:['A primeira revoada','Uma geração de reprodutivos partiu.','achievement'],
     care:['Um carinho para a rainha','O jogador ajudou nos cuidados reais.','antHead'],
     trail:['Um caminho para as operárias','O jogador desenhou uma trilha de feromônios.','objectives'],
+    journey:['A primeira expedição subterrânea','A exploradora voltou com três observações sobre o solo.','achievement'],
+    journey3:['Conhecendo o subsolo','A colônia concluiu três expedições.','achievement'],
     rescue:['Uma passagem reaberta','O jogador ajudou a remover terra de um túnel obstruído.','achievement'],
     phase1:['Primeiros passos','A primeira geração de operárias está presente.','antHead'],
     phase2:['Estabelecimento','A população alcançou 20 formigas.','antHead'],
@@ -69,7 +71,7 @@ const COLONY_HISTORY=(()=>{
     mark('garden',fungusTotal()>=1);
     mark('winter',ECO.seasonInfo().season.id==='inverno');
     mark('defense',colony.raidsWon>0);mark('flight',colony.revoadas>0);mark('care',colony.stats?.manualRoyalCare>0);
-    mark('trail',colony.stats?.manualTrailStrokes>0);mark('rescue',colony.stats?.manualRescueSessions>0);
+    mark('trail',colony.stats?.manualTrailStrokes>0);mark('rescue',colony.stats?.manualRescueSessions>0);mark('journey',colony.journeyCompleted>=1);mark('journey3',colony.journeyCompleted>=3);
     currentPhase=colony.historyPhase;
     for(let i=1;i<limits.length;i++)if((i===1?peak:peak+1)>=limits[i]){
       currentPhase=Math.max(currentPhase,i);mark('phase'+i,true);
