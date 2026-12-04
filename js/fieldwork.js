@@ -114,9 +114,10 @@ const COLONY_FIELDWORK=(()=>{
     return piles.some(p=>p.x===x&&p.n>=2)||carcasses.some(p=>p.x===x&&p.state==='rest'&&p.amount>=2)||plants.some(p=>p.x===x&&p.grow>=.5&&!p.departing&&p.leaves.filter(l=>l.hp>.05).length>=3);
   }
   function foundFood(a,item){
-    if(!item||colony.founding||colony.rain>.35||colony.alarm>0||!Number.isFinite(item.x)||!foodAt(item.x)||world.entrances.every(x=>!Number.isFinite(x)))return;
+    if(!item||colony.founding||colony.rain>.35||colony.alarm>0||!Number.isFinite(item.x))return;
     const now=colony.time,old=colony.fieldTrailOffer;
     if(now<(Number(colony.fieldTrailNext)||0)||Array.isArray(old)&&old[1]>now)return;
+    if(!foodAt(item.x)||world.entrances.every(x=>!Number.isFinite(x)))return;
     const x=Math.round(item.x),entry=Math.round(world.entrances.reduce((best,v)=>Math.abs(v-x)<Math.abs(best-x)?v:best));
     if(Math.abs(entry-x)<8||Math.abs(entry-x)>70)return;
     colony.fieldTrailOffer=[x,now+DAY*.65,entry];colony.fieldTrailNext=now+DAY*rr(.8,1.4);
