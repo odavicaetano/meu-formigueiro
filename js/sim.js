@@ -1684,7 +1684,7 @@ function chooseForage(a,only=null) {
     const continuity=(item===a.lastFood&&role==='collect'?1.1:1)*(remembered?(brain.foodOwn?1.65:1.35):1)*(remembered?1+jobExperience(a,'forage')*.004:1);
     const danger=brain.danger>=0&&brain.dangerUntil>colony.time&&cy(brain.danger)<=SURF+3&&Math.abs(cx(brain.danger)-item.x)<7;
     const caution=(danger?1-brain.caution*.65:1)/(1+Math.max(0,colony.coldOut||0)*dist/100*brain.caution);
-    const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty*caution/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1);
+    const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty*caution/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1)*(typeof COLONY_FIELDWORK!=='undefined'?COLONY_FIELDWORK.bias(item.x):1);
     candidates.push({item,kind,w});
   };
   for(const p of piles)if(p.n>0){
