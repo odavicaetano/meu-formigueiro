@@ -1234,7 +1234,7 @@ function naturalFeedingSound(a){
   if(S.mode!=='play'||S.paused||!a||!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
   const now=performance.now();if(now-naturalFeedSoundAt<1600)return;
   const p=toScreen(a.x,a.y);if(p.x<0||p.y<0||p.x>SW||p.y>SH)return;
-  naturalFeedSoundAt=now;sfx('careEat');
+  naturalFeedSoundAt=now;sfx(a.type==='larva'?'larvaEat':'careEat');
 }
 function royalWorkerAI(a,dt){
   const v=a.royalVisit;if(!v)return false;
@@ -2576,7 +2576,7 @@ function updateBrood(dt) {
     if (b.type === 'egg') { b.t += dt * speed; if (b.t > duration) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
       b.hunger = Math.min(2, b.hunger + dt / 46);
-      if (early && colony.reserve >= .6 && b.hunger > .5 && world.water[b.ci]<.35 && queen&&!queen.dead && sameWalkRegion(b.ci,queen.ci)) { b.hunger = 0; b.fed++; colony.reserve = Math.max(0,colony.reserve-.6); }
+      if (early && colony.reserve >= .6 && b.hunger > .5 && world.water[b.ci]<.35 && queen&&!queen.dead && sameWalkRegion(b.ci,queen.ci)) { b.hunger = 0; b.fed++; naturalFeedingSound(b);colony.reserve = Math.max(0,colony.reserve-.6); }
       if (b.hunger < 1.2) b.t += dt * speed;
       if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
       if (b.t > duration && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
