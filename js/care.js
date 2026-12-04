@@ -696,7 +696,7 @@ const COLONY_CARE=(()=>{
       if(!n.picked&&l<1e-9){n.picked=true;n.grab=n.food.find(p=>!p.done&&near(p,.16))||null;}
       n.cursor=v;
       // Testa a posição atual do alimento, não a extensão do segmento do dedo.
-      if(n.grab&&Math.hypot(v.x-n.target.x,v.y-n.target.y)<=n.target.r){n.grab.done=true;n.grab.doneAt=performance.now();n.grab.delivered={x:v.x,y:v.y};n.grab=null;q.removed++;n.chewAt=performance.now();carePlus(q,n.target.x,n.target.y,5);audioInit();sfx('careEat');}
+      if(n.grab&&Math.hypot(v.x-n.target.x,v.y-n.target.y)<=n.target.r){n.grab.done=true;n.grab.doneAt=performance.now();n.grab.delivered={x:v.x,y:v.y};n.grab=null;q.removed++;n.chewAt=performance.now();carePlus(q,n.target.x,n.target.y,5);audioInit();sfx('larvaEat');}
     }else for(const p of n.grime)if(!p.done&&near(p,.21+p.size*.035)){p.done=true;p.doneAt=performance.now();q.removed++;audioInit();sfx('careNurture');}
     updateCleanProgress();
   }
