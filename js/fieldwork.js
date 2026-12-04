@@ -159,6 +159,10 @@ const COLONY_FIELDWORK=(()=>{
   const origTrail=drawTrail;drawTrail=function(V){origTrail(V);draw(V);};
   const origGo=goMenu;goMenu=function(){endMode();return origGo();};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mode)endMode();});
+  GOALS.push(
+    {id:'manual_trail_first',title:'Uma trilha para as operárias',category:'Cooperação',text:'Desenhe uma <b>trilha de feromônios</b> perto da superfície.',check:()=>Number(colony.stats?.manualTrailStrokes||0)>=1,prog:()=>Math.min(1,Number(colony.stats?.manualTrailStrokes||0))+'/1 trilha',bonus:false},
+    {id:'manual_rescue_first',title:'Passagem reaberta',category:'Cooperação',text:'Ajude a remover <b>terra de uma obstrução natural</b>.',check:()=>Number(colony.stats?.manualRescueCells||0)>=1,prog:()=>Math.min(1,Number(colony.stats?.manualRescueCells||0))+'/1 torrão',bonus:false}
+  );
   menu();
   return {register,bias};
 })();
