@@ -1717,3 +1717,21 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #inspect .inspect-sleep-action:disabled{opacity:.62}
 #inspect .inspect-sleep-action.sleep-pending:disabled{opacity:1;background:#d4e2ec;color:#405b75;border-color:#879fb4}
 #inspect .inspect-groom-action:disabled{opacity:.38;filter:saturate(.45)}
+
+
+/* Tabuleiro de exploração com a cena 3D sincronizada. */
+.journey-board-game .journey-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:12px}
+.journey-board-game .journey-stage{min-width:0}
+.journey-board-game #journeyView{cursor:default;max-height:45dvh;touch-action:auto}
+.journey-board{display:grid;grid-template-columns:repeat(var(--journey-size,5),minmax(0,1fr));gap:3px;width:100%;max-width:340px;justify-self:center;padding:6px;background:#dfd1ae;border:1px solid var(--line);border-radius:12px}
+.journey-board .journey-tile{width:100%;aspect-ratio:1;min-height:0;min-width:0;padding:0;border-radius:5px;background:#f6ecd5;border:1px solid #c9b691;box-shadow:none;color:#5e7750;font-size:14px;opacity:1}
+.journey-board .journey-tile.visited{background:#bac9a0;border-color:#9ead81}
+.journey-board .journey-tile.found{background:#e2c478;border-color:#af914c;color:#7a592f}
+.journey-board .journey-tile.home{border-color:#7c9a62}
+.journey-board .journey-tile.current{background:#6b8452;color:#fff4d9;border-color:#506740}
+.journey-board .journey-tile.reachable{outline:1.5px solid #71874f;outline-offset:-2px;cursor:pointer}
+.journey-board .journey-tile.reachable:hover{background:#d5dfb7}
+.journey-board .journey-tile svg{width:68%;height:68%}
+.journey-board .journey-tile:disabled{cursor:default;transform:none}
+@media(max-width:600px) and (orientation:portrait){.journey-board-game .journey-layout{grid-template-columns:1fr;gap:7px}.journey-board-game #journeyView{max-height:25dvh}.journey-board{max-width:min(85vw,39dvh,340px)}}
+@media(max-height:500px) and (orientation:landscape){.journey-board{max-width:57dvh}.journey-board-game #journeyView{max-height:54dvh}}
