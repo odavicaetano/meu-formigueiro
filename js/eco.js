@@ -161,7 +161,7 @@ const ECO = (() => {
     w.earthAt=colony.time+1.6;
     const i=w.ci;if(cy(i)<SURF+5||cx(i)<3||cx(i)>GW-4)return;
     if(!wasIn&&world.cell[i]===SOIL&&!world.treasure.has(i)&&(w.dug||0)<30){
-      if(digCell(i)){w.dug=(w.dug||0)+1;addFx('dust',w.x,w.y);if(w.dug===1){log('uma minhoca abriu uma nova galeria');toast('A minhoca está abrindo novos caminhos no solo.','alert',5,w);}}
+      if(digCell(i)){if(typeof COLONY_JOURNEY!=='undefined')COLONY_JOURNEY.discovered(i);w.dug=(w.dug||0)+1;addFx('dust',w.x,w.y);if(w.dug===1){log('uma minhoca abriu uma nova galeria');toast('A minhoca está abrindo novos caminhos no solo.','alert',5,w);}}
       return;
     }
     if(world.cell[i]!==DUG||(w.blocked||0)>=3||!w.warned||colony.time<(w.blockAt||0))return;
