@@ -119,15 +119,14 @@ const COLONY_JOURNEY=(()=>{
     const [x,y]=pos(tileCell(from,n)),[nx,ny]=pos(tileCell(i,n));
     owner[2]=i;owner[8]=dir;owner[5]--;if(!owner[3].includes(i))owner[3].push(i);
     const found=model.seeds.includes(i)&&!owner[4].includes(i);if(found){owner[4].push(i);recordEcoAchievement('journeySeeds');unlockFact('exploracao_sementes',false);}
-    recordEcoAchievement('journeyMoves');saveSoon();busy=true;status(found?'Uma semente rara!':'Explorando um novo trecho...');
+    recordEcoAchievement('journeyMoves');if(owner[5]===0&&owner[4].length<model.seeds.length){owner[6]=colony.time+DAY*.3;owner[7]=0;recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');}saveSoon();busy=true;status(found?'Uma semente rara!':'Explorando um novo trecho...');
     const done=()=>{busy=false;raf=0;if(found){audioInit();sfx('careReward');}if(owner[4].length===model.seeds.length){finish();return;}if(owner[5]===0){rest();return;}status(found?'Semente recolhida! Continue explorando.':'');};
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle);done();return;}
     const start=performance.now();
     const frame=now=>{if(!live()){busy=false;raf=0;return;}const t=Math.min(1,(now-start)/360),u=t*t*(3-2*t);render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,angle,t*13,true);if(t<1)raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
   }
   function rest(){
-    if(owner[6]>colony.time)return;owner[6]=colony.time+DAY*.3;owner[7]=0;
-    recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};
+    saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};
     toast('<b>Hora de descansar</b>A exploradora recupera energia. As sementes e os caminhos encontrados estão salvos.','',8,null,'rest');
   }
   function finish(){
@@ -148,7 +147,7 @@ const COLONY_JOURNEY=(()=>{
     if(colony.founding||!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return false;
     if(colony.journeyBoard?.[6]>colony.time){toast('A exploradora ainda está descansando.','',5);return true;}
     cancelAnimationFrame(raf);busy=false;activeEntrance=item.ref;returnTo={x:m.x,y:m.y,z:Math.max(cam.z,2)};prepare();texture=makeTexture();
-    if(owner[5]===0&&owner[6]<=colony.time)owner[5]=movesFor(model.n);
+    if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesFor(model.n);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
     openModal('<div class="journey-game journey-board-game"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+model.n+' × '+model.n+' · '+esc(relics[owner[0]%3][0])+'</small></div><button id="mClose" type="button" class="cozy-close" aria-label="Sair e salvar">'+cozyCloseSVG+'</button></header><div class="journey-layout"><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação da exploradora nos túneis"></canvas></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0"></progress><p id="journeyStatus" role="status"></p><small>Verde: caminho explorado. Dourado: semente. Casas vizinhas: destinos disponíveis. O descanso recupera movimentos.</small></div></div>',()=>{
@@ -195,7 +194,7 @@ const COLONY_JOURNEY=(()=>{
   }
   function marker(item){
     if(item?.journeyEvent!==true||!entrances().includes(item.ref)||item.ref[1]<=colony.time||!validEntrance(item.ref[0]))return null;
-    const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:'Ponto de exploração',priority:2};
+    const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:colony.journeyBoard?.[6]>colony.time?'Exploradora descansando':'Ponto de exploração',priority:2};
   }
   function markers(){
     if(S.mode!=='play'||!S.loaded||S.restoreBusy)return [];
