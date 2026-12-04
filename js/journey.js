@@ -9,7 +9,10 @@ const COLONY_JOURNEY=(()=>{
     {name:'Galeria da umidade',walls:['#534333','#8d7859'],finds:[['Solo úmido','A umidade ajuda a manter a estabilidade do solo e do fungo.'],['Fibras vegetais','Restos vegetais servem de abrigo e alimento a pequenos organismos.'],['Pedra porosa','Pequenos poros podem reter água e abrigar microrganismos.']]},
     {name:'Galeria profunda',walls:['#533b2c','#936d51'],finds:[['Camada compacta','A compactação altera a dificuldade de abrir novos túneis.'],['Raiz antiga','Raízes em decomposição deixam espaços no solo.'],['Galeria natural','Passagens subterrâneas podem conectar diferentes regiões do solo.']]}
   ];
-  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null;
+  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,offer=null,held=null,drag=null,returnTo=null;
+  const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
+  function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
+  function bonus(kind){const i=relics.findIndex(r=>r[2]===kind);return i<0?1:1+level(i)*[.05,.03,.15][i];}
   const pos=i=>[i%MW,Math.floor(i/MW)];
   const cell=(x,y)=>y*MW+x;
   const bit=n=>1<<n;
@@ -117,24 +120,21 @@ const COLONY_JOURNEY=(()=>{
   function status(message=''){
     if(!$('journeyStatus'))return;
     const n=countBits(owner[3]),home=owner[1]===HOME;
-    $('journeyStatus').textContent=message||(n===3?(home?'Tudo registrado! Conclua a expedição.':'Todas as descobertas registradas. Volte ao ponto verde no mapa.'):'Explore as passagens e encontre três sinais no solo.');
-    $('journeyCount').textContent=n+' de 3 observações · '+labels[owner[2]];
+    $('journeyStatus').textContent=message||(n===3?(home?'Alimentos reunidos. Retornando à colônia...':'Alimentos reunidos! Volte ao ponto verde no mapa.'):'Explore as passagens e recolha três fragmentos de alimento raro.');
+    $('journeyCount').textContent=n+' de 3 fragmentos · '+labels[owner[2]];
     $('journeyProgress').value=n;
     const list=$('journeyFinds');if(list)list.innerHTML=model.theme.finds.map(([name,desc],i)=>'<div class="fact'+(owner[3]&bit(i)?'':' locked')+'">'+(owner[3]&bit(i)?'<b>'+esc(name)+'</b>'+esc(desc):'Observação ainda não encontrada')+'</div>').join('');
-    $('journeyFinish').disabled=!(n===3&&home);
-    const [x,y]=pos(owner[1]),[dx,dy]=dirs[owner[2]];
-    $('journeyForward').disabled=!!model.walls[cell(x+dx,y+dy)];
-    $('journeyBack').disabled=!!model.walls[cell(x-dx,y-dy)];
+    if(n===3&&home&&!busy){finish();return;}
     map();
   }
   function discover(){
     const i=model.targets.indexOf(owner[1]);
     if(i<0||owner[3]&bit(i)){status();return;}
     owner[3]|=bit(i);audioInit();sfx('careReward');
-    status(model.theme.finds[i][0]+': '+model.theme.finds[i][1]);saveSoon();
+    status('Fragmento recolhido · '+model.theme.finds[i][0]+'. '+model.theme.finds[i][1]);saveSoon();
   }
   function move(command){
-    if(!cv?.isConnected||owner!==colony.journeyState||busy)return;
+    if(!live()||owner!==colony.journeyState||busy)return;
     const old=owner[1],dir=owner[2],a=dir*Math.PI/2;
     let next=old,nd=dir,angle=a;
     if(command==='left'){nd=(dir+3)%4;angle=a-Math.PI/2;}else if(command==='right'){nd=(dir+1)%4;angle=a+Math.PI/2;}
@@ -148,7 +148,7 @@ const COLONY_JOURNEY=(()=>{
     if(reduced){render(nx+.5,ny+.5,nd*Math.PI/2);discover();return;}
     busy=true;const start=performance.now();
     const frame=now=>{
-      if(!cv?.isConnected||owner!==colony.journeyState){busy=false;raf=0;return;}
+      if(!live()||owner!==colony.journeyState){busy=false;raf=0;return;}
       const t=Math.min(1,(now-start)/180),u=t*t*(3-2*t);
       render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,a+(angle-a)*u,t*8,old!==next);
       if(t<1)raf=requestAnimationFrame(frame);else{busy=false;raf=0;discover();}
@@ -156,42 +156,68 @@ const COLONY_JOURNEY=(()=>{
   }
   function finish(){
     if(busy||owner!==colony.journeyState||owner[1]!==HOME||owner[3]!==7)return;
-    const round=roundNumber();
+    const round=roundNumber(),kind=round%3,old=level(kind);
+    colony.journeyRelics=relics.map((_,i)=>level(i));colony.journeyRelics[kind]=Math.min(3,old+1);
     if(!Array.isArray(colony.journeyArchive))colony.journeyArchive=[];
-    colony.journeyArchive.push([round,Math.floor(colony.time/DAY)+1]);colony.journeyArchive=colony.journeyArchive.slice(-30);
-    colony.journeyCompleted=round+1;colony.journeyState=null;
+    colony.journeyArchive.push([round,Math.floor(colony.time/DAY)+1,kind]);colony.journeyArchive=colony.journeyArchive.slice(-30);
+    colony.journeyCompleted=round+1;colony.journeyState=null;colony.journeyEntrance=null;colony.journeyNext=colony.time+DAY*rr(1.1,1.8);held=null;drag=null;
     recordEcoAchievement('journeyCompleted');recordEcoAchievement('journeyObservations',3);
     ECO.log('uma expedição subterrânea retornou com três observações');
-    saveSoon();audioInit();sfx('careReward');closeModal();toast('Expedição concluída! As observações foram registradas na história da colônia.','good',6,null,'dig');
+    saveSoon();audioInit();closeModal();sfx('careReward');if(returnTo)S.eventCamera={...returnTo};toast(old<3?'<b>'+relics[kind][0]+' recuperado!</b>'+relics[kind][1]+' · nível '+(old+1)+'/3.':'<b>Expedição concluída!</b>Alimento raro registrado na coleção. O bônus já está no nível máximo.','good',7,null,'leaf');
   }
-  function open(){
+  function open(item){
+    const m=marker(item);if(!m)return false;
     if(S.mode!=='play'||S.restoreBusy||!S.loaded||COLONY_CARE.isCleaning())return;
     if(colony.founding||!ants.some(a=>!a.dead&&['min','med'].includes(a.caste))){toast('A primeira operária precisa nascer antes da expedição.','',5);return;}
-    cancelAnimationFrame(raf);busy=false;prepare();texture=makeTexture();
+    cancelAnimationFrame(raf);busy=false;held=null;drag=null;returnTo={x:m.x,y:m.y,z:Math.max(cam.z,2)};prepare();texture=makeTexture();
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
-    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('dig')+'</span><div><h2>Expedição subterrânea</h2><p class="small-note">'+esc(model.theme.name)+' · Jornada '+(owner[0]+1)+'</p></div></div><canvas id="journeyView" width="'+W+'" height="'+H+'" tabindex="0" aria-label="Vista da galeria subterrânea. Use as setas para andar e virar." style="display:block;width:100%;height:auto;border-radius:12px;background:#493225;touch-action:manipulation"></canvas><div style="display:flex;gap:10px;align-items:center;margin:10px 0"><canvas id="journeyMap" width="130" height="110" style="width:104px;height:88px;flex:none;background:#eee3ca;border:1px solid var(--line);border-radius:9px" aria-label="Mapa de passagens visitadas. Verde: entrada. Laranja: jogador."></canvas><div style="flex:1;min-width:0"><b id="journeyCount"></b><progress class="achievement-progress" id="journeyProgress" max="3" value="0"></progress><p class="small-note" id="journeyStatus" role="status"></p></div></div><div class="actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><button id="journeyLeft" aria-label="Virar à esquerda">↶ Esquerda</button><button id="journeyForward" aria-label="Andar para frente">↑ Avançar</button><button id="journeyRight" aria-label="Virar à direita">Direita ↷</button><button id="journeyBack" style="grid-column:2" aria-label="Andar para trás">↓ Voltar</button></div><p class="small-note">Use as setas ou os botões. A colônia fica em pausa; a jornada é salva e pode ser retomada. Não há limite de tempo nem perda de recursos.</p><details><summary>Observações desta jornada</summary><div id="journeyFinds"></div></details><details><summary>Expedições anteriores ('+roundNumber()+')</summary>'+((Array.isArray(colony.journeyArchive)?colony.journeyArchive:[]).filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=0&&Number.isFinite(r[1])).slice(-30).reverse().map(r=>'<div class="fact"><b>'+esc(themes[r[0]%themes.length].name)+'</b>Dia '+Math.floor(r[1])+' · 3 observações registradas</div>').join('')||'<p class="small-note">Nenhuma expedição concluída.</p>')+'</details><div class="actions"><button id="mClose">Sair e salvar</button><button class="primary" id="journeyFinish" disabled>Concluir jornada</button></div>',()=>{
+    openModal('<div class="journey-game"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Jornada '+(owner[0]+1)+' · '+esc(relics[owner[0]%3][0])+'</small></div><button id="mClose" type="button" class="cozy-close" aria-label="Sair e salvar">'+cozyCloseSVG+'</button></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" tabindex="0" aria-label="Arraste para caminhar e virar. Use também as setas ou WASD."></canvas><canvas id="journeyMap" width="130" height="110" aria-label="Mapa explorado. Verde: entrada."></canvas><div class="journey-hint" id="journeyHint">Arraste e segure para andar ou virar</div></div><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="3" value="0"></progress><p id="journeyStatus" role="status"></p><small>Ao retornar à entrada com os três fragmentos, o alimento raro é registrado automaticamente.</small></div><details class="journey-notes"><summary>Descobertas e coleção</summary><div id="journeyFinds"></div>'+relics.map((r,i)=>'<div class="fact"><b>'+esc(r[0])+' · nível '+level(i)+'/3</b>'+esc(r[1])+'</div>').join('')+'</details></div>',()=>{
       cv=$('journeyView');g=cv.getContext('2d');const [x,y]=pos(owner[1]);render(x+.5,y+.5,owner[2]*Math.PI/2);discover();
-      for(const [id,command] of [['journeyLeft','left'],['journeyRight','right'],['journeyForward','forward'],['journeyBack','back']])$(id).onclick=()=>{audioInit();move(command);};
-      $('mClose').onclick=()=>{saveSoon();closeModal();};$('journeyFinish').onclick=finish;
-      $('sheet').addEventListener('keydown',key,true);
+      $('mClose').onclick=()=>{held=null;drag=null;saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};};
+      cv.addEventListener('pointerdown',down);cv.addEventListener('pointermove',pointerMove);for(const k of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(k,up);
+      cv.addEventListener('keydown',key);cv.addEventListener('keyup',()=>{held=null;});cv.addEventListener('blur',()=>{held=null;});
       cv.focus({preventScroll:true});saveSoon();
     });
+    return true;
   }
+  function live(){return !!cv?.isConnected&&!$('modal').hidden&&!$('modal').classList.contains('cozy-closing')&&S.mode==='play'&&owner===colony.journeyState;}
+  function down(e){if(!live()||drag||e.button!==0)return;e.preventDefault();audioInit();cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};held='forward';$('journeyHint').hidden=true;drive();}
+  function pointerMove(e){if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;held=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'forward':'back');}
+  function up(e){if(drag?.id!==e.pointerId)return;held=null;drag=null;}
+  function drive(){if(!held||!live())return;move(held);setTimeout(drive,held==='left'||held==='right'?260:195);}
   function key(e){
-    if(!cv?.isConnected)return;
+    if(!live())return;
     const command={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'forward',ArrowDown:'back',a:'left',d:'right',w:'forward',s:'back'}[e.key];
     if(command){e.preventDefault();e.stopImmediatePropagation();audioInit();move(command);}
   }
-  function menu(){
-    if($('quickMenu').querySelector('[data-q="journey"]'))return;
-    const anchor=$('quickMenu').querySelector('[data-q="fieldwork"]')||$('quickMenu').querySelector('[data-q="history"]');if(!anchor)return;
-    const b=document.createElement('button');b.type='button';b.dataset.q='journey';b.setAttribute('role','menuitem');
-    b.innerHTML=svg('dig')+'<span><b>Expedição subterrânea</b><small>Explore na perspectiva de uma formiga</small></span>';
-    b.onclick=()=>{closeQuickMenu();audioInit();sfx('uiDrop');open();};anchor.after(b);
+  function validEntrance(i){return Number.isInteger(i)&&i>GW*SURF&&i<NCELL-GW&&world.cell[i]===DUG&&world.walk[i]&&!world.room[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH;}
+  function discovered(i){
+    if(colony.founding||colony.journeyEntrance!=null||colony.time<(Number(colony.journeyNext)||0)||!Number.isInteger(i)||cy(i)<SURF+4)return;
+    colony.journeyDigCount=(Number(colony.journeyDigCount)||0)+1;
+    if(colony.journeyDigCount<3&&!Array.isArray(colony.journeyState))return;
+    colony.journeyCandidate=i;
   }
+  function marker(item){
+    if(item?.journeyEvent!==true||item.ref!==colony.journeyEntrance||!validEntrance(item.ref?.[0]))return null;
+    const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'dig',label:'Galeria desconhecida',priority:2};
+  }
+  function markers(){if(Array.isArray(colony.journeyEntrance)&&offer?.ref!==colony.journeyEntrance)offer={journeyEvent:true,ref:colony.journeyEntrance};const m=marker(offer);return m?[m]:[];}
+  function tick(){
+    if(S.mode!=='play'||!S.loaded||S.restoreBusy||S.paused||colony.founding||COLONY_CARE.isCleaning()||!$('modal').hidden)return;
+    if(colony.journeyEntrance&&!validEntrance(colony.journeyEntrance[0]))colony.journeyEntrance=null;
+    if(!colony.journeyEntrance){
+      const i=colony.journeyCandidate;
+      if(!world.fieldsDirty&&validEntrance(i)){colony.journeyEntrance=[i];colony.journeyCandidate=null;colony.journeyDigCount=0;}
+      else if(Array.isArray(colony.journeyState)&&!world.fieldsDirty){const j=world.stats.dugCells.find(validEntrance);if(j!=null)colony.journeyEntrance=[j];}
+      if(colony.journeyEntrance){offer={journeyEvent:true,ref:colony.journeyEntrance};toast('<b>Uma galeria desconhecida</b>As escavadeiras descobriram uma passagem. Explore para encontrar alimentos raros.','',14,offer,'dig');saveSoon();}
+    }
+  }
+  function tap(w){const m=markers()[0];return !!m&&Math.hypot(w.x-m.x,w.y-m.y)<clamp(10/scale(),CS*.6,CS*1.4)&&open(m.item);}
+  function draw(V){for(const m of markers()){if(m.x<V.x0||m.x>V.x1||m.y<V.y0||m.y>V.y1)continue;const r=Math.max(CS*.46,7/scale());ctx.save();ctx.fillStyle='#432c20';ctx.strokeStyle='#e6c58a';ctx.lineWidth=1/scale();ctx.beginPath();ctx.ellipse(m.x,m.y,r*.7,r,0,0,TAU);ctx.fill();ctx.stroke();ctx.fillStyle='#e6c58a';ctx.beginPath();ctx.arc(m.x,m.y,r*.23,0,TAU);ctx.fill();ctx.restore();}}
   GOALS.push({id:'journey_first',title:'Exploradora subterrânea',category:'Exploração',text:'Conclua uma <b>expedição subterrânea</b> e retorne à entrada.',check:()=>roundNumber()>=1,prog:()=>Math.min(1,roundNumber())+'/1 jornada',bonus:false},
     {id:'journey_three',title:'Conhecedora do solo',category:'Exploração',text:'Conclua <b>três expedições subterrâneas</b>.',check:()=>roundNumber()>=3,prog:()=>Math.min(3,roundNumber())+'/3 jornadas',bonus:false});
-  const original=refreshMenuNotices;refreshMenuNotices=function(){original();menu();};menu();
-  return {open,build};
+  let nextScan=0;const oldHUD=updateHUD;updateHUD=function(){const now=performance.now();if(now>=nextScan){nextScan=now+1000;tick();}return oldHUD();};
+  const oldTrail=drawTrail;drawTrail=function(V){oldTrail(V);draw(V);};
+  return {open,build,discovered,marker,markers,tap,bonus};
 })();
