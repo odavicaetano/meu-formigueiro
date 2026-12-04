@@ -168,7 +168,7 @@ const ECO = (() => {
     w.blockAt=colony.time+12;
     const j=[i-1,i+1,i-GW,i+GW].find(j=>world.cell[j]===DUG&&!world.room[j]&&!world.block[j]&&cy(j)>SURF+5&&Math.abs(cx(j)-cx(i))<=1&&!world.fungus[j]&&!world.junk[j]&&!ants.some(a=>!a.dead&&a.ci===j)&&!brood.some(b=>b.ci===j)&&!reproductives.some(a=>a.ci===j));
     if(j==null)return;
-    if(fillCell(j)){world.plan[j]=1;world.planDirty=true;w.blocked=(w.blocked||0)+1;addFx('dust',cx(j)*CS+CS/2,cy(j)*CS+CS/2);log('uma minhoca obstruiu um trecho de túnel');toast('A minhoca deslocou terra e bloqueou uma passagem. As escavadeiras vão tentar reabri-la.','alert',6,w);}
+    if(fillCell(j)){world.plan[j]=1;world.planDirty=true;if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.register([j],'worm');w.blocked=(w.blocked||0)+1;addFx('dust',cx(j)*CS+CS/2,cy(j)*CS+CS/2);log('uma minhoca obstruiu um trecho de túnel');toast('A minhoca deslocou terra e bloqueou uma passagem. As escavadeiras vão tentar reabri-la.','alert',6,w);}
   }
   function updateWorm(w,dt){
     w.alpha=w.state==='gone'?Math.max(0,w.alpha-dt*.65):Math.min(1,w.alpha+dt*.65);
@@ -1484,12 +1484,13 @@ const ECO = (() => {
         const j = region[k] + d; if (seen.has(j)) continue; seen.add(j);
         if (world.cell[j] === DUG && !world.room[j] && cy(j) > SURF + 2 && region.length < size) region.push(j);
       }
-      if (region.some(i => brood.some(b => b.ci === i) || (queen && queen.ci === i) || near(i, royal, 9))) continue;
+      if (region.some(i => brood.some(b => b.ci === i) || ants.some(a=>!a.dead&&a.ci===i) || reproductives.some(a=>!a.dead&&a.ci===i) || world.treasure.has(i) || near(i, royal, 9))) continue;
       for (const i of region) { fillCell(i); world.plan[i] = 1; }
       world.planDirty = true;
       rebuildFields();
       const iso = ants.filter(a => a.caste !== 'queen' && world.fields.r1[a.ci] === UNREACH && world.fields.out[a.ci] === UNREACH);
-      colony.isolated = iso.map(a => a.id);
+      colony.isolated = [...new Set([...(colony.isolated||[]).filter(v=>typeof v==='string'),...iso.map(a=>a.name)])];
+      if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.register(region,'rain');
       toast(`Um trecho de túnel desmoronou depois da chuva forte. As escavadeiras vão reabrir a passagem.${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert');
       log(`um túnel desmoronou${iso.length ? ` e isolou ${iso.length} formiga(s)` : ''}`);
       unlockFact('reconstrucao');
@@ -1499,7 +1500,7 @@ const ECO = (() => {
   }
   function checkIsolated() {
     if (!colony.isolated || !colony.isolated.length) return;
-    const alive = colony.isolated.map(id => ants.find(a => a.id === id)).filter(Boolean);
+    const alive = colony.isolated.map(id => ants.find(a => !a.dead&&(typeof id==='string'?a.name===id:a.id===id))).filter(Boolean);
     const stuck = alive.filter(a => world.fields.r1[a.ci] === UNREACH && world.fields.out[a.ci] === UNREACH);
     if (!stuck.length) {
       const n = alive.length;
