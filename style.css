@@ -1808,3 +1808,21 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 #sheet .journey-spotlight .journey-return{flex:0 0 34px}
 #sheet .journey-spotlight #journeyMore svg{width:22px;height:22px}
 @media(max-width:380px){.journey-spotlight .journey-head{gap:5px}.journey-spotlight .journey-head b{font-size:14px}}
+
+
+/* A exploração mantém o HUD real, sobre a cena, e reserva espaço para as barras. */
+body:has(#modal:not([hidden]):not(.cozy-closing) .journey-spotlight) #hud{z-index:31}
+body:has(#modal:not([hidden]) .journey-spotlight) #hud #tools,
+body:has(#modal:not([hidden]) .journey-spotlight) #hud #toolOpts,
+body:has(#modal:not([hidden]) .journey-spotlight) #hud .event-edge,
+body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidden;pointer-events:none!important}
+#sheet:has(.journey-spotlight) .journey-spotlight{padding-top:calc(var(--st) + var(--bar-h) + 25px);min-height:100%;gap:6px}
+#sheet .journey-spotlight .journey-head{justify-content:center;text-align:center;min-height:0}
+#sheet .journey-spotlight .journey-head>div{flex:initial}
+#sheet .journey-spotlight .journey-return{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;height:auto;min-height:34px;flex:none;padding:7px 13px;background:#28241d;color:#e1d1b4;border:1px solid #52493b;border-radius:10px;box-shadow:none;font-size:12px}
+#sheet .journey-spotlight .journey-return:hover{background:#3b3428}
+#sheet .journey-spotlight .journey-return svg{width:17px;height:17px;flex:none}
+#sheet .journey-spotlight .journey-stage{flex:1 0 auto}
+#sheet .journey-spotlight #journeyView{max-height:37dvh}
+@media(max-width:700px) and (orientation:portrait){#sheet:has(.journey-spotlight) .journey-spotlight{padding-top:calc(var(--st) + var(--bar-h)*2 + 34px)}#sheet .journey-spotlight #journeyView{max-height:25dvh}#sheet .journey-spotlight .journey-board{max-width:min(340px,38dvh,90vw)}}
+@media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-spotlight) .journey-spotlight{padding-top:calc(var(--st) + var(--bar-h) + 15px);gap:4px}#sheet .journey-spotlight #journeyView{max-height:24dvh}#sheet .journey-spotlight .journey-return{min-height:28px;padding:4px 10px}}
