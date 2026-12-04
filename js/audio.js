@@ -105,41 +105,39 @@ function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
 const chewBuffers=new Map();
 function chewTexture(ctx,kind,variant){
   const sr=ctx.sampleRate,larva=kind==='larvaEat',single=kind==='careChew';
-  const duration=single?.14:larva?.49:.46;
+  const duration=single?.145:larva?.54:.52;
   const buf=ctx.createBuffer(1,Math.ceil(sr*duration),sr),data=buf.getChannelData(0);
-  const bites=single?[.008]:larva?[.008,.165,.342]:[.012,.195,.322];
+  const bites=single?[.005]:larva?[.008,.177,.367]:[.012,.215,.375];
   let seed=(variant+1)*17389+(larva?901:single?371:613);
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  for(let b=0;b<bites.length;b++){
-    const at=bites[b]+rand()*.009,level=(larva?.88:.76)*(1-b*.12);
-    // Várias fissuras pequenas e próximas, como uma folha fina sendo amassada.
-    let offset=0;
-    for(let k=0;k<9;k++){
-      offset+=.004+rand()*.009;
-      const from=Math.floor((at+offset)*sr),len=Math.floor((.012+rand()*.020)*sr);
-      const freq=larva?1800+rand()*1300:1250+rand()*1200;
-      const lp=1-Math.exp(-2*Math.PI*freq/sr),hp=1-Math.exp(-2*Math.PI*620/sr);
-      let low=0,base=0;
-      const amp=level*(.12+rand()*.10)*(1-k*.045);
-      for(let i=0;i<len&&from+i<data.length;i++){
-        low+=lp*((rand()*2-1)-low);base+=hp*(low-base);
-        const t=i/Math.max(1,len-1),env=Math.min(1,i/(sr*.0035))*Math.pow(1-t,1.5);
-        data[from+i]+=(low-base)*amp*env;
-      }
-    }
-    // Uma cauda muito discreta de fricção, não uma pancada.
-    const from=Math.floor((at+.018)*sr),len=Math.floor(.104*sr);
-    let low=0,base=0;
-    const lp=1-Math.exp(-2*Math.PI*1550/sr),hp=1-Math.exp(-2*Math.PI*430/sr);
+  // Cada mordida tem uma pequena dobra, três a cinco rupturas suaves e uma cauda de fibra.
+  // Sem tons graves, impactos, estalos digitais ou ruídos de boca humana.
+  function grain(at,dur,amp,lowHz,highHz,attack){
+    const from=Math.floor(at*sr),len=Math.max(2,Math.floor(dur*sr));
+    const lp=1-Math.exp(-2*Math.PI*highHz/sr),hp=1-Math.exp(-2*Math.PI*lowHz/sr);
+    let low=0,base=0,smooth=0;
     for(let i=0;i<len&&from+i<data.length;i++){
       low+=lp*((rand()*2-1)-low);base+=hp*(low-base);
-      const t=i/Math.max(1,len-1);
-      data[from+i]+=(low-base)*.072*level*Math.sin(Math.PI*t)**1.6;
+      smooth+=(low-base-smooth)*.67;
+      const t=i/(len-1),env=Math.min(1,i/(sr*attack))**1.3*Math.sin(Math.PI*t)**1.65;
+      data[from+i]+=smooth*amp*env;
     }
   }
+  for(let b=0;b<bites.length;b++){
+    const at=bites[b]+rand()*.012,level=(larva?1:.83)*(1-b*.10);
+    grain(at,.046,.11*level,650,1950,.012);
+    let off=.022;
+    const count=3+Math.floor(rand()*3);
+    for(let k=0;k<count;k++){
+      const dur=.019+rand()*.014;
+      grain(at+off,dur,(.15+rand()*.085)*level*(1-k*.09),850+rand()*300,2300+rand()*850,.0045);
+      off+=.009+rand()*.009;
+    }
+    grain(at+.043,.075,.075*level,550,1600,.015);
+  }
   let peak=0;for(let i=0;i<data.length;i++)peak=Math.max(peak,Math.abs(data[i]));
-  const gain=(larva?.38:.30)/Math.max(.04,peak);
-  for(let i=0;i<data.length;i++)data[i]*=gain*Math.min(1,(data.length-1-i)/(sr*.012));
+  const gain=(larva?.32:.26)/Math.max(.04,peak);
+  for(let i=0;i<data.length;i++)data[i]*=gain*Math.max(0,Math.min(1,(data.length-1-i)/(sr*.014)));
   return buf;
 }
 function playChew(kind){
@@ -147,7 +145,7 @@ function playChew(kind){
   const variant=Math.floor(Math.random()*4),key=kind+':'+variant;
   let buf=chewBuffers.get(key);
   if(!buf||buf.sampleRate!==ctx.sampleRate){buf=chewTexture(ctx,kind,variant);chewBuffers.set(key,buf);}
-  const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=kind==='larvaEat'?.70:.57;
+  const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=kind==='larvaEat'?.76:.63;
   src.connect(gain);gain.connect(SND.master);src.start();
 }
 function sfx(kind) {
