@@ -551,6 +551,7 @@ function render(dt) {
     const h=flying?a.h:Math.cos(a.h)<0?Math.PI:0;
     if(a.state==='pupa')drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);
     else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
+    else if(!flying&&antSleeping(a)){drawAnt(ctx,a.x,a.y,h,a.s,0,false,null,type,t+a.id,{sleep:true,wings:true});}
     else if(!flying){
       const q=visualYaw(a,Math.cos(a.h),t),pose=Math.round(q/Math.PI*8);
       ctx.translate(a.x,a.y);ctx.scale(a.s,a.s);
@@ -566,7 +567,7 @@ function render(dt) {
   if(sc>=.65){
     const reduced=restReducedMotion.matches;
     ctx.save();
-    for(const a of ants){
+    for(const a of [...ants,...reproductives]){
       if(a.dead||!antSleeping(a)||a.moving||a.x<V.x0||a.x>V.x1||a.y<V.y0||a.y>V.y1)continue;
       const focus=S.eventFocus?.item===a?S.eventFocus.amount||0:0;
       const queen=a.caste==='queen',sleepScale=queen?Math.max(1,antDrawScale(a,'queen')/2):1;
@@ -1086,7 +1087,7 @@ function antSleeping(a){
   if(!a||a.dead)return false;
   // A rainha não usa as filas de repouso das operárias: seu próprio estado real
   // decide a pose. Pausar o jogo, por si só, nunca faz a rainha dormir.
-  if(a.caste==='queen')return !colony.founding&&!a.wings&&
+  if(a.caste==='queen')return !!a.restVisit?.arrived||!colony.founding&&!a.wings&&
     a.state!=='landing'&&a.state!=='shed'&&a.royalActivity==='Em repouso'&&
     !a.wp&&!a.moving&&!a.turning&&!a.chew&&!a.tap&&!a.carry&&
     a.royalEscape==null&&!(a.alarmT>0)&&!(colony.alarm>0)&&
@@ -1525,7 +1526,7 @@ function endPointer(e) {
       const leaf=ECO.leafAt(w,Math.max(tol,e.pointerType==='touch'?8:5));
       if(leaf&&!hostileAt(w,e.pointerType)){
         const occupied=ECO.leafOccupancy(leaf.plant,leaf.leaf);
-        if(occupied){resetHandTaps();if(occupied.kind==='aphids'){hideInspect();if(ECO.attractLadybugs(leaf.plant)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');}else toast('A atração de joaninhas já foi solicitada.','',3,null,'ladybug');}else openLeafInspect(leaf.plant,leaf.leaf);return;}
+        if(occupied){resetHandTaps();openLeafInspect(leaf.plant,leaf.leaf);return;}
         if(!ECO.observeAt(w,0,false)&&ECO.cuttableLeaf(leaf.plant,leaf.leaf)){resetHandTaps();COLONY_CARE.open({kind:'plantLeaf',plant:leaf.plant,ref:leaf.leaf});return;}
       }
       const creature=ECO.observeAt(w,0,false);
@@ -2614,7 +2615,7 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
 const nestTime=sec=>sec<=0?'Agora':sec<60?'~'+Math.ceil(sec)+' s de jogo':'~'+Math.ceil(sec/60)+' min de jogo';
 function openLeafInspect(p,L){
   const occupied=ECO.leafOccupancy(p,L);
-  if(occupied?.ref){openNestInspect({kind:'eco',ref:occupied.ref});return;}
+  if(occupied?.ref&&occupied.kind!=='aphids'){openNestInspect({kind:'eco',ref:occupied.ref});return;}
   openNestInspect({kind:'plantLeaf',ref:L,plant:p});
 }
 function nestInfo(o){
@@ -2744,10 +2745,10 @@ function refreshNestInspect(){
   }else cut?.remove();
   let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action):not(.inspect-drain-action)');if(d.plant&&d.occupied?.kind==='aphids'){
     if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';actions.append(btn);}
-    actionIcon(btn,'ladybug','Atrair joaninhas');btn.onclick=()=>{if(ECO.attractLadybugs(d.plant)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');hideInspect();}else toast('A atração de joaninhas já foi solicitada.','',3,null,'ladybug');};
+    const attraction=ECO.attractionInfo(d.plant),label=attraction.active?'Aguardando visita':attraction.cooldown>0?'Atração em recarga':ECO.winterActive()?'Indisponível no inverno':'Atrair joaninhas';if(btn.dataset.attraction!==label){actionIcon(btn,'ladybug',label);btn.dataset.attraction=label;}btn.disabled=attraction.active||attraction.cooldown>0||!attraction.count||ECO.winterActive();btn.onclick=()=>{if(ECO.attractLadybugs(d.plant)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');refreshNestInspect();}};
   }else if(d.occupied?.ref){
     if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';actions.append(btn);}
-    actionIcon(btn,d.occupied.kind==='ladybug'?'ladybug':'egg','Observar');btn.onclick=()=>openNestInspect({kind:'eco',ref:d.occupied.ref});
+    btn.disabled=false;delete btn.dataset.attraction;actionIcon(btn,d.occupied.kind==='ladybug'?'ladybug':'egg','Observar');btn.onclick=()=>openNestInspect({kind:'eco',ref:d.occupied.ref});
   }else btn?.remove();
 }
 function showInspect(a) {
@@ -2788,14 +2789,14 @@ function showInspect(a) {
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
   let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
-  if(royal||care){
-    if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon(royal?'royalHand':'hygiene')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
+  if(royal||!a.dead){
+    if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon('royalHand')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
     hygiene.disabled=!care;const label=royal?(care?'Cuidar da rainha':(colony.royalHygiene??90)>=94?'Rainha bem cuidada':'Cuidados indisponíveis agora'):'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
     hygiene.title=royal?'Cuidado opcional. As formigas também cuidam da rainha naturalmente.':'Ajudar na higiene';
     hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
   }else hygiene?.remove();
-  let sleep=el.querySelector('.inspect-sleep-action');if(!royal&&!repro&&manualSleepEligible(a)){if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast('A formiga vai procurar um lugar para descansar.','good',4);showInspect(a);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};}else sleep?.remove();
-  el.classList.toggle('inspect-two-care',!!(hygiene?.isConnected&&sleep?.isConnected&&!royal));
+  let sleep=el.querySelector('.inspect-sleep-action');if(!a.dead){if(!sleep){sleep=document.createElement('button');sleep.type='button';sleep.className='inspect-plant-action inspect-sleep-action';sleep.innerHTML=inspectIcon('sleep')+'<span>Colocar para dormir</span>';el.querySelector('.inspect-metrics').append(sleep);}sleep.disabled=!manualSleepEligible(a);sleep.querySelector('span').textContent=a.restVisit?.arrived?'Descansando':a.restVisit?.manual?'Indo descansar':'Colocar para dormir';sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast('A formiga vai procurar um lugar para descansar.','good',4);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};}else sleep?.remove();
+  el.classList.toggle('inspect-two-care',!!(hygiene?.isConnected&&sleep?.isConnected));
   antThumb(el.querySelector('canvas'),a);
 }
 function hideInspect(sound=false){

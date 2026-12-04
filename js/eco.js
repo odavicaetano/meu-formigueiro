@@ -804,65 +804,60 @@ const ECO = (() => {
     sfx('drop');
     return true;
   }
-  // o galho descansa na parte mais alta do terreno que ele cobre (borda do monte)
-  function restTop(b) { let m = GH; for (let c = b.x0; c < b.x0 + b.len; c++) m = Math.min(m, world.top[clamp(c, 0, GW - 1)]); return m; }
-  function landBranch(b) {
-    b.state = 'rest'; b.fy = 0; b.ang = 0;
-    b.cells = [];
-    const rt = restTop(b); b.ry = rt * CS;
-    for (let c = b.x0; c < b.x0 + b.len; c++) {
-      let y = world.top[c] - 1;
-      if (world.cell[idx(c, y)] !== AIR) continue;
-      if (isHoleCol(c)) {
-        // tampa o poço do olheiro inteiro, até a altura onde o galho se apoia
-        for (; y >= rt - 1 && y > 1; y--) { const i = idx(c, y); if (world.cell[i] !== AIR || world.block[i]) break; world.block[i] = 1; b.cells.push(i); refreshWalkAround(i); }
-      } else { const i = idx(c, y); if (!world.block[i]) { world.block[i] = 1; b.cells.push(i); refreshWalkAround(i); } }
+  function branchGround(c){const y=world.top[clamp(c,0,GW-1)];return isSolidT(world.cell[idx(c,y)])?y*CS:Infinity;}
+  function branchPose(b){
+    const span=Math.max(1,b.len*clamp(b.hp/b.max,.08,1)),L=span*CS/2,x=(b.x0+b.len/2)*CS;
+    let best=null;
+    for(let k=-20;k<=20;k++){const ang=k*.05,cs=Math.cos(ang),sn=Math.sin(ang),half=L*cs;let y=Infinity;
+      const samples=[];for(let j=0;j<=Math.max(8,Math.ceil(span*3));j++){const t=-1+2*j/Math.max(8,Math.ceil(span*3)),px=x+t*half,c=clamp(Math.floor(px/CS),1,GW-2),ground=branchGround(c);if(!Number.isFinite(ground))continue;const limit=ground-3.7-t*L*sn;samples.push({t,limit});y=Math.min(y,limit);}
+      if(!Number.isFinite(y))continue;
+      const supports=samples.filter(p=>p.limit-y<=CS*.64),left=supports.some(p=>p.t<-.08),right=supports.some(p=>p.t>.08);
+      const center=supports.some(p=>Math.abs(p.t)<=.2),score=y-(left&&right?0:center?CS*.35:CS*1.25)-Math.abs(ang)*.1;
+      if(!best||score>best.score)best={x,y,ang,L,score};
     }
-    b.n0 = b.cells.length;
-    b.blocks = b.cells.some(i => isHoleCol(cx(i)));
-    world.fieldsDirty = true;
-    addFx('dust', (b.x0 + b.len / 2) * CS, groundAt(b.x0 + (b.len >> 1)));
-    if (b.blocks) {
-      toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.', 'alert',0,b);
-      log('um galho caiu e bloqueou uma entrada');
-      // O contorno permanece até a remoção; sem aviso repetido.
-    } else {log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5,b);}
+    return best||{x,y:(world.naturalTop[clamp(Math.floor(x/CS),1,GW-2)]||SURF)*CS-4,ang:0,L,score:0};
   }
-  function updateBranch(b, dt) {
-    b.t += dt;
-    if (b.state === 'fall') {
-      b.fy += 240 * dt; b.ang *= Math.pow(0.3, dt);
-      if (b.fy >= 0) landBranch(b);
-      return;
+  function restTop(b){return (branchPose(b).y+4)/CS;}
+  function releaseBranchBlocks(b){for(const i of b.cells||[]){world.block[i]=0;refreshWalkAround(i);}b.cells=[];world.fieldsDirty=true;}
+  function syncBranchBlocks(b,p){
+    releaseBranchBlocks(b);const cells=new Set(),cs=Math.cos(p.ang),sn=Math.sin(p.ang),left=p.x-p.L*cs,right=p.x+p.L*cs;
+    for(let x=clamp(Math.floor(left/CS),1,GW-2);x<=clamp(Math.floor(right/CS),1,GW-2);x++){
+      const dx=clamp((x+.5)*CS-p.x,-p.L*cs,p.L*cs),y=p.y+dx*sn/cs,top=world.top[x];
+      const row=Math.floor((y+2)/CS);
+      if(row<1||row>=GH-1)continue;
+      // Só ocupa o espaço físico do galho. Não preenche o poço inteiro.
+      const i=idx(x,row);if(world.cell[i]===AIR&&!world.block[i])cells.add(i);
+      if(isHoleCol(x)&&Math.abs(row-(top-1))<=1){const j=idx(x,top-1);if(world.cell[j]===AIR&&!world.block[j])cells.add(j);}
     }
-    b.life -= dt;
-    // encolhe conforme os pedaços são retirados, liberando o caminho pelas pontas
-    const keep = Math.ceil(b.cells.length ? (b.hp / b.max) * (b.n0 || b.len) : 0);
-    let fromStart = true;
-    while (b.cells.length > keep) {
-      const i = fromStart ? b.cells.shift() : b.cells.pop(); fromStart = !fromStart;
-      world.block[i] = 0; refreshWalkAround(i); world.fieldsDirty = true;
+    b.cells=[...cells];for(const i of b.cells){world.block[i]=1;refreshWalkAround(i);}
+    b.blocks=b.cells.some(i=>isHoleCol(cx(i))&&cy(i)>=world.top[cx(i)]-2);b.field=null;b.fv=-1;world.fieldsDirty=true;
+  }
+  function branchTerrainKey(b){let key=Math.round(b.hp*10)+'|';for(let c=Math.max(1,b.x0-1);c<Math.min(GW-1,b.x0+b.len+1);c++)key+=world.top[c]+','+world.cell[idx(c,world.top[c])]+',';return key;}
+  function landBranch(b){
+    b.state='rest';b.fy=0;const p=branchPose(b);b.pose=p;b.ang=p.ang;b.ry=p.y+4;b.terrainKey=branchTerrainKey(b);syncBranchBlocks(b,p);b.n0=b.cells.length;
+    addFx('dust',p.x,p.y);
+    if(b.blocks){toast('Um galho caiu e tapou um olheiro! As formigas vão procurar outro caminho. Toque no galho para chamar ajuda.','alert',0,b);log('um galho caiu e bloqueou uma entrada');}
+    else{log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5,b);}
+  }
+  function updateBranch(b,dt){
+    b.t+=dt;
+    if(b.state==='fall'){
+      const p=branchPose(b);b.pose=p;b.ry=p.y+4;b.fy+=240*dt;b.ang+=(p.ang-b.ang)*Math.min(1,dt*3);
+      if(b.fy>=0)landBranch(b);return;
     }
-    if (b.blocks && !b.auto && b.t > 15) { b.auto = true; }
-    if (b.hp <= 0 || !b.cells.length) {
-      for (const i of b.cells) { world.block[i] = 0; refreshWalkAround(i); }
-      b.gone = true; world.fieldsDirty = true;
-      colony.stats.obstacles++; log('as operárias removeram um galho'); unlockFact('trilhas');
-      toast('O galho foi removido e a passagem está livre.', 'good');
-    } else if (b.life <= 0 && !b.blocks) {
-      for (const i of b.cells) { world.block[i] = 0; refreshWalkAround(i); }
-      b.gone = true; world.fieldsDirty = true;
-      log('um galho apodreceu e virou adubo'); unlockFact('decomposicao');
+    b.life-=dt;const key=branchTerrainKey(b);
+    if(key!==b.terrainKey||!b.pose){
+      const p=branchPose(b),old=b.pose;b.pose=p;b.ry=p.y+4;b.ang=p.ang;b.terrainKey=key;
+      if(old&&p.y-old.y>CS*.7){releaseBranchBlocks(b);b.state='fall';b.fy=old.y-p.y;b.ang=old.ang;return;}
+      syncBranchBlocks(b,p);
     }
+    if(b.blocks&&!b.auto&&b.t>15)b.auto=true;
+    if(b.hp<=0){releaseBranchBlocks(b);b.gone=true;colony.stats.obstacles++;log('as operárias removeram um galho');unlockFact('trilhas');toast('O galho foi removido e a passagem está livre.','good');}
+    else if(b.life<=0&&!b.blocks){releaseBranchBlocks(b);b.gone=true;log('um galho apodreceu e virou adubo');unlockFact('decomposicao');}
   }
   function drawBranch(g, b, t) {
-    if (b.state === 'rest' && !b.cells.length) return;
-    let c0 = b.x0, c1 = b.x0 + b.len - 1;
-    if (b.state === 'rest') { c0 = GW; c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; } }
-    if (b.ry === undefined) b.ry = restTop(b) * CS;
-    const x0 = c0 * CS, x1 = (c1 + 1) * CS, y = b.ry - 4 + b.fy;
-    g.save(); g.translate((x0 + x1) / 2, y); g.rotate(b.ang + Math.sin(b.seed) * 0.04);
-    const L = (x1 - x0) / 2;
+    if(b.gone)return;const p=b.pose||branchPose(b),L=p.L;
+    g.save();g.translate(p.x,p.y+(b.fy||0));g.rotate(b.ang??p.ang);
     g.lineCap = 'round';
     g.strokeStyle = 'rgba(30,15,5,.2)'; g.lineWidth = 7; g.beginPath(); g.moveTo(-L, 3); g.lineTo(L, 3); g.stroke();
     g.strokeStyle = '#5d4128'; g.lineWidth = 6; g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(0, -2, L, 0.5); g.stroke();
@@ -1659,10 +1654,8 @@ const ECO = (() => {
   function nearWorm(w, x, y, r) { return w.alpha > 0.3 && w.state !== 'gone' && (Math.hypot(w.x-x,w.y-y)<r+2||w.pts.some(([px,py])=>Math.hypot(px-x,py-y)<r+2)); }
   function spiderPos(s) {if(s.state==='leave')return [s.x,s.y];const geom=webGeometry(s),x=geom.x,y=geom.y+(s.fight||0)*(s.large?19:11);if(!s.strike)return [x,y];const t=s.strike.t,u=t<.48?clamp(t/.48,0,1):clamp((1.25-t)/.77,0,1),q=u*u*(3-2*u);return [lerp(x,s.strike.x,q),lerp(y,s.strike.y,q)]; }
   function branchHit(b, x, y, r) {
-    if (b.gone || b.state !== 'rest' || !b.cells.length) return false;
-    let c0 = GW, c1 = 0; for (const i of b.cells) { const c = cx(i); if (c < c0) c0 = c; if (c > c1) c1 = c; }
-    const x0 = c0 * CS, x1 = (c1 + 1) * CS, gy = (b.ry ?? restTop(b) * CS)-4+(b.fy||0);
-    const ang=(b.ang||0)+Math.sin(b.seed||0)*.04,dx=x-(x0+x1)/2,dy=y-gy,L=(x1-x0)/2;
+    if(b.gone||b.state!=='rest')return false;
+    const p=b.pose||branchPose(b),ang=b.ang??p.ang,dx=x-p.x,dy=y-p.y,L=p.L;
     const px=dx*Math.cos(ang)+dy*Math.sin(ang),py=-dx*Math.sin(ang)+dy*Math.cos(ang);
     if(segmentDistance(px,py,-L,0,L,0)<r+3.5)return true;
     for(let k=0;k<3;k++){const bx=-L+(k+.6)*(2*L/3.2);if(segmentDistance(px,py,bx,-1,bx+5,-7-(k%2)*3)<r+1)return true;}
@@ -2062,7 +2055,7 @@ const ECO = (() => {
       hoppers: hoppers.filter(h=>!h.gone).map(h => [h.kind, Math.round(h.x), Math.round(h.life),h.hp??h.max??5.5,h.meals||0,h.leaving?1:0]),
       spiders: spiders.filter(s => s.state !== 'leave').map(s => [s.col, s.plantX, +s.hp.toFixed(1), +s.web.toFixed(2), s.captures, Math.round(s.life),s.large?1:0,Math.round(s.roamX??s.x)]),
       spiderTraps:spiders.filter(s=>s.state!=='leave').flatMap(s=>(s.traps||[]).filter(r=>r.ant&&!r.ant.dead).map(r=>[s.col,r.ant.name,Math.max(0,r.left),Math.max(0,r.rescue)])),
-      branches: branches.filter(b => b.state === 'rest').map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
+      branches: branches.filter(b => !b.gone).map(b => [b.x0, b.len, b.hp, b.max, b.cells, b.blocks ? 1 : 0, b.auto ? 1 : 0, b.called ? 1 : 0, Math.round(b.life), b.n0 || b.cells.length]),
       pits: pits.map(p => [p.col, p.known ? 1 : 0, +p.fill.toFixed(2), p.captures, Math.round(p.life), p.called ? 1 : 0]),
       swarms: swarms.map(s=>[Math.round(s.x),Math.round(s.life),s.pressure||0,s.called||0,s.attacks||0,s.leaving?1:0,s.lift||0,s.dir||1]),
       plantEcology:plants.filter(p=>p.aphids||p.attractCooldown||p.aphidSafeUntil||p.ladyT).map(p=>[p.x,p.aphids||[],p.aphidBirth||0,p.aphidEaten||0,p.attractUntil||0,p.attractCooldown||0,p.attractCheck||0,p.aphidSafeUntil||0,p.ladyT||0]),
@@ -2086,8 +2079,8 @@ const ECO = (() => {
       for(const s of spiders)s.savedTraps=(Array.isArray(d.spiderTraps)?d.spiderTraps:[]).filter(r=>Array.isArray(r)&&r[0]+off===s.col&&typeof r[1]==='string'&&Number.isFinite(r[2])&&Number.isFinite(r[3])).slice(0,s.large?2:1).map(r=>r.slice(1));
       branches = (d.branches || []).map(([x0, len, hp, max, cells, blocks, auto, called, life, n0]) => {
         const b = { kind: 'branch', x0: x0 + off, len, hp, max, state: 'rest', fy: 0, ang: 0, cells: cells.map(mapI), blocks: !!blocks, field: null, fv: -1, auto: !!auto, called: !!called, t: 20, seed: Math.random() * 10, life, n0: n0 || cells.length };
-        b.ry = restTop(b) * CS;
-        for (const i of b.cells) world.block[i] = 1;
+        b.pose=null;b.terrainKey=null;
+        for(const i of b.cells)if(i>=0&&i<NCELL)world.block[i]=1;
         return b;
       });
       pits = (d.pits || []).map(([col, known, fill, captures, life, called]) => ({ kind: 'pit', col: col + off, known: !!known, fill, captures, life, t: 0, called: !!called, field: null, fv: -1 }));
@@ -2142,15 +2135,15 @@ const ECO = (() => {
       if(hoppers.includes(item))return {item,x:item.x,y:item.y-4*hopperDrawScale(item.kind),icon:item.kind,priority:item.feeding?3:1};
       if(spiders.includes(item)&&item.state!=='leave'){const [x,y]=spiderPos(item);return {item,x,y,icon:'spider',priority:item.large?4:3};}
       if(swarms.includes(item))return {item,x:item.x,y:swarmY(item),icon:'fly',priority:2};
-      if(branches.includes(item)&&item.state==='rest'&&item.cells.length){const cols=item.cells.map(cx);return {item,x:(Math.min(...cols)+Math.max(...cols)+1)*CS/2,y:(item.ry??restTop(item)*CS)-4+(item.fy||0),icon:'branch',priority:item.blocks?4:2};}
+      if(branches.includes(item)&&item.state==='rest'){const p=item.pose||branchPose(item);return {item,x:p.x,y:p.y,icon:'branch',priority:item.blocks?4:2};}
       if(pits.includes(item)&&item.known)return {item,x:item.col*CS+4,y:groundAt(item.col)-4,icon:'pit',priority:3};
       if(plants.includes(item)&&aphidCount(item)){const li=aphidLeaf(item),q=li>=0?leafWorld(item,item.leaves[li]):plantBase(item);return {item,x:q.x+plantSwayDX(item,q.y),y:q.y,icon:'attention',plant:true,priority:2};}
       return null;
     },
     eventMarkers:()=>{
-      const marks=branches.filter(b=>!b.gone&&b.state==='rest'&&b.cells.length).map(b=>{
-        const cols=b.cells.map(cx);
-        return {item:b,x:(Math.min(...cols)+Math.max(...cols)+1)*CS/2,y:(b.ry??restTop(b)*CS)-5,label:'Galho',icon:'branch',priority:b.blocks?4:2};
+      const marks=branches.filter(b=>!b.gone&&b.state==='rest').map(b=>{
+        const p=b.pose||branchPose(b);
+        return {item:b,x:p.x,y:p.y,label:'Galho',icon:'branch',priority:b.blocks?4:2};
       });
       for(const s of spiders)if(s.state!=='leave'){const [x,y]=spiderPos(s);marks.push({item:s,x,y,label:s.large?'Aranha-de-teia-dourada':'Aranha',icon:'spider',priority:s.large?4:3});}
       for(const p of pits)if(p.known&&!p.gone)marks.push({item:p,x:p.col*CS+4,y:groundAt(p.col)-4,label:'Formiga-leão',icon:'pit',priority:3});

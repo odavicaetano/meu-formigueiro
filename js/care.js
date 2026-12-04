@@ -76,7 +76,7 @@ const COLONY_CARE=(()=>{
   }
   function action(o){
     if(!o)return null;
-    if(o.kind==='ant'){const a=o.ref;if(a?.caste==='queen')return royalCleanAction(a);if(ants.includes(a)&&!a.dead&&a.caste!=='queen'&&cell(a.ci)&&!a.carry&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!a.socialActivity&&!a.chore&&!a.task&&!a.waterTrip&&!a.royalVisit&&brainOf(a).hygiene<.88&&colony.time>=(a.manualGroomAt||0))return {kind:'groom',label:'Ajudar na higiene',ref:a,i:a.ci};return null;}
+    if(o.kind==='ant'){const a=o.ref;if(a?.caste==='queen')return royalCleanAction(a);if((ants.includes(a)||reproductives.includes(a)&&['maturing','ready'].includes(a.state))&&!a.dead&&!a.gone&&a.caste!=='queen'&&(cell(a.ci)||world.walk[a.ci]&&world.cell[a.ci]===AIR)&&!['climb','cut','down','landing','departing','flying'].includes(a.state)&&!a.carry&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!a.socialActivity&&!a.chore&&!a.task&&!a.waterTrip&&!a.royalVisit&&brainOf(a).hygiene<.88&&colony.time>=(a.manualGroomAt||0))return {kind:'groom',label:'Ajudar na higiene',ref:a,i:a.ci};return null;}
     if(o.kind==='water'&&wetPool(o.i).length)return {kind:'water',label:'Ajudar a retirar água',i:o.i};
     // Materiais caídos são coletados, nunca abrem o minijogo.
     if(o.kind==='brood'){
@@ -312,7 +312,7 @@ const COLONY_CARE=(()=>{
     closeQuickMenu();closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=0;S.follow=null;pointers.clear();gesture=null;S.lastPaint=null;S.hover=null;
     const xs=targets.map(p=>p.x),ys=targets.map(p=>p.y),x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;
     cleaning={kind,action,owner:colony,targets,x,y,spanX:Math.max(...xs)-Math.min(...xs)+CS*3,spanY:Math.max(...ys)-Math.min(...ys)+CS*3,previousPause:S.paused,previousCam:{x:cam.x,y:cam.y,z:cam.z},ready:false,at:performance.now(),pointer:null,last:null,particles:[],removed:0,finishAt:0,applied:false};
-    if(kind==='groom')cleaning.groom={spots:[[-.48,-.12],[-.34,.06],[-.10,-.12],[.06,.08],[.33,-.09],[.45,.04]].map(([x,y])=>({x,y,done:false}))};
+    if(kind==='groom'){cleaning.soil=makeCareSoil(cleaning);cleaning.groom={spots:[[-.48,-.12],[-.34,.06],[-.10,-.12],[.06,.08],[.33,-.09],[.45,.04]].map(([x,y])=>({x,y,done:false}))};}
     if(kind==='water')cleaning.wash=makeWash(targets);
     if(['garden','brood'].includes(kind))cleaning.soil=makeCareSoil(cleaning);
     if(kind==='hydrate'){cleaning.soil=makeCareSoil(cleaning);cleaning.transport={source:{x:-.48,y:.38},spots:[{x:.38,y:-.46},{x:-.13,y:-.54},{x:.57,y:.03},{x:.30,y:.50},{x:-.13,y:.10}],x:-.48,y:.38,tx:-.48,ty:.38,yaw:0,gait:0,walking:false,loaded:true,lastAt:performance.now(),feedback:'Leve a água até a terra rachada.'};}
@@ -363,7 +363,7 @@ const COLONY_CARE=(()=>{
   const cleanBrush=()=>clamp(43/Math.max(.2,scale()),3.5,12);
   function cleanSweep(from,to){
     const q=cleaning;if(!q||q.finishAt||!q.ready)return;
-    if(q.groom){const {center,radius}=careCircle(q),a=toScreen(from.x,from.y),b=toScreen(to.x,to.y),dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const p of q.groom.spots){if(p.done)continue;const x=center.x+p.x*radius,y=center.y+p.y*radius,t=len?clamp(((x-a.x)*dx+(y-a.y)*dy)/len,0,1):0;if(Math.hypot(x-a.x-t*dx,y-a.y-t*dy)>radius*.12)continue;p.done=true;q.removed++;audioInit();sfx('careBrush');}if(q.removed===q.targets.length&&!q.finishAt){const ant=q.action.ref;if(action({kind:'ant',ref:ant})){brainOf(ant).hygiene=Math.min(1,brainOf(ant).hygiene+.24);ant.manualGroomAt=colony.time+DAY*.5;recordEcoAchievement('manualCare');recordEcoAchievement('manualGroom');unlockFact('cuidado_higiene',false);q.applied=true;saveSoon();}q.finishAt=performance.now()+650;}updateCleanProgress();return;}
+    if(q.groom){const {center,radius}=careCircle(q),a=toScreen(from.x,from.y),b=toScreen(to.x,to.y),dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const p of q.groom.spots){if(p.done)continue;const x=center.x+p.x*radius,y=center.y+p.y*radius,t=len?clamp(((x-a.x)*dx+(y-a.y)*dy)/len,0,1):0;if(Math.hypot(x-a.x-t*dx,y-a.y-t*dy)>radius*.12)continue;p.done=true;q.removed++;carePlus(q,p.x,p.y,3);audioInit();sfx('careBrush');}if(q.removed===q.targets.length&&!q.finishAt){const ant=q.action.ref;if(action({kind:'ant',ref:ant})){brainOf(ant).hygiene=Math.min(1,brainOf(ant).hygiene+.24);ant.manualGroomAt=colony.time+DAY*.5;recordEcoAchievement('manualCare');recordEcoAchievement('manualGroom');unlockFact('cuidado_higiene',false);q.applied=true;saveSoon();}q.finishAt=performance.now()+650;}updateCleanProgress();return;}
     if(q.lens){gardenStroke(q,from,to);return;}
     if(q.wash){washSweep(q,from,to);return;}
     if(q.kind==='garden'){matchSweep(q,from,to);return;}
@@ -897,7 +897,7 @@ const COLONY_CARE=(()=>{
       const p=l.detached?clamp((now-l.cutAt)/650,0,1):0;
       if(!l.detached){ctx.strokeStyle='#76543b';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(3,128);ctx.lineTo(29,128);ctx.stroke();ctx.strokeStyle='#ad8854';ctx.lineWidth=3;ctx.stroke();}
       ctx.save();if(l.detached&&!reduced){ctx.translate(0,p*p*110);ctx.rotate(p*.14);}ctx.globalAlpha=u*(1-p);ctx.drawImage(l.cv,0,0);ctx.restore();
-      if(!l.detached){ctx.strokeStyle='#ffe6a2';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(17,113);ctx.lineTo(17,143);ctx.stroke();ctx.setLineDash([]);}
+      if(!l.detached){const phase=reduced||q.pointer!==null?0:((now-q.at)%2400)/2400,p=clamp(phase/.76,0,1),y=113+30*p;ctx.save();ctx.strokeStyle='#ffe6a2';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.lineDashOffset=113-y;ctx.beginPath();ctx.moveTo(17,y);ctx.lineTo(17,143);ctx.stroke();ctx.setLineDash([]);if(!reduced&&q.pointer===null&&phase<.86){ctx.globalAlpha=u*(1-clamp((phase-.76)/.10,0,1));ctx.fillStyle='#fff2c5';ctx.beginPath();ctx.arc(17,y,3.5,0,TAU);ctx.fill();ctx.strokeStyle='#b69a62';ctx.lineWidth=.7;ctx.stroke();}ctx.restore();}
     }else if(l.pieces){
       const p=clamp((now-l.cutAt)/1050,0,1),e=reduced?0:1-Math.pow(1-p,2);
       for(const f of l.pieces){ctx.save();ctx.globalAlpha=u*(1-clamp((p-.74)/.26,0,1));ctx.translate(f.cx+f.dx*e,f.cy+f.dy*e+e*e*14);ctx.rotate(f.rot*e);ctx.translate(-f.cx,-f.cy);ctx.drawImage(f.cv,0,0);ctx.restore();}
@@ -947,7 +947,7 @@ const COLONY_CARE=(()=>{
     if(q.kind==='cut'&&q.action.kind==='plantLeaf'&&!q.finishAt){const live=cutTargets(q.action);if(live.length)live.forEach((p,i)=>Object.assign(q.targets[i],p));}
     const sc=scale(),now=performance.now(),{center,radius}=careCircle(q);
     if(q.transport){drawTransport(q,center,radius);return;}
-    if(q.groom){const g=ctx;g.save();g.setTransform(DPR,0,0,DPR,0,0);g.translate(center.x,center.y);g.scale(radius,radius);g.beginPath();g.arc(0,0,1,0,TAU);g.clip();g.fillStyle='#6c5037';g.fillRect(-1,-1,2,2);for(let k=0;k<160;k++){g.fillStyle=k%2?'#8c6b4b':'#5b402e';g.beginPath();g.arc(hash1(k*19+1)*2-1,hash1(k*53+2)*2-1,.007+hash1(k*7)*.013,0,TAU);g.fill();}g.save();g.scale(.075,.075);antModel(g,q.action.ref.caste==='sol'?'soldier':'worker',0,0,false,null,now/1000,{});g.restore();for(const p of q.groom.spots)if(!p.done){g.fillStyle='#c9ab70';for(let k=0;k<5;k++){g.beginPath();g.arc(p.x+(hash1(k*13+p.x*19)-.5)*.11,p.y+(hash1(k*17+p.y*29)-.5)*.11,.018+k*.004,0,TAU);g.fill();}g.strokeStyle='rgba(240,222,174,.65)';g.lineWidth=.009;g.beginPath();g.arc(p.x,p.y,.065,0,TAU);g.stroke();}g.restore();return;}
+    if(q.groom){const g=ctx,a=q.action.ref,type=a.caste==='sol'?'soldier':a.caste==='ica'?'alate':a.caste==='bitu'?'bitu':'worker';g.save();g.setTransform(DPR,0,0,DPR,0,0);drawCareSoil(q,g,center,radius);g.translate(center.x,center.y);g.scale(radius,radius);g.save();const z=type==='alate'?.045:type==='bitu'?.055:type==='soldier'?.06:.075;g.scale(z,z);antModel(g,type,0,0,false,null,now/1000,{wings:a.wings,tap:true});g.restore();for(const p of q.groom.spots)if(!p.done){for(let k=0;k<8;k++){g.fillStyle=['#c9ab70','#ac8453','#e2c496'][k%3];g.beginPath();g.ellipse(p.x+(hash1(k*13+p.x*19)-.5)*.125,p.y+(hash1(k*17+p.x*29)-.5)*.10,.016+k*.002,.013+k*.001,k*.6,0,TAU);g.fill();}}g.restore();return;}
     ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);const shade=(q.wash?.72:q.kind==='gardenCut'?.65:.16)*clamp((now-q.at)/200,0,1),mask=ctx.createRadialGradient(center.x,center.y,radius*(q.wash?.76:.91),center.x,center.y,radius*1.07),tone=q.wash?'19,14,11':'62,45,29';mask.addColorStop(0,'rgba('+tone+',0)');mask.addColorStop(1,'rgba('+tone+','+shade+')');ctx.fillStyle=mask;ctx.fillRect(0,0,SW,SH);ctx.restore();
     if(q.wash){drawWash(q,center,radius);return;}
     if(q.lens){drawGardenLens(q,dt,center,radius);return;}
