@@ -9,7 +9,7 @@ const COLONY_JOURNEY=(()=>{
     {name:'Galeria da umidade',walls:['#534333','#8d7859'],finds:[['Solo úmido','A umidade ajuda a manter a estabilidade do solo e do fungo.'],['Fibras vegetais','Restos vegetais servem de abrigo e alimento a pequenos organismos.'],['Pedra porosa','Pequenos poros podem reter água e abrigar microrganismos.']]},
     {name:'Galeria profunda',walls:['#533b2c','#936d51'],finds:[['Camada compacta','A compactação altera a dificuldade de abrir novos túneis.'],['Raiz antiga','Raízes em decomposição deixam espaços no solo.'],['Galeria natural','Passagens subterrâneas podem conectar diferentes regiões do solo.']]}
   ];
-  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,held=null,drag=null,returnTo=null,activeEntrance=null;
+  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null;
   const offerCache=new WeakMap();
   const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
   function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
@@ -65,6 +65,25 @@ const COLONY_JOURNEY=(()=>{
     const hit=side===0?y+dy*dist:x+dx*dist;
     return {d:Math.max(.045,dist),side,u:hit-Math.floor(hit)};
   }
+  // Máscara pré-renderizada: dois focos com bordas difusas, sem WebGL.
+  function makeLightMask(){
+    const c=makeCanvas(W,H),p=c.getContext('2d');
+    p.fillStyle='#100f0c';p.fillRect(0,0,W,H);
+    p.globalCompositeOperation='destination-out';
+    function light(x,y,rx,ry,strength){
+      p.save();p.translate(x,y);p.scale(rx,ry);
+      const l=p.createRadialGradient(0,0,0,0,0,1);
+      l.addColorStop(0,'rgba(0,0,0,'+strength+')');
+      l.addColorStop(.43,'rgba(0,0,0,'+(strength*.94)+')');
+      l.addColorStop(.75,'rgba(0,0,0,'+(strength*.4)+')');
+      l.addColorStop(1,'rgba(0,0,0,0)');
+      p.fillStyle=l;p.fillRect(-1,-1,2,2);p.restore();
+    }
+    light(W*.5,H*.42,W*.46,H*.47,.99);
+    light(W*.5,H*.82,W*.29,H*.18,.98);
+    p.globalCompositeOperation='source-over';
+    return c;
+  }
   function render(x,y,a,gait=0,moving=false,discovery=0){
     if(!g||!cv?.isConnected||!model)return;
     const horizon=H*.43,dx=Math.cos(a),dy=Math.sin(a),px=-dy*.65,py=dx*.65;
@@ -92,13 +111,8 @@ const COLONY_JOURNEY=(()=>{
     // A mesma formiga vetorial do simulador, vista por trás.
     g.save();g.globalAlpha=.22;g.fillStyle='#1d150f';g.beginPath();g.ellipse(W/2,H*.86,24,10,0,0,TAU);g.fill();g.restore();
     drawAnt(g,W/2,H*.86,-Math.PI/2,3.25,gait,moving,null,'worker',gait,{});
-    // Dois focos macios: luz de reconhecimento e brilho localizado da descoberta.
-    // Uma máscara elíptica funde a imagem no fundo, sem moldura retangular.
-    g.save();g.translate(W/2,H*.55);g.scale(W*.48,H*.51);
-    const shade=g.createRadialGradient(0,0,.12,0,0,1);
-    shade.addColorStop(0,'rgba(16,15,12,0)');shade.addColorStop(.46,'rgba(16,15,12,.04)');
-    shade.addColorStop(.69,'rgba(16,15,12,.42)');shade.addColorStop(.88,'rgba(16,15,12,.92)');shade.addColorStop(1,'#100f0c');
-    g.fillStyle=shade;g.fillRect(-2,-2,4,4);g.restore();
+    // Foco da passagem e foco da exploradora, fundidos com o fundo da tela.
+    if(!lightMask)lightMask=makeLightMask();g.drawImage(lightMask,0,0);
     // Iluminação localizada, nunca revela sementes de casas ainda não visitadas.
     const home=owner[2]===0,alpha=clamp(discovery,0,1);
     if(alpha>0||home){
@@ -122,9 +136,8 @@ const COLONY_JOURNEY=(()=>{
   }
   function status(message=''){
     if(!$('journeyStatus'))return;const total=model.seeds.length,count=owner[4].length;
-    const notice=$('journeyStatus'),msg=message||(owner[6]>colony.time?'A exploradora está descansando.':'Escolha uma casa vizinha para explorar.');
-    if(notice.textContent!==msg)notice.textContent=msg;
-    const note=$('journeyNotice');if(note){note.dataset.kind=/semente rara|Semente recolhida/i.test(msg)?'found':owner[6]>colony.time?'rest':'hint';}
+    const notice=$('journeyStatus'),msg=message||(owner[6]>colony.time?'A exploradora está descansando.':'Escolha uma casa vizinha.');
+    if(notice.textContent!==msg){notice.textContent=msg;const note=$('journeyNotice');if(note){const kind=/semente rara|Semente recolhida/i.test(msg)?'found':owner[6]>colony.time?'rest':'hint';note.dataset.kind=kind;const glyph=note.querySelector('.journey-notice-icon');if(glyph)glyph.innerHTML=kind==='found'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3C23 10 20 20 12 21 4 20 1 10 12 3Z"/><path d="M12 6c-3 5-3 9 0 12"/></svg>':kind==='rest'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v.1M12 11v5"/></svg>';if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&note.animate)note.animate([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:'ease-out'});}}
     $('journeyCount').textContent=count+' / '+total+' sementes · '+owner[5]+' movimentos';
     $('journeyProgress').max=total;$('journeyProgress').value=count;board();
   }
@@ -171,7 +184,7 @@ const COLONY_JOURNEY=(()=>{
       // O instalador genérico reposiciona o botão de fechar; devolve-o ao cabeçalho da jornada.
       const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),generic=close.parentElement;head.append(close);if(generic!==head&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
       close.setAttribute('aria-label','Sair e salvar');close.title='Sair e salvar';
-      const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status('Escolha uma casa vizinha. Verde: caminho; dourado: semente.');
+      const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status('Escolha uma casa vizinha para explorar.');
       $('mClose').onclick=()=>{saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};};
       if(owner[4].length===model.seeds.length)finish();saveSoon();
     });return true;
