@@ -1709,3 +1709,11 @@ svg .soil-pile{fill:#b59170;stroke:currentColor;stroke-width:1.35;stroke-linejoi
 .journey-notes{font-size:12px}
 .journey-notes summary{cursor:pointer;color:var(--ink-soft)}
 @media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-game){padding:6px 12px}#journeyView{max-height:57dvh}.journey-info small{display:none}.journey-game{gap:4px}#journeyMap{width:72px;height:61px}}
+
+
+/* Descanso em azul profundo e pastel, na mesma linguagem de cores da ficha. */
+#inspect .inspect-sleep-action{background:#dce6ed;border-color:#8198ad;color:#405b75;box-shadow:none}
+#inspect .inspect-sleep-action:not(:disabled):hover{background:#cbdce8;border-color:#6d8ca8;color:#304e6c}
+#inspect .inspect-sleep-action:disabled{opacity:.62}
+#inspect .inspect-sleep-action.sleep-pending:disabled{opacity:1;background:#d4e2ec;color:#405b75;border-color:#879fb4}
+#inspect .inspect-groom-action:disabled{opacity:.38;filter:saturate(.45)}
