@@ -5,8 +5,8 @@ const COLONY_HISTORY=(()=>{
   const limits=[0,1,20,60,120];
   const memories={
     start:['O começo de tudo','A história desta colônia começou.','antHead'],
-    egg:['A primeira cria','A colônia acolheu seus primeiros ovos.','diary'],
-    worker:['As primeiras operárias','Uma nova geração começou a trabalhar.','antHead'],
+    egg:['A primeira cria','A colônia iniciou o desenvolvimento de sua cria.','diary'],
+    worker:['As primeiras operárias','As operárias estão presentes na colônia.','antHead'],
     garden:['Um jardim vivo','O jardim de fungos sustenta a colônia.','diary'],
     winter:['O primeiro inverno','A colônia chegou à estação mais fria.','diary'],
     defense:['Uma defesa bem-sucedida','A colônia resistiu a uma invasão.','achievement'],
@@ -59,6 +59,7 @@ const COLONY_HISTORY=(()=>{
     if(!force&&now<nextScan)return;
     nextScan=now+2000;
     const workers=ants.filter(a=>!a.dead&&a.caste!=='queen'), n=workers.length, peak=Math.max(n,Math.max(0,(colony.stats?.peakPop||0)-1));
+    if(first)colony.historyPioneerEligible=n===0&&colony.born===0;
     let changed=remember('start',first&&(day()>1||n>0));
     const mark=(id,yes)=>{if(yes&&remember(id,first))changed=true;};
     mark('egg',brood.some(b=>!b.dead)||colony.born>0);
@@ -73,7 +74,10 @@ const COLONY_HISTORY=(()=>{
     if(currentPhase!==colony.historyPhase){colony.historyPhase=currentPhase;changed=true;}
     if(n>0){
       // No save antigo não inventamos a identidade da primeira operária.
-      if(!first&&colony.born===1&&n===1)changed=award(workers[0],'pioneer')||changed;
+      if(colony.historyPioneerEligible&&colony.born>0){
+        if(colony.born===1&&n===1)changed=award(workers[0],'pioneer')||changed;
+        colony.historyPioneerEligible=false;changed=true;
+      }
       for(const job of ['forage','dig','garden','nurse']){
         if(colony.historyAnts.some(r=>r[1]===job))continue;
         let best=null,score=59;
@@ -105,8 +109,8 @@ const COLONY_HISTORY=(()=>{
   function openProject(id){
     const p=projects.find(p=>p.id===id),r=colony.historyProjects.find(r=>r[0]===id);
     if(!p||!r||r[1]===2)return;
-    r[1]=1;saveSoon();closeModal();audioInit();
-    if(p.room&&world.stats.plan<40&&colony.weights.dig>0&&planChamber(p.room)){
+    const starting=r[1]===0;r[1]=1;saveSoon();closeModal();audioInit();
+    if(starting&&p.room&&world.stats.plan<40&&colony.weights.dig>0&&planChamber(p.room)){
       selectTool('hand');toast('Projeto planejado! As escavadeiras vão trabalhar na nova câmara.','good',5);
     }else{
       selectTool('dig');toast(p.room?'Cave um espaço conectado e marque a câmara com a ferramenta Câmara.':p.hint,'',5);
