@@ -969,7 +969,7 @@ const COLONY_CARE=(()=>{
   }
   function drawClean(dt){drawCleanBody(dt);drawCarePlus(cleaning);drawCareCursor(cleaning);}
   function drawCareCursor(q){
-    if(!q||q.finishAt||!q.ready||!(q.kind==='clean'||q.kind==='royalClean'||q.nursery&&q.nursery.type!=='larva'||q.wash))return;
+    if(!q||q.finishAt||!q.ready||!(q.kind==='clean'||q.kind==='royalClean'||q.nursery&&!q.nursery.feeding||q.wash))return;
     const w=q.pointer!==null?q.last:q.hover;if(!w)return;
     const p=toScreen(w.x,w.y),r=q.kind==='clean'||q.kind==='royalClean'?cleanBrush()*scale():q.wash?washBrush()*scale():careCircle(q).radius*.23;
     const g=ctx;g.save();g.setTransform(DPR,0,0,DPR,0,0);g.beginPath();g.arc(p.x,p.y,r,0,TAU);g.fillStyle='rgba(252,234,179,.075)';g.fill();g.strokeStyle='rgba(255,240,198,.9)';g.lineWidth=1.6;g.setLineDash([5,4]);g.stroke();g.restore();
