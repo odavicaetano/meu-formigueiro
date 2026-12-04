@@ -101,6 +101,13 @@ function openReport() {
       ${card('heart', 'recuperações', nf(st.recoveries), st.rescued ? `${st.rescued} resgatadas` : '')}
       ${card('book', 'descobertas', `${found}/${totalF}`)}
     </section>
+    <h3>Expedições subterrâneas</h3>
+    <section class="rp-grid">
+      ${card('sprout','sementes raras',nf(st.journeySeeds||0))}
+      ${card('layers','tabuleiros concluídos',nf((st.journeyBoard5||0)+(st.journeyBoard7||0)+(st.journeyBoard9||0)))}
+      ${card('branch','movimentos explorados',nf(st.journeyMoves||0))}
+      ${card('heart','pausas para descanso',nf(st.journeyRests||0))}
+    </section>
     <h3>Acontecimentos recentes</h3>
     <section class="rp-card">${logRows ? `<ul class="rp-log">${logRows}</ul>` : '<p class="rp-empty">Os próximos acontecimentos aparecem aqui.</p>'}</section>
     ${st.since > 1 ? `<p class="small-note">Os números de história detalhada são registrados desde o dia ${st.since}; nascimentos, mortes e revoadas vêm desde a fundação.</p>` : ''}
