@@ -3,14 +3,14 @@
 // Não cria alimento, não teletransporta formigas, não altera castas ou tempos biológicos.
 const COLONY_FIELDWORK=(()=>{
   let mode='',pointer=null,last=null,stroke=new Set(),owner=null,slot=null,bar=null,scanAt=0;
-  const TTL=DAY*.65,MAX_RESCUE=24;
+  const TTL=DAY*.65,MAX_RESCUE=24,expiry=new Float64Array(GW);let lastSimTime=0;
   function state(){
     if(!Array.isArray(colony.fieldTrail))colony.fieldTrail=[];
     if(!Array.isArray(colony.fieldRescue))colony.fieldRescue=[];
     if(owner!==colony.fieldTrail||slot!==SLOTS.current){
       owner=colony.fieldTrail;slot=SLOTS.current;mode='';pointer=null;last=null;stroke.clear();
       colony.fieldTrail=colony.fieldTrail.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>0&&r[0]<GW-1&&Number.isFinite(r[1])&&r[1]>colony.time&&r[1]<=colony.time+TTL).slice(0,GW);
-      owner=colony.fieldTrail;
+      owner=colony.fieldTrail;expiry.fill(0);for(const r of owner)expiry[r[0]]=Math.max(expiry[r[0]],r[1]);lastSimTime=colony.time;
       colony.fieldRescue=colony.fieldRescue.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>GW*SURF&&r[0]<NCELL-GW&&['rain','worm'].includes(r[1])&&Number.isFinite(r[2])).slice(0,MAX_RESCUE);
       scanAt=0;
     }
@@ -27,9 +27,9 @@ const COLONY_FIELDWORK=(()=>{
   }
   function bias(x){
     // Somente na seleção de um recurso real e acessível. A IA mantém todas as demais regras.
-    const rows=colony.fieldTrail;if(!Array.isArray(rows)||!rows.length)return 1;
-    let strength=0;
-    for(const r of rows){if(!Array.isArray(r)||r[1]<=colony.time||Math.abs(r[0]-x)>3)continue;strength=Math.max(strength,Math.min(1,(r[1]-colony.time)/TTL)*(1-Math.abs(r[0]-x)/4));}
+    if(owner!==colony.fieldTrail||!Number.isFinite(x))return 1;
+    let strength=0;const center=Math.round(x);
+    for(let j=Math.max(1,center-3);j<=Math.min(GW-2,center+3);j++){if(expiry[j]<=colony.time)continue;strength=Math.max(strength,Math.min(1,(expiry[j]-colony.time)/TTL)*(1-Math.abs(j-x)/4));}
     return 1+.9*strength;
   }
   function mark(w){
@@ -43,7 +43,7 @@ const COLONY_FIELDWORK=(()=>{
       if(!isSolidT(world.cell[idx(j,world.top[j])]))continue;
       const row=colony.fieldTrail.find(r=>r[0]===j);
       if(row)row[1]=colony.time+TTL;else colony.fieldTrail.push([j,colony.time+TTL]);
-      stroke.add(j);
+      expiry[j]=colony.time+TTL;stroke.add(j);
     }
     last=x;
   }
@@ -77,7 +77,8 @@ const COLONY_FIELDWORK=(()=>{
   }
   function endMode(){endStroke();mode='';if(bar){bar.hidden=true;bar.style.display='none';}canvas.style.cursor='grab';}
   function action(e){
-    if(!mode||S.mode!=='play'||S.restoreBusy||!$('modal').hidden||COLONY_CARE.isCleaning())return;
+    if(!mode||S.mode!=='play'||S.restoreBusy||COLONY_CARE.isCleaning())return;
+    if(!$('modal').hidden){if(pointer!==null)endStroke();return;}
     if(e.type==='pointerdown'){
       if(e.button!==0||pointer!==null){e.preventDefault();e.stopImmediatePropagation();return;}
       pointer=e.pointerId;last=null;stroke.clear();canvas.setPointerCapture(pointer);
@@ -111,7 +112,7 @@ const COLONY_FIELDWORK=(()=>{
     state();const count=colony.fieldRescue.filter(r=>valid(r[0])).length;
     openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('objectives')+'</span><div><h2>Ajude a colônia</h2><p class="small-note">Pequenas ações, grandes diferenças.</p></div></div><div class="achievement-gallery"><div class="achievement-entry"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>Trilha de feromônios</b><span>Desenhe perto do solo para indicar uma fonte de alimento. A marca desaparece com o tempo; as cortadeiras ainda escolhem rotas seguras.</span><div class="actions"><button id="fieldTrailStart">Desenhar trilha</button><button id="fieldTrailClear">Apagar trilhas</button></div></div></div><div class="achievement-entry"><span class="achievement-badge">'+svg('dig')+'</span><div class="achievement-copy"><b>Operação de resgate</b><span>'+(count?count+' torrão(ões) aguardando ajuda. Esfregue a terra para reabrir as passagens.':'Nenhuma obstrução registrada. Aparece após desmoronamentos ou a passagem de minhocas.')+'</span><div class="actions"><button id="fieldRescueStart" '+(count?'':'disabled')+'>Ajudar no resgate</button></div></div></div></div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
       $('mClose').onclick=closeModal;$('fieldTrailStart').onclick=()=>begin('trail');
-      $('fieldTrailClear').onclick=()=>{colony.fieldTrail.length=0;saveSoon();open();};
+      $('fieldTrailClear').onclick=()=>{colony.fieldTrail.length=0;expiry.fill(0);saveSoon();open();};
       $('fieldRescueStart').onclick=()=>begin('rescue');
     });
   }
@@ -128,7 +129,7 @@ const COLONY_FIELDWORK=(()=>{
   function tick(){
     if(S.mode!=='play'||S.restoreBusy||!S.loaded)return;
     state();const now=performance.now();if(now<scanAt)return;scanAt=now+1000;
-    const rows=colony.fieldTrail;for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(r[1]<=colony.time)rows.splice(i,1);else if(colony.rain>.35)r[1]=Math.max(colony.time,r[1]-Math.max(1,colony.rain*2));}
+    const delta=Math.max(0,colony.time-lastSimTime);lastSimTime=colony.time;const rows=colony.fieldTrail;for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(colony.rain>.35)r[1]-=delta*colony.rain*1.5;if(r[1]<=colony.time){expiry[r[0]]=0;rows.splice(i,1);}else expiry[r[0]]=r[1];}
     const count=colony.fieldRescue.length;colony.fieldRescue=colony.fieldRescue.filter(r=>valid(r[0]));
     if(count!==colony.fieldRescue.length){saveSoon();if(mode==='rescue'&&!colony.fieldRescue.length)endMode();}
     if(!mode&&bar){bar.hidden=true;bar.style.display='none';}
