@@ -9,7 +9,7 @@ const COLONY_JOURNEY=(()=>{
     {name:'Galeria da umidade',walls:['#534333','#8d7859'],finds:[['Solo úmido','A umidade ajuda a manter a estabilidade do solo e do fungo.'],['Fibras vegetais','Restos vegetais servem de abrigo e alimento a pequenos organismos.'],['Pedra porosa','Pequenos poros podem reter água e abrigar microrganismos.']]},
     {name:'Galeria profunda',walls:['#533b2c','#936d51'],finds:[['Camada compacta','A compactação altera a dificuldade de abrir novos túneis.'],['Raiz antiga','Raízes em decomposição deixam espaços no solo.'],['Galeria natural','Passagens subterrâneas podem conectar diferentes regiões do solo.']]}
   ];
-  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null;
+  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null,noticeTimer=0;
   const offerCache=new WeakMap();
   const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
   function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
@@ -136,8 +136,8 @@ const COLONY_JOURNEY=(()=>{
   }
   function status(message=''){
     if(!$('journeyStatus'))return;const total=model.seeds.length,count=owner[4].length;
-    const notice=$('journeyStatus'),msg=message||(owner[6]>colony.time?'A exploradora está descansando.':'Escolha uma casa vizinha.');
-    if(notice.textContent!==msg){notice.textContent=msg;const note=$('journeyNotice');if(note){const kind=/semente rara|Semente recolhida/i.test(msg)?'found':owner[6]>colony.time?'rest':'hint';note.dataset.kind=kind;const glyph=note.querySelector('.journey-notice-icon');if(glyph)glyph.innerHTML=kind==='found'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3C23 10 20 20 12 21 4 20 1 10 12 3Z"/><path d="M12 6c-3 5-3 9 0 12"/></svg>':kind==='rest'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v.1M12 11v5"/></svg>';if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&note.animate)note.animate([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:'ease-out'});}}
+    const notice=$('journeyStatus'),msg=message;
+    if(msg){notice.textContent=msg;const note=$('journeyNotice');if(note){clearTimeout(noticeTimer);note.classList.add('visible');noticeTimer=setTimeout(()=>note.classList.remove('visible'),3800);const kind=/semente rara|Semente recolhida/i.test(msg)?'found':owner[6]>colony.time?'rest':'hint';note.dataset.kind=kind;const glyph=note.querySelector('.journey-notice-icon');if(glyph)glyph.innerHTML=kind==='found'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3C23 10 20 20 12 21 4 20 1 10 12 3Z"/><path d="M12 6c-3 5-3 9 0 12"/></svg>':kind==='rest'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v.1M12 11v5"/></svg>';if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&note.animate)note.animate([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:'ease-out'});}}
     $('journeyCount').textContent=count+' / '+total+' sementes · '+owner[5]+' movimentos';
     $('journeyProgress').max=total;$('journeyProgress').value=count;board();
   }
@@ -148,11 +148,11 @@ const COLONY_JOURNEY=(()=>{
     const [x,y]=pos(tileCell(from,n)),[nx,ny]=pos(tileCell(i,n));
     owner[2]=i;owner[8]=dir;owner[5]--;if(!owner[3].includes(i))owner[3].push(i);
     const found=model.seeds.includes(i)&&!owner[4].includes(i);if(found){owner[4].push(i);recordEcoAchievement('journeySeeds');unlockFact('exploracao_sementes',false);}
-    recordEcoAchievement('journeyMoves');if(owner[5]===0&&owner[4].length<model.seeds.length){owner[6]=colony.time+DAY*.3;owner[7]=0;recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');}saveSoon();busy=true;status('Explorando um novo trecho...');
-    const done=()=>{busy=false;raf=0;if(found){audioInit();sfx('careReward');}if(owner[4].length===model.seeds.length){finish();return;}if(owner[5]===0){rest();return;}status(found?'Semente recolhida! Continue explorando.':'');};
+    recordEcoAchievement('journeyMoves');if(owner[5]===0&&owner[4].length<model.seeds.length){owner[6]=colony.time+DAY*.3;owner[7]=0;recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');}saveSoon();busy=true;status();
+    const done=()=>{busy=false;raf=0;if(found){audioInit();sfx('careReward');}if(owner[4].length===model.seeds.length){finish();return;}if(owner[5]===0){rest();return;}status(found?'Semente recolhida!':owner[5]===3?'Restam 3 movimentos.':owner[5]===1?'Último movimento antes do descanso.':'');};
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle,0,false,found?1:0);done();return;}
     const start=performance.now();
-    const frame=now=>{if(!live()){busy=false;raf=0;return;}const t=Math.min(1,(now-start)/360),u=t*t*(3-2*t);render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,angle,t*13,true,found?Math.max(0,(t-.65)/.35):0);if(t<1)raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
+    const frame=now=>{if(!live()){busy=false;raf=0;return;}const elapsed=now-start,t=Math.min(1,elapsed/360),u=t*t*(3-2*t),glow=found?clamp((elapsed-230)/180,0,1)*clamp((900-elapsed)/200,0,1):0;render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,angle,t*13,t<1,glow);if(elapsed<(found?900:360))raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
   }
   function rest(){
     saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};
@@ -175,7 +175,7 @@ const COLONY_JOURNEY=(()=>{
     const m=marker(item);if(!m||S.mode!=='play'||S.restoreBusy||!S.loaded||COLONY_CARE.isCleaning()||!$('modal').hidden)return false;
     if(colony.founding||!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return false;
     if(colony.journeyBoard?.[6]>colony.time){toast('A exploradora ainda está descansando.','',5);return true;}
-    cancelAnimationFrame(raf);busy=false;activeEntrance=item.ref;returnTo={x:m.x,y:m.y,z:Math.max(cam.z,2)};prepare();texture=makeTexture();
+    cancelAnimationFrame(raf);busy=false;activeEntrance=item.ref;returnTo={x:m.x,y:m.y,z:Math.max(cam.z,2)};prepare();texture=makeTexture();clearTimeout(noticeTimer);
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesFor(model.n);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
@@ -185,7 +185,7 @@ const COLONY_JOURNEY=(()=>{
       const close=$('mClose'),head=$('sheet').querySelector('.journey-head'),generic=close.parentElement;head.append(close);if(generic!==head&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
       close.setAttribute('aria-label','Sair e salvar');close.title='Sair e salvar';
       const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status('Escolha uma casa vizinha para explorar.');
-      $('mClose').onclick=()=>{saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};};
+      $('mClose').onclick=()=>{clearTimeout(noticeTimer);saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};};
       if(owner[4].length===model.seeds.length)finish();saveSoon();
     });return true;
   }
