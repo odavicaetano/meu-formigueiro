@@ -277,9 +277,8 @@ const COLONY_CARE=(()=>{
     }return out;
   }
   function cleanMarker(i){const p=cleanTargets(i)[0];return p?{x:p.x,y:p.y}:null;}
-  let moistureOwner=null,moistureNoticeAt=0,moistureNoticeKind=null;
-  // A ajuda manual continua disponível antes de a seca ficar crítica.
-  // O aviso automático conserva o limiar original de 35%.
+  let moistureOwner=null,moistureNoticeAt=0,moistureNoticeKind=null,moistureSlot=null,moistureLastTime=-1;
+  // O convite de hidratação usa a mesma disponibilidade do cuidado manual.
   function hydrationAction(){
     if(!world.stats||!Number.isFinite(colony.moist)||colony.moist>=48)return null;
     const dry=i=>cell(i)&&world.water[i]<.03;
@@ -304,18 +303,19 @@ const COLONY_CARE=(()=>{
     return null;
   }
   function moistureNotice(force=false){
-    if(moistureOwner!==colony){moistureOwner=colony;moistureNoticeAt=0;moistureNoticeKind=null;}
+    if(moistureOwner!==colony||moistureSlot!==SLOTS.current||colony.time<moistureLastTime){moistureOwner=colony;moistureSlot=SLOTS.current;moistureNoticeAt=0;moistureNoticeKind=null;}
+    moistureLastTime=colony.time;
     if(cleaning||S.paused||S.mode!=='play'||!$('modal').hidden)return;
-    const a=humidityAction();if(!a){moistureNoticeKind=null;return;}
-    if(!force&&a.kind===moistureNoticeKind&&colony.time<moistureNoticeAt)return;
-    if(colony.time<moistureNoticeAt&&a.kind===moistureNoticeKind)return;
-    moistureNoticeKind=a.kind;moistureNoticeAt=colony.time+30;
-    const html=a.kind==='water'?'<b>Água acumulada</b>Ajude a retirar a água do formigueiro.':a.kind==='dry'?'<b>Umidade elevada</b>Ajude a secar o solo.':'<b>Solo seco</b>Ajude a hidratar o interior do formigueiro.';
+    const a=humidityAction()||hydrationAction();if(!a){moistureNoticeKind=null;return;}
+    if(a.kind===moistureNoticeKind&&colony.time<moistureNoticeAt)return;
+    // Intervalo em tempo simulado, sem duplicar a notificação ativa.
+    moistureNoticeKind=a.kind;moistureNoticeAt=colony.time+45;
+    const html=a.kind==='water'?'<b>Água acumulada</b>Ajude a retirar a água do formigueiro.':a.kind==='dry'?'<b>Umidade elevada</b>Ajude a secar o solo.':'<b>O solo precisa de água</b>Veja onde as operárias precisam de ajuda para levar água.';
     toast(html,'water-care',15,{eventCell:a.i,icon:'ant',waterEvent:a.kind},'ant');
   }
   function waterEventAction(t){
     if(t.waterEvent==='water'){const a=action({kind:'water',i:t.eventCell})||humidityAction();return a?.kind==='water'?a:null;}
-    const a=humidityAction();return a?.kind===t.waterEvent?a:null;
+    const a=t.waterEvent==='hydrate'?hydrationAction():humidityAction();return a?.kind===t.waterEvent?a:null;
   }
   function cleanNotice(){
     if(noticeOwner!==colony){noticeOwner=colony;noticeAt=colony.time+6;}
@@ -1006,8 +1006,8 @@ const COLONY_CARE=(()=>{
     if(q.newborn){const a=q.newborn,u=clamp((now-q.bornAt)/900,0,1);ctx.save();ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,1.15,S.t,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,a.h,antDrawScale(a,a.caste==='sol'?'soldier':'worker')*(.65+.35*u),S.t*12,true,null,a.caste==='sol'?'soldier':'worker',S.t,{});ctx.restore();}ctx.restore();
   }
   function tips(){
-    if(S.mode!=='play'||S.paused||colony.alarm>0||!$('modal').hidden)return;
-    moistureNotice();cleanNotice();
+    if(S.mode!=='play'||S.paused||!$('modal').hidden)return;
+    moistureNotice();if(colony.alarm>0)return;cleanNotice();
     if(colony.starveT>0||colony.time<(colony.manualTipAt||0))return;
     if(!Array.isArray(colony.manualTips))colony.manualTips=[];
     const opts=[
