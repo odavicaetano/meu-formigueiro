@@ -1,0 +1,159 @@
+'use strict';
+// História pessoal da colônia. Dados em arrays/primitivos: compatíveis com saves v4.
+const COLONY_HISTORY=(()=>{
+  const phases=['Fundação','Primeiros passos','Estabelecimento','Expansão','Maturidade'];
+  const limits=[0,1,20,60,120];
+  const memories={
+    start:['O começo de tudo','A história desta colônia começou.','antHead'],
+    egg:['A primeira cria','A colônia acolheu seus primeiros ovos.','diary'],
+    worker:['As primeiras operárias','Uma nova geração começou a trabalhar.','antHead'],
+    garden:['Um jardim vivo','O jardim de fungos sustenta a colônia.','diary'],
+    winter:['O primeiro inverno','A colônia chegou à estação mais fria.','diary'],
+    defense:['Uma defesa bem-sucedida','A colônia resistiu a uma invasão.','achievement'],
+    flight:['A primeira revoada','Uma geração de reprodutivos partiu.','achievement'],
+    care:['Um carinho para a rainha','O jogador ajudou nos cuidados reais.','antHead'],
+    phase1:['Primeiros passos','A primeira geração de operárias está presente.','antHead'],
+    phase2:['Estabelecimento','A população alcançou 20 formigas.','antHead'],
+    phase3:['Expansão','A população alcançou 60 formigas.','antHead'],
+    phase4:['Maturidade','A população alcançou 120 formigas.','achievement']
+  };
+  const titles={pioneer:'Pioneira',forage:'Grande coletora',dig:'Escavadeira experiente',garden:'Jardineira veterana',nurse:'Guardiã do berçário',guard:'Sentinela veterana',winter:'Veterana do inverno'};
+  const projects=[
+    {id:'nursery',title:'Ampliar o berçário',hint:'Mais espaço para cuidar de ovos, larvas e pupas.',room:ROOM_NURSERY,icon:'diary',min:12,measure:()=>reachable(world.stats.nurseryCells),need:(n,v)=>v<Math.max(8,n*.4),gain:8},
+    {id:'garden',title:'Expandir o jardim de fungos',hint:'Mais área para sustentar a população.',room:ROOM_GARDEN,icon:'diary',min:20,measure:()=>reachable(world.stats.gardenCells),need:(n,v)=>v<n*.55,gain:12},
+    {id:'rest',title:'Espaço de descanso',hint:'Crie um trecho subterrâneo seco, sem função de câmara.',icon:'antHead',min:25,measure:()=>world.stats.dugCells.filter(i=>restCenter(i)&&world.fields.out[i]!==UNREACH&&!world.room[i]&&world.water[i]<.2).length,need:(n,v)=>v<Math.max(6,n*.15),gain:8},
+    {id:'exit',title:'Uma segunda saída',hint:'Abra outra passagem conectada até a superfície.',icon:'objectives',min:35,measure:()=>world.stats.olheiros,need:(n,v)=>v<2,gain:1},
+    {id:'trash',title:'Organizar os resíduos',hint:'Amplie a área reservada para resíduos longe do jardim.',room:ROOM_TRASH,icon:'objectives',min:20,measure:()=>reachable(world.stats.trashCells),need:(n,v)=>v<Math.max(4,n*.12),gain:6}
+  ];
+  const reachable=cells=>(cells||[]).reduce((n,i)=>n+Number(world.fields.out[i]!==UNREACH&&world.walk[i]&&world.water[i]<.3),0);
+  const day=()=>Math.floor(colony.time/DAY)+1;
+  let nextScan=0, cachedRows=null, names=new Map(), currentPhase=0;
+  function init(){
+    const first=colony.historyVersion!==1;
+    if(first||cachedRows!==colony.historyAnts){
+      colony.historyMemories=(Array.isArray(colony.historyMemories)?colony.historyMemories:[]).filter(r=>Array.isArray(r)&&Number.isFinite(r[1])&&r[1]>=1&&(Object.hasOwn(memories,r[0])||projects.some(p=>'project:'+p.id===r[0]))).slice(0,32);
+      colony.historyAnts=(Array.isArray(colony.historyAnts)?colony.historyAnts:[]).filter(r=>Array.isArray(r)&&typeof r[0]==='string'&&r[0].length<=160&&Object.hasOwn(titles,r[1])&&Number.isFinite(r[2])).slice(0,20);
+      colony.historyProjects=(Array.isArray(colony.historyProjects)?colony.historyProjects:[]).filter(r=>Array.isArray(r)&&projects.some(p=>p.id===r[0])&&[0,1,2].includes(r[1])&&Number.isFinite(r[2])&&Number.isFinite(r[3])&&r[3]>r[2]).slice(0,5);
+      cachedRows=colony.historyAnts;names=new Map();
+      for(const r of cachedRows){if(!names.has(r[0]))names.set(r[0],[]);names.get(r[0]).push(r[1]);}
+      nextScan=0;
+    }
+    colony.historyVersion=1;
+    if(!Number.isFinite(colony.historyUnread))colony.historyUnread=0;
+    if(!Number.isInteger(colony.historyPhase)||colony.historyPhase<0||colony.historyPhase>4)colony.historyPhase=0;
+    return first;
+  }
+  function remember(id,retro=false){
+    if(colony.historyMemories.some(r=>r[0]===id))return false;
+    colony.historyMemories.push([id,day(),retro?1:0]);colony.historyUnread++;return true;
+  }
+  function award(a,id){
+    if(!a||!a.name||colony.historyAnts.some(r=>r[1]===id))return false;
+    const name=String(a.name).slice(0,160);
+    colony.historyAnts.push([name,id,day()]);if(!names.has(name))names.set(name,[]);
+    names.get(name).push(id);colony.historyUnread++;return true;
+  }
+  function scan(force=false){
+    if(S.mode!=='play'||S.restoreBusy||!S.loaded||!ants.length)return;
+    const first=init(), now=performance.now();
+    if(!force&&now<nextScan)return;
+    nextScan=now+2000;
+    const workers=ants.filter(a=>!a.dead&&a.caste!=='queen'), n=workers.length, peak=Math.max(n,Math.max(0,(colony.stats?.peakPop||0)-1));
+    let changed=remember('start',first&&(day()>1||n>0));
+    const mark=(id,yes)=>{if(yes&&remember(id,first))changed=true;};
+    mark('egg',brood.some(b=>!b.dead)||colony.born>0);
+    mark('worker',n>0||colony.born>0);
+    mark('garden',fungusTotal()>=1);
+    mark('winter',ECO.seasonInfo().season.id==='inverno');
+    mark('defense',colony.raidsWon>0);mark('flight',colony.revoadas>0);mark('care',colony.stats?.manualRoyalCare>0);
+    currentPhase=colony.historyPhase;
+    for(let i=1;i<limits.length;i++)if((i===1?peak:peak+1)>=limits[i]){
+      currentPhase=Math.max(currentPhase,i);mark('phase'+i,true);
+    }
+    if(currentPhase!==colony.historyPhase){colony.historyPhase=currentPhase;changed=true;}
+    if(n>0){
+      // No save antigo não inventamos a identidade da primeira operária.
+      if(!first&&colony.born===1&&n===1)changed=award(workers[0],'pioneer')||changed;
+      for(const job of ['forage','dig','garden','nurse']){
+        if(colony.historyAnts.some(r=>r[1]===job))continue;
+        let best=null,score=59;
+        for(const a of workers){const v=jobExperience(a,job);if(v>score){best=a;score=v;}}
+        changed=award(best,job)||changed;
+      }
+      if(!colony.historyAnts.some(r=>r[1]==='guard')){
+        const a=workers.find(a=>a.caste==='sol'&&a.age>=DAY*5&&colony.raidsWon>0);
+        changed=award(a,'guard')||changed;
+      }
+      if(!colony.historyAnts.some(r=>r[1]==='winter')&&ECO.seasonInfo().season.id==='inverno'){
+        const a=workers.find(a=>a.age>=DAY*4);changed=award(a,'winter')||changed;
+      }
+    }
+    // Projetos opcionais: não modificam o terreno ao aparecer.
+    if(!colony.founding)for(const p of projects){
+      const r=colony.historyProjects.find(r=>r[0]===p.id);
+      if(r&&r[1]===2)continue;
+      if(!r&&n<p.min)continue;
+      const value=p.measure();
+      if(!r&&p.need(n,value)){
+        colony.historyProjects.push([p.id,0,value,p.id==='exit'?2:value+p.gain]);colony.historyUnread++;changed=true;
+      }else if(r&&r[1]===1&&value>=r[3]){
+        r[1]=2;remember('project:'+p.id);changed=true;
+      }
+    }
+    if(changed){refreshMenuNotices();saveSoon();}
+  }
+  function openProject(id){
+    const p=projects.find(p=>p.id===id),r=colony.historyProjects.find(r=>r[0]===id);
+    if(!p||!r||r[1]===2)return;
+    r[1]=1;saveSoon();closeModal();audioInit();
+    if(p.room&&world.stats.plan<40&&colony.weights.dig>0&&planChamber(p.room)){
+      selectTool('hand');toast('Projeto planejado! As escavadeiras vão trabalhar na nova câmara.','good',5);
+    }else{
+      selectTool('dig');toast(p.room?'Cave um espaço conectado e marque a câmara com a ferramenta Câmara.':p.hint,'',5);
+    }
+  }
+  function open(){
+    scan(true);init();colony.historyUnread=0;refreshMenuNotices();saveSoon();
+    const phase=colony.historyPhase;
+    const gallery=colony.historyMemories.slice().reverse().map(r=>{
+      const p=projects.find(p=>'project:'+p.id===r[0]), m=memories[r[0]]||(p?['Projeto concluído: '+p.title,p.hint,p.icon]:null);
+      if(!m)return '';
+      return '<div class="achievement-entry unlocked"><span class="achievement-badge">'+svg(m[2])+'</span><div class="achievement-copy"><small>'+(r[2]?'Já presente ao abrir o álbum · dia ':'Dia ')+r[1]+'</small><b>'+esc(m[0])+'</b><span>'+esc(m[1])+'</span></div></div>';
+    }).join('');
+    const alive=new Set(ants.filter(a=>!a.dead).map(a=>a.name));
+    const antCards=colony.historyAnts.map(r=>'<div class="achievement-entry unlocked"><span class="achievement-badge">'+svg('antHead')+'</span><div class="achievement-copy"><small>Dia '+r[2]+(alive.has(r[0])?' · Na colônia':' · Memória preservada')+'</small><b>'+esc(r[0])+' · '+esc(titles[r[1]])+'</b></div></div>').join('');
+    const projectCards=colony.historyProjects.map(r=>{
+      const p=projects.find(p=>p.id===r[0]),v=r[1]===2?r[3]:p.measure(), total=Math.max(1,r[3]-r[2]), done=Math.max(0,Math.min(total,v-r[2]));
+      return '<div class="achievement-entry '+(r[1]===2?'unlocked':'')+'"><span class="achievement-badge">'+svg(p.icon)+'</span><div class="achievement-copy"><small>'+['Sugestão da colônia','Em andamento','Concluído'][r[1]]+'</small><b>'+esc(p.title)+'</b><span>'+esc(p.hint)+'</span>'+(r[1]===2?'':'<progress class="achievement-progress" aria-label="Progresso do projeto" value="'+done+'" max="'+total+'"></progress><small>'+done+'/'+total+(p.id==='exit'?' novas saídas':' novas células acessíveis')+'</small><div class="actions"><button data-history-project="'+p.id+'">'+(r[1]===0?'Iniciar projeto':'Continuar projeto')+'</button></div>')+'</div></div>';
+    }).join('');
+    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p><div class="achievement-gallery"><h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Memórias da colônia</h3>'+gallery+'<h3>Formigas memoráveis</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos simbólicos com sua experiência.</p>')+'</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
+      $('mClose').onclick=closeModal;
+      for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
+    });
+  }
+  function menu(){
+    const old=$('quickMenu').querySelector('[data-q="history"]');if(old)return;
+    const anchor=$('quickMenu').querySelector('[data-q="diary"]');if(!anchor)return;
+    const b=document.createElement('button');b.type='button';b.dataset.q='history';b.setAttribute('role','menuitem');
+    b.innerHTML=svg('diary')+'<span><b>História da colônia</b><small>Memórias e projetos</small></span><i class="menu-notice-dot" hidden aria-hidden="true"></i>';
+    b.onclick=()=>{closeQuickMenu();audioInit();sfx('click');open();};anchor.after(b);
+  }
+  function notice(){
+    menu();const b=$('quickMenu').querySelector('[data-q="history"]');
+    const active=S.mode==='play'&&colony.historyUnread>0;
+    if(b){b.classList.toggle('menu-item-alert',active);b.querySelector('i').hidden=!active;b.setAttribute('aria-label',active?'História da colônia · novidades':'História da colônia');}
+    if(active){const btn=$('btnMenu');btn.classList.add('menu-alert');btn.setAttribute('aria-label','Abrir menu: novidades na colônia');btn.title='Menu · novidades na colônia';}
+  }
+  function inspect(a){
+    const parent=$('inspect').querySelector('.inspect-main');if(!parent)return;
+    let label=parent.querySelector('[data-history-title]');const list=names.get(a.name)||[];
+    if(!list.length){label?.remove();return;}
+    if(!label){label=document.createElement('div');label.className='inspect-line';label.dataset.historyTitle='1';label.style.color='inherit';label.innerHTML=svg('achievement')+'<span></span>';parent.querySelector('.inspect-role').after(label);}
+    const value=list.map(k=>titles[k]).join(' · '),span=label.querySelector('span');if(span.textContent!==value)span.textContent=value;
+  }
+  const originalHUD=updateHUD;updateHUD=function(){scan();originalHUD();};
+  const originalNotice=refreshMenuNotices;refreshMenuNotices=function(){originalNotice();notice();};
+  const originalInspect=showInspect;showInspect=function(a){originalInspect(a);inspect(a);};
+  menu();
+  return {scan,open};
+})();
