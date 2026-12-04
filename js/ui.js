@@ -1016,7 +1016,7 @@ function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden)return false;
   const live=eventMarkerFor(m.item);if(!live)return false;m=live;
   if(m.item.royalCare){closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=Math.max(cam.z,2.5);S.follow=queen;showInspect(queen);return true;}
-  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.waterEvent?Math.max(cam.z,2.5):m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
   // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
@@ -2841,6 +2841,7 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
     }else taskHint=hint;
   }
   const box = $('toast');
+  if(target?.waterEvent&&([...box.children].some(c=>!c.classList.contains('out')&&c._eventTarget?.waterEvent===target.waterEvent)||toastQ.some(q=>q.target?.waterEvent===target.waterEvent)))return;
   if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
@@ -2857,7 +2858,7 @@ const TIP_GLYPHS={
 };
 const toastCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 // Rótulo da ação direta de cada tipo de evento
-function eventAction(t){return {label:t?.cleanEvent||t?.waterEvent?'Ajudar':'Ver',hit:false};}
+function eventAction(t){return {label:t?.cleanEvent?'Ajudar':'Ver',hit:false};}
 // tira do texto as instruções "toque nele/nela..." quando há um botão de ação
 function stripTouchHint(html){
   const out=html.replace(/\s*(?:Localize-a e )?[Tt]oque (?:n[ao]s?|nel[ae]s?)\b[^.!]*[.!]?/g,'').trim();
@@ -2880,9 +2881,11 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
+    if(q.target?.waterEvent&&!COLONY_CARE.waterEventAction(q.target))continue;
     if(q.owner&&q.owner!==colony)continue;
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
+    let waterViewed=false,expireTimer=0;
     const m = document.createElement('div'); m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
     if(q.iconKey==='tasks'&&q.taskHint){m._taskHint=q.taskHint;m._taskOwner=q.owner;}
     if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
@@ -2895,12 +2898,21 @@ function pumpToasts() {
         const gk=birds.includes(q.target)?'bird':invaders.includes(q.target)?'invader':EVENT_GLYPHS[q.target?.kind]?q.target.kind:null;
         const ic=row.querySelector('.event-toast-icon');if(gk&&ic)ic.innerHTML=eventGlyph(gk);
         row.insertAdjacentHTML('beforeend','<button type="button" class="toast-action">'+act.label+'</button><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>');
-        const close=()=>{m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
+        const close=()=>{clearTimeout(expireTimer);m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
+        if(q.target.waterEvent){m._viewWater=()=>{
+          if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
+          const live=COLONY_CARE.waterEventAction(q.target);if(!live){close();return;}
+          if(waterViewed){if(COLONY_CARE.open(live))close();return;}
+          const marker=eventMarkerFor(q.target);if(!marker||!navigateToEvent(marker))return;
+          waterViewed=true;row.querySelector('.toast-action').textContent='Ajudar';row.querySelector('.toast-action').setAttribute('aria-label',live.label);
+          clearTimeout(expireTimer);expireTimer=setTimeout(close,18000);
+        };}
         row.querySelector('.toast-x').onclick=e=>{e.stopPropagation();close();};
         row.querySelector('.toast-action').onclick=e=>{
           e.stopPropagation();audioInit();
+          if(q.target.waterEvent){m._viewWater();return;}
           const mk=eventMarkerFor(q.target);
-          if(mk){if(q.target.waterEvent)COLONY_CARE.open(COLONY_CARE.waterEventAction(q.target));else if(q.target.cleanEvent)COLONY_CARE.startClean(q.target.eventCell);else if(q.target.fungusCare)COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}));else navigateToEvent(mk);}
+          if(mk){if(q.target.cleanEvent)COLONY_CARE.startClean(q.target.eventCell);else if(q.target.fungusCare)COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}));else navigateToEvent(mk);}
           close();
         };
       }
@@ -2936,7 +2948,7 @@ function pumpToasts() {
         if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
         const target=eventMarkerFor(q.target);
         if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
-        if(q.target.waterEvent){if(COLONY_CARE.open(COLONY_CARE.waterEventAction(q.target))){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else if(q.target.cleanEvent){if(COLONY_CARE.startClean(q.target.eventCell)){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else if(q.target.fungusCare){if(COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}))){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else navigateToEvent(target);
+        if(q.target.waterEvent){m._viewWater?.();}else if(q.target.cleanEvent){if(COLONY_CARE.startClean(q.target.eventCell)){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else if(q.target.fungusCare){if(COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}))){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else navigateToEvent(target);
       };
       m.classList.add('locatable');m._eventTarget=q.target;
       m.setAttribute('role','button');m.tabIndex=0;
@@ -2946,7 +2958,7 @@ function pumpToasts() {
     }
     box.append(m);
     if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
-    setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
+    expireTimer=setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
   }
 }
 function updateDiaryMilestones() {
