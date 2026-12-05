@@ -2554,7 +2554,7 @@ function firstBroodOpportunity(){
   let mask=Number(colony.firstCareTips)||0;
   if(colony.firstEggTip)mask|=1;
   if(colony.time<(colony.firstCareNext||0))return;
-  const stages=[['egg',1,'Os primeiros ovos! Toque em um deles para ajudar na higiene.'],['larva',2,'As larvas começaram a crescer. Você pode ajudar a alimentá-las.'],['pupa',4,'Uma pupa está se formando. Toque nela se quiser ajudar nos cuidados.']];
+  const stages=[['egg',1,'Os primeiros ovos! Ajude na higiene.'],['larva',2,'As larvas começaram a crescer. Ajude nos cuidados.'],['pupa',4,'Uma pupa está se formando. Ajude nos cuidados.']];
   for(const [type,bit,msg] of stages){
     if(mask&bit)continue;
     const target=brood.find(b=>!b.dead&&!b.carried&&b.type===type&&world.cell[b.ci]===DUG&&world.walk[b.ci]&&world.water[b.ci]<.25&&!(b.manualCare&bit));
@@ -2562,7 +2562,7 @@ function firstBroodOpportunity(){
     if(type==='larva'&&!(colony.reserve>=.6||fungusTotal()>=.12))continue;
     colony.firstCareTips=mask|bit;if(bit===1)colony.firstEggTip=1;
     colony.firstCareNext=colony.time+18;
-    toast(msg+' O cuidado é opcional.','good',7,{eventCell:target.ci,icon:'ant'});saveSoon();break;
+    toast(msg+' O cuidado é opcional.','good',7,{broodCare:true,ref:target,stage:type,icon:'ant'});saveSoon();break;
   }
 }
 function updateBrood(dt) {

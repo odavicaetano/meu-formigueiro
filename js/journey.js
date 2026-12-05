@@ -285,7 +285,7 @@ const COLONY_JOURNEY=(()=>{
     if(i==null){colony.journeyNext=now+DAY*.2;return;}
     const row=[i,now+DAY*rr(1.2,2.1)];entrances().push(row);colony.journeyCandidate=null;colony.journeyNext=now+DAY*rr(.45,.8);
     const item={journeyEvent:true,ref:row};offerCache.set(row,item);
-    toast('<b>Um novo ponto de exploração</b>Uma passagem escura surgiu na terra. Localize a entrada para explorar.','',13,item,'journey');saveSoon();
+    toast('<b>Um novo ponto de exploração</b>Uma passagem escura surgiu na terra. Explore a galeria para buscar sementes.','',13,item,'journey');saveSoon();
   }
   function tap(w){const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(16/scale(),CS*1.15,CS*2));return !!m&&open(m.item);}
   const soilPatchCache=new Map();let soilPatchOwner=null;
