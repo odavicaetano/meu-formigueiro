@@ -1,6 +1,14 @@
 'use strict';
 // Áudio procedural leve (WebAudio): vento, chuva, grilos, pássaros e efeitos
-const SND = { ctx: null, master: null, vol: 0.5, last: {} };
+const SND = { ctx: null, master: null, vol: 0.5, last: {}, effectBus:null, ambientLevel:0 };
+// Mixagem relativa ao volume escolhido pelo jogador. O ambiente recua durante os cuidados.
+const AUDIO_MIX=Object.freeze({ambient:.58,ambientCare:.20,care:2.15,reward:2.65});
+function audioCareActive(){
+  return (typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())||
+    (typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isActive())||
+    (!!document.getElementById('pastimes')&&!document.getElementById('pastimes').hidden)||
+    (!!document.getElementById('journeyView')&&!document.getElementById('modal')?.hidden);
+}
 
 // O áudio não depende do requestAnimationFrame: os loops de WebAudio continuam
 // por conta própria quando o navegador deixa de desenhar a página.
@@ -19,7 +27,7 @@ function audioLifecycle(){
     // Silêncio imediato, inclusive se o navegador demorar a suspender o contexto.
     audioSetGain(SND.master.gain,0,now);
     audioSetGain(SND.ambientBus.gain,0,now);
-    SND.ambientActive=false;
+    SND.ambientActive=false;SND.ambientLevel=0;
     if(ctx.state!=='suspended')ctx.suspend().then(()=>{if(audioForeground())audioLifecycle();}).catch(()=>{});
     return;
   }
@@ -44,7 +52,9 @@ function audioInit() {
   const ctx = new AC(); SND.ctx = ctx;
   SND.master = ctx.createGain(); SND.master.gain.value = SND.vol * 0.6; SND.master.connect(ctx.destination);
   // Barramento exclusivo para a paisagem sonora; os cliques do menu não passam aqui.
-  SND.ambientBus = ctx.createGain(); SND.ambientBus.gain.value = 0; SND.ambientBus.connect(SND.master); SND.ambientActive = false;
+  SND.ambientBus = ctx.createGain(); SND.ambientBus.gain.value = 0; SND.ambientBus.connect(SND.master); SND.ambientActive = false; SND.ambientLevel=0;
+  SND.careBus=ctx.createGain();SND.careBus.gain.value=AUDIO_MIX.care;SND.careBus.connect(SND.master);
+  SND.rewardBus=ctx.createGain();SND.rewardBus.gain.value=AUDIO_MIX.reward;SND.rewardBus.connect(SND.master);
   // ruído base
   const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
   let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
@@ -69,12 +79,13 @@ function audioVolume(v) { SND.vol = v; if (SND.master) audioSetGain(SND.master.g
 function audioAmbient(day, rain, underground, wind = 0, playing = true) {
   if (!SND.ctx||!audioForeground()||SND.ctx.state!=='running') return;
   const now = SND.ctx.currentTime;
-  if (SND.ambientActive !== playing) {
-    SND.ambientActive = playing;
+  const level=playing?(audioCareActive()?AUDIO_MIX.ambientCare:AUDIO_MIX.ambient):0;
+  if (SND.ambientLevel !== level) {
+    const previous=SND.ambientLevel;SND.ambientLevel=level;SND.ambientActive=playing;
     const gain = SND.ambientBus.gain;
     if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
     else { const value = gain.value; gain.cancelScheduledValues(now); gain.setValueAtTime(value, now); }
-    gain.linearRampToValueAtTime(playing ? 1 : 0, now + (playing ? 2.4 : .35));
+    gain.linearRampToValueAtTime(level,now+(level<previous?.20:previous===0?1.0:.70));
   }
   if (!playing) return;
   SND.wind.gain.setTargetAtTime(0.08 + rain * 0.05 + wind * 0.16 * (1 - underground * 0.7), now, 0.5);
@@ -90,7 +101,7 @@ function tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, ambient
   o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
   g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-  o.connect(g); g.connect(ambient ? SND.ambientBus : SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
+  o.connect(g); g.connect(ambient ? SND.ambientBus : SND.effectBus||SND.master); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
   if (!SND.ctx||!audioForeground()) return;
@@ -98,7 +109,7 @@ function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
   const s = ctx.createBufferSource(); s.buffer = SND.white;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
   const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-  s.connect(f); f.connect(g); g.connect(SND.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
+  s.connect(f); f.connect(g); g.connect(SND.effectBus||SND.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
 }
 // Foley sintético de fibras vegetais: microfissuras irregulares, sem osciladores
 // tonais ou ataques de impacto. Pequenas variantes são geradas uma vez por contexto.
@@ -146,7 +157,7 @@ function playChew(kind){
   let buf=chewBuffers.get(key);
   if(!buf||buf.sampleRate!==ctx.sampleRate){buf=chewTexture(ctx,kind,variant);chewBuffers.set(key,buf);}
   const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=kind==='larvaEat'?.76:.63;
-  src.connect(gain);gain.connect(SND.master);src.start();
+  src.connect(gain);gain.connect(SND.effectBus||SND.master);src.start();
 }
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
@@ -155,7 +166,9 @@ function sfx(kind) {
   const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350,journeyClose:450 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
-  switch (kind) {
+  const priorBus=SND.effectBus;
+  SND.effectBus=kind==='careReward'?SND.rewardBus:(kind.startsWith('care')||kind==='larvaEat'||kind.startsWith('journey')||kind==='dig'&&audioCareActive())?SND.careBus:null;
+  try{switch (kind) {
     case 'journeyTap': tone(430,.075,'sine',.045,180);tone(720,.055,'sine',.018,-110,.028);noiseBurst(.03,1350,.028,'bandpass');break;
     case 'journeyStep': noiseBurst(.065,rr(550,850),.065,'lowpass');noiseBurst(.033,rr(1400,2200),.032,'bandpass',.008);tone(rr(170,230),.064,'triangle',.022,-65);break;
     case 'journeyClose': noiseBurst(.09,rr(1050,1450),.035,'bandpass');tone(480,.12,'sine',.04,120,.025);tone(720,.16,'sine',.026,0,.11);tone(960,.16,'sine',.013,0,.17);break;
@@ -165,15 +178,22 @@ function sfx(kind) {
     case 'careDrop': tone(430,.10,'sine',.048,190);tone(760,.085,'sine',.018,-160,.04);break;
     case 'careWash': noiseBurst(.12,rr(460,760),.026,'lowpass');noiseBurst(.07,rr(1500,2200),.011,'bandpass',.035);tone(rr(190,280),.095,'sine',.036,420);tone(rr(480,640),.085,'sine',.018,-230,.035);tone(rr(330,440),.075,'sine',.012,280,.075);break;
     case 'careWater': tone(rr(260,350),.095,'sine',.075,460);tone(rr(820,1050),.045,'sine',.022,-430,.018);noiseBurst(.025,1600,.014);break;
-    case 'larvaEat': case 'careEat': case 'careChew': playChew(kind);break;
+    // Alimentação: dois pops arredondados, sem ruído de mastigação.
+    // O recorte da folha mantém seu foley de fibras original.
+    case 'larvaEat': case 'careEat': {
+      const f=rr(355,395);
+      tone(f,.105,'sine',.067,410);tone(f*2.1,.064,'sine',.020,-180,.025);
+      tone(f*1.16,.100,'sine',.054,350,.135);tone(f*2.35,.055,'sine',.014,-180,.16);break;
+    }
+    case 'careChew': playChew(kind);break;
     case 'careMatch': tone(rr(540,610),.075,'sine',.045,240);tone(950,.045,'sine',.014,-180,.02);break;
     case 'careNurture': tone(rr(490,545),.10,'sine',.035,135);tone(880,.065,'sine',.012,-120,.038);break;
     case 'careCombo': tone(523.25,.16,'sine',.055,0);tone(659.25,.18,'sine',.045,0,.055);tone(783.99,.23,'sine',.039,0,.11);tone(1046.5,.23,'sine',.016,0,.17);break;
     case 'careDone':
     case 'careReward':
     case 'leaf': { // Uma conclusão tátil: o recorte original, com um brilho curto e suave.
-      for(let k=0;k<5;k++)noiseBurst(.055,rr(2500,4500),.021,'highpass',k*.013);
-      tone(520,.12,'sine',.05,180);tone(783.99,.17,'sine',.025,0,.09);tone(1046.5,.18,'sine',.013,0,.15);break;
+      for(let k=0;k<5;k++)noiseBurst(.055,rr(2500,4500),.014,'highpass',k*.013);
+      tone(520,.12,'sine',.064,180);tone(783.99,.17,'sine',.040,0,.09);tone(1046.5,.21,'sine',.022,0,.15);break;
     }
     case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
     case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
@@ -249,7 +269,7 @@ function sfx(kind) {
     case 'cricket': cricket(); break;
     case 'cricketTap': cricket(false); break;
     case 'sprout': tone(330, 0.1, 'sine', 0.1, 400); tone(660, 0.18, 'triangle', 0.06, 300, 0.08); break;
-  }
+  }}finally{SND.effectBus=priorBus;}
 }
 // canto do bem-te-vi: "bem" · "te" · "viiii" (a última sílaba longa, sobe e desce)
 function bemtevi() {
