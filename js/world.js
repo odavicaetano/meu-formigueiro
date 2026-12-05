@@ -72,7 +72,13 @@ const idx = (x, y) => y * GW + x;
 const cx = i => i % GW;
 const cy = i => (i / GW) | 0;
 const isSolidT = t => t === SOIL || t === ROCK || t === MOUND;
-const diggable = i => { const t = world.cell[i]; return t === SOIL || t === MOUND; };
+// Reserva apenas a pequena base de cada galeria, sem mudar a geometria ou a navegação.
+function journeyReserved(i){
+  if(!Number.isInteger(i)||i<0||i>=NCELL||!Array.isArray(colony.journeyEntrances))return false;
+  const x=cx(i),y=cy(i);
+  return colony.journeyEntrances.some(r=>Array.isArray(r)&&Number.isInteger(r[0])&&(r[1]>colony.time||colony.journeyBoard&&colony.journeyActiveSite===r[0])&&Math.abs(cx(r[0])-x)<=1&&Math.abs(cy(r[0])-y)<=1);
+}
+const diggable = i => { const t = world.cell[i]; return (t === SOIL || t === MOUND)&&!journeyReserved(i); };
 const cellAt = (x, y) => idx(clamp((x / CS) | 0, 0, GW - 1), clamp((y / CS) | 0, 0, GH - 1));
 const depthCm = y => Math.max(0, (y - SURF)) * CM_PER_CELL;
 
@@ -211,6 +217,7 @@ function generateWorld(seed) {
 const terrainHooks = { carve: null, fill: null, mound: null, treasure: null, rooms: null };
 
 function digCell(i) {
+  if(journeyReserved(i))return false;
   const t = world.cell[i];
   if (t !== SOIL && t !== MOUND) return false;
   const x0=cx(i),y0=cy(i),exposed=y0<(world.naturalTop[x0]||SURF)&&!world.room[i]&&y0===world.top[x0]&&world.cell[i-GW]===AIR;
@@ -223,6 +230,7 @@ function digCell(i) {
   return true;
 }
 function fillCell(i) {
+  if(journeyReserved(i))return false;
   if (world.cell[i] !== DUG) return false;
   world.cell[i] = cy(i)<(world.naturalTop[cx(i)]||SURF)?MOUND:SOIL; world.room[i] = 0; setWater(i,0); world.fungus[i] = 0; world.junk[i] = 0; world.infect[i] = 0;
   const x = cx(i); if (cy(i) <= world.top[x] + 1) recalcTop(x);
