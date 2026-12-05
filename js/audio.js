@@ -1,6 +1,6 @@
 'use strict';
 // Áudio procedural leve (WebAudio): vento, chuva, grilos, pássaros e efeitos
-const SND = { ctx: null, master: null, vol: 0.5, last: {}, effectBus:null, ambientLevel:0 };
+const SND = { ctx: null, master: null, vol: 0.5, last: {}, effectBus:null, ambientLevel:0, mix:{ambient:1,care:1,reward:1} };
 // Mixagem relativa ao volume escolhido pelo jogador. O ambiente recua durante os cuidados.
 const AUDIO_MIX=Object.freeze({ambient:.58,ambientCare:.20,care:2.15,reward:2.65});
 function audioCareActive(){
@@ -53,8 +53,8 @@ function audioInit() {
   SND.master = ctx.createGain(); SND.master.gain.value = SND.vol * 0.6; SND.master.connect(ctx.destination);
   // Barramento exclusivo para a paisagem sonora; os cliques do menu não passam aqui.
   SND.ambientBus = ctx.createGain(); SND.ambientBus.gain.value = 0; SND.ambientBus.connect(SND.master); SND.ambientActive = false; SND.ambientLevel=0;
-  SND.careBus=ctx.createGain();SND.careBus.gain.value=AUDIO_MIX.care;SND.careBus.connect(SND.master);
-  SND.rewardBus=ctx.createGain();SND.rewardBus.gain.value=AUDIO_MIX.reward;SND.rewardBus.connect(SND.master);
+  SND.careBus=ctx.createGain();SND.careBus.gain.value=AUDIO_MIX.care*SND.mix.care;SND.careBus.connect(SND.master);
+  SND.rewardBus=ctx.createGain();SND.rewardBus.gain.value=AUDIO_MIX.reward*SND.mix.reward;SND.rewardBus.connect(SND.master);
   // ruído base
   const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
   let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
@@ -75,11 +75,20 @@ function audioInit() {
   ctx.addEventListener('statechange',()=>{if(!audioForeground()&&ctx.state==='running')audioLifecycle();});
   if(ctx.state!=='running')audioLifecycle();
 }
-function audioVolume(v) { SND.vol = v; if (SND.master) audioSetGain(SND.master.gain,audioForeground()?v*.6:0,SND.ctx.currentTime); }
+function audioUnit(v,fallback=1){return typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;}
+function audioVolume(v) { SND.vol=audioUnit(v,.5); if(SND.master)audioSetGain(SND.master.gain,audioForeground()?SND.vol*.6:0,SND.ctx.currentTime); }
+function audioMixVolume(values){
+  for(const k of ['ambient','care','reward'])SND.mix[k]=audioUnit(values?.[k]);
+  if(!SND.ctx)return;
+  const now=SND.ctx.currentTime;
+  SND.careBus.gain.setTargetAtTime(AUDIO_MIX.care*SND.mix.care,now,.035);
+  SND.rewardBus.gain.setTargetAtTime(AUDIO_MIX.reward*SND.mix.reward,now,.035);
+  // O ambiente mantém o ducking normal e é atualizado pelo próximo quadro.
+}
 function audioAmbient(day, rain, underground, wind = 0, playing = true) {
   if (!SND.ctx||!audioForeground()||SND.ctx.state!=='running') return;
   const now = SND.ctx.currentTime;
-  const level=playing?(audioCareActive()?AUDIO_MIX.ambientCare:AUDIO_MIX.ambient):0;
+  const level=playing?(audioCareActive()?AUDIO_MIX.ambientCare:AUDIO_MIX.ambient)*SND.mix.ambient:0;
   if (SND.ambientLevel !== level) {
     const previous=SND.ambientLevel;SND.ambientLevel=level;SND.ambientActive=playing;
     const gain = SND.ambientBus.gain;

@@ -8,7 +8,7 @@ let SW = innerWidth, SH = innerHeight, DPR = 1;
 const cam = { x: WW / 2, y: SURF * CS, z: 1, tx: null, ty: null, tz: null };
 const S = { // estado da interface
   mode: 'menu', paused: false, speed: 1, tool: 'hand', roomType: ROOM_GARDEN, brush: 1,
-  follow: null, inspectT: 0, hudT: 0, saveT: 0, showTrail: false, lowFx: false, volume: 0.5,
+  follow: null, inspectT: 0, hudT: 0, saveT: 0, showTrail: false, lowFx: false, volume: 0.5, audioMix:{ambient:1,care:1,reward:1},
   pointer: null, hover: null, introDone: false, lastPaint: null, t: 0,
 };
 const SAVE_KEY = 'meu-formigueiro-v4';
@@ -353,8 +353,8 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
-function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } audioVolume(S.volume); }
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
+function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k])]));audioVolume(S.volume);audioMixVolume(S.audioMix); }
 
 // ---------- renderização ----------
 const rainDrops = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), v: rr(0.8, 1.3) }));
@@ -3342,22 +3342,57 @@ function openDiary(focusId=null) {
     });
 }
 // "Como jogar" fica em howto.js (carrossel ilustrado).
+const SETTINGS_ICONS={
+  volume:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
+  low:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6"/>',
+  mute:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 10 5 5m0-5-5 5"/>',
+  ambient:'<path d="M20 4C8 3 4 9 5 15c2 7 14 5 15-11ZM4 21l11-11"/>',
+  care:'<path d="M12 3c2.2 4.4 5.8 7.6 5.8 11a5.8 5.8 0 0 1-11.6 0C6.2 10.6 9.8 7.4 12 3z"/><path d="M9 14a3 3 0 0 0 3 3"/>',
+  reward:'<path d="m12 3 2.6 5.4 6 .8-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.4 9.2l6-.8z"/>',
+  display:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  trail:'<path stroke-dasharray="2 4" d="M4 19c12 0 1-14 12-14h4"/><path d="m17 2 3 3-3 3"/>',
+  light:'<path d="m12 3-7 11h6l-1 7 9-12h-7z"/>',
+  shield:'<path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  reset:'<path d="M3 12a9 9 0 1 1 3 6M3 4v8h8"/>'
+};
+function settingsIcon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+SETTINGS_ICONS[k]+'</svg>';}
+const SETTINGS_AUDIO=[['sVol','master','Volume geral','volume','uiDrop'],['sAmbient','ambient','Ambiente','ambient',null],['sCare','care','Minigames','care','careMatch'],['sReward','reward','Conclusões','reward','careReward']];
+function settingsAudioValue(key){return audioUnit(key==='master'?S.volume:S.audioMix?.[key],key==='master'?.5:1);}
+function settingsVolumeIcon(value){return value===0?'mute':value<=.5?'low':'volume';}
+function settingsAudioRow([id,key,title,icon,preview]){
+  const value=Math.round(settingsAudioValue(key)*100);
+  return `<div class="settings-audio-row ${key==='master'?'settings-master':''}"><div class="settings-audio-title">${key==='master'?'':settingsIcon(icon)}<label for="${id}">${title}</label><output id="${id}Value" for="${id}">${value}%</output></div><div class="settings-slider-row"><button type="button" id="${id}Mute" class="settings-audio-icon" aria-label="${value?'Silenciar':'Restaurar'} ${title.toLowerCase()}" aria-pressed="${value===0}">${settingsIcon(settingsVolumeIcon(value/100))}</button><input type="range" id="${id}" min="0" max="100" step="1" value="${value}" style="--level:${value}%" aria-valuetext="${value}%"><span class="settings-range-end">${settingsIcon('volume')}</span></div></div>`;
+}
+function settingsToggle(id,title,desc,icon,checked){return `<label class="settings-option" for="${id}"><span class="settings-option-icon">${settingsIcon(icon)}</span><span class="settings-option-copy"><b>${title}</b><small>${desc}</small></span><input type="checkbox" class="settings-switch" id="${id}" ${checked?'checked':''}></label>`;}
 function openSettings() {
-  openModal(`<h2>Configurações</h2>
-  <label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(S.volume * 100)}"></label>
-  <label>Destacar trilhas de feromônio <input type="checkbox" id="sTrail" ${S.showTrail ? 'checked' : ''}></label>
-  <label>Qualidade gráfica <select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
-  <label>Modo leve (menos efeitos) <input type="checkbox" id="sLow" ${S.lowFx ? 'checked' : ''}></label>
-  <label>Consequências de ataques durante ausência <input type="checkbox" id="sOfflineCombat" ${S.offlineCombat!==false?'checked':''}></label>
-  <p class="small-note">O progresso é salvo automaticamente neste navegador.</p>
-  ${perfLast?`<p class="small-note">Última medição em jogo: ${perfLast.fps} FPS · Simulação ${perfLast.simMs} ms · Desenho ${perfLast.renderMs} ms por quadro · ${perfLast.ants} formigas.</p>`:'<p class="small-note">A medição de desempenho estará disponível após alguns segundos de jogo.</p>'}
-  `, () => {
-    $('sVol').oninput = e => { S.volume = e.target.value / 100; audioInit(); audioVolume(S.volume); savePrefs(); };
+  openModal(`<h2>Configurações</h2><div class="settings-panel">
+  <section class="settings-section" aria-labelledby="settingsAudioTitle"><div class="settings-section-head"><h3 id="settingsAudioTitle">${settingsIcon('volume')} Áudio</h3><button type="button" class="settings-reset" id="sResetAudio">${settingsIcon('reset')} Restaurar</button></div>
+  ${SETTINGS_AUDIO.map(settingsAudioRow).join('')}
+  <p class="settings-note">O volume geral controla todos os sons. Ajuste cada tipo de áudio separadamente. O ambiente fica mais suave durante os minigames.</p></section>
+  <section class="settings-section" aria-labelledby="settingsDisplayTitle"><h3 id="settingsDisplayTitle">${settingsIcon('display')} Visual e desempenho</h3>
+  <label class="settings-option settings-quality" for="sQuality"><span class="settings-option-icon">${settingsIcon('display')}</span><span class="settings-option-copy"><b>Qualidade gráfica</b><small>Resolução e desempenho</small></span><select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
+  ${settingsToggle('sTrail','Trilhas de feromônios','Destacar os caminhos das formigas.','trail',S.showTrail)}
+  ${settingsToggle('sLow','Modo leve','Reduzir efeitos visuais para melhorar o desempenho.','light',S.lowFx)}
+  <details class="settings-performance"><summary>Informações de desempenho</summary><p class="settings-note">${perfLast?`${perfLast.fps} FPS · Simulação ${perfLast.simMs} ms · Desenho ${perfLast.renderMs} ms por quadro · ${perfLast.ants} formigas.`:'Disponível após alguns segundos de jogo.'}</p></details></section>
+  <section class="settings-section" aria-labelledby="settingsPlayTitle"><h3 id="settingsPlayTitle">${settingsIcon('shield')} Simulação</h3>${settingsToggle('sOfflineCombat','Ataques durante ausência','Permitir consequências de ataques enquanto você estiver fora.','shield',S.offlineCombat!==false)}</section>
+  <p class="settings-save-note">As preferências e o progresso são salvos automaticamente neste navegador.</p>
+  </div>`, () => {
+    const applyAudio=(key,value)=>{if(key==='master'){S.volume=value;audioVolume(value);}else{S.audioMix[key]=value;audioMixVolume(S.audioMix);}};
+    const refresh=([id,key,title])=>{const input=$(id),value=Math.round(settingsAudioValue(key)*100),muted=value===0,button=$(id+'Mute');input.value=value;input.style.setProperty('--level',value+'%');input.setAttribute('aria-valuetext',value+'%');$(id+'Value').textContent=value+'%';button.innerHTML=settingsIcon(settingsVolumeIcon(value/100));button.setAttribute('aria-label',(muted?'Restaurar ':'Silenciar ')+title.toLowerCase());button.setAttribute('aria-pressed',String(muted));};
+    const last=Object.fromEntries(SETTINGS_AUDIO.map(([,key])=>[key,settingsAudioValue(key)||(key==='master'?.5:1)]));
+    for(const row of SETTINGS_AUDIO){const [id,key,, ,preview]=row,input=$(id);
+      const change=(value)=>{audioInit();applyAudio(key,audioUnit(value));if(value>0)last[key]=value;refresh(row);};
+      input.oninput=()=>change(Number(input.value)/100);
+      input.onchange=()=>{savePrefs();if(preview&&settingsAudioValue(key)>0)sfx(preview);};
+      $(id+'Mute').onclick=()=>{change(settingsAudioValue(key)>0?0:last[key]);savePrefs();if(preview&&settingsAudioValue(key)>0)sfx(preview);};
+      refresh(row);
+    }
+    $('sResetAudio').onclick=()=>{audioInit();for(const row of SETTINGS_AUDIO){const key=row[1],value=key==='master'?.5:1;last[key]=value;applyAudio(key,value);refresh(row);}savePrefs();sfx('uiDrop');};
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sQuality').onchange=e=>{S.quality=e.target.value;S.renderDprCap=null;resize();savePrefs();};
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
     $('sOfflineCombat').onchange=e=>{S.offlineCombat=e.target.checked;savePrefs();};
-    $('mClose').onclick = closeModal;
+    $('mClose').onclick = closeModal;$('sheet').scrollTop=0;
   });
 }
 function openPauseMenu() {
