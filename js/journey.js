@@ -10,7 +10,7 @@ const COLONY_JOURNEY=(()=>{
     {name:'Galeria profunda',walls:['#533b2c','#936d51'],finds:[['Camada compacta','A compactação altera a dificuldade de abrir novos túneis.'],['Raiz antiga','Raízes em decomposição deixam espaços no solo.'],['Galeria natural','Passagens subterrâneas podem conectar diferentes regiões do solo.']]}
   ];
   let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,soilPixels=null,tunnelBuffer=null,tunnelImage=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null,noticeTimer=0;
-  const offerCache=new WeakMap();
+  const offerCache=new WeakMap();let readySignal=null;
   const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
   function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
   function bonus(kind){const i=kind==='dig'?0:kind==='speed'?1:kind==='xp'?2:-1;return i<0?1:1+level(i)*(i===0?.05:i===1?.03:.15);}
@@ -268,43 +268,46 @@ const COLONY_JOURNEY=(()=>{
       if(lost)colony.journeyLastSite=lost[0];
       colony.journeyEntrances=rows;colony.journeyNext=Math.max(Number(colony.journeyNext)||0,now+DAY*rr(.22,.5));saveSoon();
     }
-    const r=colony.journeyBoard;if(Array.isArray(r)&&r[6]>0&&now>=r[6]&&!r[7]&&rows.length){r[7]=1;r[5]=movesFor(r[1]);r[6]=0;const row=rows[0];if(!offerCache.has(row))offerCache.set(row,{journeyEvent:true,ref:row});toast('<b>A exploradora já descansou!</b>Retorne ao ponto verde e continue a busca pelas sementes.','good',14,offerCache.get(row),'rest');saveSoon();}
+    const r=colony.journeyBoard;if(Array.isArray(r)&&r[6]>0&&now>=r[6]&&!r[7]&&rows.length){r[7]=1;r[5]=movesFor(r[1]);r[6]=0;const row=rows[0];readySignal={row,at:performance.now(),owner:colony};if(!offerCache.has(row))offerCache.set(row,{journeyEvent:true,ref:row});toast('<b>A exploradora já descansou!</b>Retorne à galeria e continue a busca pelas sementes.','good',14,offerCache.get(row),'rest');saveSoon();}
     if(rows.length>=2||now<(Number(colony.journeyNext)||0))return;
     const i=chooseSite(rows);
     if(i==null){colony.journeyNext=now+DAY*.2;return;}
     const row=[i,now+DAY*rr(1.2,2.1)];entrances().push(row);colony.journeyCandidate=null;colony.journeyNext=now+DAY*rr(.45,.8);
     const item={journeyEvent:true,ref:row};offerCache.set(row,item);
-    toast('<b>Um novo ponto de exploração</b>Um vestígio surgiu na terra. Procure o pontinho verde no mapa.','',13,item,'journey');saveSoon();
+    toast('<b>Um novo ponto de exploração</b>Uma passagem escura surgiu na terra. Localize a entrada para explorar.','',13,item,'journey');saveSoon();
   }
-  function tap(w){const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(10/scale(),CS*.6,CS*1.4));return !!m&&open(m.item);}
+  function tap(w){const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(16/scale(),CS*1.15,CS*2));return !!m&&open(m.item);}
   function draw(V){
     for(const m of markers()){
-      if(m.x<V.x0||m.x>V.x1||m.y<V.y0||m.y>V.y1)continue;
-      const i=m.item.ref[0],excavated=world.cell[i]===DUG,x=m.x,y=m.y,sc=scale(),r=CS*.48;
-      const flip=hash1(i*17+5)>.5?-1:1;
-      ctx.save();ctx.translate(x,y);ctx.scale(flip*r,r);
-      if(!excavated){
-        // Vestígio na terra: mancha opaca irregular, com bordas diluídas e pequenas fissuras.
-        const stain=()=>{ctx.beginPath();ctx.moveTo(-.94,.08);ctx.bezierCurveTo(-.98,-.26,-.62,-.53,-.31,-.51);ctx.bezierCurveTo(-.06,-.75,.36,-.7,.57,-.36);ctx.bezierCurveTo(.89,-.26,1.03,.04,.75,.24);ctx.bezierCurveTo(.55,.5,.12,.54,-.17,.45);ctx.bezierCurveTo(-.56,.63,-.82,.4,-.94,.08);ctx.closePath();};
-        ctx.save();ctx.scale(1.12,1.12);stain();ctx.fillStyle='rgba(64,42,27,.11)';ctx.fill();ctx.restore();
-        stain();ctx.fillStyle='rgba(65,42,26,.30)';ctx.fill();
-        ctx.strokeStyle='rgba(50,33,21,.45)';ctx.lineWidth=.085;ctx.lineCap='round';
-        ctx.beginPath();ctx.moveTo(-.66,.02);ctx.quadraticCurveTo(-.34,-.29,-.11,-.17);ctx.lineTo(.18,-.30);ctx.lineTo(.48,-.19);ctx.moveTo(-.11,-.17);ctx.lineTo(.02,.16);ctx.lineTo(.27,.24);ctx.stroke();
-        for(let k=0;k<8;k++){const a=hash1(i*31+k*17)*TAU,d=.25+hash1(i*13+k*5)*.4;ctx.fillStyle=k%2?'rgba(211,169,114,.16)':'rgba(47,29,17,.22)';ctx.beginPath();ctx.ellipse(Math.cos(a)*d,Math.sin(a)*d,.055+hash1(i+k)*.07,.04,a,0,TAU);ctx.fill();}
-      }else{
-        // Abertura recortada: base quase plana e bordas assimétricas, sem moldura circular.
-        const shape=()=>{ctx.beginPath();ctx.moveTo(-.85,.45);ctx.lineTo(-.79,.05);ctx.quadraticCurveTo(-.78,-.30,-.55,-.43);ctx.lineTo(-.37,-.58);ctx.quadraticCurveTo(-.08,-.72,.17,-.60);ctx.lineTo(.43,-.48);ctx.quadraticCurveTo(.72,-.43,.78,-.09);ctx.lineTo(.85,.45);ctx.quadraticCurveTo(.13,.49,-.23,.46);ctx.closePath();};
-        shape();ctx.fillStyle='#755339';ctx.fill();
-        ctx.save();ctx.translate(.015,.035);ctx.scale(.94,.92);shape();
-        const depth=ctx.createLinearGradient(0,-.7,0,.55);depth.addColorStop(0,'#30251c');depth.addColorStop(.57,'#221b15');depth.addColorStop(1,'#51402e');ctx.fillStyle=depth;ctx.fill();ctx.restore();
-        ctx.strokeStyle='rgba(222,177,124,.39)';ctx.lineWidth=.075;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.81,.45);ctx.quadraticCurveTo(-.25,.5,.82,.45);ctx.stroke();
-        for(let k=0;k<3;k++){ctx.fillStyle='rgba(74,47,28,.35)';ctx.beginPath();ctx.ellipse(-.62+k*.62,.49,.10,.045,0,0,TAU);ctx.fill();}
-      }
+      if(m.x<V.x0-CS*2||m.x>V.x1+CS*2||m.y<V.y0-CS*2||m.y>V.y1+CS*2)continue;
+      const i=m.item.ref[0],x=m.x,y=m.y,flip=hash1(i*17+5)>.5?-1:1,excavated=world.cell[i]===DUG;
+      // Silhueta de uma passagem escavada, com profundidade e bordas de terra irregulares.
+      ctx.save();ctx.translate(x,y);ctx.scale(flip*CS*1.12,CS*.85);
+      const shape=()=>{ctx.beginPath();ctx.moveTo(-1.08,.37);ctx.bezierCurveTo(-1.15,.07,-.88,-.44,-.56,-.56);ctx.quadraticCurveTo(-.35,-.76,-.08,-.69);ctx.quadraticCurveTo(.17,-.84,.47,-.62);ctx.bezierCurveTo(.80,-.55,1.02,-.22,1.05,.10);ctx.quadraticCurveTo(1.14,.38,.88,.49);ctx.bezierCurveTo(.42,.61,-.34,.48,-.72,.54);ctx.quadraticCurveTo(-1.04,.57,-1.08,.37);ctx.closePath();};
+      ctx.save();ctx.scale(1.1,1.1);shape();ctx.fillStyle='rgba(49,31,21,.23)';ctx.fill();ctx.restore();
+      shape();ctx.fillStyle=excavated?'#775538':'#62432d';ctx.fill();
+      ctx.save();ctx.scale(.91,.87);shape();const depth=ctx.createRadialGradient(.16,-.11,.08,.03,.12,1.03);
+      depth.addColorStop(0,'#201710');depth.addColorStop(.56,'#302219');depth.addColorStop(.86,'#4b3423');depth.addColorStop(1,'#6a492f');ctx.fillStyle=depth;ctx.fill();
+      ctx.clip();ctx.strokeStyle='rgba(155,111,70,.32)';ctx.lineWidth=.055;
+      for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(-.94+k*.14,.36);ctx.quadraticCurveTo(-.82+k*.18,-.53+k*.10,-.17+k*.19,-.56+k*.12);ctx.quadraticCurveTo(.52-k*.11,-.57+k*.12,.83-k*.16,.28);ctx.stroke();}
+      ctx.fillStyle='rgba(121,86,52,.34)';ctx.beginPath();ctx.moveTo(-.88,.39);ctx.quadraticCurveTo(.06,.14,.86,.38);ctx.lineTo(.95,.56);ctx.lineTo(-.92,.56);ctx.fill();ctx.restore();
+      ctx.strokeStyle='rgba(221,173,113,.33)';ctx.lineWidth=.08;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.88,.45);ctx.quadraticCurveTo(-.32,.57,.11,.47);ctx.quadraticCurveTo(.53,.54,.91,.42);ctx.stroke();
+      for(let k=0;k<6;k++){const px=-.84+k*.32,py=.49+hash1(i*23+k*11)*.09;ctx.fillStyle=k%2?'#927052':'#51351f';ctx.beginPath();ctx.ellipse(px,py,.09,.045,hash1(i+k),0,TAU);ctx.fill();}
       ctx.restore();
-      // Apenas o ponto de atenção: sem anel tracejado, sem aumentar o buraco no zoom.
-      const dot=2.7/sc,dx=x+flip*r*.86,dy=y-r*.85;
-      ctx.save();ctx.fillStyle='#a7c77d';ctx.strokeStyle='#536841';ctx.lineWidth=.85/sc;ctx.beginPath();ctx.arc(dx,dy,dot,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
     }
+  }
+  function drawAttention(now){
+    const focus=S.eventFocus,resting=colony.journeyBoard?.[6]>colony.time,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+    for(const m of markers()){
+      const p=toScreen(m.x,m.y-CS*.86);if(p.x<-30||p.x>SW+30||p.y<-30||p.y>SH+30)continue;
+      if(resting){ctx.save();ctx.fillStyle='#a8bfd6';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.globalAlpha=.87;for(let k=0;k<3;k++){const size=9+k*2;ctx.font='bold '+size+'px sans-serif';ctx.fillText('z',p.x-8+k*8,p.y-3-k*6+(reduced?0:Math.sin(now/450+k)*1.5));}ctx.restore();continue;}
+      const selected=focus?.item===m.item&&focus.start?now-focus.start:Infinity,ready=readySignal?.owner===colony&&readySignal.row===m.item.ref?now-readySignal.at:Infinity,age=Math.min(selected,ready);
+      if(age<0||age>=5000)continue;
+      ctx.save();ctx.globalAlpha=Math.min(1,age/120,(5000-age)/600);ctx.fillStyle='#ffcb35';
+      for(const [dx,dy,k,rot] of [[-13,3,.56,-.23],[0,-4,1,0],[13,2,.76,.26]]){ctx.save();ctx.translate(p.x+dx,p.y-13+dy+(reduced?0:Math.sin(age/155+dx)*2));ctx.rotate(rot);ctx.scale(k,k);ctx.beginPath();ctx.moveTo(-2.5,-10);ctx.lineTo(2.5,-10);ctx.lineTo(1.65,3);ctx.lineTo(-1.65,3);ctx.closePath();ctx.fill();ctx.beginPath();ctx.arc(0,7.5,2.25,0,TAU);ctx.fill();ctx.restore();}ctx.restore();
+    }
+    ctx.restore();
   }
   GOALS.push({id:'journey_first',title:'Exploradora subterrânea',category:'Exploração',text:'Encontre todas as sementes de uma <b>expedição subterrânea</b>.',check:()=>roundNumber()>=1,prog:()=>Math.min(1,roundNumber())+'/1 jornada',bonus:false},
     {id:'journey_three',title:'Conhecedora do solo',category:'Exploração',text:'Conclua <b>três expedições subterrâneas</b>.',check:()=>roundNumber()>=3,prog:()=>Math.min(3,roundNumber())+'/3 jornadas',bonus:false});
@@ -339,5 +342,5 @@ const COLONY_JOURNEY=(()=>{
   $('btnPause').addEventListener('click',e=>{
     if(journeyVisible()){e.preventDefault();e.stopImmediatePropagation();audioInit();sfx('uiDrop');status('A colônia aguarda enquanto você explora.');}
   },true);
-  return {open,build,discovered,marker,markers,tap,bonus,collection};
+  return {open,build,discovered,marker,markers,tap,bonus,collection,drawAttention};
 })();
