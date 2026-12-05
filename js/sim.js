@@ -1314,7 +1314,7 @@ function queenAI(a, dt) {
   // ganham escala suficiente para repor as perdas naturais, sem nascer tudo de uma vez.
   const scale=Math.sqrt(1+pop/600);
   const rate=colony.founding?rr(12,18):healthy?rr(6,9.5)/scale:food>2?rr(8.5,13):rr(13,20);
-  colony.layT=rate;
+  colony.layT=rate/(typeof COLONY_JOURNEY!=='undefined'&&!colony.founding?COLONY_JOURNEY.bonus('birth'):1);
   const spaceFactor=clamp(world.stats.dug/Math.max(1,pop*.65),.2,1);
   const gardenFactor=clamp(world.stats.gardenCells.length/Math.max(1,pop*.4),.2,1);
   const expected=(1+pop/2400)*Math.min(spaceFactor,gardenFactor);
@@ -2341,7 +2341,7 @@ function resolveCombat(dt) {
       const contact=nearby.filter(a=>!a.dead&&!a.webTrap&&a.caste!=='queen'&&onSurface(a)&&!a.carry&&Math.hypot(a.x-v.x,a.y-v.y)<radius)
         .sort((a,b)=>Math.hypot(a.x-v.x,a.y-v.y)-Math.hypot(b.x-v.x,b.y-v.y)||a.id-b.id).slice(0,limit);
       for(const a of contact){
-        v.hp-=(a.caste==='sol'?2.6:.7)*dt*(v.large?.46:.72)*(v.marked>0?1.18:1);
+        v.hp-=(a.caste==='sol'?2.6:.7)*dt*(v.large?.46:.72)*(v.marked>0?1.18:1)*(typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('defense'):1);
         a.chew=true;v.chew=true;a.alarmT=Math.max(a.alarmT||0,5);
       }
       v.counterT=Math.max(0,(v.counterT||0)-dt);
@@ -2359,7 +2359,7 @@ function resolveCombat(dt) {
       if (a.caste === 'queen' && Math.abs(a.x - v.x) > 14) continue;
       const dx = a.x - v.x, dy = a.y - v.y;
       if (dx * dx + dy * dy < (v.large?256:81)) {
-        const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1);
+        const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1) * (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('defense'):1);
         v.hp = v.kind==='worm'?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt*(v.large?.55:1); a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;a.lastAttackCause=v.kind==='spider'?'aranha':v.caste==='army'?'correicao':'ataque';
         if (a.caste === 'queen') a.hp = Math.max(1, a.hp);
         a.chew = true; v.chew = true;
