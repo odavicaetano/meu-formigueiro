@@ -121,7 +121,7 @@ const SKY_TOP = -260; // quanto de céu acima do mundo pode aparecer
 const VIEW_LEFT=CS,VIEW_RIGHT=WW-CS,VIEW_BOTTOM=WH-2*CS;
 function clampCam() {
   const zMin=camZMin();
-  cam.z=clamp(cam.z,zMin,Math.max(zMin,typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning()?7:4));
+  cam.z=clamp(cam.z,zMin,Math.max(zMin,(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning()||typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isTracing())?7:4));
   const sc=scale(),hw=SW/2/sc,hh=SH/2/sc;
   cam.x=clamp(cam.x,VIEW_LEFT+hw,VIEW_RIGHT-hw);
   cam.y=clamp(cam.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
@@ -631,6 +631,7 @@ function render(dt) {
   drawCollectionAttention(performance.now());
   drawThreatReticle();
   drawEventFocus(performance.now());
+  if(typeof COLONY_JOURNEY!=='undefined')COLONY_JOURNEY.drawAttention(performance.now());
   drawImportantGardenAlert(performance.now());
   drawToolCursor(t);
   drawInvalidToolTap();
@@ -640,7 +641,7 @@ const eventSeen=new WeakMap();
 let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
   const now=performance.now(),list=ECO.eventMarkers();
-  if(typeof COLONY_FIELDWORK!=='undefined')list.push(...COLONY_FIELDWORK.markers());if(typeof COLONY_JOURNEY!=='undefined')list.push(...COLONY_JOURNEY.markers());
+  if(typeof COLONY_FIELDWORK!=='undefined')list.push(...COLONY_FIELDWORK.markers());
   if(colony.raid){const m=eventMarkerFor(colony.raid,[]);if(m)list.push({...m,label:'Formigas-de-correição'});}
   for(const b of birds)if(!b.gone&&b.state!=='leave'&&(b.kind!=='sabia'||b.fruit||b.state==='seedRise'))list.push({item:b,x:b.x,y:b.y-10*birdDrawScale(b),label:b.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',priority:b.kind==='sabia'?1:3});
   for(const c of carcasses)if(c.amount>0&&c.state!=='gone'&&c.state!=='fading'){
@@ -2840,6 +2841,8 @@ function clearAchievementToasts(){
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
+  // Separa palavras adjacentes a títulos em negrito sem alterar pontuação ou marcação.
+  html=String(html).replace(/(<\/(?:b|strong)>)(?=[\p{L}\p{N}])/gu,'$1 ');
   if(iconKey==='tasks'&&taskHint){
     const hint=actionableTaskHint(taskHint);
     if(!hint){
@@ -3636,7 +3639,7 @@ function frame(now) {
       }
     }else simAccumulator=0;
     const simMs=performance.now()-simStart,renderStart=performance.now();
-    if(COLONY_CARE.cleanCamera(dtR)){}else {updateZoom(dtR);
+    if(COLONY_CARE.cleanCamera(dtR)||typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.camera(dtR)){}else {updateZoom(dtR);
     if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
     else if(S.waterFollow&&ants.includes(S.waterFollow)&&S.waterFollow.waterTrip){const a=S.waterFollow;cam.x=lerp(cam.x,a.x,.09);cam.y=lerp(cam.y,a.y,.09);cam.z=lerp(cam.z,S.eventCamera?.z||cam.z,1-Math.exp(-dtR*6));clampCam();}
@@ -3653,7 +3656,7 @@ function frame(now) {
     }
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
-    render(dtR);COLONY_CARE.drawClean(dtR);if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
+    render(dtR);COLONY_CARE.drawClean(dtR);if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.drawSpotlight();if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
