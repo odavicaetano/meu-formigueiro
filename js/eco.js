@@ -1477,12 +1477,12 @@ const ECO = (() => {
     const near = (i, list, d) => list.some(r => Math.abs(cx(r) - cx(i)) + Math.abs(cy(r) - cy(i)) < d);
     for (let tries = 0; tries < 60; tries++) {
       const i0 = (Math.random() * NCELL) | 0;
-      if (world.cell[i0] !== DUG || world.room[i0] || cy(i0) < SURF + 3 || cy(i0) > SURF + 35) continue;
+      if (journeyReserved(i0)||world.cell[i0] !== DUG || world.room[i0] || cy(i0) < SURF + 3 || cy(i0) > SURF + 35) continue;
       if (near(i0, royal, 9) || world.entrances.some(c => Math.abs(c - cx(i0)) < 2 && cy(i0) < world.top[c] + 3)) continue;
       const region = [i0], seen = new Set([i0]), size = 3 + ((Math.random() * 4) | 0);
       for (let k = 0; k < region.length && region.length < size; k++) for (const d of [1, -1, GW, -GW]) {
         const j = region[k] + d; if (seen.has(j)) continue; seen.add(j);
-        if (world.cell[j] === DUG && !world.room[j] && cy(j) > SURF + 2 && region.length < size) region.push(j);
+        if (!journeyReserved(j)&&world.cell[j] === DUG && !world.room[j] && cy(j) > SURF + 2 && region.length < size) region.push(j);
       }
       if (region.some(i => brood.some(b => b.ci === i) || ants.some(a=>!a.dead&&a.ci===i) || reproductives.some(a=>!a.dead&&a.ci===i) || world.treasure.has(i) || near(i, royal, 9))) continue;
       for (const i of region) { fillCell(i); world.plan[i] = 1; }
