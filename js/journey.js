@@ -255,7 +255,7 @@ const COLONY_JOURNEY=(()=>{
   }
   function marker(item){
     if(item?.journeyEvent!==true||!entrances().includes(item.ref)||(item.ref[1]<=colony.time&&!(colony.journeyBoard&&colony.journeyActiveSite===item.ref[0]))||!validEntrance(item.ref[0],true))return null;
-    const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:colony.journeyBoard?.[6]>colony.time?'Exploradora descansando':'Ponto de exploração',priority:2};
+    const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:colony.journeyBoard?.[6]>colony.time&&i===colony.journeyActiveSite?'Exploradora descansando':'Ponto de exploração',priority:2};
   }
   function markers(){
     if(S.mode!=='play'||!S.loaded||S.restoreBusy)return [];
@@ -287,15 +287,26 @@ const COLONY_JOURNEY=(()=>{
     let c=soilPatchCache.get(i);
     if(!c){
       const w=112,h=96;c=makeCanvas(w,h);const p=c.getContext('2d'),x=(cx(i)+.5)*CS,y=(cy(i)+.5)*CS;
-      // A textura da segunda camada do próprio terreno, sem copiar o túnel aberto.
+      // Usa a mesma segunda camada marrom que aparece no fundo das galerias.
+      // A textura é independente do recorte do solo: continua existindo se o entorno for cavado.
       p.fillStyle='#6c472f';p.fillRect(0,0,w,h);
-      if(typeof ART!=='undefined'&&ART.soil)p.drawImage(ART.soil,x-CS*2,y-CS*1.7,CS*4,CS*3.4,0,0,w,h);
-      p.fillStyle='rgba(77,47,29,.38)';p.fillRect(0,0,w,h);
-      for(let j=0;j<100;j++){p.fillStyle=j%2?'rgba(175,123,80,.14)':'rgba(52,32,20,.19)';p.beginPath();p.ellipse(hash1(i*7+j*31)*w,hash1(i*11+j*17)*h,1+hash1(j*13)*2.2,1+hash1(j*3),0,0,TAU);p.fill();}
-      p.globalCompositeOperation='destination-in';
-      const mask=p.createRadialGradient(w*.5,h*.48,w*.22,w*.5,h*.5,w*.49);
-      mask.addColorStop(0,'rgba(0,0,0,1)');mask.addColorStop(.63,'rgba(0,0,0,.98)');mask.addColorStop(.84,'rgba(0,0,0,.55)');mask.addColorStop(1,'rgba(0,0,0,0)');
-      p.fillStyle=mask;p.fillRect(0,0,w,h);p.globalCompositeOperation='source-over';
+      if(typeof ART!=='undefined'&&ART.inter){
+        p.save();p.scale(w/(CS*4),h/(CS*3.4));p.translate(-x+CS*2,-y+CS*1.7);
+        const pat=p.createPattern(ART.inter,'repeat');if(pat){p.fillStyle=pat;p.fillRect(x-CS*2,y-CS*1.7,CS*4,CS*3.4);}p.restore();
+      }
+      p.fillStyle='rgba(85,52,31,.22)';p.fillRect(0,0,w,h);
+      for(let j=0;j<85;j++){p.fillStyle=j%2?'rgba(175,123,80,.10)':'rgba(52,32,20,.15)';p.beginPath();p.ellipse(hash1(i*7+j*31)*w,hash1(i*11+j*17)*h,1+hash1(j*13)*2,1+hash1(j*3),0,0,TAU);p.fill();}
+      // Contorno orgânico, opaco sob a porta, com somente a franja exterior borrada.
+      // A máscara é calculada uma vez por entrada; não aplica blur a cada frame.
+      const im=p.getImageData(0,0,w,h),data=im.data,phase=hash1(i*13+9)*TAU;
+      for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+        const dx=(xx-w*.5)/(w*.49),dy=(yy-h*.51)/(h*.48),angle=Math.atan2(dy,dx);
+        const edge=.95+.07*Math.sin(angle*3+phase)+.045*Math.cos(angle*5-phase)+.028*Math.sin(angle*8+phase);
+        const v=Math.hypot(dx,dy)/edge;
+        const t=clamp((v-.66)/.34,0,1),alpha=1-t*t*(3-2*t);
+        data[(yy*w+xx)*4+3]=Math.round(255*alpha);
+      }
+      p.putImageData(im,0,0);
       if(soilPatchCache.size>=8)soilPatchCache.delete(soilPatchCache.keys().next().value);soilPatchCache.set(i,c);
     }
     ctx.drawImage(c,-CS*2,-CS*1.7,CS*4,CS*3.4);
@@ -334,7 +345,7 @@ const COLONY_JOURNEY=(()=>{
     ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
     for(const m of markers()){
       const p=toScreen(m.x,m.y-CS*.86);if(p.x<-30||p.x>SW+30||p.y<-30||p.y>SH+30)continue;
-      if(resting){ctx.save();ctx.fillStyle='#a8bfd6';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.globalAlpha=.87;for(let k=0;k<3;k++){const size=9+k*2;ctx.font='bold '+size+'px sans-serif';ctx.fillText('z',p.x-8+k*8,p.y-3-k*6+(reduced?0:Math.sin(now/450+k)*1.5));}ctx.restore();continue;}
+      if(resting&&m.item.ref[0]===colony.journeyActiveSite){ctx.save();ctx.fillStyle='#a8bfd6';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.globalAlpha=.87;for(let k=0;k<3;k++){const size=9+k*2;ctx.font='bold '+size+'px sans-serif';ctx.fillText('z',p.x-8+k*8,p.y-3-k*6+(reduced?0:Math.sin(now/450+k)*1.5));}ctx.restore();continue;}
       const selected=focus?.item===m.item&&focus.start?now-focus.start:Infinity,ready=readySignal?.owner===colony&&readySignal.row===m.item.ref?now-readySignal.at:Infinity,age=Math.min(selected,ready);
       if(age<0||age>=5000)continue;
       ctx.save();ctx.globalAlpha=Math.min(1,age/120,(5000-age)/600);ctx.fillStyle='#ffcb35';
