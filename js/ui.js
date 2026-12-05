@@ -2872,7 +2872,7 @@ const TIP_GLYPHS={
 };
 const toastCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 // Rótulo da ação direta de cada tipo de evento
-function eventAction(t){return {label:t?.cleanEvent?'Ajudar':'Ver',hit:false};}
+function eventAction(t){return {label:t?.cleanEvent||t?.waterEvent?'Ajudar':'Ver',hit:false};}
 // tira do texto as instruções "toque nele/nela..." quando há um botão de ação
 function stripTouchHint(html){
   const out=html.replace(/\s*(?:Localize-a e )?[Tt]oque (?:n[ao]s?|nel[ae]s?)\b[^.!]*[.!]?/g,'').trim();
@@ -2917,7 +2917,8 @@ function pumpToasts() {
         if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater=()=>{
           if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
           const live=q.target.waterEvent?COLONY_CARE.waterEventAction(q.target):eventMarkerFor(q.target);if(!live){close();return;}
-          if(waterViewed){const ok=q.target.waterEvent?COLONY_CARE.open(live):q.target.fieldEvent?COLONY_FIELDWORK.activate(q.target):COLONY_JOURNEY.open(q.target);if(ok)close();return;}
+          if(q.target.waterEvent){closeHudStat(false);hideInspect();clearEventFocus();if(COLONY_CARE.open(live))close();return;}
+          if(waterViewed){const ok=q.target.fieldEvent?COLONY_FIELDWORK.activate(q.target):COLONY_JOURNEY.open(q.target);if(ok)close();return;}
           const marker=eventMarkerFor(q.target);if(!marker||!navigateToEvent(marker))return;
           waterViewed=true;row.querySelector('.toast-action').textContent=q.target.journeyEvent?'Explorar':'Ajudar';row.querySelector('.toast-action').setAttribute('aria-label',q.target.journeyEvent?'Explorar galeria':live.label||'Ajudar');
           clearTimeout(expireTimer);expireTimer=setTimeout(close,18000);
@@ -2971,6 +2972,14 @@ function pumpToasts() {
       m.onclick=locate;
       m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();locate();}};
     }
+    // Deslize com o dedo ou mouse; o X discreto também funciona por teclado.
+    const dismiss=(dx=0)=>{if(m.classList.contains('out'))return;clearTimeout(expireTimer);m.classList.add('out');if(dx){m.style.transition='transform .2s ease, opacity .2s ease';m.style.transform='translateX('+Math.sign(dx)*(SW+80)+'px)';m.style.opacity='0';}setTimeout(()=>{m.remove();pumpToasts();},dx?220:450);};
+    if(!m.querySelector('.toast-x')){const x=document.createElement('button');x.type='button';x.className='toast-x toast-dismiss-simple';x.setAttribute('aria-label','Dispensar aviso');x.innerHTML=toastCloseSVG;x.onclick=e=>{e.stopPropagation();dismiss();};m.classList.add('dismissible-toast');m.append(x);}
+    let drag=null,swiped=false;
+    m.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0};swiped=false;});
+    m.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!swiped&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3){swiped=true;try{m.setPointerCapture(e.pointerId);}catch{}}if(swiped){drag.dx=dx;m.style.transition='none';m.style.transform='translateX('+dx+'px)';m.style.opacity=String(Math.max(.25,1-Math.abs(dx)/Math.max(100,m.clientWidth)));}});
+    const endSwipe=e=>{if(!drag||drag.id!==e.pointerId)return;const dx=drag.dx;drag=null;if(swiped&&e.type==='pointerup'&&Math.abs(dx)>=Math.min(90,m.clientWidth*.27))dismiss(dx);else if(swiped){m.style.transition='transform .18s ease,opacity .18s ease';m.style.transform='';m.style.opacity='';}if(swiped)setTimeout(()=>{swiped=false;},0);};
+    m.addEventListener('pointerup',endSwipe);m.addEventListener('pointercancel',endSwipe);m.addEventListener('lostpointercapture',endSwipe);m.addEventListener('click',e=>{if(swiped||m.classList.contains('out')){e.preventDefault();e.stopImmediatePropagation();}},true);
     box.append(m);
     if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
     expireTimer=setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
