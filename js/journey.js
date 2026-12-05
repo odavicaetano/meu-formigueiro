@@ -178,7 +178,7 @@ const COLONY_JOURNEY=(()=>{
     owner[2]=i;owner[8]=dir;owner[5]--;if(!owner[3].includes(i))owner[3].push(i);
     const found=model.seeds.includes(i)&&!owner[4].includes(i);if(found){owner[4].push(i);recordEcoAchievement('journeySeeds');unlockFact('exploracao_sementes',false);}
     recordEcoAchievement('journeyMoves');if(owner[5]===0&&owner[4].length<model.seeds.length){owner[6]=colony.time+DAY*.3;owner[7]=0;recordEcoAchievement('journeyRests');ECO.log('a exploradora descansou entre etapas da busca por sementes');}saveSoon();busy=true;status();
-    const done=()=>{busy=false;raf=0;if(found){audioInit();sfx('careReward');}if(owner[4].length===model.seeds.length){finish();return;}if(owner[5]===0){rest();return;}status(found?'Semente recolhida!':owner[5]===3?'Restam 3 movimentos.':owner[5]===1?'Último movimento antes do descanso.':'');};
+    const done=()=>{busy=false;raf=0;if(owner[4].length===model.seeds.length){finish();return;}if(found){audioInit();sfx('careReward');}if(owner[5]===0){rest();return;}status(found?'Semente recolhida!':owner[5]===3?'Restam 3 movimentos.':owner[5]===1?'Último movimento antes do descanso.':'');};
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle,0,false,found?1:0);if(found)sfx('journeySeed');done();return;}
     const start=performance.now(),turnMs=Math.abs(turn)>.01?360:0,walkMs=570,endMs=turnMs+walkMs;let lastStep=-1,paintAt=-Infinity,seedSound=false;
     const frame=now=>{if(!live()){busy=false;raf=0;return;}const elapsed=now-start,t=clamp((elapsed-turnMs)/walkMs,0,1),u=t*t*(3-2*t),rot=turnMs?clamp(elapsed/turnMs,0,1):1,heading=oldAngle+turn*rot*rot*(3-2*rot),yaw=turn*Math.sin(Math.PI*rot)*.68,glow=found?clamp((elapsed-endMs+30)/180,0,1)*clamp((endMs+650-elapsed)/200,0,1):0;
@@ -318,19 +318,55 @@ const COLONY_JOURNEY=(()=>{
     }
     ctx.drawImage(c,-CS*2,-CS*1.7,CS*4,CS*3.4);
   }
-  function queueClosing(i,completed){if(closingOwner!==colony){closingOwner=colony;closingSites=[];}closingSites.push({i,at:performance.now()+(completed?350:0),completed,played:false});}
+  const CLOSE_MS=1250;
+  function queueClosing(i,completed){
+    if(closingOwner!==colony){closingOwner=colony;closingSites=[];}
+    const now=performance.now();
+    closingSites=closingSites.filter(c=>c.i!==i);
+    closingSites.push({i,at:now+(completed?350:0),start:null,completed,played:false});
+  }
+  // Camada visual de terra: não modifica células, conectividade nem o save.
+  function drawCollapse(i,t){
+    const fill=clamp((t-.08)/.72,0,1),ease=fill*fill*(3-2*fill),height=.60-1.52*ease;
+    const mound=()=>{ctx.beginPath();ctx.moveTo(-1.23,height+.16);for(let k=0;k<=12;k++){const x=-1.23+k*2.46/12,y=height+.085*Math.sin(k*1.7+i*.13)+.06*Math.cos(k*2.8+i);ctx.lineTo(x,y);}ctx.lineTo(1.23,.85);ctx.lineTo(-1.23,.85);ctx.closePath();};
+    if(fill>0){
+      const soil=ctx.createLinearGradient(0,height,0,.7);soil.addColorStop(0,'#ae7950');soil.addColorStop(.3,'#97613d');soil.addColorStop(1,'#69452e');
+      mound();ctx.fillStyle=soil;ctx.fill();
+      ctx.save();mound();ctx.clip();
+      for(let k=0;k<25;k++){
+        const x=(hash1(i*29+k*71)-.5)*2.5,y=height+hash1(i*37+k*23)*1.8;
+        ctx.fillStyle=k%2?'rgba(220,168,111,.28)':'rgba(64,39,25,.28)';
+        ctx.beginPath();ctx.ellipse(x,y,.03+hash1(k*43)*.055,.025+hash1(k*11)*.04,hash1(k*7)*TAU,0,TAU);ctx.fill();
+      }ctx.restore();
+    }
+    // Pequenos torrões irregulares descem do teto e se incorporam à massa.
+    for(let k=0;k<12;k++){
+      const u=clamp((t-k*.025)/.54,0,1);if(u<=0||u>=1)continue;
+      const x=(hash1(i*41+k*19)-.5)*1.9+(hash1(k*61)-.5)*.26*u,y=-.73+1.35*u*u,r=.065+hash1(i*13+k*29)*.12;
+      if(y>height+.12)continue;
+      ctx.save();ctx.translate(x,y);ctx.rotate(u*2.4*(k%2?1:-1));ctx.beginPath();
+      for(let v=0;v<6;v++){const angle=v*TAU/6,rr=r*(.72+hash1(i+k*47+v*11)*.45);const xx=Math.cos(angle)*rr,yy=Math.sin(angle)*rr*.78;if(!v)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);}
+      ctx.closePath();ctx.fillStyle=k%3===0?'#b28256':k%3===1?'#96613c':'#785035';ctx.fill();ctx.restore();
+    }
+  }
   function draw(V){
     if(closingOwner!==colony){closingOwner=colony;closingSites=[];}
     const now=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    for(const c of closingSites)if(c.completed&&!c.played&&now>=c.at){c.played=true;audioInit();sfx('journeyClose');}
-    closingSites=closingSites.filter(c=>now<c.at+(reduced?0:440));
-    const visual=[...markers().map(m=>({...m,shrink:1})),...closingSites.map(c=>({item:{ref:[c.i]},x:(cx(c.i)+.5)*CS,y:(cy(c.i)+.5)*CS,shrink:reduced?1:1-clamp((now-c.at)/440,0,1)**2}))];
+    for(const c of closingSites){
+      if(c.start===null&&now>=c.at){
+        const p=toScreen((cx(c.i)+.5)*CS,(cy(c.i)+.5)*CS),visible=p.x>=0&&p.x<=SW&&p.y>=0&&p.y<=SH;
+        if(!c.completed||(!$('modal').hidden?false:visible)||now-c.at>2500)c.start=now;
+      }
+      if(c.start!==null&&c.completed&&!c.played){c.played=true;audioInit();sfx('journeyClose');}
+    }
+    closingSites=closingSites.filter(c=>c.start===null||now<c.start+(reduced?0:CLOSE_MS));
+    const visual=[...markers(),...closingSites.map(c=>({item:{ref:[c.i]},x:(cx(c.i)+.5)*CS,y:(cy(c.i)+.5)*CS,collapse:c.start===null?0:clamp((now-c.start)/CLOSE_MS,0,1)}))];
     for(const m of visual){
       if(m.x<V.x0-CS*2||m.x>V.x1+CS*2||m.y<V.y0-CS*2||m.y>V.y1+CS*2)continue;
       const i=m.item.ref[0],x=m.x,y=m.y,flip=hash1(i*17+5)>.5?-1:1,excavated=world.cell[i]===DUG;
-      const k=m.shrink;if(k<=.01)continue;
-      // Solo de verdade reutilizado como base independente: bordas irregulares e macias.
-      ctx.save();ctx.translate(x,y+CS*.45*(1-k));ctx.scale(k,k);
+      const closing=typeof m.collapse==='number',t=m.collapse||0;
+      // A galeria mantém seu tamanho enquanto a terra cobre a abertura.
+      ctx.save();ctx.translate(x,y);if(closing)ctx.globalAlpha*=1-clamp((t-.86)/.14,0,1);
       drawEntranceSoil(i);
       // Silhueta de uma passagem escavada, com profundidade e bordas de terra irregulares.
       ctx.save();ctx.scale(flip*CS*1.12,CS*.85);
@@ -344,6 +380,7 @@ const COLONY_JOURNEY=(()=>{
       ctx.fillStyle='rgba(121,86,52,.34)';ctx.beginPath();ctx.moveTo(-.88,.39);ctx.quadraticCurveTo(.06,.14,.86,.38);ctx.lineTo(.95,.56);ctx.lineTo(-.92,.56);ctx.fill();ctx.restore();
       ctx.strokeStyle='rgba(221,173,113,.33)';ctx.lineWidth=.08;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.88,.45);ctx.quadraticCurveTo(-.32,.57,.11,.47);ctx.quadraticCurveTo(.53,.54,.91,.42);ctx.stroke();
       for(let k=0;k<6;k++){const px=-.84+k*.32,py=.49+hash1(i*23+k*11)*.09;ctx.fillStyle=k%2?'#927052':'#51351f';ctx.beginPath();ctx.ellipse(px,py,.09,.045,hash1(i+k),0,TAU);ctx.fill();}
+      if(closing&&t>0){ctx.save();shape();ctx.clip();drawCollapse(i,t);ctx.restore();}
       ctx.restore();ctx.restore();
     }
   }

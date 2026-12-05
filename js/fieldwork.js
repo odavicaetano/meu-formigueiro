@@ -56,21 +56,27 @@ const COLONY_FIELDWORK=(()=>{
     }
     points.push(raw[raw.length-1]);return {points,length};
   }
-  function advanceTrace(q,w,physical,tol){
-    const p=q.points[q.cursor],limit=p.d+Math.max(physical*2.4+3,tol*1.15);
-    let best=q.cursor,dist=Math.hypot(w.x-p.x,w.y-p.y);
-    // Busca o ponto mais próximo à frente, sem saltar partes distantes do percurso.
-    for(let i=q.cursor+1;i<q.points.length&&q.points[i].d<=limit;i++){
-      const v=q.points[i],gap=Math.hypot(w.x-v.x,w.y-v.y);
-      if(gap<dist){dist=gap;best=i;}
+  // Uma pincelada só pinta o trecho contínuo que o dedo realmente percorreu.
+  // Desviar ou voltar também gasta feromônio, sem apagar o progresso já feito.
+  function advanceTrace(q,from,to,physical,tol){
+    if(!Number.isFinite(physical)||physical<=0||q.ink<=0)return false;
+    const steps=Math.max(1,Math.ceil(physical/1.5)),step=physical/steps;
+    let advanced=false;
+    for(let k=1;k<=steps&&q.ink>0&&q.cursor<q.points.length-1;k++){
+      const t=k/steps,w={x:lerp(from.x,to.x,t),y:lerp(from.y,to.y,t)},p=q.points[q.cursor];
+      const limit=p.d+Math.max(3,step*2.4);
+      let best=q.cursor,dist=Math.hypot(w.x-p.x,w.y-p.y);
+      for(let i=q.cursor+1;i<q.points.length&&q.points[i].d<=limit;i++){
+        const v=q.points[i],gap=Math.hypot(w.x-v.x,w.y-v.y);
+        if(gap<dist){dist=gap;best=i;}
+      }
+      const progress=dist<=tol?q.points[best].d-p.d:0;
+      const cost=progress>0?Math.max(step*.88,progress*.86):step*(dist>tol?1.3:.75);
+      if(cost>q.ink){q.ink=0;break;}
+      q.ink=Math.max(0,q.ink-cost);
+      if(progress>0){q.cursor=best;advanced=true;}
     }
-    if(dist<=tol&&best>q.cursor){
-      const progress=q.points[best].d-p.d;
-      q.cursor=best;q.ink=Math.max(0,q.ink-progress*.78);
-      return true;
-    }
-    if(dist>tol)q.ink=Math.max(0,q.ink-physical*.38);
-    return false;
+    return advanced;
   }
   function ensureTrailPanel(){
     if(trailPanel)return;
@@ -87,14 +93,14 @@ const COLONY_FIELDWORK=(()=>{
   }
   function startTrace(r){
     const route=makeRoute(r);if(!route.length)return false;
-    const budget=route.length*1.65;
+    const budget=route.length*1.55;
     trace={...route,ref:r,cursor:0,ink:budget,budget,last:null,lastScreen:null,previousPause:S.paused,previousCam:{x:cam.x,y:cam.y,z:cam.z},colony,slot:SLOTS.current,started:false};
     S.paused=true;S.follow=null;S.waterFollow=null;S.eventCamera=null;S.zoomTarget=0;
     ensureTrailPanel();trailPanel.hidden=false;document.body.classList.add('field-trail-active');refreshTrace();
     $('fieldTrailHint').textContent='Comece na ponta da fumacinha branca.';
     return true;
   }
-  function closeTrace(commit=true,restore=true){
+  function closeTrace(commit=true,restore=true,reason=''){
     const q=trace;if(!q)return;trace=null;
     const same=q.colony===colony&&q.slot===SLOTS.current;
     mode='';if(pointer!==null){try{if(canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);}catch{}}pointer=null;last=null;stroke.clear();
@@ -111,29 +117,30 @@ const COLONY_FIELDWORK=(()=>{
     }
     if(colony.fieldTrailOffer===q.ref)colony.fieldTrailOffer=null;
     if(complete){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');toast('<b>Trilha marcada!</b> As operárias podem aproveitar o caminho.','good',5,null,'leaf');}
-    else {recordEcoAchievement('manualTrailIncomplete');toast('<b>Caminho incompleto</b> As formigas podem ter dificuldade para seguir a trilha.','',6,null,'leaf');}
+    else {recordEcoAchievement('manualTrailIncomplete');const progress=Math.floor(q.points[q.cursor].d/q.length*100);toast(reason==='empty'?'<b>Feromônio esgotado</b> '+progress+'% do caminho ficou marcado. As operárias podem ter dificuldade para encontrar o alimento.':'<b>Caminho incompleto</b> As formigas podem ter dificuldade para seguir a trilha.','',7,null,'leaf');}
     saveSoon();
   }
   function mark(w,e){
     const q=trace;if(!q)return;
-    const point=q.points[q.cursor],tol=clamp(34/Math.max(.1,scale()),6,25),screen={x:e.clientX,y:e.clientY};
+    const point=q.points[q.cursor],tol=clamp(31/Math.max(.1,scale()),5.5,23),screen={x:e.clientX,y:e.clientY};
     if(!q.lastScreen){
       if(Math.hypot(w.x-point.x,w.y-point.y)<=tol*1.25){
         q.last=w;q.lastScreen=screen;q.started=true;
-        $('fieldTrailHint').textContent='Siga a fumacinha branca com o dedo.';
+        $('fieldTrailHint').textContent='Pinte a fumacinha. Evite desperdiçar o feromônio.';
       }
       return;
     }
-    const physical=Math.hypot(screen.x-q.lastScreen.x,screen.y-q.lastScreen.y)/Math.max(.1,scale());
+    const previous=q.lastScreen,physical=Math.hypot(screen.x-previous.x,screen.y-previous.y)/Math.max(.1,scale());
     q.last=w;q.lastScreen=screen;
     if(physical<.12)return;
-    const advanced=advanceTrace(q,w,physical,tol);
-    if(advanced){audioInit();sfx('careMatch');}
+    // Reprojeta a posição anterior na câmera atual: a câmera não pinta nem gasta tinta.
+    const from=toWorld(previous.x,previous.y);
+    const advanced=advanceTrace(q,from,w,physical,tol);
+    if(advanced&&performance.now()-(q.soundAt||-Infinity)>115){q.soundAt=performance.now();audioInit();sfx('careMatch');}
     refreshTrace();
     if(q.cursor===q.points.length-1){closeTrace(true);return;}
-    // Não encerra a atividade por deslizes: repõe o feromônio e mantém o caminho já feito.
-    if(q.ink<=0){q.ink=q.budget;refreshTrace();$('fieldTrailHint').textContent='Feromônio reposto. Continue de onde parou!';}
-    else if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio. Continue seguindo a fumacinha.';
+    if(q.ink<=0){closeTrace(true,true,'empty');return;}
+    if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio! Siga a fumacinha branca.';
   }
   function camera(dt){
     if(!trace||mode!=='trail')return false;
@@ -155,7 +162,7 @@ const COLONY_FIELDWORK=(()=>{
     const smoke=(a,b,pink)=>{
       if(b<=a)return;
       const color=pink?'rgba(240,145,197,':'rgba(255,250,242,';
-      ctx.shadowColor=color+'.35)';ctx.shadowBlur=10;
+      ctx.lineCap=pink?'butt':'round';ctx.shadowColor=color+'.35)';ctx.shadowBlur=10;
       ctx.lineWidth=width;ctx.strokeStyle=color+'.15)';path(a,b);ctx.stroke();
       ctx.shadowBlur=5;ctx.lineWidth=width*.72;ctx.strokeStyle=color+'.32)';path(a,b);ctx.stroke();
       ctx.shadowBlur=0;ctx.lineWidth=width*.40;ctx.strokeStyle=color+'.64)';path(a,b);ctx.stroke();

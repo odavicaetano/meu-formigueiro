@@ -176,11 +176,13 @@ function sfx(kind) {
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   const priorBus=SND.effectBus;
-  SND.effectBus=kind==='careReward'?SND.rewardBus:(kind.startsWith('care')||kind==='larvaEat'||kind.startsWith('journey')||kind==='dig'&&audioCareActive())?SND.careBus:null;
+  SND.effectBus=kind==='careReward'||kind==='journeyClose'?SND.rewardBus:(kind.startsWith('care')||kind==='larvaEat'||kind.startsWith('journey')||kind==='dig'&&audioCareActive())?SND.careBus:null;
   try{switch (kind) {
     case 'journeyTap': tone(430,.075,'sine',.045,180);tone(720,.055,'sine',.018,-110,.028);noiseBurst(.03,1350,.028,'bandpass');break;
     case 'journeyStep': noiseBurst(.065,rr(550,850),.065,'lowpass');noiseBurst(.033,rr(1400,2200),.032,'bandpass',.008);tone(rr(170,230),.064,'triangle',.022,-65);break;
-    case 'journeyClose': noiseBurst(.09,rr(1050,1450),.035,'bandpass');tone(480,.12,'sine',.04,120,.025);tone(720,.16,'sine',.026,0,.11);tone(960,.16,'sine',.013,0,.17);break;
+    case 'journeyClose': // terra macia caindo, seguida de uma assinatura de conclusão.
+      noiseBurst(.34,rr(480,720),.052,'lowpass');noiseBurst(.24,rr(750,1100),.032,'bandpass',.15);noiseBurst(.28,rr(380,610),.043,'lowpass',.32);
+      tone(523.25,.16,'sine',.052,0,.68);tone(659.25,.18,'sine',.039,0,.77);tone(783.99,.25,'sine',.036,0,.87);tone(1046.5,.22,'sine',.014,0,.96);break;
     case 'journeySeed': tone(659.25,.13,'sine',.042,0);tone(987.77,.19,'sine',.03,0,.06);noiseBurst(.075,3100,.024,'highpass',.025);break;
     case 'careBrush': noiseBurst(.065,rr(1400,2100),.025);tone(rr(520,610),.075,'sine',.018,-100);break;
     case 'careCrumb': noiseBurst(.042,rr(2700,3900),.034,'highpass');tone(rr(310,400),.06,'triangle',.012,-55);break;
