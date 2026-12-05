@@ -214,7 +214,7 @@ const COLONY_CARE=(()=>{
       return startCare('water',a,targets);
     }
     if(a.kind==='dry'||a.kind==='hydrate'){
-      const live=a.kind==='hydrate'?hydrationAction():humidityAction();if(!live||live.kind!==a.kind)return false;
+      const live=a.kind==='hydrate'?hydrationAction(a.i):humidityAction();if(!live||live.kind!==a.kind)return false;
       if(a.kind==='hydrate'){const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2,layout=makeHydrationLayout(colony.moist);return startCare('hydrate',{...live,internal:true,layout},Array.from({length:layout.spots.length},()=>({i,x,y})));}
       const i=live.i,x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;
       const targets=Array.from({length:5},(_,k)=>{const h=k*TAU/5-Math.PI/2;return {i,x:x+Math.cos(h)*9,y:y+Math.sin(h)*9};});
@@ -281,16 +281,16 @@ const COLONY_CARE=(()=>{
   }
   function cleanMarker(i){const p=cleanTargets(i)[0];return p?{x:p.x,y:p.y}:null;}
   // O convite de hidratação usa a mesma disponibilidade do cuidado manual.
-  function hydrationAction(){
+  function hydrationAction(preferred=null){
     if(!world.stats||!Number.isFinite(colony.moist)||colony.moist>=48)return null;
-    const dry=i=>cell(i)&&world.water[i]<.03;
-    let i;
-    for(const list of [world.stats.gardenCells,world.stats.nurseryCells,world.stats.royalCells]){
-      i=list?.find(dry);if(i!==undefined)break;
-    }
-    if(i===undefined&&queen&&!queen.dead&&dry(queen.ci))i=queen.ci;
-    if(i===undefined)i=world.stats.dugCells?.find(dry);
-    return i===undefined?null:{kind:'hydrate',label:'Ajudar a levar água',i};
+    const dry=i=>Number.isInteger(i)&&i>=0&&i<NCELL&&cell(i)&&world.water[i]<.03;
+    if(dry(preferred))return {kind:'hydrate',label:'Ajudar a levar água',i:preferred};
+    const groups=[world.stats.gardenCells,world.stats.nurseryCells,world.stats.royalCells,world.stats.trashCells,world.stats.dugCells?.filter(i=>!world.room[i])];
+    const available=groups.map((list,k)=>({k,cells:(list||[]).filter(dry)})).filter(g=>g.cells.length);
+    const alternatives=available.filter(g=>g.k!==colony.waterNoticeLastGroup),group=pick(alternatives.length?alternatives:available);
+    if(!group)return null;
+    const previous=colony.waterNoticeLastCell,far=group.cells.filter(i=>!Number.isInteger(previous)||Math.abs(cx(i)-cx(previous))+Math.abs(cy(i)-cy(previous))>=4);
+    return {kind:'hydrate',label:'Ajudar a levar água',i:pick(far.length?far:group.cells),group:group.k};
   }
   function humidityAction(){
     if(!world.stats)return null;
@@ -318,13 +318,14 @@ const COLONY_CARE=(()=>{
     // Levar água/secar: entre 0,9 e 1,6 dias de jogo. Alagamento: 0,55 a 0,95.
     colony[key]=now+DAY*(a.kind==='water'?rr(.55,.95):rr(.9,1.6));
     colony.waterNoticeAnyAt=now+DAY*rr(.25,.45);
-    const html=a.kind==='water'?'<b>Água acumulada</b>As operárias estão lidando com a água. Quer ajudar?':a.kind==='dry'?'<b>Umidade elevada</b>Se quiser, ajude as operárias a secar o solo.':'<b>O solo precisa de água</b>Veja onde as operárias precisam de ajuda para levar água.';
+    const html=a.kind==='water'?'<b>Água acumulada</b>As operárias estão lidando com a água. Quer ajudar?':a.kind==='dry'?'<b>Umidade elevada</b>Se quiser, ajude as operárias a secar o solo.':'<b>O solo precisa de água</b>Ajude as operárias a levar água até a terra seca.';
+    if(a.kind==='hydrate'){colony.waterNoticeLastGroup=a.group;colony.waterNoticeLastCell=a.i;}
     toast(html,'water-care',15,{eventCell:a.i,icon:'ant',waterEvent:a.kind},'ant');
     saveSoon();
   }
   function waterEventAction(t){
     if(t.waterEvent==='water'){const a=action({kind:'water',i:t.eventCell})||humidityAction();return a?.kind==='water'?a:null;}
-    const a=t.waterEvent==='hydrate'?hydrationAction():humidityAction();return a?.kind===t.waterEvent?a:null;
+    const a=t.waterEvent==='hydrate'?hydrationAction(t.eventCell):humidityAction();return a?.kind===t.waterEvent?a:null;
   }
   function cleanNotice(){
     if(noticeOwner!==colony){noticeOwner=colony;noticeAt=colony.time+6;}
