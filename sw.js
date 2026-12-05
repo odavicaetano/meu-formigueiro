@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='meu-formigueiro-pwa-v5-16-86-base-organica';
+const CACHE='meu-formigueiro-pwa-v5-16-87-recompensas-avisos';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{
