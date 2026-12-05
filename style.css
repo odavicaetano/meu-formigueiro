@@ -1842,3 +1842,13 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 #fieldTrailHud.low-ink .field-trail-meter span{background:#b67c45}
 #toast .tip-toast .event-toast-copy b{margin-bottom:3px}
 @media(max-height:500px) and (orientation:landscape){#fieldTrailHud{top:calc(5px + env(safe-area-inset-top,0px));padding:6px 10px;width:min(310px,calc(100% - 28px))}#fieldTrailHud b{font-size:12px}#fieldTrailHud small{font-size:10.5px;margin-top:2px}.field-trail-meter{margin-top:4px;height:5px}}
+
+
+/* Avisos dispensáveis tanto no celular quanto no desktop. */
+#hud #toast .msg:not(.out){pointer-events:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#toast .msg.dismissible-toast{display:flex;align-items:center;gap:7px}
+#toast .msg.dismissible-toast>.event-toast{flex:1;min-width:0}
+#toast .msg .toast-dismiss-simple{align-self:center;flex:0 0 24px;width:24px;height:24px;min-width:24px;min-height:24px;background:transparent;border:0;border-radius:0;opacity:.48}
+#toast .msg .toast-dismiss-simple:hover,#toast .msg .toast-dismiss-simple:focus-visible{opacity:1;background:transparent}
+#toast .msg.toast-dragging,#toast .msg.toast-swiping{animation:none!important}
+#toast .msg.toast-swiping{pointer-events:none!important}
