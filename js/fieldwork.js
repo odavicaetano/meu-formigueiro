@@ -32,16 +32,45 @@ const COLONY_FIELDWORK=(()=>{
     for(let j=Math.max(1,center-3);j<=Math.min(GW-2,center+3);j++){if(expiry[j]<=colony.time)continue;strength=Math.max(strength,Math.min(1,(expiry[j]-colony.time)/TTL)*(1-Math.abs(j-x)/4));}
     return 1+.9*strength;
   }
-  // Trajeto contínuo com curvas suaves, seguindo a superfície real.
+  // A superfície visual pode ter degraus verticais; a trilha interpola a
+  // altura entre colunas e é reamostrada por comprimento, não por X.
+  function trailGround(x){
+    const u=clamp(x/CS-.5,0,GW-1),a=Math.floor(u),b=Math.min(GW-1,a+1),t=u-a;
+    return lerp(world.top[a],world.top[b],t*t*(3-2*t))*CS+4;
+  }
   function makeRoute(r){
-    const start=(r[2]+.5)*CS,end=(r[0]+.5)*CS,dx=end-start,count=Math.max(2,Math.ceil(Math.abs(dx)/2)),points=[];
+    const start=(r[2]+.5)*CS,end=(r[0]+.5)*CS,dx=end-start;
+    if(!Number.isFinite(dx)||Math.abs(dx)<1)return {points:[],length:0};
+    const count=Math.max(2,Math.ceil(Math.abs(dx)/.75)),raw=[];
     let length=0;
     for(let k=0;k<=count;k++){
-      const t=k/count,x=start+dx*t,y=groundSmooth(x)+4+Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*3;
-      if(k)length+=Math.hypot(x-points[k-1].x,y-points[k-1].y);
-      points.push({x,y,d:length});
+      const t=k/count,x=start+dx*t,y=trailGround(x)+Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*3;
+      if(k)length+=Math.hypot(x-raw[k-1].x,y-raw[k-1].y);
+      raw.push({x,y,d:length});
     }
-    return {points,length};
+    const points=[raw[0]];let j=1;
+    for(let d=1.5;d<length;d+=1.5){
+      while(j<raw.length-1&&raw[j].d<d)j++;
+      const a=raw[j-1],b=raw[j],t=(d-a.d)/Math.max(.00001,b.d-a.d);
+      points.push({x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),d});
+    }
+    points.push(raw[raw.length-1]);return {points,length};
+  }
+  function advanceTrace(q,w,physical,tol){
+    const p=q.points[q.cursor],limit=p.d+Math.max(physical*2.4+3,tol*1.15);
+    let best=q.cursor,dist=Math.hypot(w.x-p.x,w.y-p.y);
+    // Busca o ponto mais próximo à frente, sem saltar partes distantes do percurso.
+    for(let i=q.cursor+1;i<q.points.length&&q.points[i].d<=limit;i++){
+      const v=q.points[i],gap=Math.hypot(w.x-v.x,w.y-v.y);
+      if(gap<dist){dist=gap;best=i;}
+    }
+    if(dist<=tol&&best>q.cursor){
+      const progress=q.points[best].d-p.d;
+      q.cursor=best;q.ink=Math.max(0,q.ink-progress*.78);
+      return true;
+    }
+    if(dist>tol)q.ink=Math.max(0,q.ink-physical*.38);
+    return false;
   }
   function ensureTrailPanel(){
     if(trailPanel)return;
@@ -58,11 +87,11 @@ const COLONY_FIELDWORK=(()=>{
   }
   function startTrace(r){
     const route=makeRoute(r);if(!route.length)return false;
-    const budget=route.length*1.36;
+    const budget=route.length*1.65;
     trace={...route,ref:r,cursor:0,ink:budget,budget,last:null,lastScreen:null,previousPause:S.paused,previousCam:{x:cam.x,y:cam.y,z:cam.z},colony,slot:SLOTS.current,started:false};
     S.paused=true;S.follow=null;S.waterFollow=null;S.eventCamera=null;S.zoomTarget=0;
     ensureTrailPanel();trailPanel.hidden=false;document.body.classList.add('field-trail-active');refreshTrace();
-    $('fieldTrailHint').textContent='Comece na entrada e siga a linha suave.';
+    $('fieldTrailHint').textContent='Comece na ponta da fumacinha branca.';
     return true;
   }
   function closeTrace(commit=true,restore=true){
@@ -87,34 +116,30 @@ const COLONY_FIELDWORK=(()=>{
   }
   function mark(w,e){
     const q=trace;if(!q)return;
-    const point=q.points[q.cursor],tol=clamp(12/scale(),3.8,7),screen={x:e.clientX,y:e.clientY};
-    if(!q.last){
-      if(Math.hypot(w.x-point.x,w.y-point.y)<=tol){q.last=w;q.lastScreen=screen;q.started=true;$('fieldTrailHint').textContent='Siga a curva. Economize o feromônio.';}
+    const point=q.points[q.cursor],tol=clamp(34/Math.max(.1,scale()),6,25),screen={x:e.clientX,y:e.clientY};
+    if(!q.lastScreen){
+      if(Math.hypot(w.x-point.x,w.y-point.y)<=tol*1.25){
+        q.last=w;q.lastScreen=screen;q.started=true;
+        $('fieldTrailHint').textContent='Siga a fumacinha branca com o dedo.';
+      }
       return;
     }
-    const prev=q.last,dx=w.x-prev.x,dy=w.y-prev.y,dist=Math.hypot(dx,dy),physical=Math.hypot(screen.x-q.lastScreen.x,screen.y-q.lastScreen.y)/scale();
+    const physical=Math.hypot(screen.x-q.lastScreen.x,screen.y-q.lastScreen.y)/Math.max(.1,scale());
     q.last=w;q.lastScreen=screen;
     if(physical<.12)return;
-    // A câmera pode se mover entre eventos. Só o deslocamento real do dedo gasta tinta.
-    q.ink=Math.max(0,q.ink-physical);
-    const len=dx*dx+dy*dy;
-    if(dist<=Math.max(16,physical*2.2)){
-      let limit=Math.max(1,Math.ceil(physical/1.25)+1);
-      while(q.cursor<q.points.length-1&&limit-->0){
-        const p=q.points[q.cursor+1],t=len?clamp(((p.x-prev.x)*dx+(p.y-prev.y)*dy)/len,0,1):0;
-        if(Math.hypot(p.x-prev.x-dx*t,p.y-prev.y-dy*t)>tol)break;
-        q.cursor++;
-      }
-    }
+    const advanced=advanceTrace(q,w,physical,tol);
+    if(advanced){audioInit();sfx('careMatch');}
     refreshTrace();
-    if(q.cursor===q.points.length-1||q.ink<=0)closeTrace(true);
-    else if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio! Siga o caminho com cuidado.';
+    if(q.cursor===q.points.length-1){closeTrace(true);return;}
+    // Não encerra a atividade por deslizes: repõe o feromônio e mantém o caminho já feito.
+    if(q.ink<=0){q.ink=q.budget;refreshTrace();$('fieldTrailHint').textContent='Feromônio reposto. Continue de onde parou!';}
+    else if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio. Continue seguindo a fumacinha.';
   }
   function camera(dt){
     if(!trace||mode!=='trail')return false;
     if(trace.colony!==colony||trace.slot!==SLOTS.current||S.mode!=='play'||!$('modal').hidden){closeTrace(false);return false;}
-    const p=trace.points[trace.cursor],ahead=trace.points[Math.min(trace.points.length-1,trace.cursor+4)];
-    const z=clamp(Math.min(SW,SH)/(62*baseScale()),camZMin(),7),k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*5);
+    const p=trace.points[trace.cursor],ahead=trace.points[Math.min(trace.points.length-1,trace.cursor+10)];
+    const z=clamp(Math.min(SW,SH)/(86*baseScale()),camZMin(),7),k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*4);
     cam.z=lerp(cam.z,z,k);cam.x=lerp(cam.x,(p.x+ahead.x)/2,k);cam.y=lerp(cam.y,p.y,k);clampCam();return true;
   }
   function isTracing(){return !!trace&&mode==='trail';}
@@ -123,13 +148,19 @@ const COLONY_FIELDWORK=(()=>{
     const q=trace,p=q.points[q.cursor],center=toScreen(p.x,p.y),rad=Math.min(SW,SH)*.38;
     ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
     const shade=ctx.createRadialGradient(center.x,center.y,rad*.68,center.x,center.y,rad*1.07);shade.addColorStop(0,'rgba(26,19,13,0)');shade.addColorStop(1,'rgba(26,19,13,.82)');ctx.fillStyle=shade;ctx.fillRect(0,0,SW,SH);
-    ctx.beginPath();ctx.arc(center.x,center.y,rad*.95,0,TAU);ctx.clip();
     const path=(from,to)=>{ctx.beginPath();for(let i=from;i<=to;i++){const a=toScreen(q.points[i].x,q.points[i].y);if(i===from)ctx.moveTo(a.x,a.y);else ctx.lineTo(a.x,a.y);}};
-    const reach=Math.ceil(rad/Math.max(1,scale())/2)+8,from=Math.max(0,q.cursor-reach),to=Math.min(q.points.length-1,q.cursor+reach);
-    ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=11;ctx.strokeStyle='rgba(249,221,175,.36)';path(from,to);ctx.stroke();
-    ctx.lineWidth=5;ctx.strokeStyle='rgba(255,242,207,.74)';path(from,to);ctx.stroke();
-    if(q.cursor>from){ctx.lineWidth=10;ctx.strokeStyle='rgba(215,105,162,.55)';path(from,q.cursor);ctx.stroke();ctx.lineWidth=5.5;ctx.strokeStyle='#eea9ce';path(from,q.cursor);ctx.stroke();}
-    ctx.fillStyle='#f6dba3';ctx.beginPath();ctx.arc(center.x,center.y,4.5,0,TAU);ctx.fill();
+    const reach=Math.ceil(rad/Math.max(.1,scale())/1.5)+16,from=Math.max(0,q.cursor-reach),to=Math.min(q.points.length-1,q.cursor+reach);
+    const width=clamp(Math.min(SW,SH)*.078,26,40);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    const smoke=(a,b,pink)=>{
+      if(b<=a)return;
+      const color=pink?'rgba(240,145,197,':'rgba(255,250,242,';
+      ctx.shadowColor=color+'.35)';ctx.shadowBlur=10;
+      ctx.lineWidth=width;ctx.strokeStyle=color+'.15)';path(a,b);ctx.stroke();
+      ctx.shadowBlur=5;ctx.lineWidth=width*.72;ctx.strokeStyle=color+'.32)';path(a,b);ctx.stroke();
+      ctx.shadowBlur=0;ctx.lineWidth=width*.40;ctx.strokeStyle=color+'.64)';path(a,b);ctx.stroke();
+    };
+    smoke(q.cursor,to,false);smoke(from,q.cursor,true);
     ctx.restore();
   }
   function rubble(w){
@@ -166,10 +197,10 @@ const COLONY_FIELDWORK=(()=>{
     if(!$('modal').hidden){if(pointer!==null)endStroke();return;}
     if(e.type==='pointerdown'){
       if(e.button!==0||pointer!==null){e.preventDefault();e.stopImmediatePropagation();return;}
-      pointer=e.pointerId;last=null;stroke.clear();canvas.setPointerCapture(pointer);
+      pointer=e.pointerId;last=null;stroke.clear();try{canvas.setPointerCapture(pointer);}catch{}
     }else if(e.pointerId!==pointer)return;
     e.preventDefault();e.stopImmediatePropagation();
-    if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){endStroke();return;}
+    if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){if(e.type==='pointerup'&&mode==='trail'&&trace)mark(toWorld(e.clientX,e.clientY),e);endStroke();return;}
     const w=toWorld(e.clientX,e.clientY);
     if(mode==='trail')mark(w,e);else if(mode==='rescue')rubble(w);
   }
@@ -248,12 +279,13 @@ const COLONY_FIELDWORK=(()=>{
   }
   function draw(V){
     if(S.mode!=='play')return;
-    const rows=colony.fieldTrail;if(Array.isArray(rows)&&rows.length){
-      ctx.save();ctx.lineCap='round';ctx.lineWidth=1.8;
-      for(const r of rows){const x=r[0],px=x*CS;if(r[1]<=colony.time||px<V.x0-CS||px>V.x1||!isSolidT(world.cell[idx(x,world.top[x])]))continue;
-        const y=groundSmooth(px+CS/2)+.8;if(y<V.y0||y>V.y1)continue;
-        ctx.strokeStyle='rgba(255,120,200,'+Math.min(.9,.25+.65*(r[1]-colony.time)/TTL)+')';
-        ctx.beginPath();ctx.moveTo(px+2,groundSmooth(px+2)+.8);ctx.lineTo(px+CS-2,groundSmooth(px+CS-2)+.8);ctx.stroke();
+    const rows=colony.fieldTrail;if(Array.isArray(rows)&&rows.length&&mode!=='trail'){
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=2.1;
+      const active=rows.filter(r=>r[1]>colony.time&&r[0]*CS>=V.x0-CS&&r[0]*CS<=V.x1+CS).sort((a,b)=>a[0]-b[0]);
+      for(const r of active){const x=r[0],px=x*CS;if(!isSolidT(world.cell[idx(x,world.top[x])]))continue;
+        const y=trailGround(px+CS/2)-3.2;if(y<V.y0-CS||y>V.y1+CS)continue;
+        ctx.strokeStyle='rgba(240,145,197,'+Math.min(.75,.18+.57*(r[1]-colony.time)/TTL)+')';
+        ctx.beginPath();for(let k=0;k<=8;k++){const xx=px+CS*k/8,yy=trailGround(xx)-3.2;if(!k)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);}ctx.stroke();
       }ctx.restore();
     }
     if(mode==='trail')return;

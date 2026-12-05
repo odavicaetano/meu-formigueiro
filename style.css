@@ -1898,3 +1898,12 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 #sheet .settings-panel :is(input,button,select,summary):focus-visible{outline:2px solid var(--accent-dark);outline-offset:2px}
 @media(max-width:360px){#sheet .settings-section{padding:10px}#sheet .settings-quality{grid-template-columns:22px minmax(0,1fr)}#sheet .settings-quality select{grid-column:2;justify-self:stretch}}
 @media(prefers-reduced-motion:reduce){#sheet .settings-panel *{transition:none!important}}
+
+/* Retorno contextual: mesmo estilo do X, sem botão em menus raiz. */
+#sheet .cozy-modal-head:has(>.cozy-back){gap:7px}
+#sheet .cozy-back{margin-left:auto}
+#sheet .cozy-back+#mClose{margin-left:0}
+#sheet .rp-head:has(>.cozy-back){gap:7px}
+#sheet .howto>.cozy-back{position:absolute;top:20px;right:65px;z-index:3}
+#fieldTrailHud button.cozy-close{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;min-width:38px;min-height:38px;padding:0;border-radius:50%;border:1px solid #bda27c;background:linear-gradient(145deg,#fff9e8,#ecddbb);color:#775438;box-shadow:0 2px 4px #51371c22}
+#fieldTrailHud button.cozy-close svg{width:19px;height:19px}

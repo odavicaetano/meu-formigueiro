@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='meu-formigueiro-pwa-v5-16-91-config-audio';
+const CACHE='meu-formigueiro-pwa-v5-16-92-trilha-submenus';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{

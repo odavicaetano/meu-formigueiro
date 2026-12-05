@@ -2437,8 +2437,8 @@ function buildQuickMenu() {
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    if (q === 'achievements') openAchievements(); else if (q === 'diary') openDiary(); else if (q === 'report') openReport(); else if (q === 'account') openAccount();
-    else if (q === 'how') openHow(0); else if (q === 'cfg') openSettings(); else if (q === 'saves') openSaveTransfer(); else if (q === 'home') goMenu();
+    const child={achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
+    if(child)openSubmenu(child,returnToQuickMenu);else if(q==='home')goMenu();
   };
 }
 function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }
@@ -3027,6 +3027,23 @@ function revoada() {
 
 // ---------- modais ----------
 const cozyCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg>';
+// Retorno explícito: apenas telas abertas por um menu recebem o botão.
+let modalParent=null,pendingModalParent=null;
+function openSubmenu(open,back){const prior=pendingModalParent;pendingModalParent=back;try{return open();}finally{pendingModalParent=prior;}}
+function openNestedSubmenu(open,parent){const previous=modalParent;return openSubmenu(open,()=>openSubmenu(parent,previous));}
+function returnToQuickMenu(){closeModal();if(S.mode==='play')openQuickMenu();}
+function returnModalParent(){
+  if(!modalParent||S.restoreBusy||$('mClose')?.disabled||$('modal').hidden||$('sheet').inert)return false;
+  const back=modalParent;audioInit();sfx('uiDrop');back();return true;
+}
+function installModalBack(sheet){
+  if(!modalParent)return;
+  const close=sheet.querySelector('#mClose');if(!close)return;
+  const b=document.createElement('button');b.id='mBack';b.type='button';b.className='cozy-close cozy-back';
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg>';
+  b.setAttribute('aria-label','Voltar ao menu anterior');b.title='Voltar';b.onclick=returnModalParent;
+  close.before(b);
+}
 function installModalClose(sheet){
   let b=sheet.querySelector('#mClose');
   if(b&&b.closest('.rp-head,.howto')){
@@ -3094,14 +3111,15 @@ function openModal(html, onReady) {
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
   sheet.classList.remove('wide','rp-sheet');
-  sheet.innerHTML=html;installModalClose(sheet);installPasswordEyes(sheet);modal.hidden=false;
+  modalParent=pendingModalParent;pendingModalParent=null;
+  sheet.innerHTML=html;installModalClose(sheet);installModalBack(sheet);installPasswordEyes(sheet);modal.hidden=false;
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
 }
 function closeModal(){
   const modal=$('modal'),sheet=$('sheet');
   if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing')||$('mClose')?.disabled)return;
-  audioInit();sfx('menuWood');
+  modalParent=null;audioInit();sfx('menuWood');
   for(const input of sheet.querySelectorAll('.password-wrap input'))input.type='password';
   modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
   const finish=()=>{
@@ -3258,7 +3276,7 @@ function openSlotImport(slot, autoPick = false) {
   });
 }
 
-function openSaveTransfer() {
+function openSaveTransfer(preferredSlot=null) {
   const playing = S.mode === 'play';
   if(playing){
     if(!S.paused){S.paused=true;S.modalPaused=true;}
@@ -3269,7 +3287,7 @@ function openSaveTransfer() {
       <div class="restore-warning"><strong>Atenção</strong><p>Ao importar um save, o progresso atual será substituído pelo progresso do arquivo.</p></div>
       <p class="form-msg" id="saveTransferMsg" role="status"></p><div class="actions"><button id="mClose">Fechar</button></div></div>`,()=>{
       $('mClose').onclick=closeModal;
-      $('currentImport').onclick=()=>openSlotImport(SLOTS.current,true);
+      $('currentImport').onclick=()=>openNestedSubmenu(()=>openSlotImport(SLOTS.current,true),openSaveTransfer);
       const b=$('currentExport'), msg=$('saveTransferMsg');
       b.onclick=async()=>{b.disabled=true;try{
         const fresh=saveGame(); if(!fresh)throw Error('Não foi possível salvar o progresso atual.');
@@ -3281,7 +3299,7 @@ function openSaveTransfer() {
     });return;
   }
   const list=SLOTS.list(),occupied=list.filter(s=>!s.empty);
-  let selected=occupied.find(s=>s.slot===SLOTS.current)?.slot||occupied[0]?.slot||list[0]?.slot||1;
+  let selected=list.some(s=>s.slot===preferredSlot)?preferredSlot:occupied.find(s=>s.slot===SLOTS.current)?.slot||occupied[0]?.slot||list[0]?.slot||1;
   const statusText=info=>info.empty?'Disponível':'Ocupado';
   openModal(`<div class="restore-dialog backup-home">
     <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Saves</h2><p class="small-note">Importar e exportar backups</p></div></div>
@@ -3310,7 +3328,7 @@ function openSaveTransfer() {
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say('Backup preparado para download.',true);
       }catch(e){say(e.message||'Não foi possível exportar o save.');}finally{exporting=false;if($('saveTransferMsg')===msg)refresh();}
     };
-    imp.onclick=()=>{if(!exporting)openSlotImport(selected,true);};
+    imp.onclick=()=>{if(!exporting)openNestedSubmenu(()=>openSlotImport(selected,true),()=>openSaveTransfer(selected));};
     refresh();watchBackupNames();
   });
 }
@@ -3403,9 +3421,9 @@ function openPauseMenu() {
   <button class="primary" id="mClose">Continuar</button><button id="mHow">Como jogar</button><button id="mCfg">Configurações</button>
   ${CLOUD.enabled ? '<button id="mAcc">' + (CLOUD.loggedIn ? 'Conta @' + esc(CLOUD.user) : mi('cloud') + ' Salvar na nuvem (entrar)') + '</button>' : ''}
   <button id="mHome"><span class="btn-line">${mi('home')} Menu principal</span><small class="btn-sub">salva e volta aos formigueiros</small></button></div>`, () => {
-    $('mClose').onclick = closeModal; $('mHow').onclick = () => openHow(0); $('mCfg').onclick = openSettings;
+    $('mClose').onclick = closeModal; $('mHow').onclick = () => openNestedSubmenu(()=>openHow(0),openPauseMenu); $('mCfg').onclick = ()=>openNestedSubmenu(openSettings,openPauseMenu);
     $('mHome').onclick = () => { closeModal(); S.paused = false; goMenu(); };
-    if ($('mAcc')) $('mAcc').onclick = () => openAccount();
+    if ($('mAcc')) $('mAcc').onclick = () => openNestedSubmenu(openAccount,openPauseMenu);
   });
 }
 
@@ -3468,12 +3486,12 @@ function openAccount(tab) {
     ${switching?`<div class="account-context"><span class="account-context-icon">${mi('cloud')}</span><div><small>Conta atual</small><strong>@${esc(CLOUD.user)}</strong></div></div>`:''}
     <section class="account-form-panel" aria-label="${title}">${body}</section></div>`, () => {
     $('mClose').onclick = closeModal;
-    for (const b of $('sheet').querySelectorAll('button[data-t]')) b.onclick = () => { const user=$('fUser').value; openAccount(b.dataset.t); $('fUser').value=user; };
+    for (const b of $('sheet').querySelectorAll('button[data-t]')) b.onclick = () => { const user=$('fUser').value; if(b.dataset.t==='login'&&returnModalParent()){if($('fUser'))$('fUser').value=user;return;} openNestedSubmenu(()=>openAccount(b.dataset.t),()=>openAccount(tab)); if($('fUser'))$('fUser').value=user; };
     const go = $('fGo');
     for (const i of $('sheet').querySelectorAll('input')) i.onkeydown = e => { if (e.key === 'Enter') go.click(); };
     const userIn = $('fUser'); userIn.oninput = () => { const v = userIn.value.replace(/\s+/g, '').toLowerCase(); if (v !== userIn.value) userIn.value = v; };
     if (tab === 'login') {
-      $('fForgot').onclick = () => {const user=$('fUser').value;openAccount('forgot');$('fUser').value=user;};
+      $('fForgot').onclick = () => {const user=$('fUser').value;openNestedSubmenu(()=>openAccount('forgot'),()=>openAccount('login'));$('fUser').value=user;};
       go.onclick = () => busy(go, async () => {
         if (S.mode === 'play') saveGame();
         await SLOTS.pushNow();
@@ -3493,7 +3511,7 @@ function openAccount(tab) {
         else { toast(`Conta <b>@${esc(CLOUD.user)}</b> criada!${n ? ` ${n} formigueiro(s) foram para a nuvem.` : ''}`, 'good', 5); MENU.show(); }
       });
     } else {
-      $('fBack').onclick = () => {const user=$('fUser').value;openAccount('login');$('fUser').value=user;};
+      $('fBack').onclick = () => {const user=$('fUser').value;if(!returnModalParent())openAccount('login');if($('fUser'))$('fUser').value=user;};
       $('fSend').onclick = () => busy($('fSend'), async () => { await CLOUD.requestReset($('fUser').value); formMsg('Se essa conta tiver e-mail cadastrado, o código chega em instantes (veja também o spam).', 'good'); });
       go.onclick = () => busy(go, async () => {
         await CLOUD.confirmReset($('fUser').value, $('fCode').value, $('fPass').value);
@@ -3524,7 +3542,7 @@ function openAccountInfo() {
       <div class="actions"><button class="danger-btn" id="fDelete">${mi('trash')}<span>Excluir minha conta</span></button></div>
     </details></div>`, async () => {
     $('mClose').onclick = closeModal;
-    $('fSwitch').onclick = () => openAccount('login');
+    $('fSwitch').onclick = () => openNestedSubmenu(()=>openAccount('login'),openAccountInfo);
     $('fOut').onclick = () => busy($('fOut'), async () => {
       if (S.mode === 'play') saveGame();
       await SLOTS.pushNow();
