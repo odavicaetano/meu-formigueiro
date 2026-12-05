@@ -318,7 +318,8 @@ const COLONY_JOURNEY=(()=>{
     }
     ctx.drawImage(c,-CS*2,-CS*1.7,CS*4,CS*3.4);
   }
-  const CLOSE_MS=1250;
+  const CLOSE_MS=1800;
+  const collapseSmooth=t=>{const u=clamp(t,0,1);return u*u*(3-2*u);};
   function queueClosing(i,completed){
     if(closingOwner!==colony){closingOwner=colony;closingSites=[];}
     const now=performance.now();
@@ -349,6 +350,35 @@ const COLONY_JOURNEY=(()=>{
       ctx.closePath();ctx.fillStyle=k%3===0?'#b28256':k%3===1?'#96613c':'#785035';ctx.fill();ctx.restore();
     }
   }
+  // A poeira permanece depois que a abertura se mistura ao solo original.
+  // Desenha fora da máscara da galeria: bordas difusas, sem bolhas sólidas.
+  function drawCollapseDust(i,t){
+    if(t<=.16||t>=1)return;
+    for(let k=0;k<8;k++){
+      const u=clamp((t-.16-k*.038)/(.84-k*.038),0,1);
+      if(u<=0||u>=1)continue;
+      const rise=collapseSmooth(u),dir=k%2?1:-1;
+      const x=(hash1(i*47+k*31)-.5)*CS*1.7+dir*CS*.86*rise;
+      const y=CS*(.28+hash1(i*13+k*29)*.4-.88*rise);
+      const radius=CS*(.26+hash1(k*53+i)*.23+rise*.48);
+      const alpha=.23*Math.sin(Math.PI*u)**1.5;
+      const dust=ctx.createRadialGradient(x,y,0,x,y,radius);
+      dust.addColorStop(0,'rgba(184,139,95,'+alpha+')');
+      dust.addColorStop(.5,'rgba(166,119,80,'+alpha*.54+')');
+      dust.addColorStop(1,'rgba(166,119,80,0)');
+      ctx.fillStyle=dust;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+    }
+    // Grãos menores acompanham a nuvem e desaparecem suavemente.
+    for(let k=0;k<12;k++){
+      const u=clamp((t-.23-k*.018)/.7,0,1);
+      if(u<=0||u>=1)continue;
+      const x=(hash1(i*71+k*17)-.5)*CS*(1.3+u*1.4);
+      const y=CS*(.32-u*.85+u*u*.52+hash1(k*23+i)*.26);
+      ctx.globalAlpha=.42*Math.sin(Math.PI*u);
+      ctx.fillStyle=k%2?'#bd9169':'#886044';
+      ctx.beginPath();ctx.ellipse(x,y,CS*.025,CS*.018,k,0,TAU);ctx.fill();
+    }
+  }
   function draw(V){
     if(closingOwner!==colony){closingOwner=colony;closingSites=[];}
     const now=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -366,7 +396,7 @@ const COLONY_JOURNEY=(()=>{
       const i=m.item.ref[0],x=m.x,y=m.y,flip=hash1(i*17+5)>.5?-1:1,excavated=world.cell[i]===DUG;
       const closing=typeof m.collapse==='number',t=m.collapse||0;
       // A galeria mantém seu tamanho enquanto a terra cobre a abertura.
-      ctx.save();ctx.translate(x,y);if(closing)ctx.globalAlpha*=1-clamp((t-.86)/.14,0,1);
+      ctx.save();ctx.translate(x,y);ctx.save();if(closing)ctx.globalAlpha*=1-collapseSmooth((t-.56)/.36);
       drawEntranceSoil(i);
       // Silhueta de uma passagem escavada, com profundidade e bordas de terra irregulares.
       ctx.save();ctx.scale(flip*CS*1.12,CS*.85);
@@ -380,8 +410,10 @@ const COLONY_JOURNEY=(()=>{
       ctx.fillStyle='rgba(121,86,52,.34)';ctx.beginPath();ctx.moveTo(-.88,.39);ctx.quadraticCurveTo(.06,.14,.86,.38);ctx.lineTo(.95,.56);ctx.lineTo(-.92,.56);ctx.fill();ctx.restore();
       ctx.strokeStyle='rgba(221,173,113,.33)';ctx.lineWidth=.08;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.88,.45);ctx.quadraticCurveTo(-.32,.57,.11,.47);ctx.quadraticCurveTo(.53,.54,.91,.42);ctx.stroke();
       for(let k=0;k<6;k++){const px=-.84+k*.32,py=.49+hash1(i*23+k*11)*.09;ctx.fillStyle=k%2?'#927052':'#51351f';ctx.beginPath();ctx.ellipse(px,py,.09,.045,hash1(i+k),0,TAU);ctx.fill();}
-      if(closing&&t>0){ctx.save();shape();ctx.clip();drawCollapse(i,t);ctx.restore();}
+      if(closing&&t>0){ctx.save();shape();ctx.clip();drawCollapse(i,clamp(t/.70,0,1));ctx.restore();}
       ctx.restore();ctx.restore();
+      if(closing&&t>0){ctx.save();drawCollapseDust(i,t);ctx.restore();}
+      ctx.restore();
     }
   }
   function drawAttention(now){
