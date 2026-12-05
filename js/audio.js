@@ -152,12 +152,13 @@ function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
   if(kind==='careDone'||kind==='leaf')kind='careReward';
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350 }[kind] || 30;
+  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350,journeyClose:450 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   switch (kind) {
     case 'journeyTap': tone(430,.075,'sine',.045,180);tone(720,.055,'sine',.018,-110,.028);noiseBurst(.03,1350,.028,'bandpass');break;
     case 'journeyStep': noiseBurst(.065,rr(550,850),.065,'lowpass');noiseBurst(.033,rr(1400,2200),.032,'bandpass',.008);tone(rr(170,230),.064,'triangle',.022,-65);break;
+    case 'journeyClose': noiseBurst(.09,rr(1050,1450),.035,'bandpass');tone(480,.12,'sine',.04,120,.025);tone(720,.16,'sine',.026,0,.11);tone(960,.16,'sine',.013,0,.17);break;
     case 'journeySeed': tone(659.25,.13,'sine',.042,0);tone(987.77,.19,'sine',.03,0,.06);noiseBurst(.075,3100,.024,'highpass',.025);break;
     case 'careBrush': noiseBurst(.065,rr(1400,2100),.025);tone(rr(520,610),.075,'sine',.018,-100);break;
     case 'careCrumb': noiseBurst(.042,rr(2700,3900),.034,'highpass');tone(rr(310,400),.06,'triangle',.012,-55);break;
