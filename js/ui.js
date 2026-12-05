@@ -287,7 +287,7 @@ function loadGame(str) {
   for (let x = 0; x < GW; x++) recalcTop(x);
   if(Array.isArray(colony.journeyEntrances))colony.journeyEntrances=colony.journeyEntrances.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<ow*oh&&Number.isFinite(r[1])).slice(0,2).map(r=>[mapI(r[0]),r[1]]);
   if(Array.isArray(colony.journeyEntrance)&&Number.isInteger(colony.journeyEntrance[0]))colony.journeyEntrance=[mapI(colony.journeyEntrance[0])];
-  for(const k of ['journeyLastSite','journeyCandidate'])if(Number.isInteger(colony[k]))colony[k]=mapI(colony[k]);
+  for(const k of ['journeyLastSite','journeyCandidate','journeyActiveSite'])if(Number.isInteger(colony[k]))colony[k]=mapI(colony[k]);
   ECO.load(data.eco, off, mapI);
   // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
   // Repara também partidas existentes sem alterar câmaras ou conteúdo.
@@ -1800,6 +1800,7 @@ function applyTerrainHistory(reverse){
   const young=new Set(brood.filter(b=>!b.dead).map(b=>b.ci)),batch=new Set((colony.leafCulture||[]).map(b=>b[2]));
   const valid=[],blocked=[];
   for(const e of entries){const i=e.i,current=terrainState(i),expected=reverse?e.after:e.before,target=reverse?e.before:e.after;
+    if(journeyReserved(i)){blocked.push(e);continue;}
     // A escavação planejada pode ter sido concluída naturalmente enquanto o jogador observava.
     const dugSince=reverse&&expected[2]===1&&isSolidT(expected[0])&&[DUG,AIR].includes(current[0])&&current[1]===expected[1]&&!current[2];
     if(!equalTerrain(current,expected)&&!dugSince){blocked.push(e);continue;}
@@ -1831,7 +1832,7 @@ function paintTerrainAt(wx, wy, ptype = 'mouse') {
     for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
       if(dx*dx+dy*dy>r*r+r*.6)continue;
       const x=gx+dx,y=gy+dy;
-      if(x>=1&&x<GW-1&&y>=1&&y<GH-2)cells.push(idx(x,y));
+      if(x>=1&&x<GW-1&&y>=1&&y<GH-2&&!journeyReserved(idx(x,y)))cells.push(idx(x,y));
     }
     if(S.tool==='room')clearRoomRole(cells);else fillSafely(cells,wx,wy);return;
   }
@@ -1840,6 +1841,7 @@ function paintTerrainAt(wx, wy, ptype = 'mouse') {
     if (dx * dx + dy * dy > r * r + r * 0.6) continue;
     const x = gx + dx, y = gy + dy; if (x < 1 || x >= GW - 1 || y < 1 || y >= GH - 2) continue;
     const i = idx(x, y), c = world.cell[i];
+    if(journeyReserved(i))continue;
     if (S.tool === 'dig') {
       if ((c === SOIL || c === MOUND) && !world.plan[i]) { world.plan[i] = 1; changed = true; }
     } else if (S.tool === 'room') {
