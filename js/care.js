@@ -287,6 +287,7 @@ const COLONY_CARE=(()=>{
     if(dry(preferred))return {kind:'hydrate',label:'Ajudar a levar água',i:preferred};
     const groups=[world.stats.gardenCells,world.stats.nurseryCells,world.stats.royalCells,world.stats.trashCells,world.stats.dugCells?.filter(i=>!world.room[i])];
     const available=groups.map((list,k)=>({k,cells:(list||[]).filter(dry)})).filter(g=>g.cells.length);
+    if(!available.length)return null;
     const alternatives=available.filter(g=>g.k!==colony.waterNoticeLastGroup),group=pick(alternatives.length?alternatives:available);
     if(!group)return null;
     const previous=colony.waterNoticeLastCell,far=group.cells.filter(i=>!Number.isInteger(previous)||Math.abs(cx(i)-cx(previous))+Math.abs(cy(i)-cy(previous))>=4);
