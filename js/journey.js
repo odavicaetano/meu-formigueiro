@@ -10,7 +10,7 @@ const COLONY_JOURNEY=(()=>{
     {name:'Galeria profunda',walls:['#533b2c','#936d51'],finds:[['Camada compacta','A compactação altera a dificuldade de abrir novos túneis.'],['Raiz antiga','Raízes em decomposição deixam espaços no solo.'],['Galeria natural','Passagens subterrâneas podem conectar diferentes regiões do solo.']]}
   ];
   let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,soilPixels=null,tunnelBuffer=null,tunnelImage=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null,noticeTimer=0;
-  const offerCache=new WeakMap();let readySignal=null;
+  const offerCache=new WeakMap();let readySignal=null,closingSites=[],closingOwner=null;
   const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
   function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
   function bonus(kind){const i=kind==='dig'?0:kind==='speed'?1:kind==='xp'?2:-1;return i<0?1:1+level(i)*(i===0?.05:i===1?.03:.15);}
@@ -191,17 +191,17 @@ const COLONY_JOURNEY=(()=>{
     if(!Array.isArray(colony.journeyArchive))colony.journeyArchive=[];
     colony.journeyArchive.push([round,Math.floor(colony.time/DAY)+1,kind,count,model.n]);colony.journeyArchive=colony.journeyArchive.slice(-30);
     colony.journeyCompleted=round+1;colony.journeyBoard=null;colony.journeyState=null;
-    if(activeEntrance){colony.journeyLastSite=activeEntrance[0];colony.journeyEntrances=entrances().filter(r=>r!==activeEntrance);activeEntrance=null;}
+    if(activeEntrance){colony.journeyLastSite=activeEntrance[0];queueClosing(activeEntrance[0],true);colony.journeyEntrances=entrances().filter(r=>r!==activeEntrance);activeEntrance=null;}delete colony.journeyActiveSite;
     colony.journeyNext=colony.time+DAY*rr(.65,1.15);
     recordEcoAchievement('journeyCompleted');recordEcoAchievement('journeyObservations',count);recordEcoAchievement('journeyBoard'+model.n);unlockFact('exploracao_tabuleiro',false);
     ECO.log('uma expedição subterrânea encontrou '+count+' sementes raras em um tabuleiro '+model.n+' × '+model.n);
-    saveSoon();audioInit();closeModal();sfx('careReward');if(returnTo)S.eventCamera={...returnTo};toast('<b>Expedição concluída!</b>'+count+' sementes recuperadas. '+(old<3?relics[kind][0]+' · nível '+(old+1)+'/3.':'Alimento registrado na coleção.'),'good',8,null,'leaf');
+    saveSoon();audioInit();closeModal();if(returnTo)S.eventCamera={...returnTo};toast('<b>Expedição concluída!</b>'+count+' sementes recuperadas. '+(old<3?relics[kind][0]+' · nível '+(old+1)+'/3.':'Alimento registrado na coleção.'),'good',8,null,'leaf');
   }
   function open(item,resume=false){
     const m=marker(item);if(!m||S.mode!=='play'||S.restoreBusy||!S.loaded||COLONY_CARE.isCleaning()||(!resume&&!$('modal').hidden))return false;
     if(colony.founding||!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return false;
     if(colony.journeyBoard?.[6]>colony.time){toast('A exploradora ainda está descansando.','',5);return true;}
-    cancelAnimationFrame(raf);busy=false;activeEntrance=item.ref;returnTo={x:m.x,y:m.y,z:Math.max(cam.z,2)};prepare();texture=makeTexture();soilPixels=null;clearTimeout(noticeTimer);
+    cancelAnimationFrame(raf);busy=false;activeEntrance=item.ref;colony.journeyActiveSite=item.ref[0];returnTo={x:m.x,y:m.y,z:Math.max(cam.z,2)};prepare();texture=makeTexture();soilPixels=null;clearTimeout(noticeTimer);
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesFor(model.n);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
@@ -219,8 +219,10 @@ const COLONY_JOURNEY=(()=>{
   const neighbors=i=>[i-1,i+1,i-GW,i+GW];
   function plainTunnel(i){return world.cell[i]===DUG&&world.walk[i]&&!world.room[i]&&world.water[i]<.2&&!world.plan[i]&&world.fields.out[i]!==UNREACH;}
   function validEntrance(i,existing=false){
-    if(!Number.isInteger(i)||i<=GW*(SURF+3)||i>=NCELL-GW*2||cx(i)<3||cx(i)>GW-4||cy(i)<=world.top[cx(i)]+3||world.room[i]||(!existing&&world.plan[i])||world.treasure.has(i)||world.water[i]>.15)return false;
-    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(world.room[i+dy*GW+dx])return false;
+    if(!Number.isInteger(i)||i<=GW*(SURF+3)||i>=NCELL-GW*2||cx(i)<3||cx(i)>GW-4||world.room[i]||world.treasure.has(i))return false;
+    if(existing)return world.cell[i]===SOIL||world.cell[i]===DUG;
+    if(cy(i)<=world.top[cx(i)]+3||world.water[i]>.15)return false;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=i+dy*GW+dx;if(world.room[j]||world.plan[j]||world.treasure.has(j)||world.block[j])return false;}
     const n=neighbors(i);if(world.cell[i]===SOIL)return n.some(plainTunnel);
     // Só um trecho estreito de túnel, nunca o interior de uma câmara ampla.
     return plainTunnel(i)&&n.filter(j=>world.cell[j]===SOIL).length>=2;
@@ -252,7 +254,7 @@ const COLONY_JOURNEY=(()=>{
     return choices[Math.floor(Math.random()*choices.length)];
   }
   function marker(item){
-    if(item?.journeyEvent!==true||!entrances().includes(item.ref)||item.ref[1]<=colony.time||!validEntrance(item.ref[0],true))return null;
+    if(item?.journeyEvent!==true||!entrances().includes(item.ref)||(item.ref[1]<=colony.time&&!(colony.journeyBoard&&colony.journeyActiveSite===item.ref[0]))||!validEntrance(item.ref[0],true))return null;
     const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:colony.journeyBoard?.[6]>colony.time?'Exploradora descansando':'Ponto de exploração',priority:2};
   }
   function markers(){
@@ -262,13 +264,15 @@ const COLONY_JOURNEY=(()=>{
   function tick(){
     if(S.mode!=='play'||!S.loaded||S.restoreBusy||S.paused||colony.founding||COLONY_CARE.isCleaning()||!$('modal').hidden||world.fieldsDirty)return;
     if(!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return;
-    const old=entrances(),now=colony.time,rows=old.filter(r=>Array.isArray(r)&&Number.isFinite(r[1])&&r[1]>now&&validEntrance(r[0],true)).slice(0,2);
+    const old=entrances(),now=colony.time;
+    if(colony.journeyBoard&&!old.some(r=>r[0]===colony.journeyActiveSite)&&old.length)colony.journeyActiveSite=old[0][0];
+    const rows=old.filter(r=>Array.isArray(r)&&Number.isFinite(r[1])&&(r[1]>now||colony.journeyBoard&&colony.journeyActiveSite===r[0])&&validEntrance(r[0],true)).slice(0,2);
     if(rows.length!==old.length){
       const lost=old.find(r=>Array.isArray(r)&&!rows.includes(r));
-      if(lost)colony.journeyLastSite=lost[0];
+      if(lost)colony.journeyLastSite=lost[0];for(const r of old)if(Array.isArray(r)&&!rows.includes(r)&&Number.isInteger(r[0]))queueClosing(r[0],false);
       colony.journeyEntrances=rows;colony.journeyNext=Math.max(Number(colony.journeyNext)||0,now+DAY*rr(.22,.5));saveSoon();
     }
-    const r=colony.journeyBoard;if(Array.isArray(r)&&r[6]>0&&now>=r[6]&&!r[7]&&rows.length){r[7]=1;r[5]=movesFor(r[1]);r[6]=0;const row=rows[0];readySignal={row,at:performance.now(),owner:colony};if(!offerCache.has(row))offerCache.set(row,{journeyEvent:true,ref:row});toast('<b>A exploradora já descansou!</b>Retorne à galeria e continue a busca pelas sementes.','good',14,offerCache.get(row),'rest');saveSoon();}
+    const r=colony.journeyBoard;if(Array.isArray(r)&&r[6]>0&&now>=r[6]&&!r[7]&&rows.length){r[7]=1;r[5]=movesFor(r[1]);r[6]=0;const row=rows.find(r=>r[0]===colony.journeyActiveSite)||rows[0];readySignal={row,at:performance.now(),owner:colony};if(!offerCache.has(row))offerCache.set(row,{journeyEvent:true,ref:row});toast('<b>A exploradora já descansou!</b>Retorne à galeria e continue a busca pelas sementes.','good',14,offerCache.get(row),'rest');saveSoon();}
     if(rows.length>=2||now<(Number(colony.journeyNext)||0))return;
     const i=chooseSite(rows);
     if(i==null){colony.journeyNext=now+DAY*.2;return;}
@@ -277,12 +281,41 @@ const COLONY_JOURNEY=(()=>{
     toast('<b>Um novo ponto de exploração</b>Uma passagem escura surgiu na terra. Localize a entrada para explorar.','',13,item,'journey');saveSoon();
   }
   function tap(w){const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(16/scale(),CS*1.15,CS*2));return !!m&&open(m.item);}
+  const soilPatchCache=new Map();let soilPatchOwner=null;
+  function drawEntranceSoil(i){
+    if(soilPatchOwner!==colony){soilPatchCache.clear();soilPatchOwner=colony;}
+    let c=soilPatchCache.get(i);
+    if(!c){
+      const w=112,h=96;c=makeCanvas(w,h);const p=c.getContext('2d'),x=(cx(i)+.5)*CS,y=(cy(i)+.5)*CS;
+      // A textura da segunda camada do próprio terreno, sem copiar o túnel aberto.
+      p.fillStyle='#6c472f';p.fillRect(0,0,w,h);
+      if(typeof ART!=='undefined'&&ART.soil)p.drawImage(ART.soil,x-CS*2,y-CS*1.7,CS*4,CS*3.4,0,0,w,h);
+      p.fillStyle='rgba(77,47,29,.38)';p.fillRect(0,0,w,h);
+      for(let j=0;j<100;j++){p.fillStyle=j%2?'rgba(175,123,80,.14)':'rgba(52,32,20,.19)';p.beginPath();p.ellipse(hash1(i*7+j*31)*w,hash1(i*11+j*17)*h,1+hash1(j*13)*2.2,1+hash1(j*3),0,0,TAU);p.fill();}
+      p.globalCompositeOperation='destination-in';
+      const mask=p.createRadialGradient(w*.5,h*.48,w*.22,w*.5,h*.5,w*.49);
+      mask.addColorStop(0,'rgba(0,0,0,1)');mask.addColorStop(.63,'rgba(0,0,0,.98)');mask.addColorStop(.84,'rgba(0,0,0,.55)');mask.addColorStop(1,'rgba(0,0,0,0)');
+      p.fillStyle=mask;p.fillRect(0,0,w,h);p.globalCompositeOperation='source-over';
+      if(soilPatchCache.size>=8)soilPatchCache.delete(soilPatchCache.keys().next().value);soilPatchCache.set(i,c);
+    }
+    ctx.drawImage(c,-CS*2,-CS*1.7,CS*4,CS*3.4);
+  }
+  function queueClosing(i,completed){if(closingOwner!==colony){closingOwner=colony;closingSites=[];}closingSites.push({i,at:performance.now()+(completed?350:0),completed,played:false});}
   function draw(V){
-    for(const m of markers()){
+    if(closingOwner!==colony){closingOwner=colony;closingSites=[];}
+    const now=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for(const c of closingSites)if(c.completed&&!c.played&&now>=c.at){c.played=true;audioInit();sfx('journeyClose');}
+    closingSites=closingSites.filter(c=>now<c.at+(reduced?0:440));
+    const visual=[...markers().map(m=>({...m,shrink:1})),...closingSites.map(c=>({item:{ref:[c.i]},x:(cx(c.i)+.5)*CS,y:(cy(c.i)+.5)*CS,shrink:reduced?1:1-clamp((now-c.at)/440,0,1)**2}))];
+    for(const m of visual){
       if(m.x<V.x0-CS*2||m.x>V.x1+CS*2||m.y<V.y0-CS*2||m.y>V.y1+CS*2)continue;
       const i=m.item.ref[0],x=m.x,y=m.y,flip=hash1(i*17+5)>.5?-1:1,excavated=world.cell[i]===DUG;
+      const k=m.shrink;if(k<=.01)continue;
+      // Solo de verdade reutilizado como base independente: bordas irregulares e macias.
+      ctx.save();ctx.translate(x,y+CS*.45*(1-k));ctx.scale(k,k);
+      drawEntranceSoil(i);
       // Silhueta de uma passagem escavada, com profundidade e bordas de terra irregulares.
-      ctx.save();ctx.translate(x,y);ctx.scale(flip*CS*1.12,CS*.85);
+      ctx.save();ctx.scale(flip*CS*1.12,CS*.85);
       const shape=()=>{ctx.beginPath();ctx.moveTo(-1.08,.37);ctx.bezierCurveTo(-1.15,.07,-.88,-.44,-.56,-.56);ctx.quadraticCurveTo(-.35,-.76,-.08,-.69);ctx.quadraticCurveTo(.17,-.84,.47,-.62);ctx.bezierCurveTo(.80,-.55,1.02,-.22,1.05,.10);ctx.quadraticCurveTo(1.14,.38,.88,.49);ctx.bezierCurveTo(.42,.61,-.34,.48,-.72,.54);ctx.quadraticCurveTo(-1.04,.57,-1.08,.37);ctx.closePath();};
       ctx.save();ctx.scale(1.1,1.1);shape();ctx.fillStyle='rgba(49,31,21,.23)';ctx.fill();ctx.restore();
       shape();ctx.fillStyle=excavated?'#775538':'#62432d';ctx.fill();
@@ -293,7 +326,7 @@ const COLONY_JOURNEY=(()=>{
       ctx.fillStyle='rgba(121,86,52,.34)';ctx.beginPath();ctx.moveTo(-.88,.39);ctx.quadraticCurveTo(.06,.14,.86,.38);ctx.lineTo(.95,.56);ctx.lineTo(-.92,.56);ctx.fill();ctx.restore();
       ctx.strokeStyle='rgba(221,173,113,.33)';ctx.lineWidth=.08;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-.88,.45);ctx.quadraticCurveTo(-.32,.57,.11,.47);ctx.quadraticCurveTo(.53,.54,.91,.42);ctx.stroke();
       for(let k=0;k<6;k++){const px=-.84+k*.32,py=.49+hash1(i*23+k*11)*.09;ctx.fillStyle=k%2?'#927052':'#51351f';ctx.beginPath();ctx.ellipse(px,py,.09,.045,hash1(i+k),0,TAU);ctx.fill();}
-      ctx.restore();
+      ctx.restore();ctx.restore();
     }
   }
   function drawAttention(now){
