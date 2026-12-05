@@ -1023,9 +1023,9 @@ function drawThreatReticle(){
   ctx.restore();
 }
 function navigateToEvent(m){
-  if(!m||S.mode!=='play'||!$('modal').hidden)return false;
+  if(!m||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning())return false;
   const live=eventMarkerFor(m.item);if(!live)return false;m=live;
-  if(m.item.royalCare){closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.zoomTarget=Math.max(cam.z,2.5);S.follow=queen;showInspect(queen);return true;}
+  if(m.item.royalCare){const a=queen;if(!a||a.dead||!Number.isFinite(a.x)||!Number.isFinite(a.y))return false;closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.eventCamera=null;S.waterFollow=null;S.zoomTarget=Math.max(cam.z,2.5);S.follow=a;showInspect(a);return true;}
   closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.waterEvent||m.item?.fieldEvent||m.item?.journeyEvent?Math.max(cam.z,2.5):m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
@@ -2895,9 +2895,10 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
+    if(q.owner&&q.owner!==colony)continue;
+    if(q.target?.royalCare&&!eventMarkerFor(q.target))continue;
     if(q.target?.waterEvent&&!COLONY_CARE.waterEventAction(q.target))continue;
     if((q.target?.fieldEvent||q.target?.journeyEvent)&&!eventMarkerFor(q.target))continue;
-    if(q.owner&&q.owner!==colony)continue;
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
     let waterViewed=false,expireTimer=0;
@@ -2915,7 +2916,7 @@ function pumpToasts() {
         row.insertAdjacentHTML('beforeend','<button type="button" class="toast-action">'+act.label+'</button><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>');
         const close=()=>{clearTimeout(expireTimer);m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
         if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater=()=>{
-          if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
+          if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden||COLONY_CARE.isCleaning())return;
           const live=q.target.waterEvent?COLONY_CARE.waterEventAction(q.target):eventMarkerFor(q.target);if(!live){close();return;}
           if(q.target.waterEvent){closeHudStat(false);hideInspect();clearEventFocus();if(COLONY_CARE.open(live))close();return;}
           if(waterViewed){const ok=q.target.fieldEvent?COLONY_FIELDWORK.activate(q.target):COLONY_JOURNEY.open(q.target);if(ok)close();return;}
@@ -2925,7 +2926,7 @@ function pumpToasts() {
         };}
         row.querySelector('.toast-x').onclick=e=>{e.stopPropagation();close();};
         row.querySelector('.toast-action').onclick=e=>{
-          e.stopPropagation();audioInit();
+          e.stopPropagation();if(m.classList.contains('out')||q.owner!==colony||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning())return;audioInit();
           if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater();return;}
           const mk=eventMarkerFor(q.target);
           if(mk){if(q.target.cleanEvent)COLONY_CARE.startClean(q.target.eventCell);else if(q.target.fungusCare)COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}));else navigateToEvent(mk);}
@@ -2951,7 +2952,7 @@ function pumpToasts() {
     }else if(q.iconKey==='tasks'&&q.owner===colony&&S.mode==='play'){
       const open=e=>{
         e?.stopPropagation();
-        if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
+        if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden||COLONY_CARE.isCleaning())return;
         audioInit();sfx('uiDrop');closeQuickMenu();
         openTasks(q.taskHint);
         m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},450);
@@ -2961,7 +2962,7 @@ function pumpToasts() {
       m.onclick=open;m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(e);}};
     }else if(act&&q.target&&q.owner===colony&&S.mode==='play'){
       const locate=()=>{
-        if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden)return;
+        if(m.classList.contains('out')||S.mode!=='play'||q.owner!==colony||!$('modal').hidden||COLONY_CARE.isCleaning())return;
         const target=eventMarkerFor(q.target);
         if(!target){m.classList.remove('locatable');m.removeAttribute('tabindex');m.removeAttribute('aria-label');m.setAttribute('role','status');m.onclick=null;m.onkeydown=null;return;}
         if(q.target.waterEvent||q.target.fieldEvent||q.target.journeyEvent){m._viewWater?.();}else if(q.target.cleanEvent){if(COLONY_CARE.startClean(q.target.eventCell)){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else if(q.target.fungusCare){if(COLONY_CARE.open(COLONY_CARE.action({kind:'fungus',i:q.target.eventCell}))){m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);}}else navigateToEvent(target);
@@ -3630,8 +3631,17 @@ function updateRenderBudget(dt,now){
     S.renderDprCap=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
   }
 }
-function frame(now) {
-  const elapsed=(now-last)/1000;
+let lastFrameErrorAt=-Infinity;
+function frame(now){
+  try{runFrame(now);}catch(error){
+    const wasCare=typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning();
+    if(wasCare){COLONY_CARE.recoverCare(error);try{if(typeof ctx.reset==='function')ctx.reset();else{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}}catch{}}
+    else if(now-lastFrameErrorAt>5000){lastFrameErrorAt=now;console.error('[Meu Formigueiro] Quadro interrompido:',error);}
+    last=now;
+  }finally{requestAnimationFrame(frame);}
+}
+function runFrame(now) {
+  const elapsed=Math.max(0,(now-last)/1000);
   const dtR = Math.min(0.05, elapsed); last = now;
   updateRenderBudget(elapsed,now);
   S.t += dtR;
@@ -3674,7 +3684,6 @@ function frame(now) {
     S.saveT -= dtR; if (S.saveT <= 0) { queueAutoSave(); S.saveT = 10; }
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play');
-  requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); } });
 addEventListener('pagehide', () => { if (S.mode === 'play') saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); });
