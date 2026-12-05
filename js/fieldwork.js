@@ -2,13 +2,13 @@
 // Interações de campo: orienta forrageamento e ajuda nas obstruções reais.
 // Não cria alimento, não teletransporta formigas, não altera castas ou tempos biológicos.
 const COLONY_FIELDWORK=(()=>{
-  let mode='',pointer=null,last=null,stroke=new Set(),owner=null,slot=null,bar=null,scanAt=0,trailEvent=null,rescueEvent=null;
+  let mode='',pointer=null,last=null,stroke=new Set(),owner=null,slot=null,bar=null,scanAt=0,trailEvent=null,rescueEvent=null,trace=null,trailPanel=null;
   const TTL=DAY*.65,MAX_RESCUE=24,expiry=new Float64Array(GW);let lastSimTime=0;
   function state(){
     if(!Array.isArray(colony.fieldTrail))colony.fieldTrail=[];
     if(!Array.isArray(colony.fieldRescue))colony.fieldRescue=[];
     if(owner!==colony.fieldTrail||slot!==SLOTS.current){
-      owner=colony.fieldTrail;slot=SLOTS.current;mode='';pointer=null;last=null;stroke.clear();
+      if(trace)closeTrace(false,false);owner=colony.fieldTrail;slot=SLOTS.current;mode='';pointer=null;last=null;stroke.clear();
       colony.fieldTrail=colony.fieldTrail.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>0&&r[0]<GW-1&&Number.isFinite(r[1])&&r[1]>colony.time&&r[1]<=colony.time+TTL).slice(0,GW);
       owner=colony.fieldTrail;expiry.fill(0);for(const r of owner)expiry[r[0]]=Math.max(expiry[r[0]],r[1]);lastSimTime=colony.time;
       colony.fieldRescue=colony.fieldRescue.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>GW*SURF&&r[0]<NCELL-GW&&['rain','worm'].includes(r[1])&&Number.isFinite(r[2])).slice(0,MAX_RESCUE);
@@ -32,20 +32,105 @@ const COLONY_FIELDWORK=(()=>{
     for(let j=Math.max(1,center-3);j<=Math.min(GW-2,center+3);j++){if(expiry[j]<=colony.time)continue;strength=Math.max(strength,Math.min(1,(expiry[j]-colony.time)/TTL)*(1-Math.abs(j-x)/4));}
     return 1+.9*strength;
   }
-  function mark(w){
-    const x=Math.floor(w.x/CS),r=colony.fieldTrailOffer;if(x<1||x>=GW-1||!Array.isArray(r)||x<Math.min(r[0],r[2])-3||x>Math.max(r[0],r[2])+3)return;
-    if(Math.abs(w.y-groundSmooth(w.x))>Math.max(12,18/scale())){last=null;return;}
-    if(!isSolidT(world.cell[idx(x,world.top[x])])){last=null;return;}
-    const from=last===null?x:last;
-    // Não preenche saltos de câmera ou gestos muito longos.
-    const a=Math.abs(x-from)>35?x:from;
-    for(let j=Math.min(a,x);j<=Math.max(a,x);j++){
-      if(!isSolidT(world.cell[idx(j,world.top[j])]))continue;
-      const row=colony.fieldTrail.find(r=>r[0]===j);
-      if(row)row[1]=colony.time+TTL;else colony.fieldTrail.push([j,colony.time+TTL]);
-      expiry[j]=colony.time+TTL;stroke.add(j);
+  // Trajeto contínuo com curvas suaves, seguindo a superfície real.
+  function makeRoute(r){
+    const start=(r[2]+.5)*CS,end=(r[0]+.5)*CS,dx=end-start,count=Math.max(2,Math.ceil(Math.abs(dx)/2)),points=[];
+    let length=0;
+    for(let k=0;k<=count;k++){
+      const t=k/count,x=start+dx*t,y=groundSmooth(x)+4+Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*3;
+      if(k)length+=Math.hypot(x-points[k-1].x,y-points[k-1].y);
+      points.push({x,y,d:length});
     }
-    last=x;
+    return {points,length};
+  }
+  function ensureTrailPanel(){
+    if(trailPanel)return;
+    trailPanel=document.createElement('div');trailPanel.id='fieldTrailHud';trailPanel.hidden=true;
+    trailPanel.innerHTML='<div><b>Trilha de feromônios</b><small id="fieldTrailHint">Siga a linha com o dedo até o alimento.</small><div class="field-trail-meter"><span id="fieldTrailInk"></span></div><small id="fieldTrailCount"></small></div><button type="button" class="cozy-close" aria-label="Encerrar trilha">'+cozyCloseSVG+'</button>';
+    trailPanel.querySelector('button').onclick=()=>closeTrace(true);
+    document.body.append(trailPanel);
+  }
+  function refreshTrace(){
+    if(!trace||!trailPanel)return;
+    const pct=Math.max(0,Math.round(trace.ink/trace.budget*100)),progress=Math.round(trace.points[trace.cursor].d/trace.length*100);
+    $('fieldTrailInk').style.width=pct+'%';$('fieldTrailCount').textContent=pct+'% de feromônio · '+progress+'% do caminho';
+    trailPanel.classList.toggle('low-ink',pct<=22);
+  }
+  function startTrace(r){
+    const route=makeRoute(r);if(!route.length)return false;
+    const budget=route.length*1.36;
+    trace={...route,ref:r,cursor:0,ink:budget,budget,last:null,lastScreen:null,previousPause:S.paused,previousCam:{x:cam.x,y:cam.y,z:cam.z},colony,slot:SLOTS.current,started:false};
+    S.paused=true;S.follow=null;S.waterFollow=null;S.eventCamera=null;S.zoomTarget=0;
+    ensureTrailPanel();trailPanel.hidden=false;document.body.classList.add('field-trail-active');refreshTrace();
+    $('fieldTrailHint').textContent='Comece na entrada e siga a linha suave.';
+    return true;
+  }
+  function closeTrace(commit=true,restore=true){
+    const q=trace;if(!q)return;trace=null;
+    const same=q.colony===colony&&q.slot===SLOTS.current;
+    mode='';if(pointer!==null){try{if(canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);}catch{}}pointer=null;last=null;stroke.clear();
+    if(trailPanel)trailPanel.hidden=true;document.body.classList.remove('field-trail-active');if(bar){bar.hidden=true;bar.style.display='none';}
+    canvas.style.cursor='grab';
+    if(same&&restore){S.paused=q.previousPause;S.eventCamera={...q.previousCam};}
+    if(!commit||!same||!q.started)return;
+    const complete=q.cursor===q.points.length-1;
+    const columns=new Set(q.points.slice(0,q.cursor+1).map(p=>Math.floor(p.x/CS)));
+    if(q.cursor>0)for(const j of columns){
+      if(j<1||j>=GW-1||!isSolidT(world.cell[idx(j,world.top[j])]))continue;
+      const until=colony.time+TTL*(complete?1:.38),row=colony.fieldTrail.find(r=>r[0]===j);
+      if(row)row[1]=Math.max(row[1],until);else colony.fieldTrail.push([j,until]);expiry[j]=Math.max(expiry[j],until);
+    }
+    if(colony.fieldTrailOffer===q.ref)colony.fieldTrailOffer=null;
+    if(complete){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');toast('<b>Trilha marcada!</b> As operárias podem aproveitar o caminho.','good',5,null,'leaf');}
+    else {recordEcoAchievement('manualTrailIncomplete');toast('<b>Caminho incompleto</b> As formigas podem ter dificuldade para seguir a trilha.','',6,null,'leaf');}
+    saveSoon();
+  }
+  function mark(w,e){
+    const q=trace;if(!q)return;
+    const point=q.points[q.cursor],tol=clamp(12/scale(),3.8,7),screen={x:e.clientX,y:e.clientY};
+    if(!q.last){
+      if(Math.hypot(w.x-point.x,w.y-point.y)<=tol){q.last=w;q.lastScreen=screen;q.started=true;$('fieldTrailHint').textContent='Siga a curva. Economize o feromônio.';}
+      return;
+    }
+    const prev=q.last,dx=w.x-prev.x,dy=w.y-prev.y,dist=Math.hypot(dx,dy),physical=Math.hypot(screen.x-q.lastScreen.x,screen.y-q.lastScreen.y)/scale();
+    q.last=w;q.lastScreen=screen;
+    if(physical<.12)return;
+    // A câmera pode se mover entre eventos. Só o deslocamento real do dedo gasta tinta.
+    q.ink=Math.max(0,q.ink-physical);
+    const len=dx*dx+dy*dy;
+    if(dist<=Math.max(16,physical*2.2)){
+      let limit=Math.max(1,Math.ceil(physical/1.25)+1);
+      while(q.cursor<q.points.length-1&&limit-->0){
+        const p=q.points[q.cursor+1],t=len?clamp(((p.x-prev.x)*dx+(p.y-prev.y)*dy)/len,0,1):0;
+        if(Math.hypot(p.x-prev.x-dx*t,p.y-prev.y-dy*t)>tol)break;
+        q.cursor++;
+      }
+    }
+    refreshTrace();
+    if(q.cursor===q.points.length-1||q.ink<=0)closeTrace(true);
+    else if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio! Siga o caminho com cuidado.';
+  }
+  function camera(dt){
+    if(!trace||mode!=='trail')return false;
+    if(trace.colony!==colony||trace.slot!==SLOTS.current||S.mode!=='play'||!$('modal').hidden){closeTrace(false);return false;}
+    const p=trace.points[trace.cursor],ahead=trace.points[Math.min(trace.points.length-1,trace.cursor+4)];
+    const z=clamp(Math.min(SW,SH)/(62*baseScale()),camZMin(),7),k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*5);
+    cam.z=lerp(cam.z,z,k);cam.x=lerp(cam.x,(p.x+ahead.x)/2,k);cam.y=lerp(cam.y,p.y,k);clampCam();return true;
+  }
+  function isTracing(){return !!trace&&mode==='trail';}
+  function drawSpotlight(){
+    if(!isTracing())return;
+    const q=trace,p=q.points[q.cursor],center=toScreen(p.x,p.y),rad=Math.min(SW,SH)*.38;
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+    const shade=ctx.createRadialGradient(center.x,center.y,rad*.68,center.x,center.y,rad*1.07);shade.addColorStop(0,'rgba(26,19,13,0)');shade.addColorStop(1,'rgba(26,19,13,.82)');ctx.fillStyle=shade;ctx.fillRect(0,0,SW,SH);
+    ctx.beginPath();ctx.arc(center.x,center.y,rad*.95,0,TAU);ctx.clip();
+    const path=(from,to)=>{ctx.beginPath();for(let i=from;i<=to;i++){const a=toScreen(q.points[i].x,q.points[i].y);if(i===from)ctx.moveTo(a.x,a.y);else ctx.lineTo(a.x,a.y);}};
+    const reach=Math.ceil(rad/Math.max(1,scale())/2)+8,from=Math.max(0,q.cursor-reach),to=Math.min(q.points.length-1,q.cursor+reach);
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=11;ctx.strokeStyle='rgba(249,221,175,.36)';path(from,to);ctx.stroke();
+    ctx.lineWidth=5;ctx.strokeStyle='rgba(255,242,207,.74)';path(from,to);ctx.stroke();
+    if(q.cursor>from){ctx.lineWidth=10;ctx.strokeStyle='rgba(215,105,162,.55)';path(from,q.cursor);ctx.stroke();ctx.lineWidth=5.5;ctx.strokeStyle='#eea9ce';path(from,q.cursor);ctx.stroke();}
+    ctx.fillStyle='#f6dba3';ctx.beginPath();ctx.arc(center.x,center.y,4.5,0,TAU);ctx.fill();
+    ctx.restore();
   }
   function rubble(w){
     const candidates=colony.fieldRescue.filter(r=>valid(r[0])&&adjacent(r[0])&&!stroke.has(r[0]));
@@ -70,13 +155,12 @@ const COLONY_FIELDWORK=(()=>{
       }
     }
   }
-  function routeComplete(r){const a=Math.min(r[0],r[2]),b=Math.max(r[0],r[2]);if(expiry[a]<=colony.time||expiry[b]<=colony.time)return false;let n=0,marked=0;for(let j=a;j<=b;j++){if(!isSolidT(world.cell[idx(j,world.top[j])]))continue;n++;if(expiry[j]>colony.time)marked++;}return n>0&&marked/n>=.8;}
   function endStroke(){
-    if(stroke.size&&mode==='trail'){const r=colony.fieldTrailOffer;if(Array.isArray(r)&&routeComplete(r)){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');colony.fieldTrailOffer=null;toast('Trilha marcada! As operárias podem aproveitar o caminho.','good',5,null,'leaf');mode='';canvas.style.cursor='grab';if(bar){bar.hidden=true;bar.style.display='none';}}saveSoon();}
+    if(mode==='trail'&&trace){trace.last=null;trace.lastScreen=null;}
     if(stroke.size&&mode==='rescue')saveSoon();
     pointer=null;last=null;stroke.clear();
   }
-  function endMode(){endStroke();mode='';if(bar){bar.hidden=true;bar.style.display='none';}canvas.style.cursor='grab';}
+  function endMode(){if(trace){closeTrace(true);return;}endStroke();mode='';if(bar){bar.hidden=true;bar.style.display='none';}canvas.style.cursor='grab';}
   function action(e){
     if(!mode||S.mode!=='play'||S.restoreBusy||COLONY_CARE.isCleaning())return;
     if(!$('modal').hidden){if(pointer!==null)endStroke();return;}
@@ -87,7 +171,7 @@ const COLONY_FIELDWORK=(()=>{
     e.preventDefault();e.stopImmediatePropagation();
     if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){endStroke();return;}
     const w=toWorld(e.clientX,e.clientY);
-    if(mode==='trail')mark(w);else if(mode==='rescue')rubble(w);
+    if(mode==='trail')mark(w,e);else if(mode==='rescue')rubble(w);
   }
   for(const event of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,action,true);
   function ensureBar(){
@@ -99,10 +183,9 @@ const COLONY_FIELDWORK=(()=>{
   }
   function begin(kind){
     state();closeModal();selectTool('hand');hideInspect();S.follow=null;clearEventFocus();S.zoomTarget=0;S.eventCamera=null;
-    mode=kind;ensureBar();bar.hidden=false;bar.style.display='inline-flex';
+    mode=kind;if(kind==='trail'){const r=colony.fieldTrailOffer;if(!Array.isArray(r)||!startTrace(r)){endMode();return;}canvas.style.cursor='crosshair';return;}ensureBar();bar.hidden=false;bar.style.display='inline-flex';
     bar.innerHTML=(kind==='trail'?statSvg('leaf'):svg('dig'))+'<span><b>'+(kind==='trail'?'Trilha de feromônios':'Operação de resgate')+'</b><br><small>'+(kind==='trail'?'Ligue a entrada à fonte de alimento pelo chão':'Esfregue os torrões marcados')+' · toque aqui para sair</small></span>';
     bar.querySelector('svg').style.cssText='width:22px;height:22px;flex:none';
-    if(kind==='trail'){const r=colony.fieldTrailOffer;if(!Array.isArray(r)){endMode();return;}const x=(r[0]+r[2])/2*CS;S.eventCamera={x,y:groundSmooth(x),z:Math.max(camZMin(),Math.min(cam.z,SW/(Math.abs(r[0]-r[2])*CS*1.3*baseScale())))};}
     if(kind==='rescue'){
       const r=colony.fieldRescue.find(r=>valid(r[0])&&adjacent(r[0]))||colony.fieldRescue.find(r=>valid(r[0]));
       if(!r){endMode();return;}
@@ -161,7 +244,7 @@ const COLONY_FIELDWORK=(()=>{
     if(count!==colony.fieldRescue.length){saveSoon();if(mode==='rescue'&&!colony.fieldRescue.length)endMode();}
     if(!mode&&bar){bar.hidden=true;bar.style.display='none';}
     if(!S.paused&&!mode&&!COLONY_CARE.isCleaning()&&$('modal').hidden){const m=markers().find(m=>m.item.fieldEvent==='rescue');if(m&&colony.time>=(Number(colony.fieldRescueNoticeAt)||0)){colony.fieldRescueNoticeAt=colony.time+DAY*.65;toast('<b>Passagem obstruída</b>Ajude as escavadeiras a remover a terra.','alert',12,m.item,'dig');saveSoon();}}
-    if(mode==='trail'&&!marker(trailEvent))endMode();
+    if(mode==='trail'&&!marker(trailEvent))closeTrace(false);
   }
   function draw(V){
     if(S.mode!=='play')return;
@@ -173,7 +256,7 @@ const COLONY_FIELDWORK=(()=>{
         ctx.beginPath();ctx.moveTo(px+2,groundSmooth(px+2)+.8);ctx.lineTo(px+CS-2,groundSmooth(px+CS-2)+.8);ctx.stroke();
       }ctx.restore();
     }
-    if(mode==='trail'){const r=colony.fieldTrailOffer;if(Array.isArray(r)){ctx.save();ctx.strokeStyle='rgba(255,228,171,.75)';ctx.lineWidth=1.1/scale();ctx.setLineDash([4/scale(),5/scale()]);ctx.beginPath();for(let j=Math.min(r[0],r[2]);j<=Math.max(r[0],r[2]);j++){const x=j*CS+CS/2,y=groundSmooth(x)-3;if(j===Math.min(r[0],r[2]))ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();ctx.restore();}}
+    if(mode==='trail')return;
     if(mode!=='rescue'){
       for(const m of markers()){if(m.x<V.x0||m.x>V.x1||m.y<V.y0||m.y>V.y1)continue;ctx.save();ctx.strokeStyle='#f7dd9d';ctx.fillStyle='rgba(126,82,42,.28)';ctx.lineWidth=1/scale();ctx.setLineDash([3/scale(),3/scale()]);ctx.beginPath();ctx.arc(m.x,m.y,Math.max(CS*.55,8/scale()),0,TAU);ctx.fill();ctx.stroke();ctx.restore();}
       return;
@@ -194,5 +277,5 @@ const COLONY_FIELDWORK=(()=>{
     {id:'manual_trail_first',title:'Uma trilha para as operárias',category:'Cooperação',text:'Desenhe uma <b>trilha de feromônios</b> perto da superfície.',check:()=>Number(colony.stats?.manualTrailStrokes||0)>=1,prog:()=>Math.min(1,Number(colony.stats?.manualTrailStrokes||0))+'/1 trilha',bonus:false},
     {id:'manual_rescue_first',title:'Passagem reaberta',category:'Cooperação',text:'Ajude a remover <b>terra de uma obstrução natural</b>.',check:()=>Number(colony.stats?.manualRescueCells||0)>=1,prog:()=>Math.min(1,Number(colony.stats?.manualRescueCells||0))+'/1 torrão',bonus:false}
   );
-  return {register,bias,foundFood,marker,markers,activate,tap};
+  return {register,bias,foundFood,marker,markers,activate,tap,camera,isTracing,drawSpotlight};
 })();
