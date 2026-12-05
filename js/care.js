@@ -386,7 +386,8 @@ const COLONY_CARE=(()=>{
   }
   function recoverCare(error){
     console.error('[Meu Formigueiro] Falha durante cuidado:',error);
-    try{stopClean(false);}catch(e){console.error('[Meu Formigueiro] Encerramento do cuidado:',e);}
+    const q=cleaning;try{stopClean(false);}catch(e){console.error('[Meu Formigueiro] Encerramento do cuidado:',e);if(q?.owner===colony&&S.mode==='play')S.paused=q.previousPause;}
+    cleaning=null;
     if(panel)panel.hidden=true;document.body.classList.remove('cleaning-active');$('hud').inert=false;
     try{toast('O cuidado foi interrompido. Você pode tentar novamente.','',4);}catch{}
   }
@@ -459,6 +460,10 @@ const COLONY_CARE=(()=>{
     if(q.removed===q.targets.length&&['clean','water','dry'].includes(q.kind)){q.applied=true;q.finishAt=performance.now()+650;}updateCleanProgress();
   }
   function cleanPointer(e,type){
+    if(!cleaning)return false;
+    try{return handleCarePointer(e,type);}catch(error){recoverCare(error);return true;}
+  }
+  function handleCarePointer(e,type){
     const q=cleaning;if(!q)return false;
     if(q.transport)return hydrationTap(q,e,type);
     if(q.ready&&!q.finishAt&&(q.lens||q.match||q.nursery||q.wash||q.groom)){const {center,radius}=careCircle(q),w=toWorld(e.clientX,e.clientY),p=toScreen(w.x,w.y);const outside=Math.hypot(p.x-center.x,p.y-center.y)>radius+18;
