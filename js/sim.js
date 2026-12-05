@@ -2757,7 +2757,7 @@ function planChamber(type) {
     const ccx = Math.round(ax + dir * (rx+rr(5,11))), ccy = Math.round(ay + (type === ROOM_TRASH ? rr(4, 12) : rr(1, 7)));
     if (ccx - rx < 3 || ccx + rx > GW - 4 || ccy + ry > GH - 5) continue;
     const room = ellipseCells(ccx, ccy, rx, ry), ring = ellipseCells(ccx, ccy, rx + 2, ry + 2);
-    if (room.some(i => world.cell[i] !== SOIL && world.cell[i] !== MOUND)) continue;
+    if (room.some(i => journeyReserved(i)||(world.cell[i] !== SOIL && world.cell[i] !== MOUND))) continue;
     if (ring.some(i => world.cell[i] === DUG || world.cell[i] === ROCK || world.room[i] || world.plan[i])) continue;
     const tunnel = lineCells(ax, ay, Math.round(ccx - dir * (rx - 1)), ccy, 2);
     if (tunnel.some(i => world.cell[i] === ROCK)) continue;
