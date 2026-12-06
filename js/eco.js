@@ -504,6 +504,83 @@ const ECO = (() => {
       g.strokeStyle=dark;g.lineWidth=.30;g.beginPath();g.moveTo(side*.9,-3);g.quadraticCurveTo(side*2.8,-6.8,side*(cric?5.5:3.8),-7+Math.sin(t*4+side)*.5);g.stroke();
     }
   }
+  // ---------- grilo em 2,5D: modelo anatômico com giro (lateral, 3/4, frente, costas) e inclinação dorsal ----------
+  // Estado só visual (não salvo). Ao inverter o sentido, o giro passa ora pela frente, ora pelas costas.
+  const cricketYaws=new WeakMap();
+  function cricketYaw(h,t){
+    const dir=h.dir<0?-1:1;let s=cricketYaws.get(h);
+    if(!s){s={q:dir<0?Math.PI:0,dir,t};cricketYaws.set(h,s);return s.q;}
+    if(s.dir!==dir){s.dir=dir;s.goal=dir<0?(Math.random()<.5?Math.PI:-Math.PI):0;}
+    if(s.goal==null)s.goal=dir<0?(s.q<0?-Math.PI:Math.PI):0;
+    const dt=clamp(t-s.t,0,.1);s.t=t;
+    if(typeof S==='undefined'||!S.paused)s.q+=clamp(s.goal-s.q,-dt*Math.PI/.32,dt*Math.PI/.32);
+    return s.q;
+  }
+  function cricketModel(g,o){
+    const body='#554331',dark='#32281f',light='#8b7051',wing='#705b44';
+    const c=Math.cos(o.q),z=Math.sin(o.q),E=.17,cp=Math.cos(o.pitch),sp=Math.sin(o.pitch),EY=E*cp+sp;
+    const P=(x,y,d)=>[x*c-d*z,y*cp+(d*c+x*z)*EY];
+    const near=(x,d)=>d*c+x*z;
+    const sx=(rx,w)=>Math.sqrt(rx*rx*c*c+w*w*z*z);
+    const sy=(ry,rx,w)=>Math.hypot(ry*cp,Math.sqrt(w*w*c*c+rx*rx*z*z)*sp);
+    const items=[],add=(n,f,layer=0)=>items.push([n*cp+layer*sp,f]);
+    const ell=(x,y,rx,ry,w,col,rot=0)=>{const p=P(x,y,0);faunaOval(g,col,p[0],p[1],sx(rx,w),sy(ry,rx,w),rot*c*cp);};
+    const path=pts=>{g.beginPath();for(let i=0;i<pts.length;i++){const v=P(pts[i][0],pts[i][1],pts[i][2]);i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]);}};
+    const line=(pts,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';path(pts);g.stroke();};
+    const poly=(pts,col)=>{g.fillStyle=col;path(pts);g.closePath();g.fill();};
+    const curve=(a,b,e,n=6)=>{const r=[];for(let k=0;k<=n;k++){const u=k/n,v=1-u;r.push([v*v*a[0]+2*v*u*b[0]+u*u*e[0],v*v*a[1]+2*v*u*b[1]+u*u*e[1],v*v*a[2]+2*v*u*b[2]+u*u*e[2]]);}return r;};
+    const {crouch,ext,kick,t,dead,air,detail}=o;
+    // Pernas saltatórias: fêmur robusto (com faixa clara), tíbia espinhosa e tarso; abrem para os lados no salto.
+    for(const s of [-1,1]){
+      const hip=[-.75,-.65,s*1.35],knee=[-4.1-ext*1.5,-4.6+crouch*.9+kick*2,s*(2.1+ext*.5)];
+      const foot=dead?[-4.9,-1.6,s*2.3]:[-9.2-ext*2.6,2-crouch*.65+(air?kick*.6:0),s*(2.5+ext*.8)],toe=[foot[0]+1.2,foot[1],foot[2]];
+      add(near(-3.5,s*2.3),()=>{
+        const far=near(0,s)<0;
+        line([hip,knee],1.55,dark);line([[hip[0],hip[1]-.12,hip[2]],[knee[0],knee[1]-.12,knee[2]]],.85,far?body:light);
+        line([knee,foot,toe],.55,dark);
+        if(detail){g.strokeStyle=light;g.lineWidth=.22;g.beginPath();for(let k=1;k<4;k++){const u=k/4,x=lerp(knee[0],foot[0],u),y=lerp(knee[1],foot[1],u),d=lerp(knee[2],foot[2],u),a=P(x,y,d),b=P(x-.55,y-.65,d);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}g.stroke();}
+      },-3);
+    }
+    // Quatro pernas anteriores.
+    for(const s of [-1,1])for(let k=0;k<2;k++){
+      const x=1.7+k*2,fold=dead?-2:air?-.9+kick*.6:o.busy?Math.sin(t*16+k*Math.PI+s)*.45:Math.sin(t*5+k+s)*.08;
+      add(near(x,s*2.2),()=>line([[x,-.1,s*.9],[x+1.05,1.35+fold,s*2.0],[x+1.85,2.1+fold,s*2.45]],.46,dark),-3);
+    }
+    // Asas posteriores membranosas: abrem em leque para os lados durante o voo curto.
+    if(o.open>.025)for(const s of [-1,1])add(near(-4,s*2.5),()=>{
+      const f=o.open*(.72+.28*Math.sin(t*19+s*.8)),root=[1.8,-2.6,s*.55],tip=[-11,-4.2-2.6*f,s*(1+5.5*f)],back=[-8.6,-1.6,s*(.6+2.8*f)];
+      poly([root,[-4,-5.6-2*f,s*(.8+3.6*f)],tip,back],'rgba(218,201,165,.62)');
+      if(detail){g.strokeStyle='#9f8b6e';g.lineWidth=.3;g.beginPath();const a=P(...root);for(let k=0;k<4;k++){const u=k/4,b=P(lerp(tip[0],back[0],u),lerp(tip[1],back[1],u),lerp(tip[2],back[2],u));g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}g.stroke();}
+    },2);
+    // Cercos (os dois "rabinhos" do grilo).
+    add(near(-9.5,0)-.4,()=>{for(const s of [-1,1])line([[-8.5,-1.3,s*.45],[-10.6,-1.7+s*.35,s*1.7]],.28,dark);},-1);
+    // Abdômen segmentado.
+    add(near(-2,0),()=>{
+      ell(-2,-1.3,6.6,2.4,2.55,dark);ell(-2,-1.55,6.35,2.15,2.3,body,-.06);
+      if(detail){g.strokeStyle=dark;g.lineWidth=.2;g.beginPath();for(let k=0;k<6;k++){const x=-7.1+k*1.35,a=P(x+.3,-2.7*cp-.4*sp,-2.05*sp),b=P(x,.35*cp,2.05*sp);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}g.stroke();}
+    });
+    // Tégminas dobradas sobre o dorso (duas placas que se cruzam vistas de cima).
+    add(near(-2,0)+.02,()=>{
+      for(const s of [-1,1])poly([[2.3,-2.35,s*.15],[0,-3.25,s*1.75],[-8.8,-2.35,s*1.35],[-8.5,-1.9,s*.25],[1.6,-1.85,s*.3]],wing);
+      ell(-2.4,-2.75,4.7,.44,.5,light,-.06);
+      if(detail)line([[-6.1,-2.05,0],[-.9,-3.1,0],[3,-2.35,0]],.24,dark);
+    },1);
+    // Pronoto em sela.
+    add(near(2.9,0)+.03,()=>{ell(2.95,-1.6,2.15,2.4,2.2,dark,-.12);ell(2.9,-1.7,2,2.25,2.05,body,-.12);ell(2.65,-2.6,1.2,.6,1.4,light,-.1);},.5);
+    // Cabeça, olhos, peças bucais e antenas longas.
+    add(near(5.1,0)+.04,()=>{
+      ell(5.2,-1.8,2.1,2,2.05,dark);ell(5,-2.05,1.85,1.72,1.85,body);
+      for(const s of [-1,1]){
+        const v=clamp((s*c*.95+Math.abs(z)*.55*(z>0?1:.2))*(1-sp)+sp*.8,0,1);if(v<.12)continue;
+        const p=P(5.95,-2.5,s*1.2),r=.63*(.55+.45*v);
+        if(dead)drawDeadEye(g,p[0],p[1],r);else{faunaOval(g,'#201c16',p[0],p[1],r,r);faunaOval(g,'rgba(255,255,230,.55)',p[0]-.13*r,p[1]-.19,.17,.17);}
+      }
+      if(o.feeding){const ch=Math.sin(t*20)*.25;poly([[6.55,-1.5,0],[7.5,-1.1+ch,0],[6.6,-.7,0]],dark);}
+      for(const s of [-1,1]){const w=Math.sin(t*(3.8+(s>0?.6:0))+o.seed+s)*.65;line(curve([6.3,-3,s*.5],[8.8,-6.7+w,s*2.2],[13-(s>0?0:.8),-6.1+w-(s>0?0:.7),s*4.2]),.3,dark);}
+    });
+    items.sort((a,b)=>a[0]-b[0]);
+    for(const it of items)it[1]();
+  }
   function drawHopper(g,h,t){
     const cric=h.kind==='grilo',size=hopperDrawScale(h.kind);
     const body=cric?'#554331':'#84934b',dark=cric?'#32281f':'#536236',light=cric?'#8b7051':'#b0b96e',wing=cric?'#705b44':'#95a55a';
@@ -518,6 +595,14 @@ const ECO = (() => {
     g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);g.scale(size,size);
     if(!h.deadPose&&!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,lerp(7,3.5,front),1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
+    if(cric){
+      // Grilo: modelo 2,5D. Parado, vira a cabeça de leve para os lados (frente/costas) de vez em quando.
+      const q=(h.live?cricketYaw(h,t):(h.dir<0?Math.PI:0))+(h.live&&!h.air&&!h.perch&&!h.deadPose?.42*Math.sin(t*.37+(h.x||0)*.05)*Math.max(0,Math.sin(t*.13+(h.x||0)*.11)):0);
+      const open=rising?Math.sin(Math.PI*u):h.air&&!falling?.3*Math.max(0,1-Math.abs(h.vy)/130):falling?.65:0;
+      const m=g.getTransform(),detail=Math.hypot(m.a,m.b)>2.2;
+      cricketModel(g,{q,pitch:Math.min(.8,(flying?.3*extension:0)+.45*open),crouch,ext:extension,kick,t,dead:!!h.deadPose,air:!!h.air,open,feeding:!!h.feeding,busy:!!(h.perch&&h.perch.mode!=='eat'),detail,seed:(h.x||0)*.2});
+      g.restore();return;
+    }
     if(front>0){g.save();g.globalAlpha*=front;drawHopperFront(g,h,t,body,dark,light,wing,kick);g.restore();}
     if(front>=.999){g.restore();return;}
     g.globalAlpha*=1-front;g.scale(Math.sign(face||1)*Math.max(.38,Math.abs(face)),1);
@@ -2162,6 +2247,8 @@ const ECO = (() => {
       return marks;
     },
     addCarcass: (col, kind) => addCarcass(col, kind),
+    // modelo do grilo (retratos e testes visuais)
+    cricketModel: (g, o) => cricketModel(g, o),
     // usado em testes: dispara um evento específico
     // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
     drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.30); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false,deadPose:true }, 0); g.restore(); },
