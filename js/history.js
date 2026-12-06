@@ -5,19 +5,19 @@ const COLONY_HISTORY=(()=>{
   const limits=[0,1,20,60,120];
   const memories={
     start:['O começo de tudo','A história desta colônia começou.','antHead'],
-    egg:['A primeira cria','A colônia iniciou o desenvolvimento de sua cria.','diary'],
+    egg:['A primeira cria','A colônia iniciou o desenvolvimento de sua cria.','egg'],
     worker:['As primeiras operárias','As operárias estão presentes na colônia.','antHead'],
-    garden:['Um jardim vivo','O jardim de fungos sustenta a colônia.','diary'],
-    winter:['O primeiro inverno','A colônia chegou à estação mais fria.','diary'],
+    garden:['Um jardim vivo','O jardim de fungos sustenta a colônia.','fungus'],
+    winter:['O primeiro inverno','A colônia chegou à estação mais fria.','snow'],
     defense:['Uma defesa bem-sucedida','A colônia resistiu a uma invasão.','achievement'],
-    flight:['A primeira revoada','Uma geração de reprodutivos partiu.','achievement'],
-    care:['Um carinho para a rainha','O jogador ajudou nos cuidados reais.','antHead'],
-    trail:['Um caminho para as operárias','O jogador desenhou uma trilha de feromônios.','objectives'],
-    journey:['A primeira expedição subterrânea','A exploradora concluiu uma jornada e trouxe descobertas para a colônia.','achievement'],
+    flight:['A primeira revoada','Uma geração de reprodutivos partiu.','flight'],
+    care:['Um carinho para a rainha','O jogador ajudou nos cuidados reais.','royalHand'],
+    trail:['Um caminho para as operárias','O jogador desenhou uma trilha de feromônios.','leaf'],
+    journey:['A primeira expedição subterrânea','A exploradora concluiu uma jornada e trouxe descobertas para a colônia.','journey'],
     journey20:['Caçadora de sementes','Vinte sementes raras foram descobertas.','achievement'],
     journey9:['Mestre da exploração','Um tabuleiro 9 × 9 foi concluído.','achievement'],
     journey3:['Conhecendo o subsolo','A colônia concluiu três expedições.','achievement'],
-    rescue:['Uma passagem reaberta','O jogador ajudou a remover terra de um túnel obstruído.','achievement'],
+    rescue:['Uma passagem reaberta','O jogador ajudou a remover terra de um túnel obstruído.','recover'],
     phase1:['Primeiros passos','A primeira geração de operárias está presente.','antHead'],
     phase2:['Estabelecimento','A população alcançou 20 formigas.','antHead'],
     phase3:['Expansão','A população alcançou 60 formigas.','antHead'],
@@ -25,11 +25,11 @@ const COLONY_HISTORY=(()=>{
   };
   const titles={pioneer:'Pioneira',forage:'Grande coletora',dig:'Escavadeira experiente',garden:'Jardineira veterana',nurse:'Guardiã do berçário',guard:'Sentinela veterana',winter:'Veterana do inverno'};
   const projects=[
-    {id:'nursery',title:'Ampliar o berçário',hint:'Mais espaço para cuidar de ovos, larvas e pupas.',room:ROOM_NURSERY,icon:'diary',min:12,measure:()=>reachable(world.stats.nurseryCells),need:(n,v)=>v<Math.max(8,n*.4),gain:8},
-    {id:'garden',title:'Expandir o jardim de fungos',hint:'Mais área para sustentar a população.',room:ROOM_GARDEN,icon:'diary',min:20,measure:()=>reachable(world.stats.gardenCells),need:(n,v)=>v<n*.55,gain:12},
+    {id:'nursery',title:'Ampliar o berçário',hint:'Mais espaço para cuidar de ovos, larvas e pupas.',room:ROOM_NURSERY,icon:'egg',min:12,measure:()=>reachable(world.stats.nurseryCells),need:(n,v)=>v<Math.max(8,n*.4),gain:8},
+    {id:'garden',title:'Expandir o jardim de fungos',hint:'Mais área para sustentar a população.',room:ROOM_GARDEN,icon:'fungus',min:20,measure:()=>reachable(world.stats.gardenCells),need:(n,v)=>v<n*.55,gain:12},
     {id:'rest',title:'Espaço de descanso',hint:'Crie um trecho subterrâneo seco, sem função de câmara.',icon:'antHead',min:25,measure:()=>world.stats.dugCells.filter(i=>restCenter(i)&&world.fields.out[i]!==UNREACH&&!world.room[i]&&world.water[i]<.2).length,need:(n,v)=>v<Math.max(6,n*.15),gain:8},
     {id:'exit',title:'Uma segunda saída',hint:'Abra outra passagem conectada até a superfície.',icon:'objectives',min:35,measure:()=>world.stats.olheiros,need:(n,v)=>v<2,gain:1},
-    {id:'trash',title:'Organizar os resíduos',hint:'Amplie a área reservada para resíduos longe do jardim.',room:ROOM_TRASH,icon:'objectives',min:20,measure:()=>reachable(world.stats.trashCells),need:(n,v)=>v<Math.max(4,n*.12),gain:6}
+    {id:'trash',title:'Organizar os resíduos',hint:'Amplie a área reservada para resíduos longe do jardim.',room:ROOM_TRASH,icon:'room',min:20,measure:()=>reachable(world.stats.trashCells),need:(n,v)=>v<Math.max(4,n*.12),gain:6}
   ];
   const reachable=cells=>(cells||[]).reduce((n,i)=>n+Number(world.fields.out[i]!==UNREACH&&world.walk[i]&&world.water[i]<.3),0);
   const day=()=>Math.floor(colony.time/DAY)+1;
@@ -129,7 +129,8 @@ const COLONY_HISTORY=(()=>{
     const gallery=colony.historyMemories.slice().reverse().map(r=>{
       const p=projects.find(p=>'project:'+p.id===r[0]), m=memories[r[0]]||(p?['Projeto concluído: '+p.title,p.hint,p.icon]:null);
       if(!m)return '';
-      return '<div class="achievement-entry unlocked"><span class="achievement-badge">'+svg(m[2])+'</span><div class="achievement-copy"><small>'+(r[2]?'Já presente ao abrir o álbum · dia ':'Dia ')+r[1]+'</small><b>'+esc(m[0])+'</b><span>'+esc(m[1])+'</span></div></div>';
+      // Cada memória é uma página ilustrada: vinheta com os modelos do jogo, papel e carimbo do dia.
+      return '<article class="history-page"><canvas class="history-vignette" data-vignette="'+esc(r[0])+'" data-seed="'+(Number(r[1])||1)+'" aria-hidden="true"></canvas><span class="history-stamp" aria-label="Dia '+r[1]+'"><small>Dia</small>'+r[1]+'</span><div class="history-page-copy"><b><span class="history-page-icon">'+svg(m[2])+'</span>'+esc(m[0])+'</b><span>'+esc(m[1])+'</span>'+(r[2]?'<small>Já presente ao abrir o álbum</small>':'')+'</div></article>';
     }).join('');
     const alive=new Set(ants.filter(a=>!a.dead).map(a=>a.name));
     const antCards=colony.historyAnts.map(r=>'<div class="achievement-entry unlocked"><span class="achievement-badge">'+svg('antHead')+'</span><div class="achievement-copy"><small>Dia '+r[2]+(alive.has(r[0])?' · Na colônia':' · Memória preservada')+'</small><b>'+esc(r[0])+' · '+esc(titles[r[1]])+'</b></div></div>').join('');
@@ -139,6 +140,12 @@ const COLONY_HISTORY=(()=>{
     }).join('');
     openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p><div class="achievement-gallery"><h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Memórias da colônia</h3>'+gallery+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas memoráveis</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos simbólicos com sua experiência.</p>')+'</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
       $('mClose').onclick=closeModal;
+      if(typeof COLONY_VIGNETTE!=='undefined'){
+        // Pinta aos poucos para não travar a abertura do livro em aparelhos modestos.
+        const list=[...$('sheet').querySelectorAll('canvas[data-vignette]')];
+        const step=()=>{const c=list.shift();if(!c||!c.isConnected)return;COLONY_VIGNETTE.paint(c,c.dataset.vignette,+c.dataset.seed||1);setTimeout(step,16);};
+        setTimeout(step,0);
+      }
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
     });
   }

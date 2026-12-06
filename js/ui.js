@@ -16,6 +16,7 @@ const PREF_KEY = 'meu-formigueiro-prefs';
 
 // ---------- ícones ----------
 const ICON = {
+  recover:'<path class="f2" d="M3 20.5c1.2-2.4 3.4-3.6 6-3.6s4.8 1.2 6 3.6z"/><path d="M3 20.5c1.2-2.4 3.4-3.6 6-3.6s4.8 1.2 6 3.6"/><path class="f" d="M13.2 9.6l3.4 3.4-2.2 1.4a1.8 1.8 0 0 1-2.2-.3l-.1-.1a1.8 1.8 0 0 1-.3-2.2z"/><path d="M13.2 9.6l3.4 3.4-2.2 1.4a1.8 1.8 0 0 1-2.2-.3l-.1-.1a1.8 1.8 0 0 1-.3-2.2zM15 11.3l5-5M18.6 4.9l1.6 1.6"/><path d="M4.6 13a5.2 5.2 0 0 1 5.6-5.6M8.4 5.6l1.9 1.8-1.7 1.9"/>',
   pastimes:'<path d="M4 18 6 9a4 4 0 0 1 4-3h4a4 4 0 0 1 4 3l2 9c.5 2-1.5 3-3 1l-3-3h-4l-3 3c-1.5 2-3.5 1-3-1Z"/><path d="M8 9v6M5 12h6M16 10h.01M18 13h.01"/>' ,
   inspect:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/>',
   hand: '<path class="f" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1 3 0V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5z"/><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5V4a1.5 1.5 0 0 1 3 0v8m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a6 6 0 0 1-4.7-2.3L4.6 15.4a1.6 1.6 0 0 1 2.4-2.1L8 14.5"/>',
@@ -92,6 +93,7 @@ const TOOLS = [
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
   { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
+  { id: 'recover', label: 'Recuperar', tip: 'Passe o dedo sobre a terra soterrada ou instável: as escavadeiras próximas vêm ajudar e o trabalho acelera. Arraste fora dela para mover a câmera.' },
   { id: 'sep' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
@@ -683,6 +685,7 @@ function resourceAt(w,ptype){
   return hit;
 }
 const EVENT_GLYPHS={
+  recover:'<path d="M3 20.5c1.2-2.4 3.4-3.6 6-3.6s4.8 1.2 6 3.6"/><path d="M13.2 9.6l3.4 3.4-2.2 1.4a1.8 1.8 0 0 1-2.2-.3l-.1-.1a1.8 1.8 0 0 1-.3-2.2zM15 11.3l5-5M18.6 4.9l1.6 1.6"/><path d="M4.6 13a5.2 5.2 0 0 1 5.6-5.6M8.4 5.6l1.9 1.8-1.7 1.9"/>',
   journey:'<path d="M3 19v-4a9 9 0 0 1 18 0v4Z"/><path d="M8 19v-4a4 4 0 0 1 8 0v4"/><path d="M12 2v3m-5 1 2 2m8-2-2 2"/>',
   royalHand:'<path d="M3 13h3l4 3h4a2 2 0 0 0 0-4h-3l-2-2H6l-3 2v5l6 4h6l6-4a2 2 0 0 0-2-3l-3 2"/><path d="M15 9c-1-1-5-3-5-5a2.5 2.5 0 0 1 5-1 2.5 2.5 0 0 1 5 1c0 2-4 4-5 5Z"/>',
   attention:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>',
@@ -711,6 +714,12 @@ Object.assign(EVENT_GLYPHS,{
   bird:'<g fill="currentColor" stroke="none"><path d="M3 14.2c3.4-.2 5.8-2.2 7.6-4.6 1.4-1.9 3.8-2.6 5.6-1.6l1.6-.8.4 1.3 2.8 1-2.9.7c-.4 3.8-3.6 6.6-8 6.8-2.6.1-5-.7-7.1-2.8Z"/></g><path stroke-width="1.3" d="M10.8 17.6l-.6 3M13.2 17.4l.3 3"/><circle cx="16.4" cy="9.2" r=".6" fill="#fff" stroke="none"/><path stroke-width="1" stroke="#fff" stroke-opacity=".5" d="M7.6 12.8c1.8-.2 3.6-1.2 4.8-2.6"/>',
   pit:'<path d="M3 8.5h18l-7.4 10.7a2 2 0 0 1-3.2 0Z"/><path d="M6.4 11.6h11.2M9 14.8h6" stroke-dasharray="1.6 2.2"/><path stroke-width="1.3" d="m10.6 17.4-1.6-1.4M13.4 17.4l1.6-1.4"/>',
 });
+// Unificação: avisos com ovo, escavação e água usavam o inseto genérico como reserva.
+Object.assign(EVENT_GLYPHS,{egg:STAT_ICON.egg,dig:ICON.dig,water:STAT_ICON.drop});
+// O livro da história usa o mesmo traço dos menus para cada tipo de memória.
+Object.assign(ICON,{egg:STAT_ICON.egg,fungus:STAT_ICON.fungus,royalHand:EVENT_GLYPHS.royalHand,journey:EVENT_GLYPHS.journey,
+  snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.6 4.6 12 6.6l2.4-2M9.6 19.4l2.4-2 2.4 2"/>',
+  flight:'<ellipse cx="12" cy="15.5" rx="2.1" ry="4.8"/><circle cx="12" cy="9" r="1.6"/><path d="M11 12.5C7.5 8.5 3.5 8.5 3.5 11.2s4.2 3 7.5 1.8M13 12.5c3.5-4 7.5-4 7.5-1.3s-4.2 3-7.5 1.8"/>'});
 function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
 function drawEnvironmentalMarkers(t){
   const now=performance.now();
@@ -722,6 +731,7 @@ function refreshEventEdges(){
   for(const m of eventMarkersNow){
     const p=toScreen(m.x,m.y);
     if(p.x>=0&&p.x<=SW&&p.y>=0&&p.y<=SH)continue;
+    if(m.sign)continue; // sinais do ninho são discretos: sem seta na borda
     const side=p.x<SW/2?'left':'right',distance=Math.hypot(p.x-SW/2,p.y-SH/2);
     const score=m.priority*10000-distance;
     if(!chosen[side]||score>chosen[side].score)chosen[side]={m,p,score};
@@ -1528,7 +1538,7 @@ canvas.addEventListener('pointerdown', e => {
   const w = toWorld(e.clientX, e.clientY);
   if(S.tool==='inspect')return;
   // Mover só executa ações ao soltar um toque, não ao começar a arrastar.
-  if(S.tool==='hand'||['water','plant'].includes(S.tool))return;
+  if(S.tool==='hand'||['water','plant','recover'].includes(S.tool))return;
   const resource=e.button===0?resourceAt(w,e.pointerType):null;
   if(resource&&(S.tool==='hand'||resource.kind==='fruta'||resource.kind==='semente'||(colony.sprouts||[]).includes(resource))){pointers.get(e.pointerId).resource=resource;return;}
   if (e.button === 0 && tryHit(w, e.pointerType)) { resetHandTaps();pointers.get(e.pointerId).consumed = true; return; }
@@ -2965,7 +2975,7 @@ function directEventKey(t){
   if(t?.journeyEvent)return 'journey';
   return null;
 }
-function eventAction(t){return {label:t?.journeyEvent?'Explorar':directEventKey(t)?'Ajudar':'Ver'};}
+function eventAction(t){return {label:t?.journeyEvent?'Explorar':t?.fieldEvent==='sign'?'Construir':directEventKey(t)?'Ajudar':'Ver'};}
 // Um único caminho para botão, cartão, teclado e sinalizador. Os cuidados
 // validam o alvo ao abrir e possuem sua própria câmera; não iniciam uma segunda navegação.
 function performEventAction(t){
@@ -2993,7 +3003,7 @@ function stripTouchHint(html){
 }
 function eventToastIcon(kind,iconKey){
   if(iconKey==='ant')return '<span class="event-toast-icon" aria-hidden="true">'+statSvg('ant')+'</span>';
-  if(['leaf','egg','dig','trash','fungus','water','royalHand'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
+  if(['leaf','egg','dig','trash','fungus','water','royalHand','recover'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
   if(iconKey==='ladybug')return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph('ladybug')+'</span>';
   if(iconKey==='tasks')return '<span class="event-toast-icon" aria-hidden="true">'+svg('tasks')+'</span>';

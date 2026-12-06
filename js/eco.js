@@ -32,6 +32,7 @@ const ECO = (() => {
     return { idx, season: a, next: b, frac, blend, daysLeft: (1 - frac) * SEASON_DAYS, year: Math.floor(day / YEAR_DAYS) + 1, mix };
   }
   const droughtActive = () => (colony.droughtUntil || 0) > colony.time;
+  const seasonKey = () => { const s = seasonInfo(); return s.season.id + ':' + s.year; };
   function syncVisualSeason(info=seasonInfo()){
     ECO_VIS.autumn=info.mix('autumn');ECO_VIS.winter=info.mix('winter');ECO_VIS.bloom=info.mix('bloom');
     ECO_VIS.dry=clamp(ECO_VIS.autumn*.6+ECO_VIS.winter*.5+(droughtActive()?.3:0),0,1);
@@ -1631,27 +1632,47 @@ const ECO = (() => {
     }
   }
   // ---------- desmoronamentos ----------
-  function collapse() {
-    const royal = world.stats.royalCells;
+  // Soterramentos pequenos e recuperáveis. Causas: chuva forte, solo encharcado e túneis longos sem apoio.
+  // Nunca atingem a câmara real, berçários, jardins, crias ou formigas; lixeiras e túneis podem ceder,
+  // e o que havia ali (lixo, fragmentos de folha) fica guardado para voltar na recuperação.
+  function caveInAllowed(){
+    return !colony.founding&&colony.time>DAY*3&&ants.length>=25&&colony.time-(colony.lastCaveIn??-1e9)>DAY*2.2&&(colony.fieldRescue?.length||0)<8&&!colony.royalRisk;
+  }
+  function tunnelRun(i){let n=1;for(const s of [-1,1]){let j=i+s;while(n<30&&world.cell[j]===DUG&&!world.room[j]){n++;j+=s;}}return n;}
+  function collapse(cause='rain') {
+    const royal = world.stats.royalCells,soft=[...(world.stats.nurseryCells||[]),...(world.stats.gardenCells||[])];
     const near = (i, list, d) => list.some(r => Math.abs(cx(r) - cx(i)) + Math.abs(cy(r) - cy(i)) < d);
-    for (let tries = 0; tries < 60; tries++) {
-      const i0 = (Math.random() * NCELL) | 0;
-      if (journeyReserved(i0)||world.cell[i0] !== DUG || world.room[i0] || cy(i0) < SURF + 3 || cy(i0) > SURF + 35) continue;
+    const open=i=>world.cell[i]===DUG&&(!world.room[i]||world.room[i]===ROOM_TRASH)&&!journeyReserved(i);
+    const wetNear=i=>{for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const j=i+dx+dy*GW;if(j>0&&j<NCELL&&world.water[j]>.18)return true;}return false;};
+    // Sorteia entre túneis reais (antes o sorteio era no mapa todo e raramente acertava um túnel).
+    const pool=[];for(let i=GW*(SURF+3);i<Math.min(NCELL,GW*(SURF+41));i++)if(open(i))pool.push(i);
+    for (let tries = 0; tries < 90 && pool.length; tries++) {
+      const i0 = pool[(Math.random() * pool.length) | 0];
       if (near(i0, royal, 9) || world.entrances.some(c => Math.abs(c - cx(i0)) < 2 && cy(i0) < world.top[c] + 3)) continue;
-      const region = [i0], seen = new Set([i0]), size = 3 + ((Math.random() * 4) | 0);
+      if (cause==='humid'&&!wetNear(i0)&&colony.moist<84) continue;
+      if (cause==='unstable'&&(tunnelRun(i0)<8||world.cell[i0-GW]!==SOIL)) continue;
+      const region = [i0], seen = new Set([i0]), size = cause==='rain'?3 + ((Math.random() * 4) | 0):2+((Math.random()*2)|0);
       for (let k = 0; k < region.length && region.length < size; k++) for (const d of [1, -1, GW, -GW]) {
         const j = region[k] + d; if (seen.has(j)) continue; seen.add(j);
-        if (!journeyReserved(j)&&world.cell[j] === DUG && !world.room[j] && cy(j) > SURF + 2 && region.length < size) region.push(j);
+        if (open(j) && cy(j) > SURF + 2 && region.length < size) region.push(j);
       }
-      if (region.some(i => brood.some(b => b.ci === i) || ants.some(a=>!a.dead&&a.ci===i) || reproductives.some(a=>!a.dead&&a.ci===i) || world.treasure.has(i) || near(i, royal, 9))) continue;
-      for (const i of region) { fillCell(i); world.plan[i] = 1; }
+      if (region.some(i => brood.some(b => b.ci === i) || ants.some(a=>!a.dead&&a.ci===i) || reproductives.some(a=>!a.dead&&a.ci===i) || world.treasure.has(i) || near(i, royal, 9) || near(i, soft, 3))) continue;
+      // Insumos soterrados: o lixo das células e, perto do jardim, alguns fragmentos de folha em trânsito.
+      const payload=new Map();
+      for (const i of region) payload.set(i,[world.room[i]|0,world.junk[i]|0,0]);
+      if((colony.leaves||0)>=4&&near(i0,world.stats.gardenCells||[],7)){const k=Math.min(3,Math.max(1,Math.floor(colony.leaves*.08)));colony.leaves-=k;payload.get(i0)[2]=k;}
+      for (const i of region) { fillCell(i); world.plan[i] = 1; addFx('dust',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1.2); }
       world.planDirty = true;
       rebuildFields();
       const iso = ants.filter(a => a.caste !== 'queen' && world.fields.r1[a.ci] === UNREACH && world.fields.out[a.ci] === UNREACH);
       colony.isolated = [...new Set([...(colony.isolated||[]).filter(v=>typeof v==='string'),...iso.map(a=>a.name)])];
-      if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.register(region,'rain');
-      toast(`Um trecho de túnel desmoronou depois da chuva forte. As escavadeiras vão reabrir a passagem.${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert');
-      log(`um túnel desmoronou${iso.length ? ` e isolou ${iso.length} formiga(s)` : ''}`);
+      colony.lastCaveIn=colony.time;
+      let target=null;
+      if(typeof COLONY_FIELDWORK!=='undefined'){COLONY_FIELDWORK.register(region,cause,payload,cause+':'+Math.round(colony.time));target=COLONY_FIELDWORK.rescueTarget();}
+      colony.fieldRescueNoticeAt=colony.time+DAY*.65;
+      const why={rain:'depois da chuva forte',humid:'com o solo encharcado',unstable:'num túnel longo e sem apoio'}[cause]||'';
+      toast(`<b>Área soterrada</b>Um trecho de túnel cedeu ${why}. As escavadeiras vão reabrir a passagem; use Recuperar para orientá-las.${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert',12,target,'recover');
+      log(`um túnel desmoronou ${why}${iso.length ? ` e isolou ${iso.length} formiga(s)` : ''}`);
       unlockFact('reconstrucao');
       return true;
     }
@@ -1691,7 +1712,11 @@ const ECO = (() => {
     { id: 'reserva', tier: 'occasional', w: c => c.autumn * 1.0, run: leafReserve },
     { id: 'favoravel', tier: 'occasional', w: c => colony.moist > 45 && c.winter < 0.5 ? 0.45 : 0, run: favorable },
     { id:'aranhalobo',tier:'rare',threat:true,w:c=>!spiders.length&&ants.length>=80&&plants.length&&colony.rain<.35?.8*c.insects:0,run:()=>spawnSpider(true) },
-    { id: 'desmoronamento', tier: 'rare', threat: true, w: c => colony.time - (colony.lastHeavyRain || -1e9) < DAY * 0.5 && ants.length >= 25 ? 2 : 0, run: collapse },
+    { id: 'desmoronamento', tier: 'rare', threat: true, w: c => colony.time - (colony.lastHeavyRain || -1e9) < DAY * 0.5 && caveInAllowed() ? 2 : 0, run: () => collapse('rain') },
+    { id: 'soloencharcado', tier: 'rare', threat: true, w: c => caveInAllowed() && (colony.moist >= 80 || world.wet) ? 0.9 : 0, run: () => collapse('humid') },
+    { id: 'soloinstavel', tier: 'rare', threat: true, w: c => caveInAllowed() && (world.stats.dug || 0) > 260 ? 0.35 : 0, run: () => collapse('unstable') },
+    // Preventivo: no máximo uma vez por estação, e só com a câmara real estabelecida.
+    { id: 'riscoreal', tier: 'rare', threat: true, w: c => caveInAllowed() && (world.stats.royalCells||[]).length >= 4 && (colony.moist >= 62 || colony.rain > .3) && colony.royalRiskSeason !== seasonKey() ? 0.7 : 0, run: () => { const ok = typeof COLONY_FIELDWORK!=='undefined' && COLONY_FIELDWORK.royalRiskStart(); if (ok) { colony.royalRiskSeason = seasonKey(); colony.lastCaveIn = colony.time; } return ok; } },
     { id: 'infeccao', tier: 'rare', threat: true, w: c => world.stats.gardenCells.length >= 8 && !colony.infectionOn ? 1 + (colony.moist > 85 ? 1 : 0) : 0, run: infect },
     { id: 'seca', tier: 'rare', w: c => !droughtActive() ? c.drought * 2 : 0, run: drought },
     { id: 'tempestade', tier: 'rare', threat: true, w: c => colony.rainLeft <= 0 ? c.storm * 2 : 0, run: storm },
@@ -1699,7 +1724,7 @@ const ECO = (() => {
     { id: 'formigaleao', tier: 'rare', threat: true, w: c => pits.length < 1 && c.winter < 0.7 ? 1 : 0, run: spawnPit },
   ];
   const TIER_CD={common:.40,occasional:1.25,rare:3.5};
-  const EVENT_FAMILY={folhas:'vegetacao',semente:'vegetacao',fruto:'vegetacao',floracao:'vegetacao',reserva:'vegetacao',brisa:'clima',ventania:'clima',chuvaforte:'clima',tempestade:'clima',granizo:'clima',seca:'clima',grilo:'fauna',borboleta:'fauna',joaninha:'fauna',pulgoes:'fauna',minhoca:'fauna',aranha:'ameaca',aranhalobo:'ameaca',moscas:'ameaca',formigaleao:'ameaca',galho:'obstaculo',desmoronamento:'obstaculo',infeccao:'jardim',favoravel:'jardim'};
+  const EVENT_FAMILY={folhas:'vegetacao',semente:'vegetacao',fruto:'vegetacao',floracao:'vegetacao',reserva:'vegetacao',brisa:'clima',ventania:'clima',chuvaforte:'clima',tempestade:'clima',granizo:'clima',seca:'clima',grilo:'fauna',borboleta:'fauna',joaninha:'fauna',pulgoes:'fauna',minhoca:'fauna',aranha:'ameaca',aranhalobo:'ameaca',moscas:'ameaca',formigaleao:'ameaca',galho:'obstaculo',desmoronamento:'obstaculo',soloencharcado:'obstaculo',soloinstavel:'obstaculo',riscoreal:'obstaculo',infeccao:'jardim',favoravel:'jardim'};
   function director(){
     if(colony.founding)return false;
     const now=colony.time,maturity=clamp((ants.length-10)/70,0,1);
@@ -2343,6 +2368,7 @@ const ECO = (() => {
       for (let k = 0; k < 3; k++) { const f = addFx('sparkle', hit.x + rr(-6, 6), hit.y + rr(-6, 4)); if (f) f.life = 0.6; }
       return true;
     },
+    collapse: cause => collapse(cause),
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
   };
 })();

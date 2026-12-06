@@ -1928,3 +1928,32 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 #sheet .cozy-modal-head h2+p,#sheet .cozy-modal-head h2+.small-note,#sheet .rp-head h2+p,#sheet .plant-ecology-head h2+p,#sheet .cozy-modal-head .account-sync{margin:3px 0 0;font-size:13px;line-height:1.3}
 #sheet .cozy-modal-head>#mBack,#sheet .rp-head>#mBack{margin-left:auto}
 #sheet .cozy-modal-head>#mClose,#sheet .rp-head>#mClose,#sheet .cozy-modal-head>#mBack,#sheet .rp-head>#mBack{align-self:center;flex:0 0 38px}
+
+/* Ferramenta Recuperar (5.16.106): tom de terra úmida e aviso discreto quando há área afetada. */
+#tools button.tool-recover{--tint:#d9c7a4;--soil:#a77b52}
+#tools button.tool-recover{position:relative}
+#tools button.tool-recover.tool-alert::after{content:"";position:absolute;top:5px;right:7px;width:8px;height:8px;border-radius:50%;background:#c9733d;box-shadow:0 0 0 2px var(--paper-solid,#f8efd9);animation:recoverPulse 1.8s ease-in-out infinite}
+@keyframes recoverPulse{50%{transform:scale(1.35);opacity:.7}}
+@media (prefers-reduced-motion: reduce){#tools button.tool-recover.tool-alert::after{animation:none}}
+
+/* Livro da história: memórias como páginas ilustradas em papel, com carimbo do dia. */
+.history-page{position:relative;margin:10px 0 14px;padding:10px 10px 12px;border-radius:14px;border:1px solid #d9c8a4;
+  background:
+    radial-gradient(circle at 18% 22%,rgba(160,120,60,.07) 0 2px,transparent 3px) 0 0/23px 19px,
+    radial-gradient(circle at 70% 60%,rgba(120,90,40,.06) 0 1.5px,transparent 2.5px) 0 0/17px 29px,
+    linear-gradient(180deg,#fbf3df,#f3e6c8);
+  box-shadow:0 1px 0 #fffaf0 inset,0 2px 6px rgba(90,60,20,.12);}
+.history-page:nth-of-type(even){transform:rotate(.35deg)}
+.history-page:nth-of-type(odd){transform:rotate(-.3deg)}
+.history-vignette{display:block;width:100%;aspect-ratio:600/220;border-radius:9px;background:#8a5f3b;
+  box-shadow:0 0 0 3px #fffaf0,0 0 0 4px #d7c39b;filter:saturate(.88) sepia(.12)}
+.history-page-copy{display:flex;flex-direction:column;gap:3px;margin-top:10px;padding-right:62px}
+.history-page-copy b{display:flex;align-items:center;gap:7px;font-size:15px;color:#4a3420}
+.history-page-icon{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;background:#e9ddc5;color:#6b4a2b;flex:none}
+.history-page-icon svg{width:16px;height:16px}
+.history-page-copy span{font-size:13.5px;line-height:1.4;color:#5d4a35}
+.history-page-copy small{font-size:11.5px;color:#8a7558}
+.history-stamp{position:absolute;right:14px;bottom:12px;width:52px;height:52px;border-radius:50%;display:grid;place-content:center;text-align:center;
+  border:2px solid rgba(160,62,40,.62);color:rgba(150,55,35,.82);font:800 18px/1 inherit;transform:rotate(-12deg);
+  box-shadow:0 0 0 3px rgba(160,62,40,.12) inset;background:rgba(255,245,230,.35)}
+.history-stamp small{display:block;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:1px}
