@@ -465,6 +465,7 @@ function getRestZzzSprite(){
   restZzzSprite=c;return c;
 }
 function render(dt) {
+  antSpriteBudget = ANT_SPRITE_BUDGET;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
   ECO.syncVisualSeason();
   drawEnvironmentalMarkers(t);
@@ -1129,18 +1130,38 @@ function antVisualGait(a) {
   return ((pose.phase%TAU)+TAU)%TAU;
 }
 const SPR_X = 13, SPR_Y = 15, SPR_W = 29, SPR_H = 20;
+const ANT_PITCH_LEVELS=[0,.5,1,1.45];
+// Quadro do cache para giro (pose 0–8), passada (0–8) e nível de inclinação (0–3).
+function antPoseFrame(pose,phase,lvl){return lvl>0?200+(lvl-1)*81+pose*9+phase:pose===0&&phase<9?phase:16+pose*9+phase;}
+// Orçamento de sprites novos por quadro: acima dele a formiga é pintada direto em vetor (mesmo desenho),
+// sem criar canvas. Evita a avalanche de alocações (e travadas de memória) ao aproximar a câmera.
+const ANT_SPRITE_BUDGET=14;let antSpriteBudget=ANT_SPRITE_BUDGET;
+const ANT_DIRECT={direct:true,type:'',frame:0,carry:null,leafCol:null,morselPart:null,sleeping:false,fragmented:false};
+function antFrameDraw(g,type,frame,carry,leafCol,morselPart,sleeping,fragmented){
+  const moving = frame < 8;
+  // 200+: mesmas 81 poses de giro, em três níveis de inclinação dorsal (subida e descida em paredes).
+  if(frame>=200){const k=frame-200,lvl=Math.floor(k/81)+1,r=k%81,phase=r%9;drawAntTurnFrame(g,type,Math.floor(r/9),carry,leafCol,phase*TAU/8,phase<8,morselPart,sleeping,fragmented,ANT_PITCH_LEVELS[lvl]);}
+  else if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart,sleeping,fragmented);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart,sleep:sleeping,fragmented });
+}
+// Desenha o resultado de antSprite com a transformação já aplicada em ctx (unidades de sprite).
+function blitAnt(spr,ppu){
+  if(!spr.direct){ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;}
+  const m=ctx.getTransform();ctx.setTransform(m.a*ppu,m.b*ppu,m.c*ppu,m.d*ppu,m.e,m.f);
+  antFrameDraw(ctx,spr.type,spr.frame,spr.carry,spr.leafCol,spr.morselPart,spr.sleeping,spr.fragmented);
+}
 function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=false,fragmented=false) {
   const key = type + '|' + frame + (sleeping?'|sleep':'') + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'');
   const cacheKey=key+(fragmented?'|fragment':'');
   let c = antCache.get(cacheKey);
   if (c) {antCache.delete(cacheKey);antCache.set(cacheKey,c);return c;}
+  if(antSpriteBudget<=0){const d=ANT_DIRECT;d.type=type;d.frame=frame;d.carry=carry;d.leafCol=leafCol;d.morselPart=morselPart;d.sleeping=sleeping;d.fragmented=fragmented;return d;}
+  antSpriteBudget--;
   const bytes=SPR_W*SPR_H*ppu*ppu*4;
   while(antCache.size&&(antCache.size>=600||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);old.width=0;old.height=0;}
   c = makeCanvas(SPR_W * ppu, SPR_H * ppu);
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
-  const moving = frame < 8;
-  if(frame>=16){const k=frame-16,phase=k%9;drawAntTurnFrame(g,type,Math.floor(k/9),carry,leafCol,phase*TAU/8,phase<8,morselPart,sleeping,fragmented);}else drawAnt(g, 0, 0, 0, 1, (frame % 8) / 8 * TAU, moving, carry, type, frame * 0.7, { leafCol,morselPart,sleep:sleeping,fragmented });
+  antFrameDraw(g,type,frame,carry,leafCol,morselPart,sleeping,fragmented);
   antCache.set(cacheKey, c);antCacheBytes+=c.width*c.height*4;
   return c;
 }
@@ -1152,7 +1173,7 @@ function drawAntRotated(a, type, sc, h, flip, scale, sleeping = false) {
   const k = px / ppu, co = Math.cos(h) * k, si = Math.sin(h) * k, fl = flip ? -1 : 1;
   const drift=careAntOffset(a);
   ctx.setTransform(co, si, -si * fl, co * fl, DPR * (SW / 2 + (a.x+Math.cos(a.h)*drift - cam.x) * sc), DPR * (SH / 2 + (a.y+Math.sin(a.h)*drift - cam.y) * sc));
-  ctx.drawImage(spr, -SPR_X * ppu, -SPR_Y * ppu);
+  blitAnt(spr, ppu);
 }
 // Usa a direção real do deslocamento (waypoint) para não inclinar a formiga durante giros no plano.
 function antClimbsVisually(a){
@@ -1264,25 +1285,45 @@ function antTravelPose(a,type,wall){
   const p=old||{};if(!old)antTravelPoses.set(a,p);
   p.angle=angle;p.yaw=yaw;p.dir=dir;p.offset=offset;p.x=a.x+offset;p.y=a.y;p.t=S.t;return p;
 }
+// Inclinação visual (não salva): subindo/descendo pela parede de trás do túnel, a formiga é vista
+// de cima; encostada numa parede lateral, levemente inclinada. A transição passa pelos níveis intermediários.
+const antPitchStates=new WeakMap();
+function antPitchLevel(a,travel,wall,distant){
+  const steep=Math.abs(Math.sin(travel.angle)),inside=world.cell[a.ci]===DUG;
+  let target=0;
+  // Na parede lateral mantém o perfil (patas apoiadas na parede); na de trás, vista dorsal.
+  if(inside&&steep>.55&&!wall)target=1.45*clamp((steep-.55)/.35,0,1);
+  let s=antPitchStates.get(a);
+  if(!s){s={p:target,t:S.t};antPitchStates.set(a,s);}
+  const dt=clamp(S.t-s.t,0,.08);s.t=S.t;
+  if(!S.paused)s.p+=clamp(target-s.p,-dt*4.2,dt*4.2);
+  let lvl=0,best=9;
+  for(let k=0;k<ANT_PITCH_LEVELS.length;k++){const d=Math.abs(ANT_PITCH_LEVELS[k]-s.p);if(d<best){best=d;lvl=k;}}
+  // Longe da câmera: só perfil ou dorso (menos variações no cache).
+  return distant?(lvl>=2?3:0):lvl;
+}
 function drawAntFast(a,type,sc,leafCol,bodyScale){
   const px=DPR*sc*(bodyScale??antDrawScale(a,type)),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
   const distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&px<2.3)||(px<2.3&&ants.length>700);
   const phase=active?Math.floor(gait/TAU*(distant?4:8))*(distant?2:1)%8:8;
-  const wall=antWallPose(a,type);
+  let wall=antWallPose(a,type);
+  // Parte das operárias sobe pela parede de trás (vista dorsal), o que distribui o trânsito no poço.
+  if(wall&&((a.id|0)%3===0)&&!a.carry)wall=null;
   const travel=antTravelPose(a,type,wall);
   if(travel){
-    const pose=Math.round(travel.yaw/Math.PI*8),frame=pose===0?phase:16+pose*9+phase;
+    const lvl=antPitchLevel(a,travel,wall,distant);
+    const pose=Math.round(travel.yaw/Math.PI*8),frame=antPoseFrame(pose,phase,lvl);
     const spr=antSprite(type,frame,a.carry,TINT_CARGO.has(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
     const k=px/ppu,co=Math.cos(travel.angle)*k,si=Math.sin(travel.angle)*k;
     ctx.setTransform(co,si,-si,co,DPR*(SW/2+(travel.x-cam.x)*sc),DPR*(SH/2+(travel.y-cam.y)*sc));
-    ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;
+    blitAnt(spr,ppu);return;
   }
   const {axis,yaw}=antSupport(a),pose=Math.round(yaw/Math.PI*8);
   const frame=pose===0?(sleeping?8:phase):16+pose*9+(sleeping?8:phase);
   const spr=antSprite(type,frame,a.carry,TINT_CARGO_SUPPORT.has(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
   const k=px/ppu,co=Math.cos(axis)*k,si=Math.sin(axis)*k,drift=careAntOffset(a);
   ctx.setTransform(co,si,-si,co,DPR*(SW/2+(a.x+Math.cos(a.h)*drift-cam.x)*sc),DPR*(SH/2+(a.y+Math.sin(a.h)*drift-cam.y)*sc));
-  ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);
+  blitAnt(spr,ppu);
 }
 function drawPlanOutline(V) {
   // pontinhos indicando onde as escavadeiras vão cavar
@@ -3746,6 +3787,7 @@ function updateRenderBudget(dt,now){
 let lastFrameErrorAt=-Infinity;
 const frameErrorCounts=new Map();
 function frame(now){
+  antSpriteBudget=ANT_SPRITE_BUDGET;
   try{runFrame(now);}catch(error){
     const wasCare=typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning();
     if(wasCare){COLONY_CARE.recoverCare(error);try{if(typeof ctx.reset==='function')ctx.reset();else{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}}catch{}}

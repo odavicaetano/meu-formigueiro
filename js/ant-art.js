@@ -48,13 +48,18 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
   const army = type === 'army', queen = type === 'queen' || type === 'alate', soldier = type === 'soldier', male = type === 'bitu';
   const pal = ANT_PAL[type === 'alate' ? 'queen' : type] || ANT_PAL.worker, gpal = ANT_GASTER_PAL[type] || pal;
   const c = Math.cos(q), z = Math.sin(q), E = 0.17;
-  const P = (x, y, d) => [x * c - d * z, y + (d * c + x * z) * E];
+  // Inclinação da câmera sobre o dorso (0 = perfil; ~1,45 = vista de cima). Com 0, o desenho é idêntico ao perfil.
+  const pit = opts?.pitch || 0, cp = Math.cos(pit), sp = Math.sin(pit), EY = E * cp + sp;
+  const P = (x, y, d) => [x * c - d * z, y * cp + (d * c + x * z) * EY];
   const near = (x, d) => d * c + x * z;
   const sx = (rx, w) => Math.sqrt(rx * rx * c * c + w * w * z * z);
+  // Altura aparente: na vista de cima, a largura lateral do segmento substitui a altura.
+  const syP = (ry, rx, w) => pit ? Math.hypot(ry * cp, Math.sqrt(w * w * c * c + rx * rx * z * z) * sp) : ry;
   const items = [];
-  const add = (n, f) => items.push([n, f]);
+  // camada: patas por baixo e asas por cima do corpo quando vistas do alto
+  const add = (n, f, layer = 0) => items.push([n * cp + layer * sp, f]);
   const part = (x, y, rx, ry, w, rot, p = pal, shade = 1) => {
-    const [X, Y] = P(x, y, 0); bodyPart(g, X, Y, sx(rx, w), ry, rot * c, p, shade);
+    const [X, Y] = P(x, y, 0); bodyPart(g, X, Y, sx(rx, w), syP(ry, rx, w), rot * c * cp, p, shade);
   };
   const stroke = (pts, w, col) => {
     g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
@@ -73,13 +78,13 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
     const foot = [hips[k] + (rest[k] - hips[k]) * fold + off, 2.65 * longLeg - lift - (sleeping ? 0.5 : 0), side * 2.7 * fold];
     const knee = [(hip[0] + foot[0]) / 2 + kneeOff[k], -1.35 * longLeg - lift * 0.4, side * 2.0];
     const toe = [foot[0] + (k === 2 ? -0.95 : 0.95), foot[1] + 0.15, foot[2] + side * 0.15];
-    add(near(hips[k], side * 2.2), () => {
+    add(near(hips[k], side * 2.2) + side * 0.01, () => {
       const far = near(hips[k], side) < 0, col = rgb(pal.leg, far ? 0.82 : 1, far ? -16 : 0);
       stroke([hip, knee], lw * 1.32, col);
       stroke([knee, foot], lw * 0.95, col);
       stroke([foot, toe], lw * 0.58, col);
       const kv = P(...knee); g.fillStyle = rgb(pal.light, far ? 0.18 : 0.38); ellipse(g, kv[0], kv[1] - 0.1, lw * 0.5, lw * 0.4); g.fill();
-    });
+    }, -3);
   }
   // ---- asas (içás e bitus): dois pares presos ao mesossomo ----
   if (type === 'alate' || male || opts?.wings) {
@@ -87,7 +92,7 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
     if (unfolding > 0.02) for (const far of [true, false]) add(far ? -1.2 : 1.6, () => {
       const r = P(0.7, -1.9, far ? -0.4 : 0.4);
       g.save(); g.translate(r[0], r[1]); g.scale(Math.max(0.3, Math.abs(c)) * Math.sign(c || 1), 1);
-      g.rotate((far ? 0.16 : -0.12) + (far ? -1 : 1) * flap - (1 - unfolding) * 0.35); g.scale(unfolding, unfolding);
+      g.rotate((far ? 0.16 : -0.12) + (far ? -1 : 1) * flap - (1 - unfolding) * 0.35 + (far ? -1 : 1) * 0.22 * sp); g.scale(unfolding, unfolding);
       g.fillStyle = far ? 'rgba(222,228,224,.40)' : 'rgba(240,244,238,.58)'; g.strokeStyle = 'rgba(110,100,86,.5)'; g.lineWidth = 0.22;
       const len = male ? 10.1 : 12.2, wide = male ? 1.7 : 2.2;
       for (const back of [true, false]) {
@@ -97,7 +102,7 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
         if (!back) { g.fillStyle = 'rgba(96,74,52,.55)'; ellipse(g, -l * 0.52, -w * 0.55 + dy, 0.55, 0.22, -0.2); g.fill(); g.fillStyle = far ? 'rgba(222,228,224,.40)' : 'rgba(240,244,238,.58)'; }
       }
       g.restore();
-    });
+    }, 3);
   }
   // ---- gáster com segmentos e tubérculos ----
   const gx = queen ? -6.4 : male ? -5 : army ? -4.3 : -4.6, gy = queen ? -1.3 : male ? -0.9 : army ? -0.7 : -0.9;
@@ -108,7 +113,7 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
     part(gx, gy, grx, gry, gry * 0.95, -0.12, gpal);
     g.strokeStyle = rgb(gpal.dark, 0.55); g.lineWidth = queen ? 0.32 : 0.22;
     for (const f of [0.18, -0.22, -0.58]) {
-      const a = P(gx + grx * f + 0.3, gy - gry * 0.82, 0), b = P(gx + grx * f - 0.25, gy + gry * 0.78, 0);
+      const a = P(gx + grx * f + 0.3, gy - gry * 0.82 * cp, -gry * 0.9 * sp), b = P(gx + grx * f - 0.25, gy + gry * 0.78 * cp, gry * 0.9 * sp);
       g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo((a[0] + b[0]) / 2 + 0.55 * c, (a[1] + b[1]) / 2, b[0], b[1]); g.stroke();
     }
     if (!army && !male) { g.fillStyle = rgb(gpal.dark, 0.35); for (let k = 0; k < 5; k++) { const p = P(gx + grx * (0.35 - k * 0.22), gy - gry * (0.45 - (k % 2) * 0.3), 0); ellipse(g, p[0], p[1], 0.17, 0.14); g.fill(); } }
@@ -162,7 +167,7 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
       g.fillStyle = rgb(pal.dark, side * c >= 0 ? 1 : 0.75); g.beginPath(); pts.forEach((p, i) => { const v = P(...p); i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1]); }); g.closePath(); g.fill();
     };
     const eye = side => {
-      const v = clamp(side * c * 0.95 + z * 0.55, 0, 1); if (v < 0.12) return;
+      const v = clamp((side * c * 0.95 + z * 0.55) * (1 - sp) + sp * 0.8, 0, 1); if (v < 0.12) return;
       const p = P(hx + 0.55 * hs, hy - 0.25 * hs, side * hw * 0.82), s = (male ? hs * 1.65 : army ? 0.45 : hs) * (0.55 + 0.45 * v);
       if(opts?.dead)drawDeadEye(g,p[0],p[1],.48*s);else drawAntEye(g, p[0], p[1], s, sleeping);
     };
@@ -170,8 +175,8 @@ function antModel(g, type, q, gait, moving, carry, t, opts) {
     antenna(backSide); mandible(backSide);
     // cabeça em coração: dois lobos occipitais que se separam quando vista de frente
     const hcx = P(hx, hy, 0);
-    if (lobe) { for (const side of [backSide, -backSide]) { const p = P(hx - 0.2 * hs, hy - 0.15 * hs, side * hw * lobe * 0.55); bodyPart(g, p[0], p[1], sx(2.0 * hs, hw * (1 - lobe * 0.55)), 1.8 * hs, 0.15 * c, pal, side === -backSide ? 1 : 0); } }
-    else bodyPart(g, hcx[0], hcx[1], sx(2.1 * hs, hw), 1.85 * hs, 0.15 * c, pal);
+    if (lobe) { for (const side of [backSide, -backSide]) { const p = P(hx - 0.2 * hs, hy - 0.15 * hs, side * hw * lobe * 0.55); bodyPart(g, p[0], p[1], sx(2.0 * hs, hw * (1 - lobe * 0.55)), syP(1.8 * hs, 2.0 * hs, hw * (1 - lobe * 0.55)), 0.15 * c * cp, pal, side === -backSide ? 1 : 0); } }
+    else bodyPart(g, hcx[0], hcx[1], sx(2.1 * hs, hw), syP(1.85 * hs, 2.1 * hs, hw), 0.15 * c * cp, pal);
     if (!army && !male) {
       for (const side of [-1, 1]) stroke([[hx - 1.5 * hs, hy - 1.25 * hs, side * 0.8 * hs], [hx - 2.05 * hs, hy - 1.85 * hs, side * 1.1 * hs]], 0.3 * hs, rgb(pal.dark, 0.85));
       g.fillStyle = rgb(pal.dark, 0.32); const f = P(hx + 0.3 * hs, hy - 1.45 * hs, 0); ellipse(g, f[0], f[1], 0.9 * hs * Math.max(0.5, Math.abs(c)), 0.42 * hs, 0.2 * c); g.fill();
@@ -761,8 +766,8 @@ function visualYaw(entity,dir,time){
   return s.q;
 }
 /* Nove poses de giro do mesmo modelo anatômico (cache por casta). */
-function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false,fragmented=false){
-  antModel(g,type,clamp(frame,0,8)*Math.PI/8,gait,moving,carry,0,{leafCol,morselPart,sleep:sleeping,fragmented});
+function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselPart=null,sleeping=false,fragmented=false,pitch=0){
+  antModel(g,type,clamp(frame,0,8)*Math.PI/8,gait,moving,carry,0,{leafCol,morselPart,sleep:sleeping,fragmented,pitch});
 }
 
 // ---------- fauna miúda e retratos das fichas (mesma pintura vetorial) ----------
