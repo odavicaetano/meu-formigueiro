@@ -1900,7 +1900,7 @@ function gardenAI(a, dt) {
       if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
       const batches=colony.leafCulture;
       if(fungusTotal()>0||colony.leaves>0||batches.length)gainExperience(a,'garden');
-      if(!processLeafCulture(a.ci,.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0)growFungus(.025,a.ci);}
+      if(!processLeafCulture(a.ci,.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.025*(1+boost),a.ci);}}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
