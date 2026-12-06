@@ -107,8 +107,10 @@ const COLONY_HISTORY=(()=>{
       const value=p.measure();
       if(!r&&p.need(n,value)){
         colony.historyProjects.push([p.id,0,value,p.id==='exit'?2:value+p.gain]);colony.historyUnread++;changed=true;
-      }else if(r&&r[1]===1&&value>=r[3]){
+      }else if(r&&(r[1]===1||isObservationMode())&&value>=r[3]){
         r[1]=2;remember('project:'+p.id);changed=true;
+      }else if(r&&r[1]===0&&isObservationMode()&&value>r[2]){
+        r[1]=1;changed=true;
       }
     }
     if(changed){refreshMenuNotices();saveSoon();}
@@ -151,7 +153,35 @@ const COLONY_HISTORY=(()=>{
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
     });
   }
-  // Virada de página: a folha atual gira sobre a lombada revelando a próxima.
+  // A curvatura avança da borda livre até a lombada, mantendo o comprimento da folha.
+  function curlGeometry(progress,width,n){
+    const clamp01=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp01(x);return x*x*(3-2*x);};
+    const ds=width/n,out=[];let x=0,z=0;
+    for(let i=0;i<n;i++){
+      const u=(i+.5)/n;
+      const angle=Math.PI*smooth((progress-(1-u)*.38)/.62);
+      out.push({x,z,angle});
+      x+=Math.cos(angle)*ds;z+=Math.sin(angle)*ds;
+    }
+    return out;
+  }
+  // Cada segmento carrega a mesma página recortada, inclusive as ilustrações em canvas.
+  function curlLayer(source,width,height,n){
+    const layer=document.createElement('div');layer.className='hbook-curl-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;
+    const mesh=document.createElement('div');mesh.className='hbook-curl-mesh';layer.append(mesh);
+    const originals=[...source.querySelectorAll('canvas')],ds=width/n,parts=[];
+    for(let i=0;i<n;i++){
+      const strip=document.createElement('div');strip.className='hbook-curl-strip';strip.style.width=(ds+.45)+'px';
+      const face=document.createElement('div');face.className='hbook-curl-front';
+      const copy=source.cloneNode(true);copy.classList.add('hbook-curl-copy');copy.style.width=width+'px';copy.style.height=height+'px';copy.style.left=(-i*ds)+'px';
+      [...copy.querySelectorAll('canvas')].forEach((cv,k)=>{if(originals[k])cv.getContext('2d')?.drawImage(originals[k],0,0);});
+      const shade=document.createElement('i');shade.className='hbook-curl-light';face.append(copy,shade);
+      const back=document.createElement('div');back.className='hbook-curl-back';
+      strip.append(face,back);mesh.append(strip);parts.push({strip,shade,back});
+    }
+    return {layer,parts};
+  }
+  // Virada de página flexível, com frente ilustrada e verso de papel.
   function openBook(pages){
     const stage=$('sheet').querySelector('.hbook-stage');if(!stage)return;
     const count=$('sheet').querySelector('.hbook-count'),btns=[...$('sheet').querySelectorAll('.hbook-btn')];
@@ -164,27 +194,39 @@ const COLONY_HISTORY=(()=>{
     function go(dir){
       const k=idx+dir;if(busy||k<0||k>=pages.length)return;
       const next=build(k);idx=k;sync();audioInit();sfx('uiPaper');
-      if(calm||typeof cur.animate!=='function'){cur.replaceWith(next);cur=next;return;}
+      if(calm){cur.replaceWith(next);cur=next;return;}
       busy=true;btns.forEach(b=>b.disabled=true);
       const turning=dir>0?cur:next,under=dir>0?next:cur;
-      if(dir>0){stage.append(next);stage.append(cur);}else stage.append(next);
-      turning.classList.add('turning');
-      const shade=document.createElement('i');shade.className='hbook-shade';turning.append(shade);
+      stage.append(next);
+      const w=turning.offsetWidth,ht=turning.offsetHeight;
+      const done=()=>{
+        cur.remove();next.style.visibility='';cur=next;busy=false;sync();
+      };
+      if(w<10||ht<10){done();return;}
+      // A página real fica no fluxo, sem modificar a altura do livro durante a animação.
+      const n=18,{layer,parts}=curlLayer(turning,w,ht,n);
+      layer.style.width=w+'px';layer.style.height=ht+'px';
+      turning.style.visibility='hidden';
       const shadow=document.createElement('i');shadow.className='hbook-cast-shadow';under.append(shadow);
-      const opt={duration:740,easing:'cubic-bezier(.35,.08,.24,1)',fill:'both'};
-      const frames=[
-        {transform:'rotateY(0deg) rotateZ(0deg) scaleX(1)',offset:0},
-        {transform:'rotateY(-21deg) rotateZ(-.9deg) scaleX(.99)',offset:.23},
-        {transform:'rotateY(-62deg) rotateZ(-1.5deg) scaleX(.96)',offset:.57},
-        {transform:'rotateY(-102deg) rotateZ(-.4deg) scaleX(.98)',offset:.86},
-        {transform:'rotateY(-112deg) rotateZ(0deg)',opacity:0,offset:1}
-      ];
-      const settings={...opt,direction:dir>0?'normal':'reverse'};
-      const a=turning.animate(frames,settings);
-      shade.animate([{opacity:0},{opacity:.72,offset:.55},{opacity:.18}],settings);
-      shadow.animate([{opacity:0},{opacity:.65,offset:.5},{opacity:0}],opt);
-      const done=()=>{if(!busy)return;busy=false;shade.remove();shadow.remove();a.cancel();turning.classList.remove('turning');if(dir>0)cur.remove();else cur.remove();cur=next;sync();};
-      a.onfinish=done;a.oncancel=done;
+      stage.append(layer);
+      const started=performance.now(),duration=880;
+      function frame(now){
+        if(!stage.isConnected||$('modal').hidden||stage.offsetWidth!==w){
+          layer.remove();shadow.remove();done();return;
+        }
+        const elapsed=Math.min(1,Math.max(0,(now-started)/duration));
+        const eased=elapsed*elapsed*(3-2*elapsed),p=dir>0?eased:1-eased;
+        const shape=curlGeometry(p,w,n);
+        for(let i=0;i<n;i++){
+          const {x,z,angle}=shape[i],{strip,shade,back}=parts[i],light=Math.sin(angle);
+          strip.style.transform='translate3d('+x.toFixed(3)+'px,0,'+z.toFixed(3)+'px) rotateY('+(-angle)+'rad)';
+          shade.style.opacity=(.42*light).toFixed(3);back.style.filter='brightness('+(1-.15*light).toFixed(3)+')';
+        }
+        shadow.style.opacity=(Math.sin(Math.PI*p)*.48).toFixed(3);
+        if(elapsed<1)requestAnimationFrame(frame);
+        else{layer.remove();shadow.remove();done();}
+      }
+      frame(started);
     }
     for(const b of btns)b.onclick=()=>go(+b.dataset.dir);
     stage.onkeydown=e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault();}else if(e.key==='ArrowLeft'){go(-1);e.preventDefault();}};

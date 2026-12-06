@@ -2468,7 +2468,8 @@ function menuNoticeFlags(){
 }
 function refreshMenuNotices(){
   const btn=$('btnMenu');if(!btn)return;
-  const flags=S.mode==='play'&&!isObservationMode()?menuNoticeFlags():{achievements:false,report:false};
+  const flags=S.mode==='play'?menuNoticeFlags():{achievements:false,report:false};
+  if(isObservationMode())flags.report=false;
   const any=flags.achievements||flags.report;
   btn.classList.toggle('menu-alert',any);
   const label=any?'Abrir menu: novidades na colônia':'Abrir menu';
@@ -2672,7 +2673,7 @@ function updateGoals() {
   // Cadência: no máximo um aviso de conquista a cada ~quarto de dia; o que chegar nesse intervalo é agrupado.
   if(colony.time<goalLastAt){goalHold=[];goalLastAt=-1e9;} // outro save/colônia
   goalHold.push(...fresh);
-  if(goalHold.length&&colony.time-goalLastAt>DAY*.25){
+  if(goalHold.length&&(isObservationMode()||colony.time-goalLastAt>DAY*.25)){
     const batch=goalHold.splice(0);goalLastAt=colony.time;
     if(batch.length===1)onGoal(batch[0]);
     else flushGoals(batch);
