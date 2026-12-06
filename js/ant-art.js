@@ -617,6 +617,53 @@ function drawButterflyBody(g,palette,openness,t,alive){
   for(const side of [-1,1]){const wig=alive?Math.sin(t*5+side)*.26:0;g.moveTo(side*.3,-4.4);g.quadraticCurveTo(side*1.0,-5.9,side*(1.9+wig),-6.8);for(let k=0;k<3;k++){g.moveTo(side*.4,-2+k*.8);g.lineTo(side*1.1,-1.5+k*.8);}}g.stroke();
 }
 
+// ---------- borboleta em 2,5D ----------
+// As asas são planos presos ao tórax que giram em torno do eixo do corpo (ângulo diedro phi:
+// 0 = abertas na horizontal, ~1,45 = fechadas para cima). A pintura de cada asa é a mesma de
+// drawButterflyWing, aplicada ao plano por uma transformação afim; o verso aparece mais claro.
+// Coordenadas: x para a frente (cabeça), y para baixo, d para o lado.
+function butterflyModel(g,o){
+  const [base,light,edge]=butterflyPalette(o.palette);
+  const c=Math.cos(o.q),z=Math.sin(o.q),E=.17,cp=Math.cos(o.pitch),sp=Math.sin(o.pitch),EY=E*cp+sp;
+  const P=(x,y,d)=>[x*c-d*z,y*cp+(d*c+x*z)*EY];
+  const depth=(x,y,d)=>(d*c+x*z)*cp-y*sp;
+  const sx=(rx,w)=>Math.sqrt(rx*rx*c*c+w*w*z*z),sy=(ry,rx,w)=>Math.hypot(ry*cp,Math.sqrt(w*w*c*c+rx*rx*z*z)*sp);
+  const ell=(x,y,rx,ry,w,col)=>{const q=P(x,y,0);faunaOval(g,col,q[0],q[1],sx(rx,w),sy(ry,rx,w));};
+  const items=[],add=(k,f)=>items.push([k,f]);
+  const ws=o.wingScale??1,hx=1.4,phi=o.phi;
+  for(const s of [-1,1]){
+    // ponto do plano da asa: X = envergadura (para fora), Y = ao longo do corpo (negativo = frente)
+    const sn=Math.sin(phi),cs=Math.cos(phi);
+    const W=(X,Y)=>[hx-Y*ws,-X*sn*ws,s*X*cs*ws];
+    add(depth(...W(5,0)),()=>{
+      const O=P(...W(0,0)),A=P(...W(1,0)),B=P(...W(0,1));
+      const ax=A[0]-O[0],ay=A[1]-O[1],bx=B[0]-O[0],by=B[1]-O[1];
+      if(Math.abs(ax*by-ay*bx)<.02)return; // de perfil exato: a asa vira uma linha
+      g.save();g.transform(ax,ay,bx,by,O[0],O[1]);
+      drawButterflyWing(g,o.palette);
+      // verso da asa (face ventral voltada para a câmera): tons mais claros e foscos
+      const dot=cs*sp-s*sn*c*cp;
+      if(dot<0){g.fillStyle='rgba(238,228,206,.42)';g.beginPath();g.moveTo(.55,-1.4);g.bezierCurveTo(1.4,-5.5,6.3,-8.9,9.4,-7.2);g.bezierCurveTo(12.2,-5.1,9.5,-.3,5.3,.6);g.bezierCurveTo(8.4,2.8,5.7,6.1,2.9,4.2);g.quadraticCurveTo(.7,2.8,.55,-1.4);g.fill();}
+      g.restore();
+    });
+  }
+  // Corpo: abdômen, tórax peludo, cabeça, antenas com clava e patas finas.
+  add(depth(1,0,0),()=>{
+    if(o.legs){g.strokeStyle=edge;g.lineWidth=.22;g.lineCap='round';g.beginPath();
+      for(const s of [-1,1])for(let k=0;k<3;k++){const x=2.1+k*.55,a=P(x,.5,s*.3),b=P(x+.35-k*.5,1.6,s*.7),e=P(x+.1-k*.6,2.4,s*.75);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.lineTo(e[0],e[1]);}
+      g.stroke();}
+    ell(.3,0,3.5,.72,.72,edge);ell(.2,-.15,3.2,.55,.55,'#5a473a');
+    ell(2.6,-.05,1.5,.86,.86,'#544337');ell(2.5,-.3,1.1,.45,.5,'rgba(150,128,104,.55)');
+    ell(4,-.1,.73,.73,.73,'#352a23');
+    g.strokeStyle=edge;g.lineWidth=.3;g.lineCap='round';
+    for(const s of [-1,1]){const wig=o.alive?Math.sin(o.t*5+s)*.26:0;
+      const a=P(4.4,-.5,s*.3),m=P(5.9,-1.5,s*1.0),e=P(6.8+wig*.3,-1.9-wig,s*1.9);
+      g.beginPath();g.moveTo(a[0],a[1]);g.quadraticCurveTo(m[0],m[1],e[0],e[1]);g.stroke();
+      faunaOval(g,edge,e[0],e[1],.3,.3);}
+  });
+  items.sort((a,b)=>a[0]-b[0]);for(const it of items)it[1]();
+}
+
 // Cada porção corresponde a uma região fixa do corpo, removida na ordem
 // de coleta. A máscara usa a silhueta original: nenhum fragmento encolhe.
 function carcassPieces(c){

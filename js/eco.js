@@ -984,13 +984,25 @@ const ECO = (() => {
     b.x=clamp(b.x+b.vx*dt,CS*2,WW-CS*2);b.y=clamp(b.y+b.vy*dt,groundAt(colOf(b.x))-170,groundAt(colOf(b.x))-2);
     if(Math.abs(b.vx)>3)b.dir=b.vx>0?1:-1;
   }
+  // Borboleta em 2,5D: no voo, vista de três quartos com as asas batendo em ângulo real;
+  // pousada, de perfil com as asas fechadas para cima (verso visível), abrindo de vez em quando ao sol.
+  const butterflyViews=new WeakMap();
   function drawButterfly(g,b,t){
-    const fly=b.state==='fly',phase=b.t*15+b.phase;
-    // Oclusão das asas no batimento, sem rotação brusca do corpo.
-    const open=b.state==='emerge'?clamp(1-b.emergeT/12,.08,1):fly?.16+.84*Math.abs(Math.sin(phase)):.15+.72*Math.pow(.5+.5*Math.sin(b.t*.95+b.phase),5);
-    g.save();g.translate(b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y);g.rotate(fly?clamp(b.vx/90,-.30,.30):b.dir*.15);
+    const fly=b.state==='fly',phase=b.t*15+b.phase,dir=b.dir<0?-1:1;
+    let phi,wingScale=1;
+    if(b.state==='emerge'){const u=clamp(1-b.emergeT/12,0,1);phi=lerp(1.45,.95,u);wingScale=.45+.55*u;}
+    else if(fly)phi=lerp(1.4,-.3,.16+.84*Math.abs(Math.sin(phase)));
+    else phi=lerp(1.42,.2,Math.pow(.5+.5*Math.sin(b.t*.95+b.phase),5));
+    const qT=fly?(dir>0?.45:Math.PI-.45):(dir>0?.12:Math.PI-.12),pT=fly?.7:.35;
+    let v=butterflyViews.get(b);if(!v){v={q:qT,p:pT,t};butterflyViews.set(b,v);}
+    const dt=clamp(t-v.t,0,.1);v.t=t;
+    if(typeof S==='undefined'||!S.paused){v.q+=clamp(qT-v.q,-dt*Math.PI/.35,dt*Math.PI/.35);v.p+=clamp(pT-v.p,-dt*2,dt*2);}
+    g.save();g.translate(b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y);
+    if(fly)g.rotate(clamp((b.vy||0)/160,-.35,.35)*dir);
     const scale=FAUNA_VISUAL.borboleta*b.scale*1.12;g.scale(scale,scale);
-    drawButterflyBody(g,b.palette,open,t,true);g.restore();
+    if(!fly)g.translate(0,-1.8);
+    butterflyModel(g,{palette:b.palette,q:v.q,pitch:v.p,phi,t,alive:true,legs:!fly,wingScale});
+    g.restore();
   }
 
   // ---------- metamorfose: usa as mesmas plantas e adultos ----------
