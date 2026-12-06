@@ -1914,3 +1914,17 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
   .settings-reset { min-height: 44px; }
   #toast .toast-x { width: 36px; height: 36px; }
 }
+
+/* ---------- Cabeçalho padrão das janelas (5.16.105) ----------
+   Ícone 44px, título e subtítulo; voltar e fechar centralizados na altura do bloco, à direita. */
+#sheet .cozy-modal-head,#sheet .rp-head{display:flex;align-items:center;gap:8px;margin:0 0 14px;min-width:0}
+#sheet .cozy-modal-head>.task-heading,#sheet .cozy-modal-head>.restore-heading,#sheet .cozy-modal-head>.achievement-heading,#sheet .cozy-modal-head>.account-heading,#sheet .cozy-modal-head>.modal-heading{flex:1;min-width:0;margin:0;padding:0;display:flex;align-items:center;gap:12px}
+#sheet .rp-head>div{flex:1;min-width:0}
+#sheet .cozy-modal-head .task-heading-icon,#sheet .cozy-modal-head .restore-icon,#sheet .cozy-modal-head .achievement-badge,#sheet .cozy-modal-head .modal-heading-icon,#sheet .rp-head .modal-heading-icon,#sheet .plant-ecology-icon,#sheet .cozy-modal-head .account-heading-icon{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:13px;background:#e9ddc5;color:#8b6843;border:1px solid #cdb795;box-shadow:none}
+#sheet .plant-ecology-icon{background:#e3e9d3;color:#657c48;border-color:#c4cea8}
+#sheet .cozy-modal-head .task-heading-icon svg,#sheet .cozy-modal-head .restore-icon svg,#sheet .cozy-modal-head .achievement-badge svg,#sheet .modal-heading-icon svg,#sheet .plant-ecology-icon svg,#sheet .cozy-modal-head .account-heading-icon>.mi{width:24px;height:24px;stroke-width:1.8}
+#sheet .cozy-modal-head .account-heading-icon canvas{width:40px;height:28px}
+#sheet .cozy-modal-head h2,#sheet .rp-head h2,#sheet .plant-ecology-head h2{margin:0;font-size:clamp(20px,5.2vw,25px);line-height:1.15;overflow-wrap:anywhere}
+#sheet .cozy-modal-head h2+p,#sheet .cozy-modal-head h2+.small-note,#sheet .rp-head h2+p,#sheet .plant-ecology-head h2+p,#sheet .cozy-modal-head .account-sync{margin:3px 0 0;font-size:13px;line-height:1.3}
+#sheet .cozy-modal-head>#mBack,#sheet .rp-head>#mBack{margin-left:auto}
+#sheet .cozy-modal-head>#mClose,#sheet .rp-head>#mClose,#sheet .cozy-modal-head>#mBack,#sheet .rp-head>#mBack{align-self:center;flex:0 0 38px}

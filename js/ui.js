@@ -3130,6 +3130,8 @@ function installModalBack(sheet){
 }
 function installModalClose(sheet){
   let b=sheet.querySelector('#mClose');
+  const rp=sheet.querySelector('.rp-head');
+  if(rp&&!rp.querySelector('.modal-heading-icon')){const ic=document.createElement('span');ic.className='modal-heading-icon';ic.innerHTML=svg('chart');rp.prepend(ic);}
   if(b&&b.closest('.rp-head,.howto')){
     b.classList.add('cozy-close');b.innerHTML=cozyCloseSVG;b.setAttribute('aria-label','Fechar');b.title='Fechar';b.onclick=closeModal;return;
   }
@@ -3138,7 +3140,15 @@ function installModalClose(sheet){
   b.type='button';b.className='cozy-close';b.innerHTML=cozyCloseSVG;b.setAttribute('aria-label','Fechar');b.title='Fechar';b.onclick=closeModal;
   const plantHead=sheet.querySelector('.plant-ecology-head');
   if(plantHead){plantHead.append(b);return;}
-  const h=sheet.querySelector('.restore-heading,.achievement-heading,h2');
+  // Cabeçalho padrão: telas com só um título ganham o ícone correspondente, como as demais.
+  const first=sheet.firstElementChild;
+  if(first&&first.tagName==='H2'){
+    const t=first.textContent||'',ic=/Diário/.test(t)?'diary':/Configura/.test(t)?'gear':'antHead';
+    const wrap=document.createElement('div');wrap.className='modal-heading';
+    wrap.innerHTML='<span class="modal-heading-icon">'+svg(ic)+'</span><div></div>';
+    first.before(wrap);wrap.lastElementChild.append(first);
+  }
+  const h=sheet.querySelector('.task-heading,.restore-heading,.achievement-heading,.account-heading,.modal-heading,h2');
   const row=document.createElement('div');row.className='cozy-modal-head';
   if(h){h.before(row);row.append(h,b);}else{row.append(b);sheet.prepend(row);}
 }

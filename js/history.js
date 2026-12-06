@@ -147,7 +147,7 @@ const COLONY_HISTORY=(()=>{
     const anchor=$('quickMenu').querySelector('[data-q="diary"]');if(!anchor)return;
     const b=document.createElement('button');b.type='button';b.dataset.q='history';b.setAttribute('role','menuitem');
     b.innerHTML=svg('diary')+'<span><b>História da colônia</b><small>Memórias e projetos</small></span><i class="menu-notice-dot" hidden aria-hidden="true"></i>';
-    b.onclick=()=>{closeQuickMenu();audioInit();sfx('click');open();};anchor.after(b);
+    b.onclick=()=>{closeQuickMenu();audioInit();sfx('click');openSubmenu(open,returnToQuickMenu);};anchor.after(b);
   }
   function notice(){
     menu();const b=$('quickMenu').querySelector('[data-q="history"]');
