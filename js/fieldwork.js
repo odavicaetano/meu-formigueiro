@@ -73,7 +73,8 @@ const COLONY_FIELDWORK=(()=>{
     const count=Math.max(2,Math.ceil(Math.abs(dx)/.75)),raw=[];
     let length=0;
     for(let k=0;k<=count;k++){
-      const t=k/count,x=start+dx*t,y=trailGround(x)+Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*3;
+      const t=k/count,x=start+dx*t,
+        y=(trailGround(x-CS*1.5)+2*trailGround(x-CS*.75)+3*trailGround(x)+2*trailGround(x+CS*.75)+trailGround(x+CS*1.5))/9+Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*3;
       if(k)length+=Math.hypot(x-raw[k-1].x,y-raw[k-1].y);
       raw.push({x,y,d:length});
     }
@@ -85,27 +86,37 @@ const COLONY_FIELDWORK=(()=>{
     }
     points.push(raw[raw.length-1]);return {points,length};
   }
-  // Uma pincelada só pinta o trecho contínuo que o dedo realmente percorreu.
-  // Desviar ou voltar também gasta feromônio, sem apagar o progresso já feito.
+  // Pincel generoso no toque; o crédito limita o avanço à distância realmente arrastada.
   function advanceTrace(q,from,to,physical,tol){
     if(!Number.isFinite(physical)||physical<=0||q.ink<=0)return false;
-    const steps=Math.max(1,Math.ceil(physical/1.5)),step=physical/steps;
+    const steps=Math.max(1,Math.ceil(physical/Math.min(2,Math.max(.65,tol*.12)))),step=physical/steps;
     let advanced=false;
     for(let k=1;k<=steps&&q.ink>0&&q.cursor<q.points.length-1;k++){
       const t=k/steps,w={x:lerp(from.x,to.x,t),y:lerp(from.y,to.y,t)},p=q.points[q.cursor];
-      const limit=p.d+Math.max(3,step*2.4);
+      const reach=Math.max(12,tol*1.1),limit=p.d+reach;
       let best=q.cursor,dist=Math.hypot(w.x-p.x,w.y-p.y);
-      for(let i=q.cursor+1;i<q.points.length&&q.points[i].d<=limit;i++){
-        const v=q.points[i],gap=Math.hypot(w.x-v.x,w.y-v.y);
-        if(gap<dist){dist=gap;best=i;}
-      }
-      const progress=dist<=tol?q.points[best].d-p.d:0;
-      const cost=progress>0?Math.max(step*.88,progress*.86):step*(dist>tol?1.3:.75);
+      for(let i=q.cursor-1;i>=0&&q.points[i].d>=p.d-reach;i--){const v=q.points[i],gap=Math.hypot(w.x-v.x,w.y-v.y);if(gap<dist){dist=gap;best=i;}}
+      for(let i=q.cursor+1;i<q.points.length&&q.points[i].d<=limit;i++){const v=q.points[i],gap=Math.hypot(w.x-v.x,w.y-v.y);if(gap<dist){dist=gap;best=i;}}
+      const near=dist<=tol,forward=best>q.cursor;
+      q.credit=near&&forward?Math.min(6,(q.credit||0)+step*1.8):near?(q.credit||0)*.75:0;
+      while(best>q.cursor&&q.points[best].d-p.d>q.credit+.001)best--;
+      const progress=near&&best>q.cursor?q.points[best].d-p.d:0;
+      // Ajustes de dedo junto à linha custam pouco; desvios reais continuam punitivos.
+      const cost=progress>0?Math.max(step*.76,progress*.78):step*(dist>tol?1.45:dist>tol*.72?.68:forward?.55:.22);
       if(cost>q.ink){q.ink=0;break;}
       q.ink=Math.max(0,q.ink-cost);
-      if(progress>0){q.cursor=best;advanced=true;}
+      if(progress>0){q.cursor=best;q.credit=Math.max(0,q.credit-progress);advanced=true;}
     }
     return advanced;
+  }
+  function frameTrace(q){
+    const pts=q.points,x0=Math.min(...pts.map(p=>p.x)),x1=Math.max(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y)),y1=Math.max(...pts.map(p=>p.y));
+    const pad=clamp(SW*.10,32,66),top=Math.min(SH*.48,(trailPanel?.getBoundingClientRect().bottom||0)+34),bottom=Math.max(top+36,SH-42);
+    const targetScale=Math.min(4.3,Math.max(36,SW-pad*2)/Math.max(1,x1-x0),Math.max(36,bottom-top)/Math.max(1,y1-y0));
+    cam.z=clamp(targetScale/baseScale(),camZMin(),7);
+    const sc=scale();
+    cam.x=(x0+x1)/2;cam.y=(y0+y1)/2-((top+bottom)/2-SH/2)/sc;
+    clampCam();q.frameWidth=SW;q.frameHeight=SH;
   }
   function ensureTrailPanel(){
     if(trailPanel)return;
@@ -122,12 +133,12 @@ const COLONY_FIELDWORK=(()=>{
   }
   function startTrace(r){
     const route=makeRoute(r);if(!route.length)return false;
-    const budget=route.length*1.55;
+    const budget=route.length*1.70;
     trace={...route,ref:r,cursor:0,ink:budget,budget,last:null,lastScreen:null,previousPause:S.paused,previousCam:{x:cam.x,y:cam.y,z:cam.z},colony,slot:SLOTS.current,started:false};
     S.paused=true;S.follow=null;S.waterFollow=null;S.eventCamera=null;S.zoomTarget=0;
     ensureTrailPanel();trailPanel.hidden=false;document.body.classList.add('field-trail-active');refreshTrace();
-    $('fieldTrailHint').textContent='Comece na ponta da fumacinha branca.';
-    return true;
+    $('fieldTrailHint').textContent='Arraste da ponta inicial até o alimento.';
+    frameTrace(trace);return true;
   }
   function closeTrace(commit=true,restore=true,reason=''){
     const q=trace;if(!q)return;trace=null;
@@ -151,52 +162,60 @@ const COLONY_FIELDWORK=(()=>{
   }
   function mark(w,e){
     const q=trace;if(!q)return;
-    const point=q.points[q.cursor],tol=clamp(31/Math.max(.1,scale()),5.5,23),screen={x:e.clientX,y:e.clientY};
+    const point=q.points[q.cursor],touch=e.pointerType!=='mouse',sc=Math.max(.05,scale());
+    const tol=Math.max(4,(touch?43:25)/sc),screen={x:e.clientX,y:e.clientY};
     if(!q.lastScreen){
-      if(Math.hypot(w.x-point.x,w.y-point.y)<=tol*1.25){
-        q.last=w;q.lastScreen=screen;q.started=true;
-        $('fieldTrailHint').textContent='Pinte a fumacinha. Evite desperdiçar o feromônio.';
+      if(Math.hypot(w.x-point.x,w.y-point.y)<=tol*1.15){
+        q.lastScreen=screen;q.started=true;q.credit=0;
+        $('fieldTrailHint').textContent='Siga a fumacinha. Você pode levantar o dedo e continuar.';
       }
       return;
     }
-    const previous=q.lastScreen,physical=Math.hypot(screen.x-previous.x,screen.y-previous.y)/Math.max(.1,scale());
-    q.last=w;q.lastScreen=screen;
-    if(physical<.12)return;
-    // Reprojeta a posição anterior na câmera atual: a câmera não pinta nem gasta tinta.
+    const previous=q.lastScreen,physical=Math.hypot(screen.x-previous.x,screen.y-previous.y)/sc;
+    if(physical*sc<.65)return;
+    q.lastScreen=screen;
     const from=toWorld(previous.x,previous.y);
     const advanced=advanceTrace(q,from,w,physical,tol);
-    if(advanced&&performance.now()-(q.soundAt||-Infinity)>115){q.soundAt=performance.now();audioInit();sfx('careMatch');}
+    if(advanced){
+      const d=q.points[q.cursor].d,now=performance.now();
+      if(d-(q.soundDistance||0)>=q.length*.065&&now-(q.soundAt||-Infinity)>145){
+        q.soundDistance=d;q.soundAt=now;audioInit();sfx('careMatch');
+      }
+    }
     refreshTrace();
     if(q.cursor===q.points.length-1){closeTrace(true);return;}
     if(q.ink<=0){closeTrace(true,true,'empty');return;}
     if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio! Siga a fumacinha branca.';
+    else if(!advanced&&Math.hypot(w.x-point.x,w.y-point.y)>tol*1.1)$('fieldTrailHint').textContent='Volte à parte rosa e continue o caminho.';
+    else if(advanced)$('fieldTrailHint').textContent='Siga a fumacinha. Você pode levantar o dedo e continuar.';
   }
   function camera(dt){
     if(!trace||mode!=='trail')return false;
     if(trace.colony!==colony||trace.slot!==SLOTS.current||S.mode!=='play'||!$('modal').hidden){closeTrace(false);return false;}
-    const p=trace.points[trace.cursor],ahead=trace.points[Math.min(trace.points.length-1,trace.cursor+10)];
-    const z=clamp(Math.min(SW,SH)/(86*baseScale()),camZMin(),7),k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*4);
-    cam.z=lerp(cam.z,z,k);cam.x=lerp(cam.x,(p.x+ahead.x)/2,k);cam.y=lerp(cam.y,p.y,k);clampCam();return true;
+    // O percurso inteiro permanece fixo durante a pincelada.
+    if(trace.frameWidth!==SW||trace.frameHeight!==SH){endStroke();frameTrace(trace);}
+    return true;
   }
   function isTracing(){return !!trace&&mode==='trail';}
   function drawSpotlight(){
     if(!isTracing())return;
-    const q=trace,p=q.points[q.cursor],center=toScreen(p.x,p.y),rad=Math.min(SW,SH)*.38;
+    const q=trace,pts=q.points;
+    const a=toScreen(pts[0].x,pts[0].y),b=toScreen(pts[pts.length-1].x,pts[pts.length-1].y);
+    const center={x:(a.x+b.x)/2,y:(a.y+b.y)/2},rad=Math.max(Math.min(SW,SH)*.52,Math.hypot(b.x-a.x,b.y-a.y)*.72+48);
     ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
-    const shade=ctx.createRadialGradient(center.x,center.y,rad*.68,center.x,center.y,rad*1.07);shade.addColorStop(0,'rgba(26,19,13,0)');shade.addColorStop(1,'rgba(26,19,13,.82)');ctx.fillStyle=shade;ctx.fillRect(0,0,SW,SH);
-    const path=(from,to)=>{ctx.beginPath();for(let i=from;i<=to;i++){const a=toScreen(q.points[i].x,q.points[i].y);if(i===from)ctx.moveTo(a.x,a.y);else ctx.lineTo(a.x,a.y);}};
-    const reach=Math.ceil(rad/Math.max(.1,scale())/1.5)+16,from=Math.max(0,q.cursor-reach),to=Math.min(q.points.length-1,q.cursor+reach);
-    const width=clamp(Math.min(SW,SH)*.078,26,40);
+    const shade=ctx.createRadialGradient(center.x,center.y,rad*.40,center.x,center.y,rad*1.25);shade.addColorStop(0,'rgba(26,19,13,.10)');shade.addColorStop(1,'rgba(26,19,13,.78)');ctx.fillStyle=shade;ctx.fillRect(0,0,SW,SH);
+    const path=(from,to)=>{ctx.beginPath();for(let i=from;i<=to;i++){const p=toScreen(pts[i].x,pts[i].y);if(i===from)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}};
+    const width=clamp(Math.min(SW,SH)*.09,30,43);
     ctx.lineCap='round';ctx.lineJoin='round';
     const smoke=(a,b,pink)=>{
       if(b<=a)return;
-      const color=pink?'rgba(240,145,197,':'rgba(255,250,242,';
-      ctx.lineCap=pink?'butt':'round';ctx.shadowColor=color+'.35)';ctx.shadowBlur=10;
-      ctx.lineWidth=width;ctx.strokeStyle=color+'.15)';path(a,b);ctx.stroke();
-      ctx.shadowBlur=5;ctx.lineWidth=width*.72;ctx.strokeStyle=color+'.32)';path(a,b);ctx.stroke();
-      ctx.shadowBlur=0;ctx.lineWidth=width*.40;ctx.strokeStyle=color+'.64)';path(a,b);ctx.stroke();
+      const color=pink?'rgba(239,151,199,':'rgba(255,250,242,';
+      ctx.shadowColor=color+'.35)';ctx.shadowBlur=9;
+      ctx.lineWidth=width;ctx.strokeStyle=color+'.18)';path(a,b);ctx.stroke();
+      ctx.shadowBlur=4;ctx.lineWidth=width*.70;ctx.strokeStyle=color+'.42)';path(a,b);ctx.stroke();
+      ctx.shadowBlur=0;ctx.lineWidth=width*.38;ctx.strokeStyle=color+(pink?'.90)':'.72)');path(a,b);ctx.stroke();
     };
-    smoke(q.cursor,to,false);smoke(from,q.cursor,true);
+    smoke(0,pts.length-1,false);smoke(0,q.cursor,true);
     ctx.restore();
   }
   function rubble(w){
@@ -222,7 +241,7 @@ const COLONY_FIELDWORK=(()=>{
     }
   }
   function endStroke(){
-    if(mode==='trail'&&trace){trace.last=null;trace.lastScreen=null;}
+    if(mode==='trail'&&trace){trace.last=null;trace.lastScreen=null;trace.credit=0;}
     if(stroke.size&&(mode==='rescue'||S.tool==='dig'))saveSoon();
     pointer=null;last=null;stroke.clear();stroke.called=false;
   }
@@ -259,7 +278,11 @@ const COLONY_FIELDWORK=(()=>{
     e.preventDefault();e.stopImmediatePropagation();
     if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){if(e.type==='pointerup'&&mode==='trail'&&trace)mark(toWorld(e.clientX,e.clientY),e);endStroke();return;}
     const w=toWorld(e.clientX,e.clientY);
-    if(mode==='trail')mark(w,e);else if(mode==='rescue')rubble(w);
+    if(mode==='trail'){
+      const samples=e.type==='pointermove'&&typeof e.getCoalescedEvents==='function'?e.getCoalescedEvents():[];
+      if(samples.length){for(const p of samples){if(!trace)break;mark(toWorld(p.clientX,p.clientY),{clientX:p.clientX,clientY:p.clientY,pointerType:e.pointerType});}}
+      if(trace)mark(w,e);
+    }else if(mode==='rescue')rubble(w);
   }
   for(const event of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,action,true);
   function ensureBar(){
