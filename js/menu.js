@@ -213,7 +213,7 @@ const MENU = (() => {
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
     audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves', account:'uiDrop', switch:'uiPaper', login:'uiDrop' })[act] || 'click');
     if(act==='observation-info'){
-      openModal('<div class="modal-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação ativo</h2><p class="small-note">Este formigueiro está em modo automático.</p></div></div><p>O modo permanece salvo mesmo após sair do jogo. A colônia pode sofrer ataques e baixas, mas tem proteção contra extinção definitiva.</p><p>Ao reabrir, o modo continua ativo. Para voltar a jogar normalmente, abra o menu do formigueiro e escolha Retomar o controle.</p>');
+      openModal('<div class="modal-heading slot-observation-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação ativo</h2><p class="small-note">Este formigueiro está em modo automático.</p></div></div><p>O modo permanece salvo mesmo após sair do jogo. A colônia pode sofrer ataques e baixas, mas tem proteção contra extinção definitiva.</p><p>Ao reabrir, o modo continua ativo. Para voltar a jogar normalmente, abra o menu do formigueiro e escolha Retomar o controle.</p>');
       return;
     }
     if (act === 'slot-settings') {
