@@ -412,13 +412,14 @@ function antFloorY(i) {
   return y * CS + CS / 2 + (b !== DUG && b !== AIR ? 1.8 : 0);
 }
 function observationForagePriority(){
-  if(colony.rain>.35)return 0;
-  if((colony.coldOut||0)>.4)return fungusTotal()>Math.max(.8,ants.length*.035)?0:1;
-  return 2;
+  if(colony.rain>.35||ECO.winterActive()||(colony.coldOut||0)>.4)return 0;
+  const season=ECO.seasonInfo();
+  return season.season.id==='outono'||season.season.id==='verao'&&season.frac>.7?3:2;
 }
 function effectiveTaskWeights(){
   if(colony.observationMode!==true)return colony.weights;
-  return {forage:observationForagePriority(),dig:2,garden:2,nurse:2};
+  const forage=observationForagePriority(),stock=(colony.leaves||0)+(colony.leafCulture?.length||0);
+  return {forage,dig:2,garden:stock>3||forage===0?3:2,nurse:brood.length>ants.length*.3?3:2};
 }
 function exteriorClosed(){return colony.observationMode===true?observationForagePriority()===0:Number(colony.weights?.forage)===0;}
 function exteriorEdgeAllowed(a,j){
@@ -2815,14 +2816,20 @@ function planChamber(type) {
   for (let tries = 0; tries < 30 && anchors.length; tries++) {
     const a0 = pick(anchors), ax = cx(a0), ay = cy(a0), dir = Math.random() < 0.5 ? -1 : 1;
     const size=clamp(Math.sqrt(ants.length/250),1,2.5);
-    const rx = (type === ROOM_GARDEN ? rr(4, 6) : rr(3, 4.5))*size, ry = Math.max(1.6, rx * 0.45);
+    const rx = (type === ROOM_GARDEN ? rr(4, 6) : rr(3, 4.5))*size, ry = Math.max(1.6, rx * (colony.observationMode===true?rr(.36,.57):.45));
     const ccx = Math.round(ax + dir * (rx+rr(5,11))), ccy = Math.round(ay + (type === ROOM_TRASH ? rr(4, 12) : rr(1, 7)));
     if (ccx - rx < 3 || ccx + rx > GW - 4 || ccy + ry > GH - 5) continue;
     const room = ellipseCells(ccx, ccy, rx, ry), ring = ellipseCells(ccx, ccy, rx + 2, ry + 2);
     if (room.some(i => journeyReserved(i)||(world.cell[i] !== SOIL && world.cell[i] !== MOUND))) continue;
     if (ring.some(i => world.cell[i] === DUG || world.cell[i] === ROCK || world.room[i] || world.plan[i])) continue;
-    const tunnel = lineCells(ax, ay, Math.round(ccx - dir * (rx - 1)), ccy, 2);
-    if (tunnel.some(i => world.cell[i] === ROCK)) continue;
+    const endX=Math.round(ccx-dir*(rx-1));
+    let tunnel=lineCells(ax,ay,endX,ccy,2);
+    if(colony.observationMode===true){
+      const mx=Math.round((ax+endX)/2),my=Math.round((ay+ccy)/2+rr(-2,2));
+      const curved=[...new Set([...lineCells(ax,ay,mx,my,1),...lineCells(mx,my,endX,ccy,2)])];
+      if(curved.length&&!curved.some(i=>journeyReserved(i)||world.cell[i]===ROCK||world.room[i]&&i!==a0))tunnel=curved;
+    }
+    if (tunnel.some(i => world.cell[i] === ROCK||journeyReserved(i))) continue;
     for (const i of tunnel) if (diggable(i)) world.plan[i] = 1;
     for (const i of room) { world.plan[i] = 1; world.room[i] = type; }
     world.planDirty = world.roomsDirty = world.fieldsDirty = true;
@@ -2905,7 +2912,7 @@ function simStep(dt) {
   updateBrood(dt);
   firstBroodOpportunity();
   reproductiveStep(dt);
-  if(colony.observationMode===true&&reproductiveReady()&&colony.rain<.2&&(colony.coldOut||0)<.3&&dayFactor()>.5)revoada();
+  if(colony.observationMode===true&&reproductiveReady()&&!ECO.winterActive()&&colony.rain<.2&&(colony.coldOut||0)<.3&&dayFactor()>.5)revoada();
   consumeFood(dt);
   broodGrowthNotice();
   // Progresso em tempo de simulação; pausa e recarga não contam tempo real.
@@ -2946,10 +2953,14 @@ function recoverColony(dt){
   queen.hp=Math.min(40,Math.max(1,queen.hp)+(invaders.length?0:dt*.1));
   let workers=0;for(const a of ants)if(!a.dead&&a.caste!=='queen'&&++workers>=4)break;
   if(workers>=4){colony.recoveryBrood=false;return;}
-  if(workers>0||colony.recoveryBrood||colony.recoveryT>0)return;
+  if(workers>0||colony.recoveryT>0)return;
+  // No modo observação, uma tentativa perdida pode ser retomada depois de um dia.
+  // Não acumula reservas nem cria operárias prontas enquanto há uma geração viável.
+  if(colony.recoveryBrood&&(colony.observationMode!==true||brood.some(b=>!b.dead)&&colony.reserve>=1.2))return;
   // A single limited, explicit game-mode aid after total worker loss, not an integrity repair.
   colony.recoveryBrood=true;colony.recoveryT=DAY;colony.reserve=Math.max(colony.reserve,8);
   colony.recoveryCount=(colony.recoveryCount||0)+1;
+  if(colony.observationMode===true)ECO.log('a colônia entrou em recuperação após perder todas as operárias; a rainha inicia uma nova geração');
   const garden=world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,queen.ci));
   if(garden!==undefined&&fungusTotal()<.005){world.fungus[garden]=.35;fungusDelta(.35);}
   colony.layT=0;

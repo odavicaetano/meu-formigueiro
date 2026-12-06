@@ -18,7 +18,7 @@ const SLOTS = (() => {
   let db=null,readyDone=false;
   function legacyRead(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}}
   const marker=k=>'mf-idb-meta-'+k;
-  function mark(k,v){try{localStorage.setItem(marker(k),JSON.stringify({name:v.name,t:v.t,day:v.day,ants:v.ants}));}catch{}}
+  function mark(k,v){try{localStorage.setItem(marker(k),JSON.stringify({name:v.name,t:v.t,day:v.day,ants:v.ants,observationMode:observationFlag(v)}));}catch{}}
   function legacyWrite(k,v){localStorage.setItem(k,JSON.stringify(v));legacy.add(k);}
   function openDB(){return new Promise(resolve=>{
     if(typeof indexedDB==='undefined'){resolve(null);return;}
@@ -114,8 +114,13 @@ const SLOTS = (() => {
   }
   async function purgeOwner(o){await ready;for(let s=1;s<=N;s++)await dropLocal(o,s);}
   function setStatus(st) { status = st; listeners.forEach(f => f(st)); }
+  function observationFlag(rec){
+    if(typeof rec?.observationMode==='boolean')return rec.observationMode;
+    if(!rec?.data)return undefined;
+    try{return JSON.parse(rec.data).colony?.observationMode===true;}catch{return undefined;}
+  }
   function metaOf(str) {
-    try { const p = JSON.parse(str); return { day: Math.floor((p.colony.time || 0) / 180) + 1, ants: p.ants.length }; } catch (e) { return { day: 1, ants: 0 }; }
+    try { const p = JSON.parse(str); return { day: Math.floor((p.colony.time || 0) / 180) + 1, ants: p.ants.length, observationMode:p.colony?.observationMode===true }; } catch (e) { return { day: 1, ants: 0, observationMode:false }; }
   }
 
   // save antigo (um só) vira o espaço 1 de quem estiver neste aparelho
@@ -143,7 +148,7 @@ const SLOTS = (() => {
     for (let s = 1; s <= N; s++) {
       const L = readLocal(o, s), C = cloudMeta[s];
       const best = C && (!L || C.t > L.t) ? C : L;
-      out.push(best ? { slot: s, name: resolvedName(o,s,L,C), day: best.day, ants: best.ants, t: best.t, cloud: !!C } : { slot: s, empty: true });
+      out.push(best ? { slot: s, name: resolvedName(o,s,L,C), day: best.day, ants: best.ants, t: best.t, cloud: !!C, observationMode:observationFlag(best) } : { slot: s, empty: true });
     }
     return out;
   }
@@ -152,7 +157,7 @@ const SLOTS = (() => {
     const o = owner(); let L = readLocal(o, s); const C = metadata(o)[s];
     if (C && (!L || (L.unavailable&&C.t>=L.t) || C.t > L.t) && CLOUD.loggedIn) {
       const r = await CLOUD.loadSlot(s);
-      if(o!==owner())throw Error('A conta mudou.');if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); }
+      if(o!==owner())throw Error('A conta mudou.');if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; if(C&&C.t===L.t)C.observationMode=L.observationMode;writeLocal(o, s, L); }
     }
     if(L?.unavailable)throw Error('O armazenamento do formigueiro está indisponível. Reabra o jogo para recuperar seu progresso.');
     if(L)updateLocalName(o,s,resolvedName(o,s,L,metadata(o)[s]));
@@ -163,7 +168,7 @@ const SLOTS = (() => {
     await ready;
     const o = owner(); let L = readLocal(o, s); const C = metadata(o)[s];
     if (C && (!L || (L.unavailable&&C.t>=L.t) || C.t > L.t) && CLOUD.loggedIn) {
-      try { const r = await CLOUD.loadSlot(s); if(o!==owner())return null;if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; writeLocal(o, s, L); } } catch (e) { }
+      try { const r = await CLOUD.loadSlot(s); if(o!==owner())return null;if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; if(C&&C.t===L.t)C.observationMode=L.observationMode;writeLocal(o, s, L); } } catch (e) { }
     }
     return L && L.data ? { str: L.data, t: L.t } : null;
   }
@@ -194,7 +199,7 @@ const SLOTS = (() => {
       const remoteName=await CLOUD.saveSlot(slot,resolvedName(o,slot,L,cloudMeta[slot]),L.data,{day:L.day,ants:L.ants},L.t,keepalive);
       if(o===owner()){
         const now=readLocal(o,slot),name=remoteName??L.name;
-        cloudMeta[slot]={slot,name,day:L.day,ants:L.ants,t:L.t};
+        cloudMeta[slot]={slot,name,day:L.day,ants:L.ants,t:L.t,observationMode:observationFlag(L)};
         if(now&&now.t===L.t){now.dirty=false;now.name=resolvedName(o,slot,now,cloudMeta[slot]);writeLocal(o,slot,now);}
         setStatus('ok');if(pendingName(o,slot)&&!await syncName(o,slot))pending=true;
       }
@@ -243,7 +248,7 @@ const SLOTS = (() => {
         try{
           const name=await CLOUD.saveSlot(slot,resolvedName(o,slot,L,C),L.data,{day:L.day,ants:L.ants},L.t);
           if(o!==owner())return;
-          cloudMeta[slot]={slot,name:name??L.name,day:L.day,ants:L.ants,t:L.t};
+          cloudMeta[slot]={slot,name:name??L.name,day:L.day,ants:L.ants,t:L.t,observationMode:observationFlag(L)};
           const now=readLocal(o,slot);
           if(now&&now.t===L.t){now.dirty=false;now.name=resolvedName(o,slot,now,cloudMeta[slot]);writeLocal(o,slot,now);}
         }catch(e){setStatus('offline');}
@@ -353,6 +358,7 @@ const SLOTS = (() => {
       if (total!==n) fail();
     }
     sanitizeEco(p, w, n);
+    p.colony.observationMode=p.colony.observationMode===true;
     for(const k of ['found','goalsDone']) if(p.colony[k]!=null&&(!Array.isArray(p.colony[k])||!p.colony[k].every(x=>typeof x==='string'))) fail();
     if(p.colony.weights && !['forage','dig','garden','nurse'].every(k=>finite(p.colony.weights[k])&&p.colony.weights[k]>=0&&p.colony.weights[k]<=4)) fail();
     // Nunca importar campos que possam alterar o protótipo ou inserir credenciais.
@@ -380,7 +386,7 @@ const SLOTS = (() => {
       if(!occupied || info.t!==replaceExpected) throw Error('O save atual mudou. Feche e abra a importação para conferir novamente.');
     } else if(occupied) throw Error('Esse espaço já está ocupado. Escolha um espaço vazio.');
     // Uma restauração mantém o nome do formigueiro de destino e atualiza sua data.
-    const record={name:occupied?info.name:rec.name,t:Math.max(Date.now(),(info?.t||0)+1),day:rec.day,ants:rec.ants,data:rec.str,dirty:o!==GUEST};
+    const record={name:occupied?info.name:rec.name,t:Math.max(Date.now(),(info?.t||0)+1),day:rec.day,ants:rec.ants,observationMode:rec.observationMode===true,data:rec.str,dirty:o!==GUEST};
     // Não usar writeLocal aqui: é necessário informar caso falhe por falta de espaço.
     const previous=readLocal(o,s);
     if(previous?.unavailable)throw Error('Armazenamento indisponível. Reabra o jogo antes de restaurar.');
@@ -390,7 +396,7 @@ const SLOTS = (() => {
       try {
         const remoteName=await CLOUD.saveSlot(s,record.name,record.data,{day:record.day,ants:record.ants},record.t);
         record.name=remoteName??record.name;
-        record.dirty=false; writeLocal(o,s,record); cloudMeta[s]={slot:s,name:record.name,day:record.day,ants:record.ants,t:record.t};
+        record.dirty=false; writeLocal(o,s,record); cloudMeta[s]={slot:s,name:record.name,day:record.day,ants:record.ants,t:record.t,observationMode:record.observationMode};
       } catch { setStatus('offline'); }
     }
     return {name:record.name,pending:record.dirty,str:record.data};

@@ -36,7 +36,7 @@ const MENU = (() => {
       <div class="slot-settings-panel" id="slot-settings-${s.slot}" aria-hidden="true" inert>
         <div class="slot-back-header"><span>Configurações</span><button class="mini-ic slot-back" data-act="slot-back" aria-label="Voltar ao formigueiro" title="Voltar">${mi('close')}</button></div>
         <div class="slot-back-actions"><button data-act="rename">${mi('pencil')} <span>Renomear</span></button><button data-act="import">${mi('import')} <span>Importar save</span></button><button data-act="delete" class="slot-delete-action">${mi('trash')} <span>Excluir</span></button></div>
-      </div></div></div>`;
+      </div></div><button type="button" class="slot-observation" data-act="observation-info" aria-label="Modo Observação ativo: detalhes" ${s.observationMode===true?'':'hidden'}>${mi('eye')}<span>Modo Observação ativo</span></button></div>`;
   }
   function render() {
     const m = el(); if (!m) return;
@@ -57,6 +57,8 @@ const MENU = (() => {
       const d = await SLOTS.peek(s.slot);
       if (!d) return;
       if(accountKey()!==owner)return;
+      // Saves remotos trazem o indicador no próprio conteúdo, sem alterar o esquema da nuvem.
+      if(el().querySelector(`.slot[data-slot="${s.slot}"] canvas.thumb`)===cv){try{const flag=JSON.parse(d.str).colony?.observationMode===true;const badge=cv.closest('.slot').querySelector('.slot-observation');if(badge)badge.hidden=!flag;}catch{}}
       img = makeThumb(d.str); if (!img) return;
       thumbCache.set(key, img);
     }
@@ -210,6 +212,10 @@ const MENU = (() => {
     const b = e.target.closest('[data-act]'); if (!b || busyNow) return;
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
     audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves', account:'uiDrop', switch:'uiPaper', login:'uiDrop' })[act] || 'click');
+    if(act==='observation-info'){
+      openModal('<div class="modal-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação ativo</h2><p class="small-note">Este formigueiro está em modo automático.</p></div></div><p>O modo permanece salvo mesmo após sair do jogo. A colônia pode sofrer ataques e baixas, mas tem proteção contra extinção definitiva.</p><p>Ao reabrir, o modo continua ativo. Para voltar a jogar normalmente, abra o menu do formigueiro e escolha Retomar o controle.</p>');
+      return;
+    }
     if (act === 'slot-settings') {
       closeSlotSettings(c);
       setSlotSettings(c, true);

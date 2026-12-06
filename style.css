@@ -2043,3 +2043,11 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 .observe-dot{background:#ad9578}.observe-dot.on{background:#83985e}
 .observe-controls{display:flex;gap:8px;margin:12px 0}.observe-controls button{flex:1;min-height:42px}
 @media(max-width:350px){#observationIndicator{font-size:10px;padding:6px 9px}}
+
+/* Faixa do save: independente do botão Jogar e só visível no modo ativo. */
+.slot .slot-observation{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;box-sizing:border-box;min-height:30px;margin:7px 0 0;padding:5px 8px;border:1px solid #637c4f;border-radius:9px;background:#dce8ce;color:#425b35;font-size:11.5px;font-weight:700;line-height:1.25;box-shadow:none;cursor:pointer}
+.slot .slot-observation svg{width:16px;height:16px;flex:none}
+.slot .slot-observation[hidden],.slot.settings-open .slot-observation{display:none!important}
+.slot .slot-observation:hover{background:#cddfb9}
+.slot .slot-observation:focus-visible{outline:2px solid #4f6e3c;outline-offset:2px}
+@media(max-width:700px){.slot .slot-observation{min-height:28px;font-size:11px;margin-top:5px}}

@@ -240,7 +240,7 @@ function saveGame() {
     data.invaders=invaders.filter(v=>!v.dead).map(v=>[v.ci,v.hp,v.state,v.carry||null]);
     data.offlineSince=Date.now();
     const str = JSON.stringify(data);
-    SLOTS.save(str,{day:Math.floor(colony.time/DAY)+1,ants:ants.length});
+    SLOTS.save(str,{day:Math.floor(colony.time/DAY)+1,ants:ants.length,observationMode:colony.observationMode===true});
     return str;
   } catch (e) { /* armazenamento cheio ou bloqueado */ }
 }
@@ -334,7 +334,7 @@ function loadGame(str) {
 let offlineSummary=null;
 function applyOfflineCombat(data){
   offlineSummary=null;
-  if(!Number.isFinite(data.offlineSince)||colony.founding||S.offlineCombat===false)return;
+  if(!Number.isFinite(data.offlineSince)||colony.founding||(!colony.observationMode&&S.offlineCombat===false))return;
   const hours=clamp((Date.now()-data.offlineSince)/3600000,0,24);
   if(hours<.25)return;
   const workers=ants.filter(a=>a.caste!=='queen'&&!a.dead),n=workers.length;
@@ -2512,11 +2512,11 @@ function setObservationMode(enabled){
   S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;
   pointers.clear();gesture=null;toastQ.length=0;$('toast').replaceChildren();
   if(active){S.paused=false;S.modalPaused=false;$('btnPause').innerHTML=svg('pause');$('btnPause').setAttribute('aria-label','Pausar');}
-  syncObservationUI();refreshMenuNotices();saveSoon();
+  syncObservationUI();refreshMenuNotices();saveGame();
 }
 function openObservation(){
   const active=isObservationMode();
-  openModal('<div class="modal-heading observation-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação</h2><p class="small-note">'+(active?'A natureza está seguindo seu curso.':'Deixe a natureza seguir seu curso.')+'</p></div></div><div class="observe-description"><p>As formigas cuidarão da colônia autonomamente, aproveitando as estruturas que você construiu. Você pode observar, aproximar a câmera e conhecer os animais sem precisar intervir.</p><p>As ferramentas e os convites para minigames ficam suspensos. O progresso das expedições e suas prioridades manuais são preservados. As estações e os riscos naturais continuam.</p></div><div class="observe-state"><span class="observe-dot'+(active?' on':'')+'"></span><b>'+(active?'Observação ativa':'Modo normal ativo')+'</b></div>'+(active?'<div class="observe-controls"><button type="button" id="observePause">'+(S.paused?'Continuar':'Pausar')+'</button><button type="button" id="observeSpeed">Velocidade · '+S.speed+'×</button></div>':'')+'<div class="actions"><button type="button" class="primary" id="observeToggle">'+(active?'Retomar o controle':'Iniciar observação')+'</button></div>',()=>{
+  openModal('<div class="modal-heading observation-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação</h2><p class="small-note">'+(active?'A natureza está seguindo seu curso.':'Deixe a natureza seguir seu curso.')+'</p></div></div><div class="observe-description"><p>As formigas cuidarão da colônia autonomamente, aproveitando as estruturas que você construiu. Você pode observar, aproximar a câmera e conhecer os animais sem precisar intervir.</p><p>As ferramentas e os convites para minigames ficam suspensos. O progresso das expedições e suas prioridades manuais são preservados. As formigas armazenam alimento antes do inverno e se recolhem durante o frio. Ataques, fome e baixas podem acontecer, mas a colônia tem proteção contra extinção definitiva e pode se recuperar.</p><p><strong>Seu modo fica salvo neste formigueiro.</strong> Ao fechar o jogo, a partida é preservada. Na próxima abertura, podem ser registradas baixas por ataques durante a ausência, de forma limitada; a simulação completa só acontece com o jogo aberto. Você poderá retomar o controle quando quiser.</p></div><div class="observe-state"><span class="observe-dot'+(active?' on':'')+'"></span><b>'+(active?'Observação ativa':'Modo normal ativo')+'</b></div>'+(active?'<div class="observe-controls"><button type="button" id="observePause">'+(S.paused?'Continuar':'Pausar')+'</button><button type="button" id="observeSpeed">Velocidade · '+S.speed+'×</button></div>':'')+'<div class="actions"><button type="button" class="primary" id="observeToggle">'+(active?'Retomar o controle':'Iniciar observação')+'</button></div>',()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').textContent=S.paused?'Continuar':'Pausar';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').textContent='Velocidade · '+S.speed+'×';};}
   });
