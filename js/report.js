@@ -104,7 +104,7 @@ function openReport() {
     <h3>Expedições subterrâneas</h3>
     <section class="rp-grid">
       ${card('sprout','sementes raras',nf(st.journeySeeds||0))}
-      ${card('layers','tabuleiros concluídos',nf((st.journeyBoard5||0)+(st.journeyBoard7||0)+(st.journeyBoard9||0)))}
+      ${card('layers','tabuleiros concluídos',nf((st.journeyBoard3||0)+(st.journeyBoard4||0)+(st.journeyBoard5||0)+(st.journeyBoard7||0)+(st.journeyBoard9||0)))}
       ${card('branch','movimentos explorados',nf(st.journeyMoves||0))}
       ${card('heart','pausas para descanso',nf(st.journeyRests||0))}
     </section>
