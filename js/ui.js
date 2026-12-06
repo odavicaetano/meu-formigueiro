@@ -2493,6 +2493,8 @@ function syncObservationUI(){
   const active=isObservationMode();
   document.body.classList.toggle('observation-active',active);
   const indicator=$('observationIndicator');if(indicator)indicator.hidden=!active;
+  const stats=$('observationStats');if(stats)stats.hidden=!active;
+  if(active)refreshObservationStats(true);
   const label=$('qmObserveStatus');if(label)label.textContent=active?'Ativo · retomar controle':'Deixe a natureza seguir seu curso';
   $('btnRevoada').hidden=active||!reproductiveReady();
 }
@@ -2516,9 +2518,19 @@ function setObservationMode(enabled){
 }
 function openObservation(){
   const active=isObservationMode();
-  openModal('<div class="modal-heading observation-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação</h2><p class="small-note">'+(active?'A natureza está seguindo seu curso.':'Deixe a natureza seguir seu curso.')+'</p></div></div><div class="observe-description"><p>As formigas cuidarão da colônia autonomamente, aproveitando as estruturas que você construiu. Você pode observar, aproximar a câmera e conhecer os animais sem precisar intervir.</p><p>As ferramentas e os convites para minigames ficam suspensos. O progresso das expedições e suas prioridades manuais são preservados. As formigas armazenam alimento antes do inverno e se recolhem durante o frio. Ataques, fome e baixas podem acontecer, mas a colônia tem proteção contra extinção definitiva e pode se recuperar.</p><p><strong>Seu modo fica salvo neste formigueiro.</strong> Ao fechar o jogo, a partida é preservada. Na próxima abertura, podem ser registradas baixas por ataques durante a ausência, de forma limitada; a simulação completa só acontece com o jogo aberto. Você poderá retomar o controle quando quiser.</p></div><div class="observe-state"><span class="observe-dot'+(active?' on':'')+'"></span><b>'+(active?'Observação ativa':'Modo normal ativo')+'</b></div>'+(active?'<div class="observe-controls"><button type="button" id="observePause">'+(S.paused?'Continuar':'Pausar')+'</button><button type="button" id="observeSpeed">Velocidade · '+S.speed+'×</button></div>':'')+'<div class="actions"><button type="button" class="primary" id="observeToggle">'+(active?'Retomar o controle':'Iniciar observação')+'</button></div>',()=>{
+  openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">A natureza no seu ritmo.</p></div></div>
+    <div class="observe-state ${active?'is-active':''}"><span class="observe-dot ${active?'on':''}"></span><b>${active?'Observação ativa':'Modo normal'}</b></div>
+    <p class="observe-intro">${active?'As formigas estão cuidando da colônia.':'Deixe as formigas cuidarem da colônia por conta própria.'}</p>
+    <div class="observe-benefits">
+      <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Colônia autônoma</b><small>Sem tarefas manuais ou minigames.</small></span></div>
+      <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>O modo continua ativo ao retornar.</small></span></div>
+    </div>
+    <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
+    ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
+    <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
+    <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Ao fechar o jogo, o estado é salvo. A simulação completa só acontece com o jogo aberto. Na próxima abertura, podem ser registradas baixas limitadas de ataques. Suas expedições e prioridades manuais ficam preservadas.</p></details>`,()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
-    if(active){$('observePause').onclick=()=>{togglePause();$('observePause').textContent=S.paused?'Continuar':'Pausar';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').textContent='Velocidade · '+S.speed+'×';};}
+    if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
 }
 function buildQuickMenu() {
@@ -2586,7 +2598,28 @@ document.addEventListener('pointerdown', e => {
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
 function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
 function hudText(id,value){const el=$(id),next=String(value);if(el.textContent!==next)el.textContent=next;}
+function observationValues(snapshot, population, moisture, food, capacity, reserve){
+  const weather=snapshot.weather||'Clima';
+  const glyph=({'Chuva':'rain','Tempestade':'rain','Seca':'sun','Ventania':'wind','Noite calma':'moon','Tempo firme':'sun'})[weather]||'sun';
+  const pct=capacity>0?Math.max(0,Math.min(100,food/capacity*100)):0;
+  const useReserve=capacity===0||(food<.01&&reserve>0);
+  return {season:snapshot.season.name,seasonId:snapshot.season.id,weather,glyph,temperature:Math.round(snapshot.temp)+'°C',population:Math.max(0,population),moisture:Math.round(moisture)+'%',foodLabel:useReserve?'Reserva':'Alimento',food:useReserve?Math.round(Math.max(0,reserve)*10)/10+' un.':pct>0&&pct<1?'<1%':Math.round(pct)+'%',foodTitle:useReserve?'Reserva nutritiva disponível':'Ocupação do jardim de fungos (alimento da colônia)'};
+}
+let observeStatsAt=0;
+function refreshObservationStats(force=false){
+  if(!isObservationMode())return;
+  const now=performance.now();if(!force&&now<observeStatsAt)return;observeStatsAt=now+500;
+  const x=observationValues(ECO.snapshot(),ants.filter(a=>!a.dead).length,colony.moist,fungusTotal(),world.stats.gardenCells.length,Number(colony.reserve)||0);
+  const icons={rain:'<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 15Zm2 3-1 3m5-3-1 3m5-3-1 3"/>',wind:'<path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3"/>'};
+  const icon=(id,key,html)=>{const node=$(id).querySelector('i');if(node.dataset.icon!==key){node.dataset.icon=key;node.innerHTML=html;}};
+  icon('obsSeason',x.seasonId,seasonSvg(x.seasonId));$('obsSeason').dataset.season=x.seasonId;
+  icon('obsWeather',x.glyph,icons[x.glyph]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[x.glyph]+'</svg>':statSvg(x.glyph));
+  icon('obsPop','ant',statSvg('ant'));icon('obsMoist','drop',statSvg('drop'));icon('obsFood','fungus',statSvg('fungus'));
+  hudText('obsSeasonValue',x.season);hudText('obsWeatherLabel',x.weather);hudText('obsWeatherValue',x.temperature);hudText('obsPopValue',x.population.toLocaleString('pt-BR'));hudText('obsMoistValue',x.moisture);hudText('obsFoodLabel',x.foodLabel);hudText('obsFoodValue',x.food);
+  $('obsFood').title=x.foodTitle;$('obsMoist').title='Umidade do ninho';$('obsWeather').title='Clima e temperatura na superfície';
+}
 function updateHUD() {
+  refreshObservationStats();
   updateTaskBadge();
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
   hudText('vDay',Math.floor(colony.time / DAY) + 1);

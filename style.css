@@ -2051,3 +2051,46 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 .slot .slot-observation:hover{background:#cddfb9}
 .slot .slot-observation:focus-visible{outline:2px solid #4f6e3c;outline-offset:2px}
 @media(max-width:700px){.slot .slot-observation{min-height:28px;font-size:11px;margin-top:5px}}
+
+/* Observação: leitura em um olhar, sem recuperar as ferramentas de gestão. */
+#observationStats{position:absolute;top:calc(44px + var(--st));left:calc(12px + var(--sl));right:calc(12px + var(--sr));display:flex;flex-wrap:wrap;align-items:center;gap:6px;pointer-events:none!important;z-index:3}
+#observationStats[hidden]{display:none!important}
+.observe-pill{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 9px 5px 5px;border-radius:999px;border:1px solid #c9bca3;background:#f9f3e7ed;color:#604c35;box-shadow:0 2px 7px #35240f12;box-sizing:border-box}
+.observe-pill i{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:50%;background:#ece2cd;color:#826747}
+#observationStats .observe-pill i svg{width:19px;height:19px}
+.observe-pill>span{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.observe-pill small{font-size:9.5px;color:#77664f;white-space:nowrap}
+.observe-pill b{font-size:12px;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}
+#obsSeason i{background:#e4e9d4;color:#71874e}
+#obsSeason[data-season="outono"] i{background:#f0e0ca;color:#a36b39}
+#obsSeason[data-season="inverno"] i,#obsMoist i,#obsWeather i{background:#e1e9e8;color:#607f90}
+#obsSeason[data-season="verao"] i{background:#f4e8c7;color:#a78738}
+#obsFood i{background:#e5e8d2;color:#73864f}
+@media(min-width:850px){#observationStats{top:calc(10px + var(--st));left:calc(151px + var(--sl));right:calc(62px + var(--sr));gap:6px}.observe-pill{height:var(--bar-h)}#observationIndicator{min-height:var(--bar-h);box-sizing:border-box}}
+@media(max-width:849px){#observationStats{top:calc(8px + var(--st) + var(--bar-h) + 5px);left:calc(8px + var(--sl));right:calc(8px + var(--sr));gap:4px}.observe-pill{padding:4px 7px 4px 4px;gap:4px}.observe-pill i{width:23px;height:23px;flex-basis:23px}#observationStats .observe-pill i svg{width:16px;height:16px}.observe-pill small{font-size:9px}.observe-pill b{font-size:11px}}
+#sheet .observation-heading{gap:8px}
+#sheet .observation-heading h2{font-size:19px;line-height:1.15}
+#sheet .observation-heading .small-note{margin:3px 0 0;font-size:11px;line-height:1.25}
+#sheet .observe-state{padding:8px 11px;margin:0 0 9px;border-radius:10px;font-size:12px}
+#sheet .observe-state.is-active{background:#e4ebd6;border-color:#bacba4;color:#4e6539}
+#sheet .observe-intro{font-size:14px;line-height:1.35;margin:0 0 10px}
+.observe-benefits{display:grid;gap:8px;margin:0 0 11px}
+.observe-benefits>div{display:flex;align-items:center;gap:9px}
+.observe-benefit-icon{width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:#e9dfca;color:#806344;display:grid;place-items:center}
+#sheet .observe-benefit-icon svg{width:19px;height:19px}
+.observe-benefits>div>span:last-child{display:grid;gap:2px}
+.observe-benefits b{font-size:12.5px;line-height:1.2}
+.observe-benefits small{font-size:11px;color:var(--ink-soft);line-height:1.2}
+.observe-safety{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:#efe7d8;color:#765f44;font-size:11.5px;line-height:1.4}
+#sheet .observe-safety svg{width:19px;height:19px;flex:none}
+#sheet .observe-controls{margin:10px 0 0}
+#sheet .observe-controls button,#sheet .observe-actions button{display:flex;align-items:center;justify-content:center;gap:6px}
+#sheet .observe-controls button svg,#sheet .observe-actions button svg{width:17px;height:17px;flex:none}
+#sheet .observe-actions{margin:12px 0 0}
+#sheet .observe-actions button{width:100%;min-height:44px}
+.observe-more{font-size:11px;color:var(--ink-soft);margin:10px 0 0}
+.observe-more summary{cursor:pointer;text-align:center;padding:6px 0;list-style:none}
+.observe-more summary::after{content:' ›';display:inline-block;margin-left:3px}
+.observe-more[open] summary::after{transform:rotate(90deg)}
+.observe-more p{font-size:11.5px;line-height:1.5;margin:3px 0 0}
+@media(max-width:360px){#sheet .observation-heading h2{font-size:16px}#sheet .observation-heading .modal-heading-icon{width:34px;height:34px;flex-basis:34px}#sheet .observation-heading .small-note{font-size:10px}}
