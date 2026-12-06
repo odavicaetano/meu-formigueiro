@@ -719,7 +719,7 @@ Object.assign(EVENT_GLYPHS,{egg:STAT_ICON.egg,dig:ICON.dig,water:STAT_ICON.drop}
 Object.assign(ICON,{egg:STAT_ICON.egg,fungus:STAT_ICON.fungus,royalHand:EVENT_GLYPHS.royalHand,journey:EVENT_GLYPHS.journey,
   snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.6 4.6 12 6.6l2.4-2M9.6 19.4l2.4-2 2.4 2"/>',
   flight:'<ellipse cx="12" cy="15.5" rx="2.1" ry="4.8"/><circle cx="12" cy="9" r="1.6"/><path d="M11 12.5C7.5 8.5 3.5 8.5 3.5 11.2s4.2 3 7.5 1.8M13 12.5c3.5-4 7.5-4 7.5-1.3s-4.2 3-7.5 1.8"/>'});
-function eventGlyph(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(EVENT_GLYPHS[k]||EVENT_GLYPHS.insect)+'</svg>';}
+function eventGlyph(k){const glyph=Object.prototype.hasOwnProperty.call(EVENT_GLYPHS,k)&&EVENT_GLYPHS[k]||EVENT_GLYPHS.insect;return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+glyph+'</svg>';}
 function drawEnvironmentalMarkers(t){
   const now=performance.now();
   if(now>=eventRefreshAt){eventRefreshAt=now+100;eventMarkersNow=environmentalMarkers();refreshEventEdges();}
@@ -2773,13 +2773,13 @@ function fitPortrait(g,key,draw,maxK=3.2){
     for(let y=0;y<160;y++)for(let x=0;x<160;x++)if(px[(y*160+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
     if(x1<0){portraitFits.delete(key);return false;}
     f={k:clamp(108/Math.max(x1-x0+1,(y1-y0+1)*1.08),.45,maxK),cx:(x0+x1+1)/2,cy:(y0+y1+1)/2};
-    f.t=now;if(portraitFits.size>40)portraitFits.clear();portraitFits.set(key,f);
+    f.t=now;if(portraitFits.size>=40)portraitFits.clear();portraitFits.set(key,f);
   }
   g.save();g.beginPath();g.arc(80,80,78,0,TAU);g.clip();g.translate(80,80);g.scale(f.k,f.k);g.translate(-f.cx,-f.cy);try{draw(g);}finally{g.restore();}return true;
 }
 function drawNestPortrait(canvas,d){
   const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,160,160);
-  g.fillStyle='#f0e2c2';g.beginPath();g.arc(80,80,80,0,TAU);g.fill();
+  // O fundo pertence ao CSS; assim é possível detectar um retrato sem pixels.
   if(d.art==='eco')return fitPortrait(g,d.subject,m=>ECO.observePortrait(m,d.subject,S.t));
   if(d.art==='bird'){const b=d.subject;return fitPortrait(g,b,m=>{m.save();m.translate(80,100);m.scale(3.2/birdDrawScale(b),3.2/birdDrawScale(b));drawBird(m,{...b,x:0,y:0,dir:1,alpha:1,state:'rest'},S.t);m.restore();});}
   if(d.art==='invader'){const a=d.subject;return fitPortrait(g,'invader',m=>drawAnt(m,80,84,0,9,S.t*10,true,a.carry&&['egg','larva','pupa'].includes(a.carry)?a.carry:null,'army',S.t,{}));}
@@ -2793,12 +2793,33 @@ function drawNestPortrait(canvas,d){
   return true;
 }
 // A ficha nunca fica vazia se um desenho estiver indisponível.
-function refreshPortrait(canvas,d){
+const portraitChecks=new WeakMap();
+function portraitHasArt(canvas,hasPaper=false){
+  const g=canvas.getContext('2d'),{width:w,height:h}=canvas,px=g.getImageData(0,0,w,h).data;
+  // Ignora a borda circular e o fundo creme que antThumb ainda desenha.
+  for(let y=12;y<h-12;y+=2)for(let x=12;x<w-12;x+=2){
+    if(Math.hypot(x-w/2,y-h/2)>Math.min(w,h)*.40)continue;
+    const i=(y*w+x)*4;if(px[i+3]<45)continue;
+    if(!hasPaper||Math.abs(px[i]-240)+Math.abs(px[i+1]-226)+Math.abs(px[i+2]-194)>25)return true;
+  }
+  return false;
+}
+function showPortrait(canvas,icon,key,draw,hasPaper=false){
   let fallback=canvas.parentElement.querySelector('.inspect-portrait-fallback');
   if(!fallback){fallback=document.createElement('span');fallback.className='inspect-portrait-fallback';fallback.hidden=true;fallback.setAttribute('aria-hidden','true');canvas.after(fallback);}
-  let ok=false;try{ok=drawNestPortrait(canvas,d)!==false;}catch{canvas.width=160;portraitFits.delete(d.subject);}
-  if(!ok&&fallback.dataset.icon!==d.icon){fallback.innerHTML=inspectIcon(d.icon||'insect');fallback.dataset.icon=d.icon||'insect';}
+  const now=performance.now(),previous=portraitChecks.get(canvas);
+  let ok=false;
+  try{
+    ok=draw()!==false;
+    // Leitura de pixels limitada: primeira exibição, mudança de alvo ou a cada 1,4 s.
+    if(ok){if(!previous||previous.key!==key||now-previous.at>=1400){ok=portraitHasArt(canvas,hasPaper);portraitChecks.set(canvas,{key,at:now,ok});}else ok=previous.ok;}
+  }catch{canvas.width=160;portraitFits.delete(key);portraitChecks.delete(canvas);}
+  const name=icon||'insect';
+  if(!ok&&fallback.dataset.icon!==name){fallback.innerHTML=inspectIcon(name);fallback.dataset.icon=name;}
   fallback.hidden=ok;canvas.style.visibility=ok?'':'hidden';
+}
+function refreshPortrait(canvas,d){
+  showPortrait(canvas,d.icon,d.subject||d.art,()=>drawNestPortrait(canvas,d));
 }
 function openNestInspect(o){
   if(S.tool!=='inspect'){
@@ -2911,7 +2932,7 @@ function showInspect(a) {
     sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast(a.sleepAfterWork?'A formiga irá dormir após finalizar sua atividade.':'A formiga vai procurar um lugar para descansar.','good',5);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};
   }else sleep?.remove();
   el.classList.toggle('inspect-two-care',!!(hygiene?.isConnected&&sleep?.isConnected));
-  antThumb(el.querySelector('canvas'),a);
+  const portrait=el.querySelector('canvas');showPortrait(portrait,royal?'crown':repro?'wings':roleIcon,a,()=>antThumb(portrait,a),true);
 }
 function hideInspect(sound=false){
   const el=$('inspect');S.follow=null;nestInspect=null;

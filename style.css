@@ -2015,3 +2015,10 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 @media(max-width:420px){#sheet .journey-spotlight .journey-head>.journey-return{font-size:11px;padding:7px 8px}#sheet .journey-spotlight .journey-head small{font-size:10px}#sheet .journey-spotlight .journey-head b{font-size:13px}}
 @media(max-width:320px){#sheet .journey-spotlight .journey-head>.journey-return span{display:none}}
 @media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-spotlight) .journey-head{top:calc(var(--st) + var(--bar-h) + 15px);min-height:36px;padding:0}#sheet .journey-spotlight .journey-head>.journey-return{min-height:36px;padding:5px 9px}}
+
+/* Cabeçalho da exploração: acesso constante sem cortar o texto ou a área de toque. */
+#sheet .journey-spotlight .journey-head>.journey-return{min-height:44px;min-width:44px;flex:0 0 auto;touch-action:manipulation}
+#sheet .journey-spotlight .journey-head>div{overflow-wrap:anywhere}
+#sheet .journey-spotlight .journey-head>.journey-return span{line-height:1.2}
+@media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-spotlight) .journey-head{min-height:44px}#sheet .journey-spotlight .journey-head>.journey-return{min-height:44px}}
+@media(max-width:350px){#sheet .journey-spotlight .journey-head>.journey-return span{display:none}#sheet .journey-spotlight .journey-head>.journey-return{padding:8px}}
