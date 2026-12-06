@@ -1999,3 +1999,19 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 .hbook-sheet .history-stamp{top:22px;right:22px;bottom:auto;background:rgba(255,246,228,.88);box-shadow:0 2px 6px rgba(60,30,10,.25),0 0 0 3px rgba(160,62,40,.12) inset}
 .hbook-stage{min-height:min(280px,50vh)}
 .hbook-cover{min-height:calc(min(280px,50vh) - 24px)}
+
+/* Fichas com retrato indisponível: mantém o mesmo vocabulário gráfico. */
+#inspect .inspect-portrait-fallback{position:absolute;inset:0;display:grid;place-items:center;color:#927249;pointer-events:none}
+#inspect .inspect-portrait-fallback[hidden]{display:none}
+#inspect .inspect-portrait-fallback svg{width:52%;height:52%;display:block}
+#inspect .inspect-title{align-items:center}
+#inspect .inspect-title-icon{display:inline-flex;align-items:center;justify-content:center;flex:none}
+/* Retorno da expedição sempre acima do tabuleiro e acessível em telas baixas. */
+#sheet:has(.journey-spotlight) .journey-head{position:sticky;top:calc(var(--st) + var(--bar-h) + 25px);z-index:6;align-items:center;justify-content:space-between;gap:10px;min-height:44px;text-align:left;background:#100f0c;padding:4px 0;box-sizing:border-box}
+#sheet .journey-spotlight .journey-head>div{flex:1;min-width:0;text-align:right}
+#sheet .journey-spotlight .journey-head>.journey-return{flex:0 0 auto;min-height:44px;min-width:44px;padding:8px 11px;white-space:nowrap}
+#sheet .journey-spotlight .journey-head>.journey-return:focus-visible{outline:2px solid #e4c98d;outline-offset:2px}
+@media(max-width:700px) and (orientation:portrait){#sheet:has(.journey-spotlight) .journey-head{top:calc(var(--st) + var(--bar-h)*2 + 34px)}}
+@media(max-width:420px){#sheet .journey-spotlight .journey-head>.journey-return{font-size:11px;padding:7px 8px}#sheet .journey-spotlight .journey-head small{font-size:10px}#sheet .journey-spotlight .journey-head b{font-size:13px}}
+@media(max-width:320px){#sheet .journey-spotlight .journey-head>.journey-return span{display:none}}
+@media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-spotlight) .journey-head{top:calc(var(--st) + var(--bar-h) + 15px);min-height:36px;padding:0}#sheet .journey-spotlight .journey-head>.journey-return{min-height:36px;padding:5px 9px}}

@@ -83,7 +83,7 @@ const MINI_ICON = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 const mi = (k, cls = 'mi') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MINI_ICON[k]}</svg>`;
-const statSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${STAT_ICON[k]}</svg>`;
+const statSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${Object.prototype.hasOwnProperty.call(STAT_ICON,k)&&STAT_ICON[k]||STAT_ICON.ant}</svg>`;
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
 const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Remove a função da câmara sem fechar a escavação. O conteúdo é realocado quando houver espaço.'};
@@ -2667,7 +2667,7 @@ const inspectIcons={
   wings:'<path d="M12 10C5 1 1 5 4 11l6 4M12 10c7-9 11-5 8 1l-6 4M12 9v11M9 6l3 3 3-3"/>',
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'
 };
-const inspectIcon=k=>EVENT_GLYPHS[k]?eventGlyph(k):inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):statSvg(k);
+const inspectIcon=k=>Object.prototype.hasOwnProperty.call(EVENT_GLYPHS,k)&&EVENT_GLYPHS[k]?eventGlyph(k):Object.prototype.hasOwnProperty.call(inspectIcons,k)&&inspectIcons[k]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inspectIcons[k]+'</svg>':k==='crown'?mi('crown'):k==='ant'?mi('ant'):k==='dig'?svg('dig'):Object.prototype.hasOwnProperty.call(STAT_ICON,k)&&STAT_ICON[k]?statSvg(k):eventGlyph('insect');
 let inspectCloseTimer=null,nestInspect=null;
 let nestInspectSerial=0;
 const inspectMetrics=[['energy','Energia'],['nutrition','Nutrição'],['drop','Hidratação'],['hygiene','Higiene']];
@@ -2768,27 +2768,37 @@ function fitPortrait(g,key,draw,maxK=3.2){
   const now=performance.now();let f=portraitFits.get(key);
   if(!f||now-f.t>1400){
     const m=portraitProbe.getContext('2d',{willReadFrequently:true});m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,160,160);
-    m.save();draw(m);m.restore();
+    m.save();try{draw(m);}finally{m.restore();}
     const px=m.getImageData(0,0,160,160).data;let x0=160,y0=160,x1=-1,y1=-1;
     for(let y=0;y<160;y++)for(let x=0;x<160;x++)if(px[(y*160+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
-    f=x1<0?{k:1,cx:80,cy:80}:{k:clamp(108/Math.max(x1-x0+1,(y1-y0+1)*1.08),.45,maxK),cx:(x0+x1+1)/2,cy:(y0+y1+1)/2};
+    if(x1<0){portraitFits.delete(key);return false;}
+    f={k:clamp(108/Math.max(x1-x0+1,(y1-y0+1)*1.08),.45,maxK),cx:(x0+x1+1)/2,cy:(y0+y1+1)/2};
     f.t=now;if(portraitFits.size>40)portraitFits.clear();portraitFits.set(key,f);
   }
-  g.save();g.beginPath();g.arc(80,80,78,0,TAU);g.clip();g.translate(80,80);g.scale(f.k,f.k);g.translate(-f.cx,-f.cy);draw(g);g.restore();
+  g.save();g.beginPath();g.arc(80,80,78,0,TAU);g.clip();g.translate(80,80);g.scale(f.k,f.k);g.translate(-f.cx,-f.cy);try{draw(g);}finally{g.restore();}return true;
 }
 function drawNestPortrait(canvas,d){
   const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,160,160);
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(80,80,80,0,TAU);g.fill();
-  if(d.art==='eco'){fitPortrait(g,d.subject,m=>ECO.observePortrait(m,d.subject,S.t));return;}
-  if(d.art==='bird'){const b=d.subject;fitPortrait(g,b,m=>{m.save();m.translate(80,100);m.scale(3.2/birdDrawScale(b),3.2/birdDrawScale(b));drawBird(m,{...b,x:0,y:0,dir:1,alpha:1},S.t);m.restore();});return;}
-  if(d.art==='invader'){const a=d.subject;fitPortrait(g,'invader',m=>drawAnt(m,80,84,0,9,S.t*10,true,a.carry&&['egg','larva','pupa'].includes(a.carry)?a.carry:null,'army',S.t,{}));return;}
-  if(['egg','larva','pupa'].includes(d.art))fitPortrait(g,'brood-'+d.art,m=>drawBroodShape(m,d.art,80,80,d.art==='egg'?22:14,S.t,false),1.9);
+  if(d.art==='eco')return fitPortrait(g,d.subject,m=>ECO.observePortrait(m,d.subject,S.t));
+  if(d.art==='bird'){const b=d.subject;return fitPortrait(g,b,m=>{m.save();m.translate(80,100);m.scale(3.2/birdDrawScale(b),3.2/birdDrawScale(b));drawBird(m,{...b,x:0,y:0,dir:1,alpha:1,state:'rest'},S.t);m.restore();});}
+  if(d.art==='invader'){const a=d.subject;return fitPortrait(g,'invader',m=>drawAnt(m,80,84,0,9,S.t*10,true,a.carry&&['egg','larva','pupa'].includes(a.carry)?a.carry:null,'army',S.t,{}));}
+  if(['egg','larva','pupa'].includes(d.art))return fitPortrait(g,'brood-'+d.art,m=>drawBroodShape(m,d.art,80,80,d.art==='egg'?22:14,S.t,false),1.9);
   else if(d.art==='fungus'&&ART.fungus?.length)g.drawImage(ART.fungus[0],18,18,124,124);
   else if(d.art==='leaf'||d.art==='petal'){g.save();g.translate(30,80);g.scale(10,10);(d.art==='petal'?drawPetalFragment:drawLeafFragment)(g,d.col||(d.art==='petal'?'#e98aa0':'#6f9a3c'));g.restore();}
   else if(['seed','fruit','morsel'].includes(d.art)){g.save();g.translate(65,80);g.scale(10,10);drawCargo(g,d.art,0,0,0,{leafCol:d.col});g.restore();}
   else if(d.art==='junk'){g.save();g.translate(80,84);drawJunkArt(g);g.restore();}
   else if(d.art==='water'){g.save();g.translate(80,82);drawWaterArt(g,S.t);g.restore();}
   else{g.save();g.translate(80,80);drawChamberArt(g,d.icon,S.t);g.restore();}
+  return true;
+}
+// A ficha nunca fica vazia se um desenho estiver indisponível.
+function refreshPortrait(canvas,d){
+  let fallback=canvas.parentElement.querySelector('.inspect-portrait-fallback');
+  if(!fallback){fallback=document.createElement('span');fallback.className='inspect-portrait-fallback';fallback.hidden=true;fallback.setAttribute('aria-hidden','true');canvas.after(fallback);}
+  let ok=false;try{ok=drawNestPortrait(canvas,d)!==false;}catch{canvas.width=160;portraitFits.delete(d.subject);}
+  if(!ok&&fallback.dataset.icon!==d.icon){fallback.innerHTML=inspectIcon(d.icon||'insect');fallback.dataset.icon=d.icon||'insect';}
+  fallback.hidden=ok;canvas.style.visibility=ok?'':'hidden';
 }
 function openNestInspect(o){
   if(S.tool!=='inspect'){
@@ -2817,7 +2827,7 @@ function refreshNestInspect(){
   const m=node('metrics'),signature=d.metrics.map(a=>a[0]).join('|');
   if(m.dataset.signature!==signature){m.dataset.signature=signature;m.innerHTML=d.metrics.map(([label,value,color])=>'<div class="inspect-meter meter-'+color+'"><div class="inspect-meter-label">'+inspectIcon(color)+'<span>'+esc(label)+'</span><b></b></div><div class="inspect-track" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100"><span></span></div></div>').join('');}
   d.metrics.forEach(([label,value],i)=>{const n=m.children[i],v=Math.round(clamp(Number(value)||0,0,100));n.querySelector('b').textContent=v+'%';const bar=n.querySelector('.inspect-track');bar.setAttribute('aria-valuenow',v);bar.firstElementChild.style.width=v+'%';});
-  drawNestPortrait(el.querySelector('canvas'),d);
+  refreshPortrait(el.querySelector('canvas'),d);
   let actions=el.querySelector('.inspect-action-row');if(!actions){actions=document.createElement('div');actions.className='inspect-action-row';node('desc').after(actions);}
   const actionIcon=(button,icon,label)=>{const key=icon+'|'+label;if(button.dataset.actionLabel!==key){button.dataset.actionLabel=key;button.innerHTML=inspectIcon(icon)+'<span>'+esc(label)+'</span>';}};
   const care=COLONY_CARE.action(nestInspect);let drain=el.querySelector('.inspect-drain-action');

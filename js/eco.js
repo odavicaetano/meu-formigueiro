@@ -2191,12 +2191,11 @@ const ECO = (() => {
     if(butterflies.includes(a)){g.translate(80,80);g.scale(5,5);drawButterflyBody(g,a.palette,.86,t,true);}
     else if(butterflyBrood.includes(a)){g.translate(80,72);g.scale(a.stage==='larva'?7:12,a.stage==='larva'?7:12);drawButterflyBrood(g,{...a,x:0,y:0,p:null});}
     else if(ladybugs.includes(a)){g.translate(80,80);g.scale(7/FAUNA_VISUAL.ladybug,7/FAUNA_VISUAL.ladybug);drawLadybug(g,{...a,x:0,y:0,state:'walk',dir:1,p:null},t);}
-    else if(hoppers.includes(a)){const k=5.8/hopperDrawScale(a.kind);g.translate(80,87);g.scale(k,k);drawHopper(g,{...a,x:0,y:0,dir:1,air:false,perch:null,exitFade:0,jumpT:1},t);}
+    else if(hoppers.includes(a)){const k=5.8/hopperDrawScale(a.kind);g.translate(80,87);g.scale(k,k);drawHopper(g,{...a,x:0,y:0,dir:1,air:false,perch:null,exitFade:0,jumpT:1,live:false,deadPose:false,feeding:false},t);}
     else if(spiders.includes(a)){const k=7/(FAUNA_VISUAL.spider*(a.large?3.35:1.6));g.translate(80,72);g.scale(k,k);drawSpider(g,{...a,state:'leave',x:0,y:0,web:0,traps:[],strike:null,exitT:0,dir:1},t);}
     else if(plants.includes(a)){const p=plantBase(a);g.translate(80,126);g.scale(2.0,2.0);g.translate(-p.x,-p.y);drawPlant(g,a,t,0);}
-    else if(worms.includes(a)){g.translate(80,68);g.scale(2.7,2.7);drawWorm(g,{...a,x:19,y:0,alpha:1,inGallery:true,pts:Array.from({length:32},(_,i)=>[19-i*1.3,Math.sin(i*.22)*3]),bodyWidth:1.3});}
+    else if(worms.includes(a)){g.translate(80,68);g.scale(2.7,2.7);drawWorm(g,{...a,state:'walk',x:19,y:0,alpha:1,inGallery:true,pts:Array.from({length:32},(_,i)=>[19-i*1.3,Math.sin(i*.22)*3]),bodyWidth:1.3});}
     else if(swarms.includes(a)){g.translate(80,84);g.scale(20,20);drawPhoridFly(g,.5+.45*Math.sin(t*30),t,.5,.4);}
-    else if(false){faunaOval(g,'#413830',-1,0,3,2);faunaOval(g,'#28231e',2,0,2,1.8);faunaOval(g,'#a05d43',3,-.4,1,.9);faunaOval(g,'rgba(230,239,237,.86)',-1,-3,5,1.8,-.5);faunaOval(g,'rgba(230,239,237,.8)',-1,3,5,1.8,.5);}
     else if(pits.includes(a)){g.translate(80,78);drawAntlionArt(g,t);}
     else {g.translate(80,82);drawTwigArt(g);}
     g.restore();
