@@ -213,7 +213,15 @@ const MENU = (() => {
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
     audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves', account:'uiDrop', switch:'uiPaper', login:'uiDrop' })[act] || 'click');
     if(act==='observation-info'){
-      openModal('<div class="modal-heading slot-observation-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação ativo</h2><p class="small-note">Este formigueiro está em modo automático.</p></div></div><p>O modo permanece salvo mesmo após sair do jogo. A colônia pode sofrer ataques e baixas, mas tem proteção contra extinção definitiva.</p><p>Ao reabrir, o modo continua ativo. Para voltar a jogar normalmente, abra o menu do formigueiro e escolha Retomar o controle.</p>');
+      openModal(`<div class="modal-heading slot-observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">A natureza no seu ritmo.</p></div></div>
+        <div class="observe-state is-active slot-observe-state"><span class="observe-dot on"></span><b>Observação ativa</b></div>
+        <div class="observe-benefits slot-observe-benefits">
+          <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Colônia autônoma</b><small>Sem tarefas manuais ou minigames.</small></span></div>
+          <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>O modo continua ativo ao retornar.</small></span></div>
+        </div>
+        <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
+        <div class="slot-observe-return">${mi('back')}<span>Para voltar ao modo normal, abra o formigueiro e escolha <b>Retomar o controle</b> no menu.</span></div>
+        <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>A simulação completa acontece com o jogo aberto. Na próxima abertura, podem ser registradas baixas limitadas de ataques. Seu progresso e suas expedições ficam salvos.</p></details>`);
       return;
     }
     if (act === 'slot-settings') {
