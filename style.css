@@ -2028,3 +2028,18 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 .hbook-sheet.turning{transform-origin:2% 50%;will-change:transform;box-shadow:8px 3px 14px #28140544}
 .hbook-sheet .hbook-shade{z-index:4;background:linear-gradient(90deg,#53321538 0%,transparent 26%,#fff5d744 64%,#fff6dc88 84%,#603b2466 100%);mix-blend-mode:multiply}
 .hbook-cast-shadow{position:absolute;inset:0;z-index:4;pointer-events:none;background:linear-gradient(90deg,#3d271aaa,transparent 80%);opacity:0;border-radius:inherit}
+
+/* Observação: HUD mínimo, mantendo câmera, ficha informativa e menu. */
+#observationIndicator{position:fixed;left:calc(12px + var(--sl));top:calc(10px + var(--st));display:flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #bda98b;border-radius:999px;background:var(--paper-solid);color:var(--ink-soft);font-size:11px;font-weight:650;pointer-events:none;box-shadow:0 2px 8px #33231320}
+#observationIndicator[hidden]{display:none}
+#observationIndicator>span,.observe-dot{width:7px;height:7px;border-radius:50%;background:#83985e;flex:none}
+body.observation-active #hud .top-left,body.observation-active #hud .top-right>.seg,body.observation-active #hud .goals-wrap,body.observation-active #tools,body.observation-active #toolOpts,body.observation-active #hudStatPanel,body.observation-active #hud .event-edge,body.observation-active #btnRevoada{display:none!important}
+body.observation-active #hud .top-right{width:auto;max-width:none;left:auto;right:calc(10px + var(--sr))}
+body.observation-active #hud .bottom-center{left:50%;bottom:calc(10px + var(--sb));width:min(460px,calc(100vw - 24px))}
+body.observation-active #inspect .inspect-plant-action,body.observation-active #inspect .inspect-action-row,body.observation-active #sheet [data-history-project],body.observation-active #quickMenu [data-q="pastimes"]{display:none!important}
+.observe-description{font-size:14px;line-height:1.55;color:var(--ink-soft)}
+.observe-description p{margin:8px 0 14px}
+.observe-state{display:flex;align-items:center;gap:9px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--paper-solid)}
+.observe-dot{background:#ad9578}.observe-dot.on{background:#83985e}
+.observe-controls{display:flex;gap:8px;margin:12px 0}.observe-controls button{flex:1;min-height:42px}
+@media(max-width:350px){#observationIndicator{font-size:10px;padding:6px 9px}}

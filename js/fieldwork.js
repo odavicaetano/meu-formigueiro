@@ -308,7 +308,7 @@ const COLONY_FIELDWORK=(()=>{
     return piles.some(p=>p.x===x&&p.n>=2)||carcasses.some(p=>p.x===x&&p.state==='rest'&&p.amount>=2)||plants.some(p=>p.x===x&&p.grow>=.5&&!p.departing&&p.leaves.filter(l=>l.hp>.05).length>=3);
   }
   function foundFood(a,item){
-    if(!item||colony.founding||colony.rain>.35||colony.alarm>0||!Number.isFinite(item.x))return;
+    if(isObservationMode()||!item||colony.founding||colony.rain>.35||colony.alarm>0||!Number.isFinite(item.x))return;
     const now=colony.time,old=colony.fieldTrailOffer;
     if(now<(Number(colony.fieldTrailNext)||0)||Array.isArray(old)&&old[1]>now)return;
     if(!foodAt(item.x)||world.entrances.every(x=>!Number.isFinite(x)))return;
@@ -338,6 +338,7 @@ const COLONY_FIELDWORK=(()=>{
     return null;
   }
   function markers(){
+    if(isObservationMode())return [];
     const r=colony.fieldTrailOffer;
     if(Array.isArray(r)&&trailEvent?.ref!==r)trailEvent={fieldEvent:'trail',ref:r};
     const block=colony.fieldRescue?.find(r=>valid(r[0])&&adjacent(r[0]));
@@ -346,7 +347,7 @@ const COLONY_FIELDWORK=(()=>{
     return [marker(trailEvent),marker(rescueEvent),colony.royalRisk?marker(riskEvent):null,...(typeof COLONY_SIGNS!=='undefined'?COLONY_SIGNS.markers():[])].filter(Boolean);
   }
   function activate(item){
-    if(mode||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning())return false;
+    if(isObservationMode()||mode||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning())return false;
     const m=marker(item);if(!m)return false;
     if(item.fieldEvent==='sign')return COLONY_SIGNS.activate(item);
     if(item.fieldEvent==='rescue'||item.fieldEvent==='risk'){
@@ -359,7 +360,7 @@ const COLONY_FIELDWORK=(()=>{
     begin(item.fieldEvent,item);return !!mode;
   }
   function tap(w){
-    if(mode)return false;
+    if(isObservationMode()||mode)return false;
     const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(10/scale(),CS*.6,CS*1.4));
     return m?activate(m.item):false;
   }
@@ -376,7 +377,7 @@ const COLONY_FIELDWORK=(()=>{
     const lonely=(colony.isolated||[]).length>0;let planned=false;
     for(const r of colony.fieldRescue){const i=r[0];if(!valid(i))continue;
       if(world.plan[i]&&!r[7]){r[7]=2;if(r[6]&&!(colony.fieldHelped||[]).includes(r[6]))(colony.fieldHelped||(colony.fieldHelped=[])).push(r[6]);recordEcoAchievement('manualRescueCells');}
-      const age=colony.time-r[2],wait=String(r[6]).startsWith('risk')?DAY*.35:lonely?DAY*.3:DAY*1.2;
+      const age=colony.time-r[2],wait=isObservationMode()?DAY*.15:String(r[6]).startsWith('risk')?DAY*.35:lonely?DAY*.3:DAY*1.2;
       if(!world.plan[i]&&age>wait){world.plan[i]=1;r[7]=r[7]||1;planned=true;}
     }
     if(planned){world.planDirty=true;saveSoon();}

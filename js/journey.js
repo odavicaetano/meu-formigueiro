@@ -246,6 +246,7 @@ const COLONY_JOURNEY=(()=>{
     saveSoon();audioInit();closeModal();if(returnTo)S.eventCamera={...returnTo};toast('<b>Expedição concluída!</b>'+count+' sementes recuperadas. '+(old<3?relics[kind][0]+' · nível '+(old+1)+'/3.':'Alimento registrado na coleção.')+' <b>'+blessing[1]+'</b> '+blessing[2]+'.','good',12,null,'leaf');
   }
   function open(item,resume=false){
+    if(isObservationMode())return false;
     const m=marker(item);if(!m||S.mode!=='play'||S.restoreBusy||!S.loaded||COLONY_CARE.isCleaning()||(!resume&&!$('modal').hidden))return false;
     if(colony.founding||!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return false;
     const r=boardOf(item.ref);
@@ -316,6 +317,7 @@ const COLONY_JOURNEY=(()=>{
     const i=item.ref[0];return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'journey',label:r?(r[6]>colony.time?'Exploradora descansando':'Galeria pendente · '+r[4].length+'/'+goalFor(r[1])+' sementes'):'Ponto de exploração',priority:2};
   }
   function markers(){
+    if(isObservationMode())return [];
     if(S.mode!=='play'||!S.loaded||S.restoreBusy)return [];
     return entrances().slice(0,2).filter(r=>Array.isArray(r)).map(r=>{if(!offerCache.has(r))offerCache.set(r,{journeyEvent:true,ref:r});return marker(offerCache.get(r));}).filter(Boolean);
   }
@@ -323,7 +325,7 @@ const COLONY_JOURNEY=(()=>{
   function tick(){
     const clock=performance.now(),elapsed=Math.min(1.5,Math.max(0,(clock-reminderClock)/1000));reminderClock=clock;
     if(reminderOwner!==colony){reminderOwner=colony;reminderGap=0;}
-    if(document.hidden||S.mode!=='play'||!S.loaded||S.restoreBusy||S.paused||colony.founding||COLONY_CARE.isCleaning()||!$('modal').hidden||world.fieldsDirty)return;
+    if(isObservationMode()||document.hidden||S.mode!=='play'||!S.loaded||S.restoreBusy||S.paused||colony.founding||COLONY_CARE.isCleaning()||!$('modal').hidden||world.fieldsDirty)return;
     if(!ants.some(a=>!a.dead&&['min','med'].includes(a.caste)))return;
     const old=entrances(),now=colony.time;
     for(const row of old.slice()){

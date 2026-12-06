@@ -48,6 +48,7 @@ const COLONY_CARE=(()=>{
   function royalSafe(a){return !!a&&a===queen&&!a.dead&&!colony.founding&&cell(a.ci)&&world.room[a.ci]===ROOM_ROYAL&&world.water[a.ci]<=.2&&a.royalEscape==null&&!a.wings&&!a.webTrap&&!(a.alarmT>0)&&!(colony.alarm>0)&&colony.time>=(colony.royalManualAt||0);}
   function royalOpportunity(a){return royalSafe(a)&&(colony.royalCareOfferUntil||0)>colony.time;}
   function royalOpportunityStep(){
+    if(isObservationMode())return;
     if(!Number.isFinite(colony.royalCareOfferNext))colony.royalCareOfferNext=colony.time+rr(15,30);
     if(colony.time<colony.royalCareOfferNext||!royalSafe(queen)||S.mode!=='play'||S.paused||cleaning||!$('modal').hidden||colony.starveT>0)return;
     // Oportunidade de carinho, não sujeira real: nenhuma estatística é reduzida.
@@ -92,7 +93,7 @@ const COLONY_CARE=(()=>{
     recordEcoAchievement('manualCare');recordEcoAchievement('manualRoyalCare');unlockFact('cuidado_rainha',false);saveSoon();return true;
   }
   function action(o){
-    if(!o)return null;
+    if(isObservationMode()||!o)return null;
     if(o.kind==='ant'){const a=o.ref;if(a?.caste==='queen')return royalCleanAction(a);if((ants.includes(a)||reproductives.includes(a)&&['maturing','ready'].includes(a.state))&&!a.dead&&!a.gone&&a.caste!=='queen'&&(cell(a.ci)||world.walk[a.ci]&&world.cell[a.ci]===AIR)&&!['climb','cut','down','landing','departing','flying'].includes(a.state)&&!a.carry&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!a.socialActivity&&!a.chore&&!a.task&&!a.waterTrip&&!a.royalVisit&&brainOf(a).hygiene<.88&&colony.time>=(a.manualGroomAt||0))return {kind:'groom',label:'Ajudar na higiene',ref:a,i:a.ci};return null;}
     if(o.kind==='water'&&wetPool(o.i).length)return {kind:'water',label:'Ajudar a retirar água',i:o.i};
     // Materiais caídos são coletados, nunca abrem o minijogo.
@@ -222,7 +223,7 @@ const COLONY_CARE=(()=>{
     return [ .22,.50,.78 ].map(f=>({x:pose.x+Math.cos(pose.h)*pose.len*f,y:pose.y+Math.sin(pose.h)*pose.len*f,f}));
   }
   function open(a){
-    if(!a)return false;
+    if(isObservationMode()||!a)return false;
     if(['royalClean','royalGroom'].includes(a.kind)){const live=royalCleanAction(a.ref);if(!live)return false;if(live.kind==='royalClean'){const targets=royalCleanTargets(live);if(targets.length)return startCare('royalClean',live,targets);}const x=live.ref.x,y=live.ref.y;return startCare('royalGroom',{...live,kind:'royalGroom'},Array.from({length:6},()=>({x,y})));}
     if(a.kind==='groom'){if(!action({kind:'ant',ref:a.ref}))return false;const x=a.ref.x,y=a.ref.y;return startCare('groom',a,Array.from({length:6},()=>({x,y})));}
     if(a.kind==='clean')return startClean(a.i);
@@ -363,7 +364,7 @@ const COLONY_CARE=(()=>{
     return startCare('clean',{kind:'clean',i},targets);
   }
   function startCare(kind,action,targets){
-    if(cleaning||S.mode!=='play'||!$('modal').hidden||!Array.isArray(targets)||!targets.length)return false;
+    if(isObservationMode()||cleaning||S.mode!=='play'||!$('modal').hidden||!Array.isArray(targets)||!targets.length)return false;
     if(targets.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return false;
     try{return beginCare(kind,action,targets);}catch(error){recoverCare(error);return false;}
   }
@@ -1065,6 +1066,7 @@ const COLONY_CARE=(()=>{
     if(q.newborn){const a=q.newborn,u=clamp((now-q.bornAt)/900,0,1);ctx.save();ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,1.15,S.t,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,a.h,antDrawScale(a,a.caste==='sol'?'soldier':'worker')*(.65+.35*u),S.t*12,true,null,a.caste==='sol'?'soldier':'worker',S.t,{});ctx.restore();}ctx.restore();
   }
   function tips(){
+    if(isObservationMode())return;
     if(S.mode!=='play'||S.paused||!$('modal').hidden)return;
     moistureNotice();if(colony.alarm>0)return;cleanNotice();
     if(colony.starveT>0||colony.time<(colony.manualTipAt||0))return;

@@ -81,11 +81,13 @@ const COLONY_SIGNS=(()=>{
     return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:t.icon,label:t.label,priority:.5,sign:true};
   }
   function markers(){
+    if(isObservationMode())return [];
     state();const s=colony.nestSign;if(!s)return [];
     if(!event||event.type!==s.type)event={fieldEvent:'sign',type:s.type,i:s.i};
     event.i=s.i;const m=marker(event);return m?[m]:[];
   }
   function activate(item){
+    if(isObservationMode())return false;
     const s=colony.nestSign;if(!s||item.type!==s.type)return false;
     const t=TYPES[s.type],m=marker(item);if(!m)return false;
     closeModal();closeHudStat(false);hideInspect();S.follow=null;S.waterFollow=null;
@@ -100,6 +102,7 @@ const COLONY_SIGNS=(()=>{
     return true;
   }
   function tick(){
+    if(isObservationMode())return;
     if(S.mode!=='play'||S.restoreBusy||!S.loaded)return;
     const now=performance.now();if(now<scanAt)return;scanAt=now+3000;
     state();
@@ -123,7 +126,7 @@ const COLONY_SIGNS=(()=>{
     }
   }
   function draw(){
-    const s=colony.nestSign;if(!s||S.mode!=='play')return;
+    const s=colony.nestSign;if(isObservationMode()||!s||S.mode!=='play')return;
     // Marca discreta: um anel pontilhado que respira, sem cobrir o cenário.
     const x=cx(s.i)*CS+CS/2,y=cy(s.i)*CS+CS/2,t=performance.now()/1000,p=.5+.5*Math.sin(t*2.2);
     ctx.save();ctx.strokeStyle='rgba(255,236,190,'+(.35+.3*p)+')';ctx.lineWidth=.9;ctx.setLineDash([2.2,2.6]);

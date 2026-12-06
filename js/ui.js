@@ -643,6 +643,7 @@ function render(dt) {
 const eventSeen=new WeakMap();
 let eventMarkersNow=[],eventRefreshAt=0;
 function environmentalMarkers(){
+  if(isObservationMode())return [];
   const now=performance.now(),list=ECO.eventMarkers();
   if(typeof COLONY_FIELDWORK!=='undefined')list.push(...COLONY_FIELDWORK.markers());
   if(colony.raid){const m=eventMarkerFor(colony.raid,[]);if(m)list.push({...m,label:'Formigas-de-correição'});}
@@ -1583,6 +1584,7 @@ function endPointer(e) {
   if (p.paint) { finishTerrainStroke();S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
     const w = toWorld(e.clientX, e.clientY),ci=cellAt(w.x,w.y);
+    if(isObservationMode()){observeTap(w);return;}
     if(S.tool==='hand'&&!antHitAt(w,true)&&((typeof COLONY_JOURNEY!=='undefined'&&COLONY_JOURNEY.tap(w))||(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.tap(w)))){resetHandTaps();return;}
     if(S.tool==='hand'&&world.cell[ci]===DUG){const baby=nestObjectAt(w,true);if(baby&&baby.d<=clamp(9/scale(),3.4,7)){const care=COLONY_CARE.action(baby);if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}
     if(S.tool==='hand'&&colony.infectionOn){const area=gardenAlertCache.owner===colony&&gardenAlertCache.areas.find(a=>Math.hypot(w.x-a.x,w.y-a.y)<=Math.max(a.r,12/scale())+8/scale());const i=world.infect[ci]>0?ci:area?.cells.find(j=>world.infect[j]>0);if(i!=null){const care=COLONY_CARE.action({kind:'fungus',i});if(care&&COLONY_CARE.open(care)){resetHandTaps();return;}}}
@@ -1739,6 +1741,7 @@ function antHitAt(w,queenOnly=false){
   return best;
 }
 function onTap(w) {
+  if(isObservationMode()){observeTap(w);return;}
   if(S.tool==='inspect'){
     const o=observationAt(w);if(o){if(o.kind==='ant'){S.follow=o.ref;showInspect(o.ref);}else openNestInspect(o);return;}
     hideInspect(!!nestInspect);return;
@@ -1752,6 +1755,11 @@ function onTap(w) {
   if(!registerHandTap(w,performance.now(),scale()))return;
   const called=callAntsAt(w.x,w.y,preferred);
   if(called){S.handPulse={x:called.x,y:called.y,at:performance.now()};sfx('antWhistle');}
+}
+function observeTap(w){
+  const o=observationAt(w);
+  if(o){if(o.kind==='ant'){S.follow=o.ref;showInspect(o.ref);}else openNestInspect(o);}
+  else hideInspect();
 }
 function observationAt(w){
   const tol=clamp(11/Math.max(.2,scale()),4,15),i=cellAt(w.x,w.y);
@@ -1844,6 +1852,7 @@ function finishTerrainStroke(){
   if(entries.length){terrainHistory.undo.push(entries);if(terrainHistory.undo.length>30)terrainHistory.undo.shift();terrainHistory.redo=[];}refreshTerrainHistory();
 }
 function paintAt(wx,wy,ptype='mouse'){
+  if(isObservationMode())return;
   syncTerrainHistory();const own=!terrainHistory.stroke;if(own)beginTerrainStroke();
   const x=Math.round((wx-CS/2)/CS),y=Math.round((wy-CS/2)/CS),r=S.brush,prev=[];
   for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(dx*dx+dy*dy>r*r+r*.6||x+dx<1||x+dx>=GW-1||y+dy<1||y+dy>=GH-2)continue;const i=idx(x+dx,y+dy);prev.push([i,terrainState(i)]);}
@@ -1852,7 +1861,7 @@ function paintAt(wx,wy,ptype='mouse'){
   if(own)finishTerrainStroke();
 }
 function applyTerrainHistory(reverse){
-  syncTerrainHistory();finishTerrainStroke();if(S.mode!=='play'||COLONY_CARE.isCleaning())return;
+  syncTerrainHistory();finishTerrainStroke();if(isObservationMode()||S.mode!=='play'||COLONY_CARE.isCleaning())return;
   const from=reverse?terrainHistory.undo:terrainHistory.redo,to=reverse?terrainHistory.redo:terrainHistory.undo,entries=from.at(-1);if(!entries)return;
   const occupied=new Set([...ants,...reproductives,...invaders].filter(a=>!a.dead).flatMap(a=>[a.ci,cellAt(a.x,a.y)]));
   const young=new Set(brood.filter(b=>!b.dead).map(b=>b.ci)),batch=new Set((colony.leafCulture||[]).map(b=>b[2]));
@@ -2404,6 +2413,7 @@ function closeToolOptions(){
   Promise.allSettled(animations.map(a=>a.finished)).then(finish);
 }
 function selectTool(id) {
+  if(isObservationMode())id='hand';
   if(id==='leaf')id='hand';
   resetHandTaps();
   if(id==='inspect'&&S.tool==='inspect')id='hand';
@@ -2458,7 +2468,7 @@ function menuNoticeFlags(){
 }
 function refreshMenuNotices(){
   const btn=$('btnMenu');if(!btn)return;
-  const flags=S.mode==='play'?menuNoticeFlags():{achievements:false,report:false};
+  const flags=S.mode==='play'&&!isObservationMode()?menuNoticeFlags():{achievements:false,report:false};
   const any=flags.achievements||flags.report;
   btn.classList.toggle('menu-alert',any);
   const label=any?'Abrir menu: novidades na colônia':'Abrir menu';
@@ -2478,8 +2488,42 @@ function readMenuNotice(kind){
   else if(kind==='report'){colony.menuReportUnread=0;colony.menuReportReadAt=colony.time;}
   refreshMenuNotices();saveSoon();
 }
+function isObservationMode(){return S.mode==='play'&&colony.observationMode===true;}
+function syncObservationUI(){
+  const active=isObservationMode();
+  document.body.classList.toggle('observation-active',active);
+  const indicator=$('observationIndicator');if(indicator)indicator.hidden=!active;
+  const label=$('qmObserveStatus');if(label)label.textContent=active?'Ativo · retomar controle':'Deixe a natureza seguir seu curso';
+  $('btnRevoada').hidden=active||!reproductiveReady();
+}
+function setObservationMode(enabled){
+  if(S.mode!=='play'||S.restoreBusy)return;
+  const active=enabled===true;if(active===isObservationMode())return;
+  finishTerrainStroke();COLONY_CARE.stopClean(false);
+  if(active)colony.observationStartedAt=colony.time;
+  else{
+    const elapsed=Math.max(0,colony.time-(Number(colony.observationStartedAt)||colony.time));
+    // Expedições não iniciadas não expiram só por passar tempo contemplando.
+    for(const row of colony.journeyEntrances||[])if(Array.isArray(row)&&Number.isFinite(row[1]))row[1]+=elapsed;
+    delete colony.observationStartedAt;
+  }
+  colony.observationMode=active;colony.assignT=0;
+  selectTool('hand');hideInspect();resetEventMarkers();setGoalPanel('closed');closeHudStat(false);
+  S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;
+  pointers.clear();gesture=null;toastQ.length=0;$('toast').replaceChildren();
+  if(active){S.paused=false;S.modalPaused=false;$('btnPause').innerHTML=svg('pause');$('btnPause').setAttribute('aria-label','Pausar');}
+  syncObservationUI();refreshMenuNotices();saveSoon();
+}
+function openObservation(){
+  const active=isObservationMode();
+  openModal('<div class="modal-heading observation-heading"><span class="modal-heading-icon">'+mi('eye')+'</span><div><h2>Modo Observação</h2><p class="small-note">'+(active?'A natureza está seguindo seu curso.':'Deixe a natureza seguir seu curso.')+'</p></div></div><div class="observe-description"><p>As formigas cuidarão da colônia autonomamente, aproveitando as estruturas que você construiu. Você pode observar, aproximar a câmera e conhecer os animais sem precisar intervir.</p><p>As ferramentas e os convites para minigames ficam suspensos. O progresso das expedições e suas prioridades manuais são preservados. As estações e os riscos naturais continuam.</p></div><div class="observe-state"><span class="observe-dot'+(active?' on':'')+'"></span><b>'+(active?'Observação ativa':'Modo normal ativo')+'</b></div>'+(active?'<div class="observe-controls"><button type="button" id="observePause">'+(S.paused?'Continuar':'Pausar')+'</button><button type="button" id="observeSpeed">Velocidade · '+S.speed+'×</button></div>':'')+'<div class="actions"><button type="button" class="primary" id="observeToggle">'+(active?'Retomar o controle':'Iniciar observação')+'</button></div>',()=>{
+    $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
+    if(active){$('observePause').onclick=()=>{togglePause();$('observePause').textContent=S.paused?'Continuar':'Pausar';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').textContent='Velocidade · '+S.speed+'×';};}
+  });
+}
 function buildQuickMenu() {
   const items = [
+    ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
@@ -2491,11 +2535,11 @@ function buildQuickMenu() {
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
   $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div>'+items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
-    `<button role="menuitem" data-q="${id}">${svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
+    `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    const child={achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
+    const child={observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
     if(child)openSubmenu(child,returnToQuickMenu);else if(q==='home')goMenu();
   };
 }
@@ -2503,7 +2547,7 @@ function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true'
 let quickCloseTimer=null;
 function openQuickMenu() {
   clearTimeout(quickCloseTimer);quickCloseTimer=null;
-  audioInit();sfx('uiDrop');refreshAccountBtn();refreshDiaryCount();refreshMenuNotices();
+  audioInit();sfx('uiDrop');refreshAccountBtn();refreshDiaryCount();syncObservationUI();refreshMenuNotices();
   const m=$('quickMenu'),wasHidden=m.hidden;
   m.hidden=false;m.inert=false;
   $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
@@ -2530,6 +2574,7 @@ function setGoalPanel(mode) {
   if (mode === 'auto') goalPanelTimer = setTimeout(() => { if(goalPanelMode==='auto') setGoalPanel('closed'); }, 7000);
 }
 function previewGoals() {
+  if(isObservationMode())return;
   if(performance.now() < (S.goalQuietUntil || 0)) return;
   if(S.mode==='play' && goalPanelMode!=='manual' && $('quickMenu').hidden && $('modal').hidden) setGoalPanel('auto');
 }
@@ -2625,7 +2670,7 @@ function updateGoalList(completed){
   const progress = done.length + '/' + GOALS.length;
   if ($('goalsProgress').textContent !== progress) $('goalsProgress').textContent = progress;
   if(completed) previewGoals();
-  $('btnRevoada').hidden = !reproductiveReady();
+  $('btnRevoada').hidden = isObservationMode()||!reproductiveReady();
 }
 // As conquistas usam os marcos já persistidos no save, sem duplicar a progressão.
 const ACHIEVEMENT_TITLES = {
@@ -2822,7 +2867,7 @@ function refreshPortrait(canvas,d){
   showPortrait(canvas,d.icon,d.subject||d.art,()=>drawNestPortrait(canvas,d));
 }
 function openNestInspect(o){
-  if(S.tool!=='inspect'){
+  if(!isObservationMode()&&S.tool!=='inspect'){
     if(['leaf','stock'].includes(o?.kind)){
       const care=COLONY_CARE.action(o);
       if(care){if(!COLONY_CARE.open(care))toast('O material mudou de posição. Toque nele novamente.','',3);return;}
@@ -2849,6 +2894,7 @@ function refreshNestInspect(){
   if(m.dataset.signature!==signature){m.dataset.signature=signature;m.innerHTML=d.metrics.map(([label,value,color])=>'<div class="inspect-meter meter-'+color+'"><div class="inspect-meter-label">'+inspectIcon(color)+'<span>'+esc(label)+'</span><b></b></div><div class="inspect-track" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100"><span></span></div></div>').join('');}
   d.metrics.forEach(([label,value],i)=>{const n=m.children[i],v=Math.round(clamp(Number(value)||0,0,100));n.querySelector('b').textContent=v+'%';const bar=n.querySelector('.inspect-track');bar.setAttribute('aria-valuenow',v);bar.firstElementChild.style.width=v+'%';});
   refreshPortrait(el.querySelector('canvas'),d);
+  if(isObservationMode()){el.querySelector('.inspect-action-row')?.remove();return;}
   let actions=el.querySelector('.inspect-action-row');if(!actions){actions=document.createElement('div');actions.className='inspect-action-row';node('desc').after(actions);}
   const actionIcon=(button,icon,label)=>{const key=icon+'|'+label;if(button.dataset.actionLabel!==key){button.dataset.actionLabel=key;button.innerHTML=inspectIcon(icon)+'<span>'+esc(label)+'</span>';}};
   const care=COLONY_CARE.action(nestInspect);let drain=el.querySelector('.inspect-drain-action');
@@ -2915,6 +2961,7 @@ function showInspect(a) {
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
+  if(isObservationMode()){el.querySelector('.inspect-groom-action')?.remove();el.querySelector('.inspect-sleep-action')?.remove();el.classList.remove('inspect-two-care');const portrait=el.querySelector('canvas');showPortrait(portrait,royal?'crown':repro?'wings':roleIcon,a,()=>antThumb(portrait,a),true);return;}
   let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
   if(royal||!a.dead){
     if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon('royalHand')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
@@ -2955,6 +3002,11 @@ function clearAchievementToasts(){
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
+  // No modo contemplativo, só avisos críticos naturais ou de operação do save.
+  if(isObservationMode()){
+    const plain=String(html).replace(/<[^>]+>/g,'');
+    if(target||taskHint||iconKey==='tasks'||kind!=='alert'||/toque|utilize|cave|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare/i.test(plain))return;
+  }
   // Separa palavras adjacentes a títulos em negrito sem alterar pontuação ou marcação.
   html=String(html).replace(/(<\/(?:b|strong)>)(?=[\p{L}\p{N}])/gu,'$1 ');
   if(iconKey==='tasks'&&taskHint){
@@ -3009,6 +3061,7 @@ function eventAction(t){return {label:t?.journeyEvent?'Explorar':t?.fieldEvent==
 // Um único caminho para botão, cartão, teclado e sinalizador. Os cuidados
 // validam o alvo ao abrir e possuem sua própria câmera; não iniciam uma segunda navegação.
 function performEventAction(t){
+  if(isObservationMode())return false;
   if(S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive())return false;
   const m=eventMarkerFor(t);if(!m||!Number.isFinite(m.x)||!Number.isFinite(m.y))return false;
   try{
@@ -3313,6 +3366,7 @@ function updateTaskBadge(force=false){
   const b=$('btnTasks');if(!b)return;const n=taskRecommendations().length;b.classList.toggle('task-alert',n>0);b.setAttribute('aria-label',n?'Divisão de tarefas: '+n+' ajuste(s) recomendado(s)':'Divisão de tarefas');b.title=n?'Divisão de tarefas · ajustes recomendados':'Divisão de tarefas';
 }
 function openTasks(taskHint=null){
+  if(isObservationMode())return openSubmenu(openObservation,returnToQuickMenu);
   const cnt={};let soldiers=0,reserve=0;for(const a of ants)if(!a.dead){cnt[a.job]=(cnt[a.job]||0)+1;if(a.caste==='sol'){soldiers++;if(a.guardReserve)reserve++;}}
   const hints=taskRecommendations(),explicit=actionableTaskHint(taskHint);
   if(explicit&&!hints.some(h=>h.job===explicit.job))hints.push(explicit);
@@ -3749,13 +3803,14 @@ async function goMenu() {
   clearTimeout(menuHideTimer);
   setGoalPanel('closed');
   clearAchievementToasts();
-  S.mode = 'menu'; S.paused = false; $('hud').hidden = true; $('menu').hidden = false;
+  S.mode = 'menu'; S.paused = false; document.body.classList.remove('observation-active'); $('hud').hidden = true; $('menu').hidden = false;
   hideInspect();
   titleReturn();
   cam.tx = null;
 }
 function enterPlay() {
   S.mode = 'play'; $('hud').hidden = false;
+  syncObservationUI();
   MENU.hide();
   titleExit();
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);

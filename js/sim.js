@@ -411,7 +411,16 @@ function antFloorY(i) {
   const b = world.cell[i + GW];
   return y * CS + CS / 2 + (b !== DUG && b !== AIR ? 1.8 : 0);
 }
-function exteriorClosed(){return Number(colony.weights?.forage)===0;}
+function observationForagePriority(){
+  if(colony.rain>.35)return 0;
+  if((colony.coldOut||0)>.4)return fungusTotal()>Math.max(.8,ants.length*.035)?0:1;
+  return 2;
+}
+function effectiveTaskWeights(){
+  if(colony.observationMode!==true)return colony.weights;
+  return {forage:observationForagePriority(),dig:2,garden:2,nurse:2};
+}
+function exteriorClosed(){return colony.observationMode===true?observationForagePriority()===0:Number(colony.weights?.forage)===0;}
 function exteriorEdgeAllowed(a,j){
   return !exteriorClosed()||a.caste==='army'||a.caste==='queen'||a.attackRouting===true||world.cell[a.ci]!==DUG||world.cell[j]===DUG;
 }
@@ -737,7 +746,7 @@ function stagedDigAvailable(workers){return world.stats.plan>0&&workers.some(a=>
 function assignJobs() {
   const workers = ants.filter(a => !a.dead && a.caste !== 'queen' && a.caste !== 'sol');
   if (!workers.length) return;
-  const dem = jobDemand(), w = colony.weights;
+  const dem = jobDemand(), w = effectiveTaskWeights();
   const want = {}; let tot = 0;
   for (const k of ['forage', 'dig', 'garden', 'nurse']) { want[k] = dem[k] * Math.max(0,Number(w[k])||0); tot += want[k]; }
   const cnt = { forage: 0, dig: 0, garden: 0, nurse: 0, idle: 0 };
@@ -1048,10 +1057,10 @@ function socialStep(){
     else if(b&&r<.55){startSocial('signal',a,b);count++;}
     else if(x.hygiene<.86&&r<.72){startSocial('groom',a);count++;}
     else if(a.job==='garden'&&world.room[a.ci]===ROOM_GARDEN&&world.fungus[a.ci]>.04&&r<.82){startSocial('inspect',a);count++;}
-    else if(r<.9&&a.caste==='min'&&a.job==='forage'&&colony.weights.forage>0){
+    else if(r<.9&&a.caste==='min'&&a.job==='forage'&&!exteriorClosed()){
       // Uma cortadeira média entrega sua carga real à mínima, sem duplicar o alimento.
       let carrier=null;for(const i of [a.ci,a.ci-1,a.ci+1,a.ci-GW,a.ci+GW]){carrier=(carriers.get(i)||[]).find(w=>!w.socialActivity&&socialSafe(w)&&socialNearby(w,a));if(carrier)break;}
-      if(carrier&&a.caste==='min'&&a.job==='forage'&&colony.weights.forage>0){startSocial('relay',carrier,a);count++;}
+      if(carrier&&a.caste==='min'&&a.job==='forage'&&!exteriorClosed()){startSocial('relay',carrier,a);count++;}
     }
   }
 }
@@ -2849,7 +2858,7 @@ function planDigConnection(workers,maxLength=32){
   return added;
 }
 function updateDigConnections(){
-  if(colony.founding||!world.stats.plan||!(colony.weights.dig>0)||world.fieldsDirty||colony.time<(colony.digConnectAt||0))return;
+  if(colony.founding||!world.stats.plan||!(effectiveTaskWeights().dig>0)||world.fieldsDirty||colony.time<(colony.digConnectAt||0))return;
   colony.digConnectAt=colony.time+4;
   const workers=ants.filter(a=>a.caste!=='queen'&&a.caste!=='sol'&&!a.dead);
   if(planDigConnection(workers)){
@@ -2896,6 +2905,7 @@ function simStep(dt) {
   updateBrood(dt);
   firstBroodOpportunity();
   reproductiveStep(dt);
+  if(colony.observationMode===true&&reproductiveReady()&&colony.rain<.2&&(colony.coldOut||0)<.3&&dayFactor()>.5)revoada();
   consumeFood(dt);
   broodGrowthNotice();
   // Progresso em tempo de simulação; pausa e recarga não contam tempo real.

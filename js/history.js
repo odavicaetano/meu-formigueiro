@@ -114,6 +114,7 @@ const COLONY_HISTORY=(()=>{
     if(changed){refreshMenuNotices();saveSoon();}
   }
   function openProject(id){
+    if(isObservationMode())return;
     const p=projects.find(p=>p.id===id),r=colony.historyProjects.find(r=>r[0]===id);
     if(!p||!r||r[1]===2)return;
     const starting=r[1]===0;r[1]=1;saveSoon();closeModal();audioInit();
