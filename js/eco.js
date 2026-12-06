@@ -1284,47 +1284,111 @@ const ECO = (() => {
       faunaOval(g,'#607849',-.45,0,1.25,.85);faunaOval(g,'#94ac62',-.65,-.2,.72,.43);faunaOval(g,'#465b34',.75,0,.57,.53);g.restore();
     }
   }
+  // ---------- joaninha em 2,5D ----------
+  // Cúpula dos élitros com pintas que acompanham a curvatura; pronoto com manchas claras; asas
+  // membranosas sob os élitros. Na folha é vista de cima e gira no plano para onde anda; no voo,
+  // a câmera desce para três quartos. Estado visual não salvo.
+  const ladyPoses=new WeakMap();
+  function ladyPose(l,t,flying){
+    let s=ladyPoses.get(l);
+    const hd0=l.dir<0?Math.PI:0;
+    if(!s){s={hd:hd0,q:flying?(l.dir<0?Math.PI-.35:.35):0,rot:0,p:flying?.55:1.4,x:l.x,y:l.y,t};ladyPoses.set(l,s);}
+    const dt=clamp(t-s.t,0,.1);s.t=t;
+    const live=typeof S==='undefined'||!S.paused;
+    const dx=l.x-s.x,dy=l.y-s.y;s.x=l.x;s.y=l.y;
+    if(!flying&&dx*dx+dy*dy>.0004)s.hd=Math.atan2(dy,dx);
+    let qT,rotT,pT;
+    if(flying){qT=l.dir<0?Math.PI-.35:.35;rotT=0;pT=.55;}
+    else{const back=Math.cos(s.hd)<0;qT=back?Math.PI:0;rotT=Math.atan2(Math.sin(s.hd-qT),Math.cos(s.hd-qT));pT=1.4;}
+    if(live){
+      const k=Math.min(1,dt*7);
+      s.q+=clamp(qT-s.q,-dt*Math.PI/.3,dt*Math.PI/.3);
+      s.rot+=Math.atan2(Math.sin(rotT-s.rot),Math.cos(rotT-s.rot))*k;
+      s.p+=clamp(pT-s.p,-dt*3,dt*3);
+    }
+    return s;
+  }
+  function ladybugModel(g,o){
+    const c=Math.cos(o.q),z=Math.sin(o.q),E=.17,cp=Math.cos(o.pitch),sp=Math.sin(o.pitch),EY=E*cp+sp;
+    const P=(x,y,d)=>[x*c-d*z,y*cp+(d*c+x*z)*EY];
+    const sx=(rx,w)=>Math.sqrt(rx*rx*c*c+w*w*z*z),sy=(ry,rx,w)=>Math.hypot(ry*cp,Math.sqrt(w*w*c*c+rx*rx*z*z)*sp);
+    const depth=(x,y,d)=>(d*c+x*z)*cp-y*sp;
+    const items=[],add=(k,f)=>items.push([k,f]);
+    const ell=(x,y,d,rx,ry,w,col)=>{const q=P(x,y,d);faunaOval(g,col,q[0],q[1],sx(rx,w),sy(ry,rx,w));};
+    const path=pts=>{g.beginPath();for(let i=0;i<pts.length;i++){const v=P(pts[i][0],pts[i][1],pts[i][2]);i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]);}};
+    const line=(pts,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';path(pts);g.stroke();};
+    // Marca sobre um elipsoide: só aparece se a superfície estiver voltada para a câmera.
+    const mark=(cx0,cy0,cd,rx,ry,w,x,d,r,col)=>{
+      const u=1-((x-cx0)/rx)**2-((d-cd)/w)**2;if(u<=0)return;
+      const y=cy0-ry*Math.sqrt(u),nx=(x-cx0)/(rx*rx),ny=(y-cy0)/(ry*ry),nd=(d-cd)/(w*w),nl=Math.hypot(nx,ny,nd);
+      const dot=(nx*z*cp-ny*sp+nd*c*cp)/nl;if(dot<.1)return;
+      const q=P(x,y,d);faunaOval(g,col,q[0],q[1],r*(.4+.6*dot),r*(.4+.6*dot));
+    };
+    const {t,open,walk,detail}=o;
+    // Pernas: três pares saindo de baixo do corpo.
+    for(const s of [-1,1])for(let k=0;k<3;k++){
+      const x=-.8+k*.85,st=walk?Math.sin(t*9+k*Math.PI+(s>0?Math.PI:0))*.27:0,fold=open>.3?-.35:0;
+      add(depth(x,.7,s*1.3),()=>line([[x,.45,s*.55],[x+st-.2,.6+fold,s*1.35],[x+st-.45,1.0+fold,s*1.85]],.25,'#35241b'));
+    }
+    // Ventre escuro.
+    add(depth(0,.45,0)-.01,()=>ell(0,.4,0,1.65,.38,1.3,'#2a1e19'));
+    // Asas membranosas (voo).
+    if(open>.02)for(const s of [-1,1]){
+      const f=Math.sin(t*24+s*.1),lift=open*(1.1+.5*f),spread=open*(.75+.25*f);
+      add(depth(-1.6,-1.2-lift,s*2.2)+.2,()=>{
+        const pts=[[.6,-.9,s*.35],[-1.5,-1.7-lift,s*(1.2+2.2*spread)],[-4.1,-1.1-lift*.6,s*(1+1.6*spread)],[-3.4,-.5,s*.6]];
+        g.fillStyle='rgba(235,230,204,.6)';path(pts);g.closePath();g.fill();
+        if(detail)line([[.6,-.9,s*.35],[-3.7,-1.05-lift*.6,s*(.9+1.5*spread)]],.2,'rgba(139,126,100,.55)');
+      });
+    }
+    // Élitros: cúpula fechada ou duas metades erguidas no voo.
+    const EX=1.7,EY0=-.3,ER=1.25,EW=1.55,EC=-.3;
+    if(open>.02){
+      // Cada élitro é uma concha num plano inclinado: ergue-se e abre para o lado no voo.
+      for(const s of [-1,1]){
+        const C=[-.45,-.85-open*.7,s*(.5+.4*open)],A=[1.55,-.4*open,0],B=[0,-.22*open,s*.8];
+        const at=(a,b)=>[C[0]+a*A[0]+b*B[0],C[1]+a*A[1]+b*B[1],C[2]+a*A[2]+b*B[2]];
+        add(depth(...C)+.1,()=>{
+          const rim=[];for(let k=0;k<20;k++){const th=k/20*TAU;rim.push(at(Math.cos(th),Math.sin(th)));}
+          g.fillStyle='#c94632';path(rim);g.closePath();g.fill();g.strokeStyle='#872d24';g.lineWidth=.22;g.stroke();
+          if(detail){for(const [a,b,r] of [[-.55,.15,.25],[.05,.45,.22],[.5,-.05,.24]]){const q=P(...at(a,b));faunaOval(g,'#30221e',q[0],q[1],r,r);}}
+        });
+      }
+    }else add(depth(0,-.9,0),()=>{
+      ell(EC,EY0,0,EX,ER,EW,'#872d24');ell(EC-.04,EY0-.08,0,EX*.94,ER*.92,EW*.9,'#c94632');
+      // brilho: de cima e à esquerda da tela
+      const hq=P(-.45,EY0-ER*.85,-.45*(c>=0?1:-1));faunaOval(g,'rgba(240,120,90,.75)',hq[0],hq[1],.8*Math.max(.45,sx(1,1)/1.4),.36);
+      // sutura entre os élitros
+      const seam=[];for(let k=0;k<=8;k++){const x=-EX*.95+k*EX*1.9/8,u=1-(x/EX)**2;seam.push([EC+x,EY0-ER*Math.sqrt(Math.max(0,u)),0]);}
+      if(detail)line(seam,.16,'#5f241d');
+      // marca(cx,...) usa o centro EC da cúpula; as pintas seguem a curvatura
+      const M=(x,d,r)=>mark(EC,EY0,0,EX,ER,EW,EC+x,d,r,'#30221e');
+      for(const s of [-1,1]){M(-.88,s*.67,.31);M(-.02,s*.91,.27);M(.62,s*.47,.29);}
+      M(-1.35,0,.24);
+      faunaOval(g,'rgba(255,242,205,.42)',hq[0]-.2,hq[1]-.05,.42,.15);
+    });
+    // Pronoto preto com manchas claras e cabeça pequena.
+    // pronoto à frente dos élitros (na vista de cima, por cima da borda deles)
+    add(depth(1.25,-.9,0)+.02,()=>{
+      ell(1.25,-.1,0,.72,.8,1.1,'#352722');
+      for(const s of [-1,1])mark(1.25,-.1,0,.72,.8,1.1,1.35,s*.62,.27,'#e6d5bd');
+    });
+    add(depth(1.85,-.9,0)+.03,()=>{
+      ell(1.82,.08,0,.45,.45,.58,'#201a17');
+      const w=Math.sin(t*4)*.1;
+      for(const s of [-1,1])line([[2.1,-.05,s*.3],[2.4,-.25+w,s*.55],[2.65,-.2+w,s*.92]],.19,'#241c17');
+    });
+    items.sort((a,b)=>a[0]-b[0]);for(const it of items)it[1]();
+  }
   function drawLadybug(g,l,t){
-    const phase=t*1.4+l.li,size=FAUNA_VISUAL.ladybug,flying=l.state==='fly'||l.state==='leave';
-    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);g.translate(l.x+(!flying&&l.p?plantSwayDX(l.p,l.y):0),l.y);g.scale(size,size);if(l.dir<0)g.scale(-1,1);
-    g.rotate(l.eating?Math.sin(t*18)*.07:.10*Math.sin(phase+.7));
+    const size=FAUNA_VISUAL.ladybug,flying=l.state==='fly'||l.state==='leave';
+    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);g.translate(l.x+(!flying&&l.p?plantSwayDX(l.p,l.y):0),l.y);g.scale(size,size);
     const u=l.state==='fly'?clamp(l.flight/l.flightDur,0,1):l.state==='leave'?clamp((l.leaveT||0)/.3,0,1):0;
     const open=l.state==='leave'?u:flying?Math.min(1,u/.14,(1-u)/.14):0;
-    if(open>.02){for(const side of [-1,1]){
-      const flap=.62+.30*Math.sin(t*24+side*.1);
-      g.save();g.rotate(side*(.5+flap*.28));g.scale(1,Math.max(.08,open*flap));
-      g.fillStyle='rgba(235,230,204,.65)';g.beginPath();g.moveTo(.8,0);g.quadraticCurveTo(-1.5,side*3.9,-4.1,side*2.8);g.quadraticCurveTo(-3.6,side*.9,.8,0);g.fill();
-      g.strokeStyle='rgba(139,126,100,.55)';g.lineWidth=.20;g.beginPath();g.moveTo(.6,0);g.lineTo(-3.7,side*2.6);g.stroke();g.restore();
-    }}
-    g.strokeStyle='#35241b';g.lineWidth=.25;g.lineCap='round';g.beginPath();
-    for(const side of [-1,1])for(let k=0;k<3;k++){
-      const x=-.95+k*.9,walk=Math.sin(t*9+k*Math.PI+(side>0?Math.PI:0))*.27;
-      g.moveTo(x,side*.65);g.lineTo(x+walk-.2,side*1.45);g.lineTo(x+walk-.45,side*1.84);
-    }g.stroke();
-    faunaOval(g,'#201a17',1.6,-.1,.8,.8);
-    faunaOval(g,'#352722',1.05,0,1,1.14);
-    faunaOval(g,'#e6d5bd',1.13,-.64,.22,.34,-.25);faunaOval(g,'#e6d5bd',1.13,.64,.22,.34,.25);
-    g.strokeStyle='#241c17';g.lineWidth=.19;g.beginPath();
-    for(const side of [-1,1]){g.moveTo(1.9,side*.36);g.quadraticCurveTo(2.2,side*(.55+Math.sin(t*4)*.1),2.5,side*.9);}g.stroke();
-    // Os élitros abrem para fora e recolhem as asas ao pousar.
-    if(open>.02){
-      faunaOval(g,'#392b23',0,0,1.65,1.12);
-      for(const side of [-1,1]){
-        g.save();g.translate(.95,side*.2);g.rotate(-side*open*.75);g.translate(-.95,side*open*.45);
-        faunaOval(g,'#872d24',-.2,side*.48,1.65,.67);
-        faunaOval(g,'#c94632',-.28,side*.48,1.52,.57);
-        faunaOval(g,'#e46b4e',-.7,side*.39,.70,.17);
-        for(let k=0;k<3;k++)faunaOval(g,'#30221e',-.95+k*.76,side*(.48+.16*Math.sin(k*2)),.25,.25);
-        g.restore();
-      }
-    }else{
-      faunaOval(g,'#872d24',0,0,1.9,1.5);
-      faunaOval(g,'#c94632',-.04,-.12,1.78,1.36);
-      faunaOval(g,'#e46b4e',-.55,-.58,.87,.43,-.16);
-      g.strokeStyle='#5f241d';g.lineWidth=.16;g.beginPath();g.moveTo(-1.86,0);g.quadraticCurveTo(-.2,.06,1.45,0);g.stroke();
-      for(const side of [-1,1]){faunaOval(g,'#30221e',-.98,side*.67,.31,.31);faunaOval(g,'#30221e',-.02,side*.91,.27,.27);faunaOval(g,'#30221e',.68,side*.47,.29,.29);}
-      faunaOval(g,'#30221e',-1.5,0,.24,.26);faunaOval(g,'rgba(255,242,205,.42)',-.78,-.74,.48,.17,-.2);
-    }
+    const pose=ladyPose(l,t,flying);
+    g.rotate(pose.rot+(l.eating?Math.sin(t*18)*.07:flying?0:.06*Math.sin(t*1.4+(l.li||0)+.7)));
+    const m=g.getTransform(),detail=Math.hypot(m.a,m.b)>2;
+    ladybugModel(g,{q:pose.q,pitch:pose.p,t,open,walk:!flying&&!l.eating,detail});
     g.restore();
   }
 
@@ -2191,6 +2255,7 @@ const ECO = (() => {
     addCarcass: (col, kind) => addCarcass(col, kind),
     // modelo do grilo (retratos e testes visuais)
     cricketModel: (g, o) => cricketModel(g, o),
+    ladybugModel: (g, o) => ladybugModel(g, o),
     // usado em testes: dispara um evento específico
     // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
     drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.30); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false,deadPose:true }, 0); g.restore(); },
