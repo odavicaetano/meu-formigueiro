@@ -15,7 +15,7 @@ const COLONY_FIELDWORK=(()=>{
       scanAt=0;
     }
   }
-  const valid=i=>Number.isInteger(i)&&i>GW*SURF&&i<NCELL-GW&&cx(i)>1&&cx(i)<GW-2&&cy(i)>SURF+2&&world.cell[i]===SOIL&&world.plan[i]&&!world.room[i]&&!world.treasure.has(i);
+  const valid=i=>Number.isInteger(i)&&i>GW*SURF&&i<NCELL-GW&&cx(i)>1&&cx(i)<GW-2&&cy(i)>SURF+2&&world.cell[i]===SOIL&&!world.room[i]&&!world.treasure.has(i);
   const adjacent=i=>[i-1,i+1,i-GW,i+GW].some(j=>world.cell[j]===DUG&&world.walk[j]&&(world.fields.out[j]!==UNREACH||world.fields.r1[j]!==UNREACH));
   // Cada torrão guarda o que havia ali (função da câmara, lixo, folhas) para devolver ao ser reaberto.
   function register(cells,source,payload=null,group=null){
@@ -33,24 +33,24 @@ const COLONY_FIELDWORK=(()=>{
   function recovered(r){
     const i=r[0],x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;
     if(r[3]&&!world.room[i]&&world.cell[i]===DUG){world.room[i]=r[3];world.roomsDirty=true;}
-    if(r[4]&&world.cell[i]===DUG)world.junk[i]=Math.max(world.junk[i],r[4]);
+    // O lixo soterrado não volta: só a função do espaço (ex.: lixeira) e a comida.
     if(r[5])colony.leaves=(colony.leaves||0)+r[5];
     addFx('dust',x,y,1.1);addFx('dust',x+rr(-2,2),y+rr(-2,2),1.4);addFx('sparkle',x,y,.9);
     const now=performance.now();if(now-recoverSoundAt>260){recoverSoundAt=now;audioInit();sfxAt('soilDrop',x,y);}
     if(!r[6])return;
     const book=colony.fieldRecovered||(colony.fieldRecovered={});
-    const b=book[r[6]]||(book[r[6]]=[0,0,0,x,y]);b[0]++;b[1]+=r[4]|0;b[2]+=r[5]|0;b[3]=x;b[4]=y;
+    const b=book[r[6]]||(book[r[6]]=[0,0,0,x,y]);b[0]++;b[1]+=r[3]===ROOM_TRASH?1:0;b[2]+=r[5]|0;b[3]=x;b[4]=y;
   }
   function finishGroups(){
     const book=colony.fieldRecovered;if(!book)return;
     for(const g of Object.keys(book)){
       if(colony.fieldRescue.some(r=>r[6]===g))continue;
-      const [cells,junk,leaves]=book[g];delete book[g];if(!cells)continue;
+      const [cells,trash,leaves]=book[g];delete book[g];if(!cells)continue;
       const helped=(colony.fieldHelped||[]).includes(g);colony.fieldHelped=(colony.fieldHelped||[]).filter(v=>v!==g);
       if(helped)recordEcoAchievement('manualRescueSessions');
-      const goods=[leaves?leaves+' fragmento(s) de folha':'',junk?'resíduos da lixeira':''].filter(Boolean).join(' e ');
+      const goods=[leaves?'recuperaram a comida soterrada ('+leaves+(leaves>1?' fragmentos':' fragmento')+' de folha)':'',trash?'liberaram de novo o espaço da lixeira':''].filter(Boolean).join(' e ');
       audioInit();sfx('careReward');ECO.log(g.startsWith('risk')?'as escavadeiras reabriram a passagem perto da câmara real':'as escavadeiras recuperaram uma área soterrada');
-      toast('<b>Área recuperada!</b>As escavadeiras restauraram a passagem'+(goods?' e recuperaram os insumos soterrados ('+goods+')':'')+'.','good',6,null,'recover');
+      toast('<b>Área recuperada!</b>As escavadeiras reabriram a passagem'+(goods?' e '+goods:'')+'.','good',6,null,'dig');
     }
     saveSoon();
   }
@@ -223,13 +223,12 @@ const COLONY_FIELDWORK=(()=>{
   }
   function endStroke(){
     if(mode==='trail'&&trace){trace.last=null;trace.lastScreen=null;}
-    if(stroke.size&&(mode==='rescue'||S.tool==='recover'))saveSoon();
+    if(stroke.size&&(mode==='rescue'||S.tool==='dig'))saveSoon();
     pointer=null;last=null;stroke.clear();stroke.called=false;
   }
   function endMode(){if(trace){closeTrace(true);return;}endStroke();mode='';if(bar){bar.hidden=true;bar.style.display='none';}canvas.style.cursor='grab';}
   function nearAffected(w){
     const tol=Math.max(CS*1.6,26/scale());
-    if(colony.fieldRescue?.some(r=>valid(r[0])&&Math.hypot(w.x-(cx(r[0])*CS+CS/2),w.y-(cy(r[0])*CS+CS/2))<tol))return true;
     const k=colony.royalRisk;return !!k&&k.cells.some(i=>Math.hypot(w.x-(cx(i)*CS+CS/2),w.y-(cy(i)*CS+CS/2))<tol);
   }
   function reinforce(w){
@@ -241,14 +240,15 @@ const COLONY_FIELDWORK=(()=>{
     if(k.prog>=1)riskSolved();
   }
   function action(e){
-    if(!mode&&S.tool==='recover'&&S.mode==='play'&&!S.restoreBusy&&!COLONY_CARE.isCleaning()&&$('modal').hidden){
+    // Reforço da passagem instável: a própria ferramenta Cavar, passada sobre a área marcada.
+    if(!mode&&S.tool==='dig'&&(colony.royalRisk||pointer!==null)&&S.mode==='play'&&!S.restoreBusy&&!COLONY_CARE.isCleaning()&&$('modal').hidden){
       if(e.type==='pointerdown'){
         if(e.button!==0||pointer!==null||!nearAffected(toWorld(e.clientX,e.clientY)))return;
         pointer=e.pointerId;last=null;stroke.clear();stroke.called=false;try{canvas.setPointerCapture(pointer);}catch{}
       }else if(e.pointerId!==pointer)return;
       e.preventDefault();e.stopImmediatePropagation();
       if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){endStroke();return;}
-      const w=toWorld(e.clientX,e.clientY);rubble(w);reinforce(w);return;
+      const w=toWorld(e.clientX,e.clientY);reinforce(w);return;
     }
     if(!mode||S.mode!=='play'||S.restoreBusy||COLONY_CARE.isCleaning())return;
     if(!$('modal').hidden){if(pointer!==null)endStroke();return;}
@@ -304,12 +304,13 @@ const COLONY_FIELDWORK=(()=>{
       return {item,x,y:groundSmooth(x)-3,icon:'leaf',label:'Trilha de feromônios',priority:2};
     }
     if(item?.fieldEvent==='rescue'){
-      const i=item.i;if(!colony.fieldRescue?.some(r=>r[0]===i)||!valid(i)||!adjacent(i))return null;
-      return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'recover',label:'Área soterrada',priority:3};
+      const i=item.i,row=colony.fieldRescue?.find(r=>r[0]===i);if(!row||!valid(i)||!adjacent(i))return null;
+      const food=colony.fieldRescue.some(r=>r[6]===row[6]&&r[5]>0);
+      return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:food?'leaf':'dig',label:food?'Comida soterrada':'Área soterrada',priority:3};
     }
     if(item?.fieldEvent==='risk'){
       const k=colony.royalRisk;if(!k||!k.cells.length)return null;const i=k.cells[0];
-      return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'recover',label:'Passagem instável',priority:4};
+      return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'dig',label:'Passagem instável',priority:4};
     }
     return null;
   }
@@ -326,10 +327,10 @@ const COLONY_FIELDWORK=(()=>{
     const m=marker(item);if(!m)return false;
     if(item.fieldEvent==='sign')return COLONY_SIGNS.activate(item);
     if(item.fieldEvent==='rescue'||item.fieldEvent==='risk'){
-      // Ensina a ferramenta pela situação real: seleciona Recuperar e leva a câmera até a área.
-      closeModal();closeHudStat(false);hideInspect();S.follow=null;S.waterFollow=null;selectTool('recover');
+      // Usa a ferramenta que o jogador já conhece: seleciona Cavar e leva a câmera até a área.
+      closeModal();closeHudStat(false);hideInspect();S.follow=null;S.waterFollow=null;selectTool('dig');
       S.eventCamera={x:m.x,y:m.y,z:Math.max(cam.z,2.8)};
-      toast('Passe o dedo sobre a terra marcada: as escavadeiras próximas vêm ajudar.','',4,null,'recover');
+      toast(item.fieldEvent==='risk'?'Passe Cavar sobre a passagem marcada: as escavadeiras vêm reforçá-la.':'Cave a terra solta marcada: as escavadeiras reabrem a passagem e recuperam o que ficou soterrado.','',5,null,'dig');
       return true;
     }
     begin(item.fieldEvent,item);return !!mode;
@@ -347,10 +348,19 @@ const COLONY_FIELDWORK=(()=>{
     for(const r of colony.fieldRescue)if(!valid(r[0])&&world.cell[r[0]]===DUG)recovered(r);
     colony.fieldRescue=colony.fieldRescue.filter(r=>valid(r[0]));
     if(count!==colony.fieldRescue.length){saveSoon();finishGroups();if(mode==='rescue'&&!colony.fieldRescue.length)endMode();}
+    // O jogador cava a terra solta com Cavar; se ninguém agir, as escavadeiras assumem depois de um tempo.
+    if(S.tool==='recover')selectTool('dig');
+    const lonely=(colony.isolated||[]).length>0;let planned=false;
+    for(const r of colony.fieldRescue){const i=r[0];if(!valid(i))continue;
+      if(world.plan[i]&&!r[7]){r[7]=2;if(r[6]&&!(colony.fieldHelped||[]).includes(r[6]))(colony.fieldHelped||(colony.fieldHelped=[])).push(r[6]);recordEcoAchievement('manualRescueCells');}
+      const age=colony.time-r[2],wait=String(r[6]).startsWith('risk')?DAY*.35:lonely?DAY*.3:DAY*1.2;
+      if(!world.plan[i]&&age>wait){world.plan[i]=1;r[7]=r[7]||1;planned=true;}
+    }
+    if(planned){world.planDirty=true;saveSoon();}
     riskTick(delta);
-    const alertTool=$('tool-recover');if(alertTool)alertTool.classList.toggle('tool-alert',!!(colony.royalRisk||colony.fieldRescue.some(r=>valid(r[0]))));
+    const alertTool=$('tool-dig');if(alertTool)alertTool.classList.toggle('tool-alert',!!(colony.royalRisk||colony.fieldRescue.some(r=>valid(r[0]))));
     if(!mode&&bar){bar.hidden=true;bar.style.display='none';}
-    if(!S.paused&&!mode&&!COLONY_CARE.isCleaning()&&$('modal').hidden){const m=markers().find(m=>m.item.fieldEvent==='rescue');if(m&&colony.time>=(Number(colony.fieldRescueNoticeAt)||0)){colony.fieldRescueNoticeAt=colony.time+DAY*.65;toast('<b>Área soterrada</b>A terra cedeu sobre uma passagem. Use Recuperar para orientar as escavadeiras.','alert',12,m.item,'recover');saveSoon();}}
+    if(!S.paused&&!mode&&!COLONY_CARE.isCleaning()&&$('modal').hidden){const m=markers().find(m=>m.item.fieldEvent==='rescue');if(m&&colony.time>=(Number(colony.fieldRescueNoticeAt)||0)){colony.fieldRescueNoticeAt=colony.time+DAY*.65;toast('<b>'+m.label+'</b>Ainda há terra solta numa passagem. Cave a área marcada com Cavar para reabri-la.','alert',12,m.item,m.icon);saveSoon();}}
     if(mode==='trail'&&!marker(trailEvent))closeTrace(false);
   }
   function draw(V){
@@ -366,7 +376,7 @@ const COLONY_FIELDWORK=(()=>{
     }
     if(mode==='trail')return;
     // Terra soterrada: mais clara e úmida, irregular, com farelos soltos. Sem contornos nem blocos.
-    const t=performance.now()/1000,active=S.tool==='recover';
+    const t=performance.now()/1000,active=S.tool==='dig';
     ctx.save();
     const stain=(i,col,crumb,crack)=>{
       const x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;if(x<V.x0-CS||x>V.x1+CS||y<V.y0-CS||y>V.y1+CS)return;
@@ -413,7 +423,7 @@ const COLONY_FIELDWORK=(()=>{
     for(const j of [c0-1,c0+1,c0-GW,c0+GW])if(cells.length<3&&world.cell[j]===DUG&&!world.room[j]&&!protectedCell(j)&&!journeyReserved(j))cells.push(j);
     colony.royalRisk={cells,until:colony.time+DAY*.8,prog:0,helped:false};
     riskEvent={fieldEvent:'risk'};saveSoon();
-    toast('<b>A câmara real está em risco!</b>A umidade do solo está comprometendo uma passagem próxima à rainha. Use Recuperar para orientar as escavadeiras.','alert',14,riskEvent,'recover');
+    toast('<b>A câmara real está em risco!</b>A umidade do solo está comprometendo uma passagem próxima à rainha. Passe Cavar sobre a passagem marcada para chamar as escavadeiras e reforçá-la.','alert',14,riskEvent,'dig');
     ECO.log('uma passagem perto da câmara real ficou instável');
     return true;
   }
@@ -422,7 +432,7 @@ const COLONY_FIELDWORK=(()=>{
     for(const i of k.cells){addFx('sparkle',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1);}
     audioInit();sfx('careReward');if(k.helped)recordEcoAchievement('manualRescueSessions');
     ECO.log('as escavadeiras reforçaram a passagem perto da câmara real');
-    toast('<b>Passagem reforçada!</b>A câmara real está segura.','good',6,null,'recover');saveSoon();
+    toast('<b>Passagem reforçada!</b>A câmara real está segura.','good',6,null,'dig');saveSoon();
   }
   function riskTick(delta){
     const k=colony.royalRisk;if(!k)return;
@@ -434,11 +444,11 @@ const COLONY_FIELDWORK=(()=>{
     if(colony.time<k.until)return;
     colony.royalRisk=null;riskEvent=null;
     const safe=k.cells.filter(i=>!ants.some(a=>!a.dead&&a.ci===i)&&!brood.some(b=>b.ci===i)&&!world.room[i]);
-    const payload=new Map();for(const i of safe){payload.set(i,[0,world.junk[i]|0,0]);fillCell(i);world.plan[i]=1;addFx('dust',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1.2);}
+    const payload=new Map();for(const i of safe){payload.set(i,[0,0,0]);fillCell(i);addFx('dust',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1.2);}
     world.planDirty=true;if(typeof rebuildFields==='function')rebuildFields();
     register(safe,'risk',payload,'risk:'+Math.round(colony.time));
     scanAt=0;const m=markers().find(m=>m.item.fieldEvent==='rescue');
-    toast('<b>Parte da passagem cedeu</b>A rainha está segura. As escavadeiras vão reabrir o caminho; use Recuperar para ajudar.','alert',10,m?.item||null,'recover');
+    toast('<b>Parte da passagem cedeu</b>A rainha está segura. Cave a terra solta marcada com Cavar para reabrir o caminho.','alert',10,m?.item||null,'dig');
     colony.fieldRescueNoticeAt=colony.time+DAY*.65;saveSoon();
   }
   function rescueTarget(){state();const m=markers().find(m=>m.item.fieldEvent==='rescue');return m?.item||null;}

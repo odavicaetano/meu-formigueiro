@@ -126,28 +126,65 @@ const COLONY_HISTORY=(()=>{
   function open(){
     scan(true);init();colony.historyUnread=0;refreshMenuNotices();saveSoon();
     const phase=colony.historyPhase;
-    const gallery=colony.historyMemories.slice().reverse().map(r=>{
+    // Livro de memórias: capa e uma página por memória, em ordem cronológica.
+    const bookPages=colony.historyMemories.map(r=>{
       const p=projects.find(p=>'project:'+p.id===r[0]), m=memories[r[0]]||(p?['Projeto concluído: '+p.title,p.hint,p.icon]:null);
       if(!m)return '';
       // Cada memória é uma página ilustrada: vinheta com os modelos do jogo, papel e carimbo do dia.
       return '<article class="history-page"><canvas class="history-vignette" data-vignette="'+esc(r[0])+'" data-seed="'+(Number(r[1])||1)+'" aria-hidden="true"></canvas><span class="history-stamp" aria-label="Dia '+r[1]+'"><small>Dia</small>'+r[1]+'</span><div class="history-page-copy"><b><span class="history-page-icon">'+svg(m[2])+'</span>'+esc(m[0])+'</b><span>'+esc(m[1])+'</span>'+(r[2]?'<small>Já presente ao abrir o álbum</small>':'')+'</div></article>';
-    }).join('');
+    }).filter(Boolean);
+    let colonyName='sua colônia';try{colonyName=SLOTS.nameOf()||colonyName;}catch{}
+    const cover='<div class="hbook-cover"><span class="hbook-emblem">'+svg('diary')+'</span><small>Memórias de</small><strong>'+esc(colonyName)+'</strong><span>'+(bookPages.length?bookPages.length+(bookPages.length>1?' memórias':' memória')+' · '+esc(phases[phase])+', dia '+day():'As primeiras memórias aparecerão aqui.')+'</span>'+(bookPages.length?'<em>Deslize ou toque para abrir</em>':'')+'</div>';
+    bookPages.unshift(cover);
+    const chevron=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+    const book='<section class="hbook" aria-label="Livro de memórias da colônia"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior">'+chevron('M15 5l-7 7 7 7')+'</button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página">'+chevron('M9 5l7 7-7 7')+'</button></div></section>';
     const alive=new Set(ants.filter(a=>!a.dead).map(a=>a.name));
     const antCards=colony.historyAnts.map(r=>'<div class="achievement-entry unlocked"><span class="achievement-badge">'+svg('antHead')+'</span><div class="achievement-copy"><small>Dia '+r[2]+(alive.has(r[0])?' · Na colônia':' · Memória preservada')+'</small><b>'+esc(r[0])+' · '+esc(titles[r[1]])+'</b></div></div>').join('');
     const projectCards=colony.historyProjects.map(r=>{
       const p=projects.find(p=>p.id===r[0]),v=r[1]===2?r[3]:p.measure(), total=Math.max(1,r[3]-r[2]), done=Math.max(0,Math.min(total,v-r[2]));
       return '<div class="achievement-entry '+(r[1]===2?'unlocked':'')+'"><span class="achievement-badge">'+svg(p.icon)+'</span><div class="achievement-copy"><small>'+['Sugestão da colônia','Em andamento','Concluído'][r[1]]+'</small><b>'+esc(p.title)+'</b><span>'+esc(p.hint)+'</span>'+(r[1]===2?'':'<progress class="achievement-progress" aria-label="Progresso do projeto" value="'+done+'" max="'+total+'"></progress><small>'+done+'/'+total+(p.id==='exit'?' novas saídas':' novas células acessíveis')+'</small><div class="actions"><button data-history-project="'+p.id+'">'+(r[1]===0?'Iniciar projeto':'Continuar projeto')+'</button></div>')+'</div></div>';
     }).join('');
-    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p><div class="achievement-gallery"><h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Memórias da colônia</h3>'+gallery+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas memoráveis</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos simbólicos com sua experiência.</p>')+'</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
+    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p><div class="achievement-gallery">'+book+'<h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas memoráveis</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos simbólicos com sua experiência.</p>')+'</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
       $('mClose').onclick=closeModal;
-      if(typeof COLONY_VIGNETTE!=='undefined'){
-        // Pinta aos poucos para não travar a abertura do livro em aparelhos modestos.
-        const list=[...$('sheet').querySelectorAll('canvas[data-vignette]')];
-        const step=()=>{const c=list.shift();if(!c||!c.isConnected)return;COLONY_VIGNETTE.paint(c,c.dataset.vignette,+c.dataset.seed||1);setTimeout(step,16);};
-        setTimeout(step,0);
-      }
+      openBook(bookPages);
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
     });
+  }
+  // Virada de página: a folha atual gira sobre a lombada revelando a próxima.
+  function openBook(pages){
+    const stage=$('sheet').querySelector('.hbook-stage');if(!stage)return;
+    const count=$('sheet').querySelector('.hbook-count'),btns=[...$('sheet').querySelectorAll('.hbook-btn')];
+    const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let idx=0,busy=false,cur=null;
+    const build=k=>{const d=document.createElement('div');d.className='hbook-sheet'+(k===0?' is-cover':'');d.innerHTML=pages[k];
+      for(const c of d.querySelectorAll('canvas[data-vignette]'))if(typeof COLONY_VIGNETTE!=='undefined')COLONY_VIGNETTE.paint(c,c.dataset.vignette,+c.dataset.seed||1);if(k>0)d.insertAdjacentHTML('beforeend','<span class="hbook-folio" aria-hidden="true">— '+k+' —</span>');return d;};
+    const sync=()=>{count.textContent=idx===0?'Capa':idx+' / '+(pages.length-1);btns[0].disabled=idx===0;btns[1].disabled=idx>=pages.length-1;};
+    cur=build(0);stage.append(cur);sync();
+    const P='perspective(1600px) ';
+    function go(dir){
+      const k=idx+dir;if(busy||k<0||k>=pages.length)return;
+      const next=build(k);idx=k;sync();audioInit();sfx('uiPaper');
+      if(calm){cur.replaceWith(next);cur=next;return;}
+      busy=true;const opt={duration:620,easing:'cubic-bezier(.42,.02,.3,1)'};
+      const done=()=>{busy=false;};
+      if(dir>0){
+        stage.append(next);stage.append(cur);cur.classList.add('turning');
+        const a=cur.animate([{transform:P+'rotateY(0deg)'},{transform:P+'rotateY(-35deg)',offset:.35},{transform:P+'rotateY(-100deg)',opacity:.9}],opt);
+        const sh=document.createElement('i');sh.className='hbook-shade';cur.append(sh);sh.animate([{opacity:0},{opacity:.55}],opt);
+        a.onfinish=()=>{cur.remove();cur=next;done();};
+      }else{
+        stage.append(next);next.classList.add('turning');
+        const sh=document.createElement('i');sh.className='hbook-shade';next.append(sh);sh.animate([{opacity:.55},{opacity:0}],opt).onfinish=()=>sh.remove();const a=next.animate([{transform:P+'rotateY(-100deg)',opacity:.9},{transform:P+'rotateY(-35deg)',offset:.65},{transform:P+'rotateY(0deg)'}],opt);
+        a.onfinish=()=>{next.classList.remove('turning');cur.remove();cur=next;done();};
+      }
+    }
+    for(const b of btns)b.onclick=()=>go(+b.dataset.dir);
+    stage.onkeydown=e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault();}else if(e.key==='ArrowLeft'){go(-1);e.preventDefault();}};
+    let sx=null,sy=0;
+    stage.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;};
+    stage.onpointerup=e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;
+      if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy))go(dx<0?1:-1);else if(Math.abs(dx)<8&&Math.abs(dy)<8){const r=stage.getBoundingClientRect();go(e.clientX<r.left+r.width*.33?-1:1);}};
+    stage.onpointercancel=()=>{sx=null;};
   }
   function menu(){
     const old=$('quickMenu').querySelector('[data-q="history"]');if(old)return;

@@ -1660,8 +1660,9 @@ const ECO = (() => {
       // Insumos soterrados: o lixo das células e, perto do jardim, alguns fragmentos de folha em trânsito.
       const payload=new Map();
       for (const i of region) payload.set(i,[world.room[i]|0,world.junk[i]|0,0]);
-      if((colony.leaves||0)>=4&&near(i0,world.stats.gardenCells||[],7)){const k=Math.min(3,Math.max(1,Math.floor(colony.leaves*.08)));colony.leaves-=k;payload.get(i0)[2]=k;}
-      for (const i of region) { fillCell(i); world.plan[i] = 1; addFx('dust',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1.2); }
+      // Folhas a caminho do jardim ficam soterradas (não se perdem): voltam quando a terra for cavada.
+      if((colony.leaves||0)>=3&&(near(i0,world.stats.gardenCells||[],10)||Math.random()<.55)){const k=Math.min(4,Math.max(1,Math.floor(colony.leaves*.1)));colony.leaves-=k;payload.get(i0)[2]=k;}
+      for (const i of region) { fillCell(i); addFx('dust',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1.2); }
       world.planDirty = true;
       rebuildFields();
       const iso = ants.filter(a => a.caste !== 'queen' && world.fields.r1[a.ci] === UNREACH && world.fields.out[a.ci] === UNREACH);
@@ -1671,7 +1672,10 @@ const ECO = (() => {
       if(typeof COLONY_FIELDWORK!=='undefined'){COLONY_FIELDWORK.register(region,cause,payload,cause+':'+Math.round(colony.time));target=COLONY_FIELDWORK.rescueTarget();}
       colony.fieldRescueNoticeAt=colony.time+DAY*.65;
       const why={rain:'depois da chuva forte',humid:'com o solo encharcado',unstable:'num túnel longo e sem apoio'}[cause]||'';
-      toast(`<b>Área soterrada</b>Um trecho de túnel cedeu ${why}. As escavadeiras vão reabrir a passagem; use Recuperar para orientá-las.${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert',12,target,'recover');
+      const food=[...payload.values()].reduce((n,p)=>n+p[2],0),trash=[...payload.values()].some(p=>p[0]===ROOM_TRASH);
+      const head=food?'Comida soterrada!':trash?'Lixeira soterrada':'Passagem soterrada';
+      const what=food?` e cobriu ${food} ${food>1?'fragmentos':'fragmento'} de folha. Cave a terra marcada com Cavar para recuperá-${food>1?'los':'lo'}.`:trash?'. Cave a terra marcada com Cavar para recuperar o espaço da lixeira.':'. Cave a terra marcada com Cavar para reabrir o túnel.';
+      toast(`<b>${head}</b>Um trecho de túnel cedeu ${why}${what}${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert',12,target,food?'leaf':'dig');
       log(`um túnel desmoronou ${why}${iso.length ? ` e isolou ${iso.length} formiga(s)` : ''}`);
       unlockFact('reconstrucao');
       return true;

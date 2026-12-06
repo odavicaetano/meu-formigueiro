@@ -1930,11 +1930,10 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 #sheet .cozy-modal-head>#mClose,#sheet .rp-head>#mClose,#sheet .cozy-modal-head>#mBack,#sheet .rp-head>#mBack{align-self:center;flex:0 0 38px}
 
 /* Ferramenta Recuperar (5.16.106): tom de terra úmida e aviso discreto quando há área afetada. */
-#tools button.tool-recover{--tint:#d9c7a4;--soil:#a77b52}
-#tools button.tool-recover{position:relative}
-#tools button.tool-recover.tool-alert::after{content:"";position:absolute;top:5px;right:7px;width:8px;height:8px;border-radius:50%;background:#c9733d;box-shadow:0 0 0 2px var(--paper-solid,#f8efd9);animation:recoverPulse 1.8s ease-in-out infinite}
+#tools button.tool-alert{position:relative}
+#tools button.tool-alert::after{content:"";position:absolute;top:5px;right:7px;width:8px;height:8px;border-radius:50%;background:#c9733d;box-shadow:0 0 0 2px var(--paper-solid,#f8efd9);animation:recoverPulse 1.8s ease-in-out infinite}
 @keyframes recoverPulse{50%{transform:scale(1.35);opacity:.7}}
-@media (prefers-reduced-motion: reduce){#tools button.tool-recover.tool-alert::after{animation:none}}
+@media (prefers-reduced-motion: reduce){#tools button.tool-alert::after{animation:none}}
 
 /* Livro da história: memórias como páginas ilustradas em papel, com carimbo do dia. */
 .history-page{position:relative;margin:10px 0 14px;padding:10px 10px 12px;border-radius:14px;border:1px solid #d9c8a4;
@@ -1957,3 +1956,46 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
   border:2px solid rgba(160,62,40,.62);color:rgba(150,55,35,.82);font:800 18px/1 inherit;transform:rotate(-12deg);
   box-shadow:0 0 0 3px rgba(160,62,40,.12) inset;background:rgba(255,245,230,.35)}
 .history-stamp small{display:block;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:1px}
+
+/* Livro de memórias: capa de couro, páginas em papel e virada de página sobre a lombada. */
+.hbook{margin:6px 0 18px;padding:12px 12px 10px 16px;border-radius:18px;position:relative;
+  background:radial-gradient(120% 90% at 30% 20%,#8a5233,#5e3420 70%,#4a2817);
+  box-shadow:inset 0 0 0 2px rgba(255,215,160,.18),inset 6px 0 10px rgba(0,0,0,.35),0 8px 18px rgba(60,30,10,.28)}
+.hbook::before{content:"";position:absolute;left:6px;top:10px;bottom:10px;width:3px;border-radius:2px;background:linear-gradient(#c99a5b,#8b6136);opacity:.55}
+.hbook-stage{display:grid;perspective:1600px;outline:none;touch-action:pan-y;cursor:pointer;border-radius:12px;
+  box-shadow:3px 3px 0 #efe3c6,6px 6px 0 #dccba6,8px 8px 10px rgba(0,0,0,.25)}
+.hbook-stage:focus-visible{box-shadow:0 0 0 3px #f2c98a,3px 3px 0 #efe3c6,6px 6px 0 #dccba6}
+.hbook-sheet{grid-area:1/1;position:relative;transform-origin:left center;backface-visibility:hidden;border-radius:12px;overflow:hidden;
+  background:linear-gradient(90deg,rgba(120,80,40,.18),rgba(120,80,40,0) 7%),linear-gradient(180deg,#fbf3df,#f3e6c8)}
+.hbook-sheet.turning{z-index:2;box-shadow:-6px 0 16px rgba(40,20,5,.25)}
+.hbook-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(40,20,5,.15),rgba(40,20,5,.65));opacity:0}
+.hbook-sheet .history-page{margin:0;border:0;border-radius:12px;box-shadow:none;transform:none;background:transparent;min-height:100%;box-sizing:border-box;padding:14px 14px 16px 18px}
+.hbook-sheet.is-cover{background:radial-gradient(110% 80% at 50% 30%,#7b4a2c,#4e2b18);color:#f6e3c1}
+.hbook-cover{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:22px 18px;
+  border:2px solid rgba(242,201,138,.45);margin:10px;border-radius:10px}
+.hbook-emblem{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:rgba(242,201,138,.16);color:#f2c98a;box-shadow:0 0 0 2px rgba(242,201,138,.5);margin-bottom:6px}
+.hbook-emblem svg{width:34px;height:34px}
+.hbook-cover small{letter-spacing:.14em;text-transform:uppercase;font-size:11px;color:#e8c99a}
+.hbook-cover strong{font-size:clamp(21px,6vw,27px);line-height:1.15;color:#fff1d6}
+.hbook-cover span{font-size:13px;color:#ecd3ad}
+.hbook-cover em{margin-top:10px;font-size:12px;font-style:normal;color:#f2c98a;opacity:.85}
+.hbook-nav{display:flex;align-items:center;justify-content:space-between;margin-top:10px;color:#f6e3c1}
+.hbook-count{font-size:12.5px;font-weight:700;letter-spacing:.04em}
+.hbook-btn{width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:rgba(246,227,193,.16);color:#f6e3c1;cursor:pointer}
+.hbook-btn svg{width:20px;height:20px}
+.hbook-btn:disabled{opacity:.3;cursor:default}
+.hbook-btn:not(:disabled):active{transform:scale(.93)}
+.hbook-stage{min-height:min(400px,62vh)}
+.hbook-cover{min-height:calc(min(400px,62vh) - 24px);box-sizing:border-box}
+.hbook-sheet .history-page{display:flex;flex-direction:column;padding-bottom:34px}
+.hbook-sheet .history-page-copy{padding-right:66px}
+.hbook-sheet .history-page-copy b{font-size:16.5px}
+.hbook-sheet .history-page-copy b::after{content:"";flex:1;height:1px;margin-left:6px;background:linear-gradient(90deg,#c9b083,transparent)}
+.hbook-sheet .history-page-copy span{font-size:14.5px;line-height:1.5}
+.hbook-folio{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:11.5px;letter-spacing:.12em;color:#a08a66;font-style:italic}
+.hbook-stage{min-height:min(330px,54vh)}
+.hbook-cover{min-height:calc(min(330px,54vh) - 24px)}
+.hbook-sheet .history-page-copy{padding-right:0;margin-top:14px}
+.hbook-sheet .history-stamp{top:22px;right:22px;bottom:auto;background:rgba(255,246,228,.88);box-shadow:0 2px 6px rgba(60,30,10,.25),0 0 0 3px rgba(160,62,40,.12) inset}
+.hbook-stage{min-height:min(280px,50vh)}
+.hbook-cover{min-height:calc(min(280px,50vh) - 24px)}

@@ -93,7 +93,6 @@ const TOOLS = [
   { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
   { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
   { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
-  { id: 'recover', label: 'Recuperar', tip: 'Passe o dedo sobre a terra soterrada ou instável: as escavadeiras próximas vêm ajudar e o trabalho acelera. Arraste fora dela para mover a câmera.' },
   { id: 'sep' },
   { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
