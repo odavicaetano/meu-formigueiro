@@ -1513,7 +1513,7 @@ function forageAI(a, dt) {
         if (a.carc.amount > 0 && a.carc.state==='rest' && carcasses.includes(a.carc)) { a.state = 'nibble'; a.t = rr(1.4, 2.4); }
         else { dropCarc(a); a.state = 'out'; }
       } else if (a.pile) {
-        if (a.pile.n > 0) { a.pile.n--; a.cargoAmount=a.pile.fragmented?.8:2.4; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='fruta'?'fruit':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : a.pile.kind==='petala'?'#e98aa0':seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfx('cut'); a.state = 'home'; }
+        if (a.pile.n > 0) { a.pile.n--; a.cargoAmount=a.pile.fragmented?.8:2.4; a.carry = a.pile.kind==='semente'?'seed':a.pile.kind==='fruta'?'fruit':a.pile.kind==='petala'?'petal':'leaf'; a.leafCol = a.pile.col || (a.pile.kind === 'semente' ? '#875b36' : a.pile.kind === 'fruta' ? pick(['#d9823b', '#c96a32', '#e0a040']) : a.pile.kind==='petala'?'#e98aa0':seasonalLeafColor(pick(LEAF_COLS),a.id)); a.pile=null;sfxAt('cut',a.x,a.y); a.state = 'home'; }
         else { a.pile = null; a.state = 'out'; }
       } else if (a.plant && a.leaf && a.leaf.hp > 0.05 && plants.includes(a.plant)) {
         a.state = 'climb'; a.pt = 0; a.base = { x: a.x, y: a.y };
@@ -1534,7 +1534,7 @@ function forageAI(a, dt) {
     if (st === 'down' && a.pt <= 0) { a.surfaceSide=null;a.state = 'home'; releaseClaim(a); placeOnSurface(a); }
   } else if (st === 'nibble') {
     a.t -= dt; a.chew = true;
-    if (Math.random() < dt * 3) sfx('cut');
+    if (Math.random() < dt * 3) sfxAt('cut',a.x,a.y);
     if (a.t <= 0) {
       const c = a.carc;
       if (c && c.amount > 0 && carcasses.includes(c)) { a.cargoAmount=2.4;a.morselPart=carcassNextPiece(c);a.leafCol=carcassCargoColor(c);c.amount--; a.carry = 'morsel'; }
@@ -1542,7 +1542,7 @@ function forageAI(a, dt) {
     }
   } else if (st === 'cut') {
     a.t -= dt; a.chew = true;
-    if (Math.random() < dt * 4) sfx('cut');
+    if (Math.random() < dt * 4) sfxAt('cut',a.x,a.y);
     if (a.t <= 0) {
       const L = a.leaf;
       if (L && L.hp > 0.05&&!ECO.leafOccupancy(a.plant,L)) { L.regrow=rr(DAY*.25,DAY*.5);L.hp = Math.max(0, L.hp - 0.34); if (L.hp <= 0.05) { L.hp = 0; L.regrow = rr(DAY * 0.25, DAY * 0.5); } a.cargoAmount=2.4;a.carry = L.petal ? 'petal' : 'leaf'; a.leafCol = plantLeafDisplayColor(L); }
@@ -1770,7 +1770,7 @@ function digAI(a, dt, isQueen) {
     a.h += angDiff(a.h, Math.atan2(ty - a.y, tx - a.x)) * Math.min(1, dt * 8);
     a.chew = true;
     world.prog[t] += dt * digPower(a) * (colony.moist > 30 ? 1 : 0.75) * (!isQueen&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('dig'):1);
-    if (Math.random() < dt * 5) sfx('dig');
+    if (Math.random() < dt * 5) sfxAt('dig',a.x,a.y);
     if (Math.random() < dt * 8) addFx('dust', tx + rr(-3, 3), ty + rr(-3, 3));
     if (world.prog[t] >= hardness(t)) {
       const opened=digCell(t);if(!isQueen){gainExperience(a,'dig');if(opened&&typeof COLONY_JOURNEY!=='undefined')COLONY_JOURNEY.discovered(t);}
@@ -1787,7 +1787,7 @@ function digAI(a, dt, isQueen) {
   } else if (st === 'dump') {
     if (walkSurface(a, dt, a.tx)) {
       if (!depositSoil(a.tx)) depositSoil(a.tx + (Math.random() < 0.5 ? -4 : 4));
-      sfx('drop');
+      sfxAt('soilDrop',a.x,a.y);
       a.carry = null; a.state = 'go';
     }
   }
@@ -2290,7 +2290,9 @@ function rallyAt(wx, wy, r) {
 
 // ---------- invasores: formigas-de-correição ----------
 function startRaid() {
-  const n = clamp(Math.round(6 + ants.length * 0.18 + colony.raidsWon * 3), 6, 40);
+  // A primeira correição é uma patrulha pequena: ensina a defesa sem dizimar a colônia jovem.
+  const first = !(colony.stats && colony.stats.raids > 0) && !colony.raidsWon;
+  const n = first ? clamp(Math.round(3 + ants.length * 0.08), 3, 7) : clamp(Math.round(6 + ants.length * 0.18 + colony.raidsWon * 3), 6, 40);
   const side = Math.random() < 0.5 ? 1 : GW - 2;
   colony.raid = { toSpawn: n, side, t: 0, total: n, stolen: 0, killed: 0 };
   ECO.log('formigas-de-correição atacaram o ninho');
@@ -2458,7 +2460,9 @@ function updateBirds(dt) {
         }
         const beak = b.x + b.dir * birdBeakOffset(b);
         const prey = ants.find(a => a.caste !== 'queen' && onSurface(a) && Math.abs(a.x - beak) < 22);
-        if (prey) { prey.dead = true; prey.cause = 'pássaro'; addFx('splat', prey.x, prey.y, 2); }
+        if (prey) { prey.dead = true; prey.cause = 'pássaro'; addFx('splat', prey.x, prey.y, 2);
+          // Satisfeito: em colônias pequenas o pássaro vai embora mais cedo (2 presas; 4 nas maiores).
+          b.kills = (b.kills || 0) + 1; if (b.kills >= (ants.length < 60 ? 2 : 4)) { leaveBird(b); continue; } }
         else { // anda até outra formiga
           const near2 = ants.filter(a => onSurface(a) && Math.abs(a.x - beak) < 160);
           if (near2.length) { const tg=pick(near2);b.dir=tg.x>b.x?1:-1;b.x=clamp(b.x+clamp(tg.x-b.dir*birdBeakOffset(b)-b.x,-30,30),CS,WW-CS); }
@@ -2707,7 +2711,7 @@ function collectLandedSeed(seed){
 }
 function updateEvents(dt) {
   if (colony.founding) return;
-  if (!colony.raid && colony.time > colony.nextRaid && ants.length >= 18 && world.entrances.length) startRaid();
+  if (!colony.raid && colony.time > colony.nextRaid && ants.length >= (colony.stats && colony.stats.raids > 0 ? 18 : 30) && world.entrances.length) startRaid();
   if (!ECO.winterActive() && colony.time > (colony.nextSeedBird || DAY * 0.8) && dayFactor() > 0.5 && colony.rain < 0.2) {
     spawnSeedBird(); colony.nextSeedBird = colony.time + DAY * rr(1.2, 2.2);
   }

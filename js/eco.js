@@ -1636,7 +1636,7 @@ const ECO = (() => {
     const f = targetField(T);
     if (c.st === 'go') { const r = follow(a, dt, f, 1.1); if (r === 1) { c.st = 'work'; c.t = rr(1.4, 2.4); } else if (r === 2) a.chore = null; return !!a.chore; }
     if (c.st === 'work') {
-      a.chew = true; c.t -= dt; if (Math.random() < dt * 4) sfx('cut');
+      a.chew = true; c.t -= dt; if (Math.random() < dt * 4) sfxAt('cut',a.x,a.y);
       if (c.t > 0) return true;
       if (c.kind === 'fill') { T.fill += 0.25; a.chore = null; return false; }
       T.hp -= 1; a.carry = 'twig'; c.st = 'haul';

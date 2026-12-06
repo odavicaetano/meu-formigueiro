@@ -558,10 +558,10 @@ function render(dt) {
     else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
     else if(!flying&&antSleeping(a)){drawAnt(ctx,a.x,a.y,h,a.s,0,false,null,type,t+a.id,{sleep:true,wings:true});}
     else if(!flying){
-      const q=visualYaw(a,Math.cos(a.h),t),pose=clamp(Math.round(q/Math.PI*8),0,8),active=antLegsActive(a);
-      const phase=active?((Math.floor(antVisualGait(a)/TAU*8)%8)+8)%8:8,px=DPR*sc*a.s,ppu=spritePPU(px),k=px/ppu;
-      const spr=antSprite(type,16+pose*9+phase,null,null,ppu,null,false,false);
-      ctx.setTransform(k,0,0,k,DPR*(SW/2+(a.x-cam.x)*sc),DPR*(SH/2+(a.y-cam.y)*sc));ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);
+      // Içás e bitus andando usam o mesmo sistema das operárias: inclinação nas paredes e rampas,
+      // giro anatômico em profundidade e transições suaves (asas dobradas não bloqueiam a pose).
+      const w=a.wings;a.wings=false;
+      try{drawAntFast(a,type,sc,null,a.s);}finally{a.wings=w;}
     }
     else drawAnt(ctx,a.x,a.y,h,a.s,antVisualGait(a),antLegsActive(a),null,type,t+a.id,{wings:true,flying});
     ctx.restore();
@@ -1264,8 +1264,8 @@ function antTravelPose(a,type,wall){
   const p=old||{};if(!old)antTravelPoses.set(a,p);
   p.angle=angle;p.yaw=yaw;p.dir=dir;p.offset=offset;p.x=a.x+offset;p.y=a.y;p.t=S.t;return p;
 }
-function drawAntFast(a,type,sc,leafCol){
-  const px=DPR*sc*antDrawScale(a,type),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
+function drawAntFast(a,type,sc,leafCol,bodyScale){
+  const px=DPR*sc*(bodyScale??antDrawScale(a,type)),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
   const distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&px<2.3)||(px<2.3&&ants.length>700);
   const phase=active?Math.floor(gait/TAU*(distant?4:8))*(distant?2:1)%8:8;
   const wall=antWallPose(a,type);

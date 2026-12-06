@@ -160,19 +160,28 @@ function chewTexture(ctx,kind,variant){
   for(let i=0;i<data.length;i++)data[i]*=gain*Math.max(0,Math.min(1,(data.length-1-i)/(sr*.014)));
   return buf;
 }
-function playChew(kind){
+function playChew(kind,level){
   const ctx=SND.ctx;if(!ctx||!audioForeground())return;
   const variant=Math.floor(Math.random()*4),key=kind+':'+variant;
   let buf=chewBuffers.get(key);
   if(!buf||buf.sampleRate!==ctx.sampleRate){buf=chewTexture(ctx,kind,variant);chewBuffers.set(key,buf);}
-  const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=kind==='larvaEat'?.76:.63;
+  const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=level??(kind==='larvaEat'?.76:.63);src.playbackRate.value=level!=null?rr(.92,1.1):1;
   src.connect(gain);gain.connect(SND.effectBus||SND.master);src.start();
+}
+// Sons de formigas no mundo: só tocam se a ação estiver na tela; afastado, o som fica mais raro e baixo.
+function sfxAt(kind,x,y){
+  if(!SND.ctx||!audioForeground())return;
+  const V=typeof visibleRect==='function'?visibleRect():null;
+  if(V&&(x<V.x0||x>V.x1||y<V.y0||y>V.y1))return;
+  const z=typeof scale==='function'?scale():1;
+  if(z<.9&&Math.random()>z/.9)return;
+  sfx(kind);
 }
 function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
   if(kind==='careDone'||kind==='leaf')kind='careReward';
-  const gap = { dig: 90, cut: 140, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350,journeyClose:450 }[kind] || 30;
+  const gap = { dig: 160, cut: 210, drop: 140, soilDrop: 160, alarm: 1500, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350,journeyClose:450 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   const priorBus=SND.effectBus;
@@ -206,8 +215,9 @@ function sfx(kind) {
       for(let k=0;k<5;k++)noiseBurst(.055,rr(2500,4500),.014,'highpass',k*.013);
       tone(520,.12,'sine',.064,180);tone(783.99,.17,'sine',.040,0,.09);tone(1046.5,.21,'sine',.022,0,.15);break;
     }
-    case 'dig': noiseBurst(0.06, rr(700, 1300), 0.05); break;
-    case 'cut': noiseBurst(0.04, rr(3500, 5000), 0.03, 'highpass'); break;
+    case 'dig': noiseBurst(.085,rr(260,420),.075,'lowpass');noiseBurst(.04,rr(700,950),.018,'bandpass',.02);tone(rr(95,125),.07,'sine',.035,-35);break;
+    case 'soilDrop': noiseBurst(.12,rr(300,460),.06,'lowpass');tone(rr(120,150),.09,'sine',.03,-50);break;
+    case 'cut': playChew('careChew',.26);break;
     case 'click': tone(660, 0.08, 'triangle', 0.08); break;
     // Bolha original, curta e suave, sem samples externos.
     case 'toolBubble':
@@ -257,10 +267,10 @@ function sfx(kind) {
       tone(630, .12, 'sine', .085, -230, .065);
       break;
     case 'paint': noiseBurst(0.05, 900, 0.035); break;
-    case 'squish': tone(160, 0.14, 'sine', 0.25, -90); noiseBurst(0.08, 500, 0.08); break;
-    case 'drop': tone(300, 0.12, 'sine', 0.12, -120); break;
+    case 'squish': tone(170,.12,'sine',.11,-80);noiseBurst(.07,420,.045,'lowpass'); break;
+    case 'drop': tone(260,.11,'sine',.06,-100);noiseBurst(.06,500,.025,'lowpass'); break;
     case 'water': noiseBurst(0.5, 1800, 0.08); break;
-    case 'goal': [523, 659, 784, 1046].forEach((f, k) => tone(f, 0.4, 'sine', 0.12, 0, k * 0.09)); break;
+    case 'goal': [523.25,659.25,783.99,1046.5].forEach((f,k)=>tone(f,.3,'sine',.06-k*.008,0,k*.085)); break;
     // Pequena assinatura original, com timbre de sininho e resolução delicada.
     case 'achievement':
       tone(587.33,.18,'triangle',.075);
@@ -268,15 +278,20 @@ function sfx(kind) {
       tone(987.77,.28,'triangle',.065,0,.15);
       tone(1174.66,.30,'sine',.035,0,.24);
       break;
-    case 'find': [784, 988, 1318].forEach((f, k) => tone(f, 0.5, 'triangle', 0.1, 0, k * 0.1)); break;
-    case 'alarm': tone(880, 0.15, 'square', 0.04); tone(660, 0.15, 'square', 0.04, 0, 0.17); break;
-    case 'birth': tone(990, 0.12, 'sine', 0.05, 200); break;
+    case 'find': [659.25,783.99,987.77].forEach((f,k)=>tone(f,.34,'sine',.065,0,k*.09));tone(1318.5,.3,'sine',.018,0,.27); break;
+    // alerta grave e arredondado: chama atenção sem sirene eletrônica
+    case 'alarm': tone(392,.2,'triangle',.07,-30);tone(330,.26,'triangle',.065,-25,.2);noiseBurst(.1,300,.03,'lowpass'); break;
+    case 'birth': tone(660,.1,'sine',.04,180);tone(990,.09,'sine',.015,-90,.05); break;
     case 'bird': bemtevi(); break;
-    case 'scare': [0, 0.07, 0.14].forEach(d => tone(rr(3800, 4400), 0.06, 'triangle', 0.08, -900, d)); noiseBurst(0.25, 3000, 0.05); break;
-    case 'ready': tone(1320, 0.09, 'sine', 0.06, 300); tone(1760, 0.14, 'sine', 0.05, 0, 0.08); break;
-    case 'rally': [440, 554, 659, 880].forEach((f, k) => tone(f, 0.16, 'square', 0.035, 0, k * 0.07)); break;
+    // bater de asas do pássaro assustado: rajadas de ar em vez de apitos agudos
+    case 'scare': [0,.08,.16,.25].forEach((d,k)=>noiseBurst(.07,rr(900,1400),.05-k*.008,'bandpass',d));tone(rr(2300,2600),.08,'sine',.025,-600,.02); break;
+    case 'ready': tone(880,.1,'sine',.05,160);tone(1174.66,.15,'sine',.035,0,.08); break;
+    // convocação: chamado curto e quente (antes: onda quadrada)
+    case 'rally': [440,554.37,659.25].forEach((f,k)=>tone(f,.15,'triangle',.05,0,k*.075));tone(880,.2,'sine',.025,0,.22); break;
 
-    case 'rainpour': noiseBurst(1.6, 2200, 0.09); break;
+    // regador: chuvisco macio com gotas e bolhinhas
+    case 'rainpour': noiseBurst(1.1,900,.05,'lowpass');noiseBurst(.9,2600,.012,'bandpass',.05);
+      for(let k=0;k<6;k++)tone(rr(300,520),.08,'sine',.028,rr(250,450),.08+k*rr(.1,.17)); break;
     case 'cricket': cricket(); break;
     case 'cricketTap': cricket(false); break;
     case 'sprout': tone(330, 0.1, 'sine', 0.1, 400); tone(660, 0.18, 'triangle', 0.06, 300, 0.08); break;
