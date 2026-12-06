@@ -2535,11 +2535,33 @@ function statsFade() {
   el.classList.toggle('fade-start', over && !atStart);
 }
 function updateGoals() {
-  const list = $('goalList'); let html = '', shown = 0, firstOpen = true, completed = false;
+  let completed = false;
+  const fresh=[];
   for (const g of GOALS) {
     const done = colony.goalsDone.includes(g.id);
-    if (!done && g.check()) { colony.goalsDone.push(g.id); onGoal(g); completed = true; }
+    if (!done && g.check()) { colony.goalsDone.push(g.id); fresh.push(g); completed = true; }
   }
+  // Cadência: no máximo um aviso de conquista a cada ~quarto de dia; o que chegar nesse intervalo é agrupado.
+  if(colony.time<goalLastAt){goalHold=[];goalLastAt=-1e9;} // outro save/colônia
+  goalHold.push(...fresh);
+  if(goalHold.length&&colony.time-goalLastAt>DAY*.25){
+    const batch=goalHold.splice(0);goalLastAt=colony.time;
+    if(batch.length===1)onGoal(batch[0]);
+    else flushGoals(batch);
+  }
+  updateGoalList(completed);
+}
+let goalHold=[],goalLastAt=-1e9;
+function flushGoals(fresh){
+  {
+    // Várias de uma vez: registradas em silêncio, um único aviso e um único bônus de folhas.
+    for(const g of fresh)onGoal(g,true);
+    toast('<div class="achievement-toast">'+achievementBadge()+'<div class="achievement-copy"><small>Conquistas desbloqueadas</small><b>'+fresh.length+' marcos alcançados</b><span class="achievement-fact">Veja em Conquistas, no menu</span></div></div>','achievement',5);
+    piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
+  }
+}
+function updateGoalList(completed){
+  const list = $('goalList'); let html = '', shown = 0, firstOpen = true;
   const done = GOALS.filter(g => colony.goalsDone.includes(g.id));
   const lastDone = done.slice(-1);
   for (const g of lastDone) html += `<li class="done"><span class="goal-achievement-icon">${svg('achievement')}</span><span>${g.text}</span></li>`;
@@ -2574,11 +2596,12 @@ function openAchievements(){
   const entry=(g,unlocked)=>`<div class="achievement-entry ${unlocked?'unlocked':'locked'}">${unlocked?achievementBadge():'<span class="achievement-badge" aria-hidden="true">'+svg('objectives')+'</span>'}<div class="achievement-copy"><small>${unlocked?'Desbloqueada':'A conquistar'}${g.category?' · '+esc(g.category):''}</small><b>${esc(achievementTitle(g))}</b><span>${g.text}</span>${unlocked?'':`<small>${g.prog()}</small>`}</div></div>`;
   openModal(`<div class="achievement-heading">${achievementBadge()}<div><h2>Conquistas</h2><p class="small-note">${completed.length} de ${GOALS.length} desbloqueadas</p></div></div><progress class="achievement-progress" aria-label="Conquistas desbloqueadas" value="${completed.length}" max="${GOALS.length}"></progress><div class="achievement-gallery">${completed.length?'<h3>Desbloqueadas</h3>'+completed.map(g=>entry(g,true)).join(''):'<p class="small-note">Complete os objetivos da colônia para conquistar seus primeiros escudos.</p>'}${pending.length?'<h3>A conquistar</h3>'+pending.map(g=>entry(g,false)).join(''):''}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`,()=>{$('mClose').onclick=closeModal;});
 }
-function onGoal(g) {
+function onGoal(g, quiet=false) {
   initMenuNotices();colony.menuAchUnread++;
   saveSoon();
   const freshFact=g.fact && FACTS[g.fact] && !colony.found.includes(g.fact);
   if (g.fact) unlockFact(g.fact,false);
+  if(quiet)return;
   toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5,null,null,freshFact?g.fact:null);
   if(g.bonus!==false)piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }

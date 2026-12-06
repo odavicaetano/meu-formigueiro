@@ -708,11 +708,30 @@ function jobDemand() {
   const st = world.stats;
   const nest = st.dug > 0;
   return {
-    forage: colony.rain > 0.3 ? .12 : (1+Math.min(1.1,plants.length/35)+(colony.leaves<3?.6:0))*(ECO.winterActive()&&fungusTotal()>Math.max(.8,ants.length*.035)?.55:1),
-    dig: st.plan > 0 && world.fields.dig ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
-    garden: st.gardenCells.length ? (0.45 + Math.min(1.4, (colony.leaves+(colony.leafCulture?.length||0)) / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
+    forage: colony.rain > 0.3 ? .12 : (1+Math.min(1.1,plants.length/35)+(colony.leaves<3?.6:0))*(ECO.winterActive()&&fungusTotal()>Math.max(.8,ants.length*.035)?.55:1)*autumnReserveDrive(),
+    // Escavação (que leva terra para fora) pausa enquanto o frio fere quem sai.
+    dig: st.plan > 0 && world.fields.dig && (colony.coldOut || 0) <= .4 ? Math.min(1.4, 0.25 + st.plan / 25) : 0,
+    garden: st.gardenCells.length ? (0.45 * autumnReserveDrive() + Math.min(1.4, (colony.leaves+(colony.leafCulture?.length||0)) / 5) + (fungusTotal() < Math.max(1, st.gardenCells.length * .12) ? .6 : 0) + (colony.waste > 1 ? 0.2 : 0)) : 0,
     nurse: nest ? Math.min(2.2, .12 + brood.length / 10 + brood.filter(b=>!b.dead&&b.type==='larva'&&b.hunger>.55).length*.065) : 0,
   };
+}
+// Antes do inverno, uma reserva baixa para o tamanho da colônia aumenta a coleta (e a jardinagem
+// que transforma folhas em fungo). Formigas reais intensificam o forrageamento nas estações favoráveis.
+function colonyCarryingCapacity(){
+  let k=140;
+  for(const p of plants){
+    if(!(p.grow>.5)||p.kind==='capim')continue;
+    let live=0;for(const L of p.leaves)if(L.hp>.2)live++;
+    const leafy=p.leaves.length?live/p.leaves.length:1; // planta pelada (inverno, granizo) sustenta menos
+    k+=(p.kind==='arvore'?45:p.kind==='arbusto'?32:22)*(.4+.6*leafy);
+  }
+  return Math.max(140,k);
+}
+function autumnReserveDrive(){
+  const s=ECO.seasonInfo(),id=s.season.id;
+  if(id!=='outono'&&!(id==='verao'&&s.frac>.7))return 1;
+  const reserve=fungusTotal()+(colony.leaves||0)*.5,goal=Math.max(6,ants.length*.9);
+  return reserve<goal?1.6:1.15;
 }
 function stagedDigAvailable(workers){return world.stats.plan>0&&workers.some(a=>world.fields.dig[a.ci]!==UNREACH);}
 function assignJobs() {
@@ -1318,6 +1337,11 @@ function queenAI(a, dt) {
   const spaceFactor=clamp(world.stats.dug/Math.max(1,pop*.65),.2,1);
   const gardenFactor=clamp(world.stats.gardenCells.length/Math.max(1,pop*.4),.2,1);
   const expected=(1+pop/2400)*Math.min(spaceFactor,gardenFactor);
+  // Teto suave: o crescimento acompanha o tamanho do ninho e do jardim (sem limite fixo).
+  const crowd=Math.min(spaceFactor,gardenFactor);if(!colony.founding&&crowd<1)colony.layT/=Math.max(.15,crowd*crowd);
+  // Capacidade do entorno: a vegetação disponível sustenta um tamanho de colônia.
+  // Perto do limite a rainha espaça as posturas (crescimento logístico); plantar amplia o limite.
+  if(!colony.founding){const K=colonyCarryingCapacity(),room=1-pop/K;if(room<.5)colony.layT/=Math.max(.08,room*2);if(ECO.winterActive())colony.layT*=1.7;}
   const batch=colony.founding||!healthy?1:Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
@@ -1441,7 +1465,7 @@ function forageAI(a, dt) {
     if(st==='carcShelter'){a.state='walk';a.wp=false;return;}
   }
   // Chuva, moscas ou frio extremo (noites de inverno): as cortadeiras sem carga esperam no ninho.
-  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > 0.75 || colony.hailT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
+  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > (fungusTotal() > Math.max(1, ants.length * .02) ? 0.4 : 0.75) || colony.hailT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // Solta reservas quando o clima interrompe a expedição.
     if(st!=='start'&&st!=='out'){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.state='out';a.wp=false;}
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
@@ -2135,7 +2159,8 @@ function soldierReserveAI(a,dt){
 }
 function guardAI(a, dt) {
   if (invaders.length || ecoFoes.length) { if (combatMove(a, dt)) return; }
-  if(exteriorClosed()){a.exitCol=null;patrolNest(a,dt);return;}
+  // Frio que fere: sentinelas patrulham por dentro até o tempo melhorar.
+  if(exteriorClosed()||(colony.coldOut||0)>.4){a.exitCol=null;patrolNest(a,dt);return;}
   if(world.cell[a.ci]===DUG&&['watch','post','patrol'].includes(a.state)){a.state='go';a.wp=false;}
   const fo = world.fields.out;
   if (a.state === 'start' || a.state === 'go') {
@@ -2347,10 +2372,10 @@ function resolveCombat(dt) {
       v.counterT=Math.max(0,(v.counterT||0)-dt);
       if(contact.length&&v.hp>0&&v.counterT<=0){
         v.counterT=v.large?.85:1.65;
-        const a=contact[0],damage=v.large?3.2:1.25;
+        const a=contact[0],damage=v.large?3.2:1;
         a.hp-=damage*(a.caste==='sol'?.8:1);a.lastAttackCause='aranha';
         addFx('alarm',a.x,a.y);colony.alarm=1.5;
-        if(a.hp<=0){a.dead=true;a.cause='aranha';v.defenseLosses=(v.defenseLosses||0)+1;}
+        if(a.hp<=0){a.dead=true;a.cause='aranha';v.defenseLosses=(v.defenseLosses||0)+1;if(v.defenseLosses>=(v.large?4:2))v.hp=Math.min(v.hp,v.max*.2);}
       }
       continue;
     }
@@ -2513,7 +2538,7 @@ function takeFungus(amount, near) {
 function consumeFood(dt) {
   let need=0;
   const winter=ECO.winterActive();for(const a of ants)if(!a.dead)need+=(a.caste==='sol'?.0024:a.caste==='queen'?.004:.0015)*(winter&&a.restVisit?.arrived?.85:1);
-  need*=dt;
+  need*=dt*(ECO.winterActive()?.7:1);
   const cells=world.stats.gardenCells;
   let left=need;
   if(colony.founding&&colony.reserve>0){const take=Math.min(left,colony.reserve/2);colony.reserve-=take*2;left-=take;}
@@ -2731,8 +2756,14 @@ function autoPlan(dt) {
   colony.autoT -= dt;
   if (colony.autoT > 0) return;
   colony.autoT = DAY * rr(.9,1.5)/Math.min(5,Math.max(1,Math.sqrt(ants.length/250)));
-  if (colony.founding || world.stats.plan > 40 || ants.length < 14) return;
+  if (colony.founding || ants.length < 14) return;
   const st = world.stats, pop = ants.length, need = [];
+  // Novo olheiro tem prioridade sobre o limite de planos: trânsito intenso precisa de saída.
+  if (pop >= 90 && world.entrances.length < Math.min(6, 1 + Math.floor(pop / 110)) && colony.time - (colony.entrancePlannedAt ?? -1e9) > DAY * 1.5 && planEntrance()) {
+    toast('A colônia está movimentada: as operárias começaram a abrir um novo olheiro para aliviar o trânsito.', 'good');
+    return;
+  }
+  if (world.stats.plan > 40) return;
   let junk = 0; for (const i of st.trashCells) junk += world.junk[i];
   if (!st.trashCells.length && pop >= 20) need.push(ROOM_TRASH);
   else if (st.trashCells.length && junk / (st.trashCells.length * 4) > 0.6) need.push(ROOM_TRASH);
@@ -2745,6 +2776,24 @@ function autoPlan(dt) {
     const nm = { 2: 'um novo jardim de fungos', 3: 'um novo berçário', 4: 'uma nova lixeira' }[type];
     toast(`A colônia cresceu: as operárias começaram a cavar ${nm} por conta própria.`, 'good');
   }
+}
+// Novo olheiro: um túnel de uma galeria rasa até a superfície, longe dos olheiros existentes.
+function planEntrance() {
+  const ents = world.entrances, far = x => ents.every(e => Math.abs(e - x) >= 14);
+  const anchors = [];
+  for (let i = 0; i < NCELL; i += 2) { const x = cx(i), y = cy(i); if (world.cell[i] === DUG && y > SURF + 3 && y < SURF + 26 && x > 8 && x < GW - 9) anchors.push(i); }
+  for (let tries = 0; tries < 40 && anchors.length; tries++) {
+    const a0 = pick(anchors), ax = cx(a0), ay = cy(a0), tx = clamp(ax + Math.round(rr(-6, 6)), 6, GW - 7);
+    if (!far(tx) || plants.some(p => Math.abs(p.x - tx) < 3)) continue;
+    const top = world.top[tx]; if (world.cell[idx(tx, top)] === DUG) continue;
+    const path = lineCells(ax, ay, tx, top, 2);
+    if (path.some(i => world.cell[i] === ROCK || world.room[i])) continue;
+    let n = 0; for (const i of path) if (diggable(i)) { world.plan[i] = 1; n++; }
+    if (!n) continue;
+    world.planDirty = world.fieldsDirty = true; colony.entrancePlannedAt = colony.time;
+    return true;
+  }
+  return false;
 }
 function planChamber(type) {
   const anchors = [];
