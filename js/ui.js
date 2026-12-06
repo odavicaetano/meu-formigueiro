@@ -558,9 +558,10 @@ function render(dt) {
     else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
     else if(!flying&&antSleeping(a)){drawAnt(ctx,a.x,a.y,h,a.s,0,false,null,type,t+a.id,{sleep:true,wings:true});}
     else if(!flying){
-      const q=visualYaw(a,Math.cos(a.h),t),pose=Math.round(q/Math.PI*8);
-      ctx.translate(a.x,a.y);ctx.scale(a.s,a.s);
-      drawAntTurnFrame(ctx,type,pose,null,null,antVisualGait(a),antLegsActive(a));
+      const q=visualYaw(a,Math.cos(a.h),t),pose=clamp(Math.round(q/Math.PI*8),0,8),active=antLegsActive(a);
+      const phase=active?((Math.floor(antVisualGait(a)/TAU*8)%8)+8)%8:8,px=DPR*sc*a.s,ppu=spritePPU(px),k=px/ppu;
+      const spr=antSprite(type,16+pose*9+phase,null,null,ppu,null,false,false);
+      ctx.setTransform(k,0,0,k,DPR*(SW/2+(a.x-cam.x)*sc),DPR*(SH/2+(a.y-cam.y)*sc));ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);
     }
     else drawAnt(ctx,a.x,a.y,h,a.s,antVisualGait(a),antLegsActive(a),null,type,t+a.id,{wings:true,flying});
     ctx.restore();
@@ -1164,8 +1165,12 @@ function antClimbsVisually(a){
 }
 // Eixo de apoio sem orientação: a inversão de sentido usa poses anatômicas, não rotação de 180°.
 const antSupportPose=new WeakMap(),antWallPoses=new WeakMap(),antTravelPoses=new WeakMap();
+// Conjuntos fixos (evitam recriar arrays em cada formiga, a cada quadro) e saída reutilizável.
+const ANT_PLANT_STATES=new Set(['climb','down','cut']),ANT_NOWALL_STATES=new Set(['climb','down','cut','landing']);
+const TINT_CARGO=new Set(['leaf','petal','fruit','morsel','seed']),TINT_CARGO_SUPPORT=new Set(['leaf','petal','fruit','morsel']);
+const ANT_SUPPORT_OUT={axis:0,yaw:0};
 function antWallPose(a,type){
-  if(antSleeping(a)||['climb','down','cut','landing'].includes(a.state)||a.wings)return null;
+  if(antSleeping(a)||ANT_NOWALL_STATES.has(a.state)||a.wings)return null;
   const i=a.ci,j=a.wp?a.nci:i,cur=cellAt(a.x,a.y);
   const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0;
   const routeV=a.wp&&Number.isInteger(j)&&j!==i&&Math.abs(cy(j)-cy(i))>Math.abs(cx(j)-cx(i));
@@ -1174,11 +1179,12 @@ function antWallPose(a,type){
   let p=antWallPoses.get(a);
   if(!(routeV||!routeH&&movingY||!routeH&&!a.wp&&p&&S.t-p.t<.18))return null;
   let best=null;
-  for(const at of [cur,i,j]){
+  for(let q=0;q<3;q++){
+    const at=q===0?cur:q===1?i:j;
     if(!Number.isInteger(at)||at<0||at>=NCELL)continue;
     const x=cx(at),y=cy(at);
     if(world.cell[at]!==AIR&&world.cell[at]!==DUG)continue;
-    for(const side of [-1,1]){
+    for(let side=-1;side<=1;side+=2){
       // Scan only the immediate neighborhood, so wide rooms do not become walls.
       for(let step=1;step<=2;step++){
         const xx=x+side*step;if(xx<0||xx>=GW)break;
@@ -1198,10 +1204,11 @@ function antWallPose(a,type){
   const target=best.edge-best.side*(2.8*body+.35);
   // No physics, route, occupancy or save mutation.
   const x=a.x+clamp(target-a.x,-CS*.85,CS*.85);
-  p={side:best.side,direction,t:S.t,x,angle,flip};antWallPoses.set(a,p);return p;
+  if(!p){p={};antWallPoses.set(a,p);}
+  p.side=best.side;p.direction=direction;p.t=S.t;p.x=x;p.angle=angle;p.flip=flip;return p;
 }
 function antSupport(a){
-  const plant=['climb','down','cut'].includes(a.state),inside=world.cell[a.ci]===DUG;
+  const plant=ANT_PLANT_STATES.has(a.state),inside=world.cell[a.ci]===DUG;
   let p=antSupportPose.get(a),axis=0,heading=a.h;
   const dx=a.wp?a.wx-a.x:0,dy=a.wp?a.wy-a.y:0,travel=Math.hypot(dx,dy)>.45;
   if(plant&&Number.isFinite(a.supportTangent)){
@@ -1220,12 +1227,12 @@ function antSupport(a){
   if(!inside&&!plant)p.axis=clamp(p.axis,-.22,.22);
   const facing=Math.cos(heading-axis);
   if(Math.abs(facing)>.24||p.dir==null)p.dir=facing<0?-1:1;
-  return {axis:p.axis,yaw:visualYaw(a,p.dir,S.t)};
+  ANT_SUPPORT_OUT.axis=p.axis;ANT_SUPPORT_OUT.yaw=visualYaw(a,p.dir,S.t);return ANT_SUPPORT_OUT;
 }
 // Separate pitch (the surface slope) from anatomical yaw (the ant turns in depth).
 // Reversing direction on the same wall or floor never rotates the profile by 180 degrees.
 function antTravelPose(a,type,wall){
-  if(a.wings||['climb','down','cut','landing'].includes(a.state))return null;
+  if(a.wings||ANT_NOWALL_STATES.has(a.state))return null;
   const inside=world.cell[a.ci]===DUG,old=antTravelPoses.get(a);
   const active=a.wp&&(a.moving||a.turning||Math.hypot(a.wx-a.x,a.wy-a.y)>.1);
   const h=Number.isFinite(a.h)?a.h:0;
@@ -1254,7 +1261,8 @@ function antTravelPose(a,type,wall){
   const wallMix=wall?clamp((Math.abs(Math.sin(angle))-.55)/.45,0,1):0;
   const tx=wall?lerp(a.x,wall.x,wallMix):a.x;
   const offset=old?lerp(old.offset||0,tx-a.x,1-Math.exp(-dt*18)):tx-a.x;
-  const p={angle,yaw,dir,offset,x:a.x+offset,y:a.y,t:S.t};antTravelPoses.set(a,p);return p;
+  const p=old||{};if(!old)antTravelPoses.set(a,p);
+  p.angle=angle;p.yaw=yaw;p.dir=dir;p.offset=offset;p.x=a.x+offset;p.y=a.y;p.t=S.t;return p;
 }
 function drawAntFast(a,type,sc,leafCol){
   const px=DPR*sc*antDrawScale(a,type),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
@@ -1264,14 +1272,14 @@ function drawAntFast(a,type,sc,leafCol){
   const travel=antTravelPose(a,type,wall);
   if(travel){
     const pose=Math.round(travel.yaw/Math.PI*8),frame=pose===0?phase:16+pose*9+phase;
-    const spr=antSprite(type,frame,a.carry,['leaf','petal','fruit','morsel','seed'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
+    const spr=antSprite(type,frame,a.carry,TINT_CARGO.has(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
     const k=px/ppu,co=Math.cos(travel.angle)*k,si=Math.sin(travel.angle)*k;
     ctx.setTransform(co,si,-si,co,DPR*(SW/2+(travel.x-cam.x)*sc),DPR*(SH/2+(travel.y-cam.y)*sc));
     ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;
   }
   const {axis,yaw}=antSupport(a),pose=Math.round(yaw/Math.PI*8);
   const frame=pose===0?(sleeping?8:phase):16+pose*9+(sleeping?8:phase);
-  const spr=antSprite(type,frame,a.carry,['leaf','petal','fruit','morsel'].includes(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
+  const spr=antSprite(type,frame,a.carry,TINT_CARGO_SUPPORT.has(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
   const k=px/ppu,co=Math.cos(axis)*k,si=Math.sin(axis)*k,drift=careAntOffset(a);
   ctx.setTransform(co,si,-si,co,DPR*(SW/2+(a.x+Math.cos(a.h)*drift-cam.x)*sc),DPR*(SH/2+(a.y+Math.sin(a.h)*drift-cam.y)*sc));
   ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);
@@ -2860,10 +2868,20 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
   if ([...box.children].some(c => c.dataset.html === html&&(!target||c._eventTarget===target)) || toastQ.some(q => q.html === html&&(!target||q.target===target))) return;
   const plain = html.replace(/<[^>]+>/g, '');
   const dur = kind==='achievement' ? 4.5 : Math.max(secs || 0, clamp(2.2 + plain.length * 0.06, 3.5, 9));
-  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null };
+  // Muitas conquistas/descobertas de uma vez viram um único resumo, em vez de uma fila longa.
+  if((kind==='achievement'||kind==='discovery')&&toastQ.filter(q=>q.kind===kind).length>=2){
+    let sum=toastQ.find(q=>q.summaryOf===kind);
+    if(!sum){sum={kind:'good',dur:6,summaryOf:kind,count:0,owner:null,simAt:colony.time};toastQ.push(sum);}
+    sum.count++;
+    sum.html=kind==='achievement'?'<b>Mais '+sum.count+' conquista'+(sum.count>1?'s':'')+'</b>Veja todas em Conquistas, no menu.':'<b>Mais '+sum.count+' descoberta'+(sum.count>1?'s':'')+' no diário</b>Leia quando quiser, no Diário.';
+    return;
+  }
+  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null, simAt:colony.time };
   if (kind === 'alert'||kind==='water-care') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
+  // Fila nunca cresce sem limite: o alerta mais antigo sai primeiro (conquistas e descobertas ficam).
+  while (toastQ.length > 8) { const k = toastQ.findIndex(q => q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
   pumpToasts();
 }
 const TIP_GLYPHS={
@@ -2926,6 +2944,8 @@ function pumpToasts() {
     const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
+    // Aviso que esperou demais (fora conquistas e descobertas) perdeu o momento: descarta.
+    if(q.kind!=='achievement'&&q.kind!=='discovery'&&!q.summaryOf&&Number.isFinite(q.simAt)&&colony.time-q.simAt>DAY*.33)continue;
     if(q.owner&&q.owner!==colony)continue;
     if(directEventKey(q.target)&&!eventMarkerFor(q.target))continue;
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
@@ -3701,11 +3721,17 @@ function updateRenderBudget(dt,now){
   }
 }
 let lastFrameErrorAt=-Infinity;
+const frameErrorCounts=new Map();
 function frame(now){
   try{runFrame(now);}catch(error){
     const wasCare=typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning();
     if(wasCare){COLONY_CARE.recoverCare(error);try{if(typeof ctx.reset==='function')ctx.reset();else{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}}catch{}}
-    else if(now-lastFrameErrorAt>5000){lastFrameErrorAt=now;console.error('[Meu Formigueiro] Quadro interrompido:',error);}
+    else{
+      // Cada erro diferente é registrado na primeira vez e depois a cada 100 repetições,
+      // para que uma falha recorrente não fique escondida pela recuperação do quadro.
+      const key=String(error&&error.message||error).slice(0,160),n=(frameErrorCounts.get(key)||0)+1;frameErrorCounts.set(key,n);
+      if(n===1||n%100===0){lastFrameErrorAt=now;console.error('[Meu Formigueiro] Quadro interrompido'+(n>1?' ('+n+'x)':'')+':',error);}
+    }
     last=now;
   }finally{requestAnimationFrame(frame);}
 }
