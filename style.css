@@ -2022,3 +2022,9 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 #sheet .journey-spotlight .journey-head>.journey-return span{line-height:1.2}
 @media(max-height:500px) and (orientation:landscape){#sheet:has(.journey-spotlight) .journey-head{min-height:44px}#sheet .journey-spotlight .journey-head>.journey-return{min-height:44px}}
 @media(max-width:350px){#sheet .journey-spotlight .journey-head>.journey-return span{display:none}#sheet .journey-spotlight .journey-head>.journey-return{padding:8px}}
+
+/* Livro: folha com perspectiva mais próxima e iluminação durante a virada. */
+.hbook-stage{perspective:850px;isolation:isolate}
+.hbook-sheet.turning{transform-origin:2% 50%;will-change:transform;box-shadow:8px 3px 14px #28140544}
+.hbook-sheet .hbook-shade{z-index:4;background:linear-gradient(90deg,#53321538 0%,transparent 26%,#fff5d744 64%,#fff6dc88 84%,#603b2466 100%);mix-blend-mode:multiply}
+.hbook-cast-shadow{position:absolute;inset:0;z-index:4;pointer-events:none;background:linear-gradient(90deg,#3d271aaa,transparent 80%);opacity:0;border-radius:inherit}

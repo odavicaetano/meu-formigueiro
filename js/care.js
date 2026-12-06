@@ -596,7 +596,7 @@ const COLONY_CARE=(()=>{
   }
   // Paleta extraída dos materiais reais da câmara; tons neutros só completam a variedade.
   function matchPalette(action,size=3){
-    if(action.kind==='purify'||action.kind==='fungusTend')return ['#73954c','#b5c58b','#9c8662','#697b76'].slice(0,size);
+    if(action.kind==='purify'||action.kind==='fungusTend')return ['#80a54e','#d98b43','#d7899e','#a77958'].slice(0,size);
     const at=world.chamberAt[action.ref[2]],families=new Map();
     const add=(hex,kind)=>{
       if(!/^#[0-9a-f]{6}$/i.test(hex||''))return;
@@ -648,6 +648,7 @@ const COLONY_CARE=(()=>{
     m.cursor=b;
     const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,hit=radius*(m.size===4?.17:.245);
     const hits=pts.map((p,i)=>{const t=len?clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/len,0,1):0;return {i,t,d:Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)};}).filter(p=>p.d<=hit).sort((a,b)=>a.t-b.t||a.d-b.d);
+    if(len===0&&hits.length&&m.path.length===1){const i=hits.slice().sort((a,b)=>a.d-b.d)[0].i,last=m.path[0];if(m.colors[i]>=0&&i!==last&&(!matchNeighbor(last,i,m.size)||m.colors[i]!==m.colors[last]))m.path=[];}
     for(const {i} of hits){
       const path=m.path,last=path.at(-1);
       if(last===i)continue;
@@ -658,7 +659,7 @@ const COLONY_CARE=(()=>{
   }
   function finishMatch(q){
     const m=q.match;if(!m||m.roundPending||q.finishAt)return false;
-    if(m.path.length<2){m.path=[];return false;}
+    if(m.path.length<2){return false;}
     q.removed++;m.roundPending=true;m.flashUntil=performance.now()+520;
     m.burst=m.path.flatMap(i=>Array.from({length:5},(_,k)=>({i,a:k*TAU/5+rr(-.2,.2),d:rr(.16,.35),size:rr(.018,.035)})));
     audioInit();sfx('careCombo');
@@ -711,7 +712,7 @@ const COLONY_CARE=(()=>{
       const enter=u<.7?.68+.40*Math.sin(u/.7*Math.PI/2):1+.08*(1-(u-.7)/.3);
       const k=(reduced?1:enter)*(selected?1.09:1)*(m.roundPending&&selected?(1+.16*Math.sin(pop*Math.PI))*(1-pop*.64):1);
       g.save();g.globalAlpha=u*(m.roundPending&&selected?1-pop:1);g.translate(p.x,p.y);g.scale(k,k);
-      g.drawImage(matchDisc(col,m.colors[i],['purify','fungusTend'].includes(q.action.kind)),-r,-r,r*2,r*2);
+      g.drawImage(matchDisc(col,m.colors[i],false),-r,-r,r*2,r*2);
       if(selected){g.globalAlpha*=.65;g.fillStyle='#fff1cb';g.beginPath();g.ellipse(0,0,r*.26,r*.17,-.5,0,TAU);g.fill();}g.restore();
     });
     if(m.roundPending&&!reduced)for(const b of m.burst){const p=pts[b.i];g.globalAlpha=1-pop;g.fillStyle=m.palette[m.colors[b.i]];g.beginPath();g.arc(p.x+Math.cos(b.a)*b.d*radius*pop,p.y+Math.sin(b.a)*b.d*radius*pop,b.size*radius*(1-pop*.5),0,TAU);g.fill();}

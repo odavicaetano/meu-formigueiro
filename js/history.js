@@ -160,23 +160,30 @@ const COLONY_HISTORY=(()=>{
       for(const c of d.querySelectorAll('canvas[data-vignette]'))if(typeof COLONY_VIGNETTE!=='undefined')COLONY_VIGNETTE.paint(c,c.dataset.vignette,+c.dataset.seed||1);if(k>0)d.insertAdjacentHTML('beforeend','<span class="hbook-folio" aria-hidden="true">— '+k+' —</span>');return d;};
     const sync=()=>{count.textContent=idx===0?'Capa':idx+' / '+(pages.length-1);btns[0].disabled=idx===0;btns[1].disabled=idx>=pages.length-1;};
     cur=build(0);stage.append(cur);sync();
-    const P='perspective(1600px) ';
     function go(dir){
       const k=idx+dir;if(busy||k<0||k>=pages.length)return;
       const next=build(k);idx=k;sync();audioInit();sfx('uiPaper');
-      if(calm){cur.replaceWith(next);cur=next;return;}
-      busy=true;const opt={duration:620,easing:'cubic-bezier(.42,.02,.3,1)'};
-      const done=()=>{busy=false;};
-      if(dir>0){
-        stage.append(next);stage.append(cur);cur.classList.add('turning');
-        const a=cur.animate([{transform:P+'rotateY(0deg)'},{transform:P+'rotateY(-35deg)',offset:.35},{transform:P+'rotateY(-100deg)',opacity:.9}],opt);
-        const sh=document.createElement('i');sh.className='hbook-shade';cur.append(sh);sh.animate([{opacity:0},{opacity:.55}],opt);
-        a.onfinish=()=>{cur.remove();cur=next;done();};
-      }else{
-        stage.append(next);next.classList.add('turning');
-        const sh=document.createElement('i');sh.className='hbook-shade';next.append(sh);sh.animate([{opacity:.55},{opacity:0}],opt).onfinish=()=>sh.remove();const a=next.animate([{transform:P+'rotateY(-100deg)',opacity:.9},{transform:P+'rotateY(-35deg)',offset:.65},{transform:P+'rotateY(0deg)'}],opt);
-        a.onfinish=()=>{next.classList.remove('turning');cur.remove();cur=next;done();};
-      }
+      if(calm||typeof cur.animate!=='function'){cur.replaceWith(next);cur=next;return;}
+      busy=true;btns.forEach(b=>b.disabled=true);
+      const turning=dir>0?cur:next,under=dir>0?next:cur;
+      if(dir>0){stage.append(next);stage.append(cur);}else stage.append(next);
+      turning.classList.add('turning');
+      const shade=document.createElement('i');shade.className='hbook-shade';turning.append(shade);
+      const shadow=document.createElement('i');shadow.className='hbook-cast-shadow';under.append(shadow);
+      const opt={duration:740,easing:'cubic-bezier(.35,.08,.24,1)',fill:'both'};
+      const frames=[
+        {transform:'rotateY(0deg) rotateZ(0deg) scaleX(1)',offset:0},
+        {transform:'rotateY(-21deg) rotateZ(-.9deg) scaleX(.99)',offset:.23},
+        {transform:'rotateY(-62deg) rotateZ(-1.5deg) scaleX(.96)',offset:.57},
+        {transform:'rotateY(-102deg) rotateZ(-.4deg) scaleX(.98)',offset:.86},
+        {transform:'rotateY(-112deg) rotateZ(0deg)',opacity:0,offset:1}
+      ];
+      const settings={...opt,direction:dir>0?'normal':'reverse'};
+      const a=turning.animate(frames,settings);
+      shade.animate([{opacity:0},{opacity:.72,offset:.55},{opacity:.18}],settings);
+      shadow.animate([{opacity:0},{opacity:.65,offset:.5},{opacity:0}],opt);
+      const done=()=>{if(!busy)return;busy=false;shade.remove();shadow.remove();a.cancel();turning.classList.remove('turning');if(dir>0)cur.remove();else cur.remove();cur=next;sync();};
+      a.onfinish=done;a.oncancel=done;
     }
     for(const b of btns)b.onclick=()=>go(+b.dataset.dir);
     stage.onkeydown=e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault();}else if(e.key==='ArrowLeft'){go(-1);e.preventDefault();}};

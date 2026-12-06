@@ -286,7 +286,7 @@ function loadGame(str) {
     for (let i = 0; i < ow * oh; i++) if (oi[i]) { const j = mapI(i); if (j >= 0 && j < NCELL && world.cell[j] === DUG) world.infect[j] = oi[i]; }
   }
   for (let x = 0; x < GW; x++) recalcTop(x);
-  if(Array.isArray(colony.journeyEntrances))colony.journeyEntrances=colony.journeyEntrances.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<ow*oh&&Number.isFinite(r[1])).slice(0,2).map(r=>[mapI(r[0]),r[1]]);
+  if(Array.isArray(colony.journeyEntrances))colony.journeyEntrances=colony.journeyEntrances.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<ow*oh&&Number.isFinite(r[1])).slice(0,2).map(r=>[mapI(r[0]),...r.slice(1)]);
   if(Array.isArray(colony.journeyEntrance)&&Number.isInteger(colony.journeyEntrance[0]))colony.journeyEntrance=[mapI(colony.journeyEntrance[0])];
   for(const k of ['journeyLastSite','journeyCandidate','journeyActiveSite'])if(Number.isInteger(colony[k]))colony[k]=mapI(colony[k]);
   ECO.load(data.eco, off, mapI);
@@ -3002,7 +3002,7 @@ function directEventKey(t){
   if(t?.waterEvent)return 'water:'+t.waterEvent;
   if(t?.fungusCare)return 'fungus';
   if(t?.fieldEvent)return 'field:'+t.fieldEvent;
-  if(t?.journeyEvent)return 'journey';
+  if(t?.journeyEvent)return 'journey:'+t.ref?.[0];
   return null;
 }
 function eventAction(t){return {label:t?.journeyEvent?'Explorar':t?.fieldEvent==='sign'?'Construir':directEventKey(t)?'Ajudar':'Ver'};}
