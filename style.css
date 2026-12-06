@@ -2124,13 +2124,9 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 #sheet .slot-observe-return svg{width:17px;height:17px;flex:0 0 17px}
 @media(prefers-reduced-motion:reduce){#sheet .slot-observe-state .observe-dot{animation:none}}
 
-/* Folha maleável: segmentos contínuos, verso de papel e sombra acompanhando a curva. */
+/* Dobra de papel contínua: uma única folha, sem faixas 3D nem emendas. */
 .hbook-stage{position:relative}
-.hbook-curl-layer{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;border-radius:12px;perspective:900px;perspective-origin:0 50%}
-.hbook-curl-mesh{position:absolute;inset:0;transform-style:preserve-3d}
-.hbook-curl-strip{position:absolute;left:0;top:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d;will-change:transform}
-.hbook-curl-front,.hbook-curl-back{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.hbook-curl-front>.hbook-curl-copy{position:absolute;top:0;margin:0;max-width:none;box-sizing:border-box;transform:none;box-shadow:none;visibility:visible}
-.hbook-curl-back{transform:rotateY(180deg);background:linear-gradient(180deg,#f7ebd1,#e8d5ad)}
-.hbook-curl-light{position:absolute;inset:0;background:linear-gradient(90deg,#6e4e2b35,#fff8e44d);pointer-events:none;opacity:0}
-.hbook-cast-shadow{background:linear-gradient(90deg,#46301e88,transparent 88%)}
+.hbook-sheet.hbook-paper-turn{z-index:3;will-change:clip-path;transform:none;box-shadow:none}
+.hbook-paper-layer{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;border-radius:12px}
+.hbook-paper-layer>svg{display:block;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden}
+

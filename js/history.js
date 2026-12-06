@@ -153,35 +153,30 @@ const COLONY_HISTORY=(()=>{
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
     });
   }
-  // A curvatura avança da borda livre até a lombada, mantendo o comprimento da folha.
-  function curlGeometry(progress,width,n){
-    const clamp01=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp01(x);return x*x*(3-2*x);};
-    const ds=width/n,out=[];let x=0,z=0;
-    for(let i=0;i<n;i++){
-      const u=(i+.5)/n;
-      const angle=Math.PI*smooth((progress-(1-u)*.38)/.62);
-      out.push({x,z,angle});
-      x+=Math.cos(angle)*ds;z+=Math.sin(angle)*ds;
-    }
-    return out;
+  // Curva contínua da dobra: o original permanece no DOM, sem mosaicos ou clones.
+  function paperCurlGeometry(p,w,h){
+    p=Math.max(0,Math.min(1,p));
+    const wave=Math.sin(Math.PI*p),base=w*(1-p),bend=w*.145*wave;
+    const clamp=x=>Math.max(0,Math.min(w,x));
+    const top=clamp(base+bend*.72),bottom=clamp(base-bend*.72);
+    const c1=clamp(base+bend*.45),c2=clamp(base-bend*1.15);
+    const lift=Math.min(w*.29,base*.91)*wave;
+    const edgeTop=top-lift*.68,edgeBottom=bottom-lift*1.05;
+    const edgeC1=c1-lift*.88,edgeC2=c2-lift*1.16;
+    const up=Math.min(h*.07,lift*.18),down=Math.min(h*.06,lift*.12);
+    const f=x=>Number(x.toFixed(3));
+    const fold='M '+f(top)+' 0 C '+f(c1)+' '+f(h*.28)+' '+f(c2)+' '+f(h*.72)+' '+f(bottom)+' '+f(h);
+    const front='M 0 0 L '+f(top)+' 0 C '+f(c1)+' '+f(h*.28)+' '+f(c2)+' '+f(h*.72)+' '+f(bottom)+' '+f(h)+' L 0 '+f(h)+' Z';
+    const back=fold+' Q '+f(bottom-lift*.45)+' '+f(h-down*.12)+' '+f(edgeBottom)+' '+f(h-down)+' C '+f(edgeC2)+' '+f(h*.72-down)+' '+f(edgeC1)+' '+f(h*.28+up)+' '+f(edgeTop)+' '+f(up)+' Q '+f(top-lift*.34)+' '+f(up*.2)+' '+f(top)+' 0 Z';
+    const shade='M '+f(top)+' 0 C '+f(c1)+' '+f(h*.28)+' '+f(c2)+' '+f(h*.72)+' '+f(bottom)+' '+f(h)+' L '+f(bottom+w*.12*wave)+' '+f(h)+' C '+f(c2+w*.12*wave)+' '+f(h*.72)+' '+f(c1+w*.12*wave)+' '+f(h*.28)+' '+f(top+w*.12*wave)+' 0 Z';
+    return {front,back,fold,shade,wave,base,lift};
   }
-  // Cada segmento carrega a mesma página recortada, inclusive as ilustrações em canvas.
-  function curlLayer(source,width,height,n){
-    const layer=document.createElement('div');layer.className='hbook-curl-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;
-    const mesh=document.createElement('div');mesh.className='hbook-curl-mesh';layer.append(mesh);
-    const originals=[...source.querySelectorAll('canvas')],ds=width/n,parts=[];
-    for(let i=0;i<n;i++){
-      const strip=document.createElement('div');strip.className='hbook-curl-strip';strip.style.width=(ds+.45)+'px';
-      const face=document.createElement('div');face.className='hbook-curl-front';
-      const copy=source.cloneNode(true);copy.classList.add('hbook-curl-copy');copy.style.width=width+'px';copy.style.height=height+'px';copy.style.left=(-i*ds)+'px';
-      [...copy.querySelectorAll('canvas')].forEach((cv,k)=>{if(originals[k])cv.getContext('2d')?.drawImage(originals[k],0,0);});
-      const shade=document.createElement('i');shade.className='hbook-curl-light';face.append(copy,shade);
-      const back=document.createElement('div');back.className='hbook-curl-back';
-      strip.append(face,back);mesh.append(strip);parts.push({strip,shade,back});
-    }
-    return {layer,parts};
+  // Um único SVG com contorno liso, verso iluminado e sombra projetada.
+  function paperCurlLayer(w,h){
+    const layer=document.createElement('div');layer.className='hbook-paper-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;
+    layer.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><defs><linearGradient id="hbook-paper-back" x1="0" x2="1" y1="0" y2=".14"><stop offset="0" stop-color="#e5d2af"/><stop offset=".26" stop-color="#fff5de"/><stop offset=".55" stop-color="#f5e7ca"/><stop offset=".85" stop-color="#d9c099"/><stop offset="1" stop-color="#bda17b"/></linearGradient><linearGradient id="hbook-paper-shadow" x1="0" x2="1"><stop offset="0" stop-color="#49301b" stop-opacity=".36"/><stop offset=".64" stop-color="#49301b" stop-opacity=".08"/><stop offset="1" stop-color="#49301b" stop-opacity="0"/></linearGradient></defs><path data-paper-shadow fill="url(#hbook-paper-shadow)"/><path data-paper-back fill="url(#hbook-paper-back)" stroke="#bfa77f" stroke-width=".65" stroke-linejoin="round"/><path data-paper-fold fill="none" stroke="#fff8e6" stroke-width="1.1" stroke-linecap="round" opacity=".7"/></svg>';
+    return {layer,back:layer.querySelector('[data-paper-back]'),fold:layer.querySelector('[data-paper-fold]'),shadow:layer.querySelector('[data-paper-shadow]')};
   }
-  // Virada de página flexível, com frente ilustrada e verso de papel.
   function openBook(pages){
     const stage=$('sheet').querySelector('.hbook-stage');if(!stage)return;
     const count=$('sheet').querySelector('.hbook-count'),btns=[...$('sheet').querySelectorAll('.hbook-btn')];
@@ -196,35 +191,27 @@ const COLONY_HISTORY=(()=>{
       const next=build(k);idx=k;sync();audioInit();sfx('uiPaper');
       if(calm){cur.replaceWith(next);cur=next;return;}
       busy=true;btns.forEach(b=>b.disabled=true);
-      const turning=dir>0?cur:next,under=dir>0?next:cur;
+      const turning=dir>0?cur:next;
       stage.append(next);
       const w=turning.offsetWidth,ht=turning.offsetHeight;
-      const done=()=>{
-        cur.remove();next.style.visibility='';cur=next;busy=false;sync();
-      };
-      if(w<10||ht<10){done();return;}
-      // A página real fica no fluxo, sem modificar a altura do livro durante a animação.
-      const n=18,{layer,parts}=curlLayer(turning,w,ht,n);
-      layer.style.width=w+'px';layer.style.height=ht+'px';
-      turning.style.visibility='hidden';
-      const shadow=document.createElement('i');shadow.className='hbook-cast-shadow';under.append(shadow);
+      const done=()=>{turning.classList.remove('hbook-paper-turn');turning.style.clipPath='';cur.remove();cur=next;busy=false;sync();};
+      if(w<10||ht<10||!CSS.supports('clip-path','path("M 0 0 L 1 0 L 1 1 Z")')){done();return;}
+      const {layer,back,fold,shadow}=paperCurlLayer(w,ht);
+      turning.classList.add('hbook-paper-turn');
       stage.append(layer);
-      const started=performance.now(),duration=880;
+      const started=performance.now(),duration=760;
       function frame(now){
-        if(!stage.isConnected||$('modal').hidden||stage.offsetWidth!==w){
-          layer.remove();shadow.remove();done();return;
-        }
+        if(!stage.isConnected||$('modal').hidden||stage.offsetWidth!==w||turning.offsetHeight!==ht){layer.remove();done();return;}
         const elapsed=Math.min(1,Math.max(0,(now-started)/duration));
         const eased=elapsed*elapsed*(3-2*elapsed),p=dir>0?eased:1-eased;
-        const shape=curlGeometry(p,w,n);
-        for(let i=0;i<n;i++){
-          const {x,z,angle}=shape[i],{strip,shade,back}=parts[i],light=Math.sin(angle);
-          strip.style.transform='translate3d('+x.toFixed(3)+'px,0,'+z.toFixed(3)+'px) rotateY('+(-angle)+'rad)';
-          shade.style.opacity=(.42*light).toFixed(3);back.style.filter='brightness('+(1-.15*light).toFixed(3)+')';
-        }
-        shadow.style.opacity=(Math.sin(Math.PI*p)*.48).toFixed(3);
+        const g=paperCurlGeometry(p,w,ht);
+        turning.style.clipPath='path("'+g.front+'")';
+        back.setAttribute('d',g.back);fold.setAttribute('d',g.fold);shadow.setAttribute('d',g.shade);
+        // Sem linhas residuais nos extremos; o papel repousa sem degraus.
+        const opacity=Math.min(1,g.lift/4);
+        back.setAttribute('opacity',opacity);fold.setAttribute('opacity',opacity*.68);shadow.setAttribute('opacity',g.wave);
         if(elapsed<1)requestAnimationFrame(frame);
-        else{layer.remove();shadow.remove();done();}
+        else{layer.remove();done();}
       }
       frame(started);
     }
