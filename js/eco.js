@@ -490,7 +490,7 @@ const ECO = (() => {
   }
   // ---------- grilo em 2,5D: modelo anatômico com giro (lateral, 3/4, frente, costas) e inclinação dorsal ----------
   // Estado só visual (não salvo). Ao inverter o sentido, o giro passa ora pela frente, ora pelas costas.
-  const cricketYaws=new WeakMap();
+  const cricketYaws=new WeakMap(),spiderViews=new WeakMap();
   function cricketYaw(h,t){
     const dir=h.dir<0?-1:1;let s=cricketYaws.get(h);
     if(!s){s={q:dir<0?Math.PI:0,dir,t};cricketYaws.set(h,s);return s.q;}
@@ -694,33 +694,87 @@ const ECO = (() => {
     for(const rec of s.traps||[]){const a=rec.ant;if(!a||a.dead)continue;g.save();g.translate(a.x,a.y-2);g.strokeStyle=s.large?'#e8d19b':'#eee9dc';g.globalAlpha=.8;g.lineWidth=.55;
       for(let j=0;j<4;j++){g.beginPath();g.moveTo(-7,-4+j*2);g.quadraticCurveTo(0,3-j*1.3,7,3-j*2);g.stroke();}
       g.beginPath();g.moveTo(0,-2);g.lineTo(cxw-a.x,cyw-a.y+2);g.stroke();g.restore();}
-    const [sx,y0]=spiderPos(s),sy=y0+(s.state==='leave'?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider*(s.large?3.35:1.6);
-    const active=s.large||s.state==='leave'||s.state==='build'||s.marked>0||!!s.strike;
-    const phase=t*(s.state==='leave'||s.strike?19:8),amp=active?1:.13;
-    g.save();g.globalAlpha*=clamp((8-(s.exitT||0))/2,0,1);g.translate(sx,sy);g.scale(size,size);
-    if(s.state==='leave'){g.rotate(Math.PI/2);if(s.dir<0)g.rotate(Math.PI);}else if(s.strike){const dx=s.strike.x-(s.plantX*CS+4+s.col*CS+4)/2,dy=s.strike.y-(gy-12);g.rotate(Math.atan2(dy,dx)+Math.PI/2);}
-    // Oito pernas ligadas ao cefalotórax, com passada alternada.
-    g.lineCap='round';g.lineJoin='round';
-    for(const side of [-1,1])for(let k=0;k<4;k++){
-      const swing=Math.sin(phase+k*Math.PI+(side>0?Math.PI:0))*amp;
-      const hipY=-1.35+k*.48,kneeY=-3.6+k*1.85+swing*.55;
-      const footY=-4.4+k*2.7+swing*.95;
-      const kneeX=side*(3.0+k*.22),footX=side*(5.5+k*.4-.48*Math.abs(swing));
-      g.strokeStyle='#382820';g.lineWidth=.57;g.beginPath();g.moveTo(side*1.15,hipY);g.lineTo(kneeX,kneeY);g.stroke();
-      g.strokeStyle='#584032';g.lineWidth=.38;g.beginPath();g.moveTo(kneeX,kneeY);g.lineTo(footX,footY);g.lineTo(footX-side*.38,footY+.55);g.stroke();
-      faunaOval(g,'#74523d',kneeX,kneeY,.31,.31);
+    const [sx,y0]=spiderPos(s),leaving=s.state==='leave',sy=y0+(leaving?0:Math.sin(t*2)*.35),size=FAUNA_VISUAL.spider*(s.large?3.35:1.6);
+    const active=s.large||leaving||s.state==='build'||s.marked>0||!!s.strike;
+    const phase=t*(leaving||s.strike?19:8),amp=active?1:.13;
+    // Na teia: vista dorsal, de cabeça para baixo (como as orbitelas reais) ou virada para a presa.
+    // No chão: vista lateral/3-4, andando sobre as oito pernas.
+    let qT=Math.PI/2,pT=Math.PI/2-.05;
+    if(leaving){qT=s.dir<0?Math.PI:0;pT=.16;}
+    else if(s.strike){const dx=s.strike.x-(s.plantX*CS+4+s.col*CS+4)/2,dy=s.strike.y-(gy-12);qT=Math.atan2(dy,dx);}
+    let v=spiderViews.get(s);if(!v){v={q:qT,p:pT,t};spiderViews.set(s,v);}
+    const dt=clamp(t-v.t,0,.1);v.t=t;
+    if(typeof S==='undefined'||!S.paused){
+      v.q+=clamp(Math.atan2(Math.sin(qT-v.q),Math.cos(qT-v.q)),-dt*Math.PI/.35,dt*Math.PI/.35);
+      v.p+=clamp(pT-v.p,-dt*2.6,dt*2.6);
     }
-    // Abdômen, cefalotórax, pedipalpos e olhos pequenos.
-    faunaOval(g,'#37271f',0,1.8,2.6,2.3);
-    faunaOval(g,s.large?'#8b7043':'#614638',0,1.65,2.36,2.04);
-    if(s.large){for(const side of [-1,1])for(let j=0;j<3;j++)faunaOval(g,'#d7ae57',side*(.85+j*.08),.5+j*.92,.36,.27);}
-    faunaOval(g,'#83634d',-.65,.85,.95,.60,-.25);
-    g.strokeStyle='rgba(54,34,25,.5)';g.lineWidth=.26;g.beginPath();g.moveTo(0,.0);g.lineTo(.7,1.4);g.lineTo(0,2.8);g.lineTo(-.7,1.4);g.closePath();g.stroke();
-    faunaOval(g,'#36271f',0,-.8,1.6,1.4);
-    faunaOval(g,'#69503f',-.26,-1.05,1.15,.92);
-    g.strokeStyle='#35231c';g.lineWidth=.3;g.beginPath();g.moveTo(-.55,-1.85);g.quadraticCurveTo(-1.25,-2.35,-.8,-2.7);g.moveTo(.55,-1.85);g.quadraticCurveTo(1.25,-2.35,.8,-2.7);g.stroke();
-    for(let k=0;k<4;k++)faunaOval(g,'#18120e',-.72+k*.48,-1.45+.14*Math.abs(k-1.5),.16,.16);
-    faunaOval(g,'rgba(255,238,210,.4)',-.48,-1.50,.08,.08);g.restore();
+    g.save();g.globalAlpha*=clamp((8-(s.exitT||0))/2,0,1);g.translate(sx,sy);g.scale(size,size);
+    // No chão, o corpo sobe para que as patas (perto e longe) se apoiem ao redor da linha do solo.
+    const lift=Math.max(0,Math.cos(v.p));g.translate(0,-2.9*lift);
+    if(lift>.35)faunaOval(g,"rgba(30,15,5,.13)",0,2.9*lift,5.4,1.2*lift);
+    const m=g.getTransform();
+    spiderModel(g,{q:v.q,pitch:v.p,t,phase,amp,large:!!s.large,strike:!!s.strike,detail:Math.hypot(m.a,m.b)>2.2});
+    g.restore();
+  }
+  // Aranha em 2,5D: x para a frente, y para baixo, d para o lado. Pernas com fêmur alto (joelho acima do corpo).
+  function spiderModel(g,o){
+    const L=o.large,k0=.86;
+    const c=Math.cos(o.q),z=Math.sin(o.q),E=.17,cp=Math.cos(o.pitch),sp=Math.sin(o.pitch),EY=E*cp+sp;
+    const P=(x,y,d)=>[(x*c-d*z)*k0,(y*cp+(d*c+x*z)*EY)*k0];
+    const sx=(rx,w)=>Math.sqrt(rx*rx*c*c+w*w*z*z)*k0,sy=(ry,rx,w)=>Math.hypot(ry*cp,Math.sqrt(w*w*c*c+rx*rx*z*z)*sp)*k0;
+    const depth=(x,y,d)=>(d*c+x*z)*cp-y*sp;
+    const items=[],add=(k,f)=>items.push([k,f]);
+    const ell=(x,y,d,rx,ry,w,col)=>{const q=P(x,y,d);faunaOval(g,col,q[0],q[1],sx(rx,w),sy(ry,rx,w));};
+    const path=pts=>{g.beginPath();for(let i=0;i<pts.length;i++){const v=P(pts[i][0],pts[i][1],pts[i][2]);i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]);}};
+    const line=(pts,w,col)=>{g.strokeStyle=col;g.lineWidth=w*k0;g.lineCap='round';g.lineJoin='round';path(pts);g.stroke();};
+    // Marca sobre um elipsoide: só aparece se aquela parte da superfície estiver voltada para a câmera.
+    const mark=(cx0,cy0,rx,ry,w,x,d,r,col)=>{
+      const u=1-((x-cx0)/rx)**2-(d/w)**2;if(u<=0)return;
+      const y=cy0-ry*Math.sqrt(u),nx=(x-cx0)/(rx*rx),ny=(y-cy0)/(ry*ry),nd=d/(w*w),nl=Math.hypot(nx,ny,nd);
+      const dot=(nx*z*cp-ny*sp+nd*c*cp)/nl;if(dot<.12)return;
+      const q=P(x,y,d);faunaOval(g,col,q[0],q[1],r*(.45+.55*dot)*k0,r*(.45+.55*dot)*k0);
+    };
+    const legDark=L?'#3a2c1c':'#382820',legMid=L?'#6e5630':'#584032',band=L?'#d8b45e':null;
+    const abdC=L?'#8b7043':'#614638',abdD=L?'#4c3a22':'#37271f',ceph=L?'#5a4630':'#69503f',cephD='#36271f';
+    const ground=2.5,ANG=[.72,1.22,1.92,2.5],LEN=L?[7.2,6.3,4.9,6.8]:[5.7,5,4.4,5.6];
+    // Oito pernas: tetrápode alternado (L1,R2,L3,R4 contra os outros quatro).
+    for(const s of [-1,1])for(let k=0;k<4;k++){
+      const ph=o.phase+(k%2?Math.PI:0)+(s>0?Math.PI:0),st=Math.sin(ph)*o.amp*.95,lift=Math.max(0,Math.cos(ph))*o.amp*.8;
+      const a=ANG[k],ka=a+(a<1.57?.28:-.22),len=LEN[k];
+      const hip=[1.55-k*.42,-.95,s*.7];
+      const kr=len*.42,knee=[hip[0]+Math.cos(ka)*kr+st*.4,L?-4.1:-3.3,hip[2]+s*Math.sin(ka)*kr];
+      let foot=[hip[0]+Math.cos(a)*len+st,ground-lift,hip[2]+s*Math.sin(a)*len];
+      if(o.strike&&k===0)foot=[hip[0]+len*.95,-2.6+Math.sin(o.phase*.5)*.4,s*1.6];
+      const tip=[foot[0]+Math.cos(a)*.7,foot[1]+(o.strike&&k===0?-.3:0),foot[2]+s*Math.sin(a)*.7];
+      add(depth(knee[0],-1,knee[2])-.5,()=>{
+        line([hip,knee],L?.62:.58,legDark);
+        line([knee,foot,tip],L?.42:.4,legMid);
+        if(band){g.strokeStyle=band;g.lineWidth=.42*k0;g.beginPath();for(const u of [.35,.7]){const a1=P(lerp(knee[0],foot[0],u-.06),lerp(knee[1],foot[1],u-.06),lerp(knee[2],foot[2],u-.06)),b1=P(lerp(knee[0],foot[0],u+.06),lerp(knee[1],foot[1],u+.06),lerp(knee[2],foot[2],u+.06));g.moveTo(a1[0],a1[1]);g.lineTo(b1[0],b1[1]);}g.stroke();}
+        const kp=P(...knee);faunaOval(g,L?'#7b6038':'#74523d',kp[0],kp[1],.3*k0,.3*k0);
+      });
+    }
+    // Abdômen (opistossoma): globoso na aranha comum, alongado na teia-dourada.
+    const ax=L?-3.1:-2.15,ay=-1.25,arx=L?3.3:2.45,ary=L?1.55:1.95,aw=L?1.45:2.15;
+    add(depth(ax,-1.2,0),()=>{
+      ell(ax,ay,0,arx+.15,ary+.15,aw+.15,abdD);ell(ax,ay-.1,0,arx,ary,aw,abdC);
+      // fieiras na ponta
+      {const q=P(ax-arx+.1,ay+.3,0);faunaOval(g,abdD,q[0],q[1],.35*k0,.35*k0);}
+      if(L){for(const s of [-1,1])for(let j=0;j<4;j++)mark(ax,ay-.1,arx,ary,aw,ax+1.9-j*1.3,s*.55,.32,'#e2bd62');
+        mark(ax,ay-.1,arx,ary,aw,ax+2.3,0,.5,'#c9a352');}
+      else{mark(ax,ay-.1,arx,ary,aw,ax+.9,0,.62,'#83634d');mark(ax,ay-.1,arx,ary,aw,ax-.2,0,.5,'#83634d');mark(ax,ay-.1,arx,ary,aw,ax-1.2,0,.36,'#83634d');
+        for(const s of [-1,1])mark(ax,ay-.1,arx,ary,aw,ax+.2,s*.9,.2,'#3e2c22');}
+      if(o.detail&&sp>.5){g.strokeStyle='rgba(30,20,14,.35)';g.lineWidth=.18*k0;for(const s of [-1,1]){path([[ax+arx*.7,ay-ary*.7*cp,s*.3],[ax,ay-ary,s*aw*.35],[ax-arx*.7,ay-ary*.6*cp,s*.25]]);g.stroke();}}
+    });
+    // Cefalotórax (prossoma), quelíceras, pedipalpos e os olhos no alto da carapaça.
+    add(depth(1.05,-1.3,0)+.3,()=>{
+      ell(1.05,-.95,0,1.55,1.0,1.25,cephD);ell(1.0,-1.05,0,1.42,.88,1.12,ceph);
+      mark(1.0,-1.05,1.42,.88,1.12,.45,0,.32,cephD);
+      for(const s of [-1,1]){line([[2.2,-.7,s*.35],[2.9,-.3,s*.45],[3.0,.25,s*.35]],.36,cephD);
+        const pw=Math.sin(o.phase*.6+s)*.2*o.amp;line([[2.0,-.6,s*.6],[2.8+pw,-1.3,s*.95],[3.5+pw,-.6,s*1.0]],.3,legMid);}
+      for(const s of [-1,1])for(let j=0;j<2;j++)mark(1.0,-1.05,1.42,.88,1.12,2.05-j*.35,s*(.28+j*.2),.17,'#141009');
+      mark(1.0,-1.05,1.42,.88,1.12,2.15,0,.1,'rgba(255,238,210,.55)');
+    });
+    items.sort((a,b)=>a[0]-b[0]);for(const it of items)it[1]();
   }
 
   // ---------- formiga-leão ----------
@@ -2268,6 +2322,7 @@ const ECO = (() => {
     // modelo do grilo (retratos e testes visuais)
     cricketModel: (g, o) => cricketModel(g, o),
     ladybugModel: (g, o) => ladybugModel(g, o),
+    spiderModel: (g, o) => spiderModel(g, o),
     // usado em testes: dispara um evento específico
     // grilo/gafanhoto morto: o mesmo modelo do vivo, deitado e com as patas recolhidas
     drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.30); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false,deadPose:true }, 0); g.restore(); },
