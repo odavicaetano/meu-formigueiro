@@ -864,10 +864,12 @@ const ECO = (() => {
     g.save();g.globalAlpha=Math.max(0,a);
     for(let k=0;k<s.n;k++){
       const phase=t*(2.6+k*.4)+k*2,fx=s.x+Math.sin(phase)*23,fy=y+Math.cos(t*(3.4+k*.3)+k)*10;
-      const angle=Math.atan2(-Math.sin(t*(3.4+k*.3)+k)*10*(3.4+k*.3),Math.cos(phase)*23*(2.6+k*.4));
-      const flap=.56+.34*Math.sin(t*44+k*2.1);
-      g.save();g.translate(fx,fy);g.rotate(angle);g.scale(2.1,2.1);
-      drawPhoridFly(g,flap,t+k);g.restore();
+      // Direção do voo vira giro 3D contínuo (passa pela vista de frente/de trás ao inverter), sem espelhar.
+      const vx=Math.cos(phase)*23*(2.6+k*.4),vy=-Math.sin(t*(3.4+k*.3)+k)*10*(3.4+k*.3);
+      const ux=clamp(vx/(23*(2.6+k*.4)),-1,1),q=.3+(Math.PI-.6)*Math.acos(ux)/Math.PI,tilt=clamp(vy/120,-1,1)*.35*ux;
+      const flap=.5+.5*Math.sin(t*44+k*2.1);
+      g.save();g.translate(fx,fy);g.rotate(tilt);g.scale(2.1,2.1);
+      drawPhoridFly(g,flap,t+k,q,.42);g.restore();
     }g.restore();
   }
 
@@ -2164,7 +2166,7 @@ const ECO = (() => {
     else if(spiders.includes(a)){const k=7/(FAUNA_VISUAL.spider*(a.large?3.35:1.6));g.translate(80,72);g.scale(k,k);drawSpider(g,{...a,state:'leave',x:0,y:0,web:0,traps:[],strike:null,exitT:0,dir:1},t);}
     else if(plants.includes(a)){const p=plantBase(a);g.translate(80,126);g.scale(2.0,2.0);g.translate(-p.x,-p.y);drawPlant(g,a,t,0);}
     else if(worms.includes(a)){g.translate(80,68);g.scale(2.7,2.7);drawWorm(g,{...a,x:19,y:0,alpha:1,inGallery:true,pts:Array.from({length:32},(_,i)=>[19-i*1.3,Math.sin(i*.22)*3]),bodyWidth:1.3});}
-    else if(swarms.includes(a)){g.translate(80,84);g.scale(20,20);drawPhoridFly(g,.55+.35*Math.sin(t*30),t);}
+    else if(swarms.includes(a)){g.translate(80,84);g.scale(20,20);drawPhoridFly(g,.5+.45*Math.sin(t*30),t,.5,.4);}
     else if(false){faunaOval(g,'#413830',-1,0,3,2);faunaOval(g,'#28231e',2,0,2,1.8);faunaOval(g,'#a05d43',3,-.4,1,.9);faunaOval(g,'rgba(230,239,237,.86)',-1,-3,5,1.8,-.5);faunaOval(g,'rgba(230,239,237,.8)',-1,3,5,1.8,.5);}
     else if(pits.includes(a)){g.translate(80,78);drawAntlionArt(g,t);}
     else {g.translate(80,82);drawTwigArt(g);}

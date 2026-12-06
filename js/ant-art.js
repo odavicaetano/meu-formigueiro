@@ -819,26 +819,54 @@ function drawAntTurnFrame(g,type,frame,carry,leafCol,gait=0,moving=false,morselP
 
 // ---------- fauna miúda e retratos das fichas (mesma pintura vetorial) ----------
 // Mosca forídea: tórax corcunda, olhos grandes, arista e asas com nervura costal marcada.
-function drawPhoridFly(g, flap, t) {
-  const wing = (side, front) => {
-    g.save(); g.rotate(side * (0.55 + flap * 0.35)); g.scale(1, Math.max(0.25, 0.55 + flap * 0.45));
-    g.fillStyle = front ? 'rgba(236,242,240,.62)' : 'rgba(214,224,222,.5)';
-    g.beginPath(); g.moveTo(0.2, 0); g.bezierCurveTo(-0.8, side * 1.2, -2.6, side * 1.5, -3.2, side * 0.8); g.quadraticCurveTo(-2.4, side * 0.1, 0.2, 0); g.fill();
-    g.strokeStyle = 'rgba(70,58,46,.55)'; g.lineWidth = 0.16; g.beginPath(); g.moveTo(0.2, side * 0.05); g.quadraticCurveTo(-1, side * 1.05, -1.9, side * 1.25); g.stroke();
-    g.restore();
+// Modelo 2,5D: x para a frente, y para baixo, d para o lado. q = giro (0 = de lado, voltada à direita),
+// pitch = câmera um pouco acima. As asas são planos 3D que sobem e descem com o bater (flap 0..1).
+function drawPhoridFly(g, flap, t, q = .45, pitch = .4) {
+  const c=Math.cos(q),z=Math.sin(q),E=.17,cp=Math.cos(pitch),sp=Math.sin(pitch),EY=E*cp+sp;
+  const P=(x,y,d)=>[x*c-d*z,y*cp+(d*c+x*z)*EY];
+  const depth=(x,y,d)=>(d*c+x*z)*cp-y*sp;
+  const sx=(rx,w)=>Math.sqrt(rx*rx*c*c+w*w*z*z),sy=(ry,rx,w)=>Math.hypot(ry*cp,Math.sqrt(w*w*c*c+rx*rx*z*z)*sp);
+  const ell=(x,y,rx,ry,w,col)=>{const p=P(x,y,0);faunaOval(g,col,p[0],p[1],sx(rx,w),sy(ry,rx,w));};
+  const mark=(cx0,cy0,rx,ry,w,x,d,r,col)=>{
+    const u=1-((x-cx0)/rx)**2-(d/w)**2;if(u<=0)return;
+    const y=cy0-ry*Math.sqrt(u)*.6,nx=(x-cx0)/(rx*rx),ny=(y-cy0)/(ry*ry),nd=d/(w*w),nl=Math.hypot(nx,ny,nd);
+    const dot=(nx*z*cp-ny*sp+nd*c*cp)/nl;if(dot<.05)return;
+    const p=P(x,y,d);faunaOval(g,col,p[0],p[1],r*(.5+.5*dot),r*(.5+.5*dot));
   };
-  g.save(); g.translate(0.15, -0.55); wing(-1, false); g.restore();
-  g.strokeStyle = '#2f2721'; g.lineWidth = 0.17; g.lineCap = 'round'; g.beginPath();
-  for (let k = 0; k < 3; k++) { const x = -0.35 + k * 0.45, sw = Math.sin(t * 9 + k) * 0.08; g.moveTo(x, 0.45); g.lineTo(x - 0.25 + sw, 1.05); g.lineTo(x - 0.55 + sw, 1.35); } g.stroke();
-  faunaOval(g, '#2c241e', -1.0, 0.18, 1.08, 0.62, 0.12);
-  g.strokeStyle = 'rgba(176,140,96,.55)'; g.lineWidth = 0.13; g.beginPath(); for (const x of [-0.6, -1.05, -1.5]) { g.moveTo(x, -0.35); g.lineTo(x - 0.1, 0.7); } g.stroke();
-  faunaOval(g, '#4a3c30', 0.15, -0.2, 0.82, 0.74);
-  faunaOval(g, 'rgba(196,160,112,.55)', -0.05, -0.62, 0.42, 0.18, -0.2);
-  faunaOval(g, '#28201b', 0.95, 0.12, 0.48, 0.45);
-  faunaOval(g, '#8f3f2a', 1.05, 0.02, 0.33, 0.36);
-  faunaOval(g, 'rgba(255,230,200,.7)', 0.98, -0.12, 0.1, 0.08);
-  g.strokeStyle = '#3a2f27'; g.lineWidth = 0.1; g.beginPath(); g.moveTo(1.3, -0.2); g.lineTo(1.85, -0.65); g.stroke();
-  g.save(); g.translate(0.15, -0.55); wing(1, true); g.restore();
+  const items=[],add=(k,f)=>items.push([k,f]);
+  g.lineCap='round';g.lineJoin='round';
+  // Pernas penduradas no voo; as posteriores, longas e de fêmur largo (marca dos forídeos).
+  for(const s of [-1,1])for(let k=0;k<3;k++){
+    const x=.55-k*.42,sw=Math.sin(t*9+k+s)*.08,len=k===2?1.25:.95;
+    const pts=[[x,.35,s*.28],[x-.25+sw,.35+len*.6,s*.5],[x-.6+sw,.35+len,s*.58]];
+    add(depth(x,.9,s*.5),()=>{g.strokeStyle='#2f2721';g.lineWidth=k===2?.2:.15;g.beginPath();for(let i=0;i<3;i++){const p=P(...pts[i]);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);}g.stroke();});
+  }
+  // Asas: o desenho da asa num plano que gira em torno do eixo do corpo (elevação phi).
+  const phi=-.35+flap*1.45,sn=Math.sin(phi),cs=Math.cos(phi);
+  for(const s of [-1,1]){
+    const W=(U,V)=>[.3-U,-.62-V*sn,s*(.28+V*cs)];
+    add(depth(...W(1.3,1.1))+.05,()=>{
+      const O=P(...W(0,0)),A=P(...W(1,0)),B=P(...W(0,1));
+      const ax=A[0]-O[0],ay=A[1]-O[1],bx=B[0]-O[0],by=B[1]-O[1];
+      if(Math.abs(ax*by-ay*bx)<.004)return;
+      g.save();g.transform(ax,ay,bx,by,O[0],O[1]);
+      const under=cs*sp-s*sn*c*cp<0;
+      g.fillStyle=under?'rgba(214,224,222,.5)':'rgba(236,242,240,.62)';
+      g.beginPath();g.moveTo(0,0);g.bezierCurveTo(1,1.2,2.8,1.5,3.4,.8);g.quadraticCurveTo(2.6,.1,0,0);g.fill();
+      g.strokeStyle='rgba(70,58,46,.55)';g.lineWidth=.16/Math.max(.35,Math.sqrt(Math.abs(ax*by-ay*bx)));
+      g.beginPath();g.moveTo(0,.05);g.quadraticCurveTo(1.2,1.05,2.1,1.25);g.stroke();
+      g.restore();
+    });
+  }
+  // Abdômen com faixas claras, tórax corcunda, cabeça pequena com olhos avermelhados e arista.
+  add(depth(-1,0,0),()=>{ell(-1.0,.18,1.08,.62,.6,'#2c241e');
+    for(const x of [-.6,-1.05,-1.5])mark(-1.0,.18,1.08,.62,.6,x,0,.2,'rgba(176,140,96,.5)');});
+  add(depth(.15,-.4,0),()=>{ell(.15,-.2,.82,.74,.66,'#4a3c30');mark(.15,-.2,.82,.74,.66,0,0,.3,'rgba(196,160,112,.5)');});
+  add(depth(.95,-.2,0)+.02,()=>{ell(.95,.12,.48,.45,.46,'#28201b');
+    for(const s of [-1,1]){const d=s*.26,p=P(1.05,.02,d),v=s*c*cp+z*cp*.6+sp*.4;if(v<-.15)continue;
+      faunaOval(g,'#8f3f2a',p[0],p[1],.26*(.55+.45*Math.abs(c)),.33);faunaOval(g,'rgba(255,230,200,.7)',p[0]-.05,p[1]-.13,.08,.07);}
+    g.strokeStyle='#3a2f27';g.lineWidth=.1;for(const s of [-1,1]){const p=P(1.3,-.2,s*.12),e=P(1.85,-.65,s*.25);g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(e[0],e[1]);g.stroke();}});
+  items.sort((a,b)=>a[0]-b[0]);for(const it of items)it[1]();
 }
 // Funil de areia da formiga-leão, com as mandíbulas da larva no fundo.
 function drawAntlionArt(g, t) {
