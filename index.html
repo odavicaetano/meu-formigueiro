@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Meu, Formigueiro">
   <meta name="twitter:description" content="Cave túneis, cultive o jardim de fungos e proteja sua colônia de saúvas.">
   <meta name="twitter:image" content="https://odavicaetano.github.io/meu-formigueiro/og-image-whatsapp.jpg">
-  <link rel="stylesheet" href="./style.css?v=5.16.161-titulo-legivel">
+  <link rel="stylesheet" href="./style.css?v=5.16.163-hud-respiro">
   <link rel="manifest" href="./manifest.json?v=5">
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=5">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -363,7 +363,8 @@
   }
   function medidasTexto(g,t,w,h){return layoutTexto(g,t,w,h);}
   function tamanhoEfetivo(t){var a=areaEditor();return layoutTexto(ctx,t,a.w,a.h).tam/Math.max(1,Math.min(a.w,a.h));}
-  function caixaDoTexto(t,m){return {w:t.texto?Math.max(64,m.w+28):104,h:Math.max(44,m.h+m.tam*.4+16)};}
+  // Folga generosa em volta do texto: as alças dos cantos não encostam nas letras.
+  function caixaDoTexto(t,m){var px=Math.max(22,m.tam*.32),py=Math.max(18,m.tam*.3);return {w:t.texto?Math.max(80,m.w+px*2):132,h:Math.max(56,m.h+py*2)};}
   function pintarTexto(g,t,w,h){
     if(!t.texto)return;
     var L=layoutTexto(g,t,w,h);g.save();g.translate(t.x*w,t.y*h);g.rotate(t.angle);fonte(g,L.tam,t.fonte);
@@ -1460,9 +1461,10 @@
     bloqueados=Array.from(document.body.children).filter(function(e){return e!==camada&&e.tagName!=='SCRIPT'&&!e.inert;});
     bloqueados.forEach(function(e){e.inert=true;});
     redimensionar();
-    if(editando&&!composicaoAtual&&!tracos.length&&!textos.some(function(t){return !!t.texto;})){
-      modo='texto';var t=selecionado();
-      if(t){inserirTexto=false;atualizarFerramentas();}else inserirCaixaCentral(false);
+    // Abre sempre na ferramenta Selecionar: nada é criado até a pessoa escolher Texto ou Lápis.
+    if(editando){
+      textos=textos.filter(function(t){return !!t.texto;});
+      modo='texto';inserirTexto=false;textoSelecionado=null;tracoSel=null;sincronizarCampo();atualizarFerramentas();
     }
     atualizarCaixa();
     if(!formigas.length&&!composicaoAtual&&W&&H){

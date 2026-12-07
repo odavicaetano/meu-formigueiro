@@ -2187,3 +2187,13 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 }
 #sResetAudio{padding-right:14px!important}
 #fForgot{padding-right:12px!important;padding-left:10px!important}
+
+/* ===== Celular: HUD afastado das bordas (menu hambúrguer não fica colado no canto) ===== */
+@media(max-width:849px){
+  .top-right{top:calc(14px + var(--st))!important;right:calc(16px + var(--sr))!important}
+  body.observation-active #hud .top-right{right:calc(16px + var(--sr))!important}
+  .top-left{top:calc(14px + var(--st) + var(--bar-h) + 8px)!important;left:calc(16px + var(--sl))!important;right:calc(16px + var(--sr))!important}
+  #observationIndicator{left:calc(16px + var(--sl))!important;top:calc(14px + var(--st))!important}
+  #observationStats{top:calc(14px + var(--st) + var(--bar-h) + 7px)!important;left:calc(16px + var(--sl))!important;right:calc(16px + var(--sr))!important}
+  #quickMenu{right:calc(16px + var(--sr))!important}
+}
