@@ -2468,6 +2468,8 @@ function spawnBird() {
   sfx('bird');
   unlockFact('passaro');
 }
+// Chão visto por quem anda por cima: olheiros estreitos não "puxam" o bicho para dentro do túnel.
+function birdGroundY(x){const col=clamp(Math.round(x/CS),1,GW-2);let t=world.top[col];for(let d=1;d<=2;d++){const l=world.top[clamp(col-d,0,GW-1)],r=world.top[clamp(col+d,0,GW-1)];t=Math.min(t,Math.max(l,r));}return t*CS;}
 function updateBirds(dt) {
   if(ECO.winterActive()){birds.length=0;return;}
   for (const b of birds) {
@@ -2487,11 +2489,14 @@ function updateBirds(dt) {
       continue;
     }
     if (b.state === 'fly') {
-      const gx = clamp(Math.round(b.tx / CS), 1, GW - 2), gy = world.top[gx] * CS;
+      const gy = birdGroundY(b.tx);
       const dx = b.tx - b.x, dy = gy - b.y, d = Math.hypot(dx, dy);
       if (d < 4) { b.state = 'land'; b.t = 0; b.y = gy; sfx('bird'); } else { b.x += dx / d * Math.min(d, 260 * dt); b.y += dy / d * Math.min(d, 260 * dt); b.dir = dx >= 0 ? 1 : -1; }
     } else if (b.state === 'land' || b.state === 'peck') {
-      const gx = clamp(Math.round(b.x / CS), 1, GW - 2); b.y = world.top[gx] * CS;
+      // Pulinhos curtos entre bicadas, seguindo o chão com suavidade.
+      let arc=0;
+      if(b.hop){b.hop.t+=dt;const u=Math.min(1,b.hop.t/.42),q=u*u*(3-2*u);b.x=lerp(b.hop.x0,b.hop.x1,q);arc=Math.sin(Math.PI*u)*6;if(u>=1)b.hop=null;b.t=Math.min(b.t,.3);}
+      const gy=birdGroundY(b.x);b.y=Math.abs(gy-b.y)<.6&&!arc?gy:b.y+(gy-arc-b.y)*Math.min(1,dt*14);
       if (b.state === 'land' && b.t > 1.2) { b.state = 'peck'; b.t = 0; }
       if (b.state === 'peck' && b.t > 0.9) {
         b.t = 0; b.pecks++;
@@ -2508,13 +2513,14 @@ function updateBirds(dt) {
           b.kills = (b.kills || 0) + 1; if (b.kills >= (ants.length < 60 ? 2 : 4)) { leaveBird(b); continue; } }
         else { // anda até outra formiga
           const near2 = ants.filter(a => onSurface(a) && Math.abs(a.x - beak) < 160);
-          if (near2.length) { const tg=pick(near2);b.dir=tg.x>b.x?1:-1;b.x=clamp(b.x+clamp(tg.x-b.dir*birdBeakOffset(b)-b.x,-30,30),CS,WW-CS); }
+          if (near2.length) { const tg=pick(near2);b.dir=tg.x>b.x?1:-1;b.hop={x0:b.x,x1:clamp(b.x+clamp(tg.x-b.dir*birdBeakOffset(b)-b.x,-30,30),CS,WW-CS),t:0}; }
         }
         if (Math.random() < 0.25) sfx('bird');
         if (b.pecks > 6) leaveBird(b);
       }
     } else if (b.state === 'leave') {
-      b.x += b.dir * 240 * dt; b.y -= 200 * dt;
+      // Decolagem: ganha velocidade aos poucos em vez de sair disparado.
+      b.leaveT=(b.leaveT||0)+dt;const kv=Math.min(1,.25+b.leaveT/.7);b.x += b.dir * 240 * kv * dt; b.y -= 200 * kv * dt;
       b.alpha=clamp((b.y+400)/220,0,1);if (b.y < -400) b.gone = true;
     }
   }

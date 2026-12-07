@@ -81,7 +81,13 @@ const ECO = (() => {
 
   // ---------- auxiliares ----------
   const nestCol = () => world.entrances[0] ?? (GW >> 1);
-  const groundAt = col => world.top[clamp(col | 0, 0, GW - 1)] * CS;
+  // Superfície "vista de fora": olheiros e buracos estreitos (até 4 colunas) são atravessados pela borda,
+  // para insetos que andam ou voam não mergulharem no túnel e voltarem de repente.
+  const groundAt = col => {
+    col=clamp(col|0,0,GW-1);let t=world.top[col];
+    for(let d=1;d<=2;d++){const l=world.top[clamp(col-d,0,GW-1)],r=world.top[clamp(col+d,0,GW-1)];t=Math.min(t,Math.max(l,r));}
+    return t*CS;
+  };
   const colOf = x => clamp(Math.round((x - CS / 2) / CS), 1, GW - 2);
   const isHoleCol = c => world.cell[idx(c, world.top[c])] === DUG;
   const isMoundCol = c => !validPlantGround(c);
@@ -412,7 +418,7 @@ const ECO = (() => {
     if(h.leaving&&h.life<=0){h.exitFade=(h.exitFade||0)+dt;if(h.exitFade>=1.2)h.gone=true;return;}
     hopperDefense(h,dt);
     if(h.gone)return;
-    if(h.held&&!h.leaving&&!h.air&&!h.perch){h.y=groundAt(colOf(h.x))-1;return;}
+    if(h.held&&!h.leaving&&!h.air&&!h.perch){followGround(h,dt);return;}
     if(h.perch?.mode==='fall'){
       h.vy+=235*dt;h.x=clamp(h.x+h.vx*dt,CS*1.5,WW-CS*1.5);h.y+=h.vy*dt;
       const gy=groundAt(colOf(h.x))-1;
@@ -449,11 +455,14 @@ const ECO = (() => {
         if(u>=1){hopperGround(h);h.foodT=rr(14,24);h.jumpT=h.leaving?.08:rr(.7,1.5);}
       }
     }else if(h.air){
-      h.vy+=320*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;
+      h.vy+=320*dt;
+      // Bate de leve num barranco mais alto em vez de atravessá-lo e "brotar" em cima.
+      const nx=h.x+h.vx*dt;if(groundAt(colOf(nx))-1<h.y-2&&groundAt(colOf(nx))<groundAt(colOf(h.x)))h.vx=-h.vx*.35;
+      h.x+=h.vx*dt;h.y+=h.vy*dt;
       const gy=groundAt(colOf(h.x))-1;
-      if(h.y>=gy&&h.vy>0){h.y=gy;h.air=false;h.vx=0;}
+      if(h.y>=gy&&h.vy>0){if(h.y-gy<4)h.y=gy;h.air=false;h.vx=0;}
     }else{
-      h.y=groundAt(colOf(h.x))-1;
+      followGround(h,dt);
       if(!h.leaving&&h.foodT<=0&&!h.food&&(h.meals||0)<3){h.food=hopperFood(h);h.foodT=rr(8,15);}
       if(h.food&&(!plants.includes(h.food.p)||h.food.L.hp<.24))h.food=null;
       if(h.food&&!h.leaving){
@@ -584,7 +593,7 @@ const ECO = (() => {
     // Grilo e gafanhoto: modelo 2,5D. Parado, vira a cabeça de leve para os lados (frente/costas) de vez em quando.
     const q=(h.live?cricketYaw(h,t):(h.dir<0?Math.PI:0))+(h.live&&!h.air&&!h.perch&&!h.deadPose?.42*Math.sin(t*.37+(h.x||0)*.05)*Math.max(0,Math.sin(t*.13+(h.x||0)*.11)):0);
     const front=smooth(clamp((.70-Math.abs(Math.cos(q)))/.43,0,1));
-    g.save();g.globalAlpha*=1-clamp((h.exitFade||0)/1.2,0,1);g.translate(h.x,h.y-2.5*size);g.scale(size,size);
+    g.save();g.globalAlpha*=(1-clamp((h.exitFade||0)/1.2,0,1))*clamp((h.t||0)/.8,0,1);g.translate(h.x,h.y-2.5*size);g.scale(size,size);
     if(!h.deadPose&&!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,lerp(7,3.5,front),1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
     {
@@ -656,7 +665,10 @@ const ECO = (() => {
     s.t += dt; s.life -= dt;
     if (s.state === 'leave') {
       releaseSpiderWeb(s);
-      s.x += s.dir * 34 * dt; s.y = groundAt(colOf(s.x)) - 2; s.web = Math.max(0, s.web - dt * 0.3);
+      // Desce pelo fio até o chão antes de ir embora andando.
+      const gyS=groundAt(colOf(s.x))-2,alto=gyS-s.y>3;
+      if(alto)s.y+=Math.min(gyS-s.y,dt*(26+(gyS-s.y)*2.2));else{s.x += s.dir * 34 * Math.min(1,(s.walkT=(s.walkT||0)+dt)/.6) * dt;s.y+=(groundAt(colOf(s.x))-2-s.y)*Math.min(1,dt*12);}
+      s.web = Math.max(0, s.web - dt * 0.3);
       s.exitT=(s.exitT||0)+dt;if(s.exitT>8)s.gone=true;
       return;
     }
@@ -828,16 +840,27 @@ const ECO = (() => {
     log('moscas parasitoides rondaram a trilha das cortadeiras');
     return true;
   }
-  function swarmY(s){return groundAt(s.col)-23-(s.lift||0);}
+  // Degraus do terreno viram uma subida/descida curta, sem o inseto pular de uma vez.
+  function followGround(h,dt){const gy=groundAt(colOf(h.x))-1,d=gy-h.y;h.y=Math.abs(d)<.6?gy:h.y+d*Math.min(1,dt*12);}
+  // Para quem voa: o ponto mais alto do terreno ao redor, então a boca do olheiro não "puxa" o voo para dentro.
+  function flyGroundAt(col){col=col|0;let t=Infinity;for(let d=-5;d<=5;d++)t=Math.min(t,world.top[clamp(col+d,0,GW-1)]);return t*CS;}
+  function swarmGround(s){const f=s.x/CS-.5,c=Math.floor(f),u=f-c;return lerp(flyGroundAt(c),flyGroundAt(c+1),u);}
+  function swarmY(s){return (Number.isFinite(s.gy)?s.gy:swarmGround(s))-23-(s.lift||0);}
+  function easeSwarmGround(s,dt){const g=swarmGround(s);s.gy=Number.isFinite(s.gy)?s.gy+(g-s.gy)*Math.min(1,dt*2.2):g;}
   function updateSwarm(s,dt){
     s.t+=dt;s.life-=dt;s.called=Math.max(0,(s.called||0)-dt);
     const out=ants.filter(a=>!a.dead&&!a.reserveHidden&&a.job==='forage'&&onSurface(a)&&Math.abs(a.x-s.x)<160);
     const guards=ants.filter(a=>!a.dead&&!a.reserveHidden&&a.caste==='sol'&&onSurface(a)&&Math.abs(a.x-s.x)<42);
-    if(s.leaving){s.lift=(s.lift||0)+dt*15;s.x=clamp(s.x+(s.dir||1)*dt*25,CS,WW-CS);s.col=colOf(s.x);if(s.life<=0)s.gone=true;return;}
+    if(s.leaving){
+      // Partida orgânica: acelera aos poucos, sobe em curva e some só depois de se afastar.
+      s.leaveT=(s.leaveT||0)+dt;const k=Math.min(1,s.leaveT/2.2);
+      s.lift=(s.lift||0)+dt*(6+22*k);s.x=clamp(s.x+(s.dir||1)*dt*(8+34*k),-80,WW+80);s.col=colOf(clamp(s.x,0,WW-1));easeSwarmGround(s,dt);
+      if(s.life<=0)s.gone=true;return;
+    }
     const tg=out.find(a=>!a.hitchRider)||out[0];
     if(tg)s.x=clamp(s.x+clamp(tg.x-s.x,-22,22)*dt,CS,WW-CS);
     else s.x=clamp(s.x+Math.sin(s.t*.8)*dt*8,CS,WW-CS);
-    s.col=colOf(s.x);s.lift=lerp(s.lift||0,guards.length?8:0,Math.min(1,dt*2));
+    s.col=colOf(s.x);easeSwarmGround(s,dt);s.lift=lerp(s.lift||0,guards.length?8:0,Math.min(1,dt*2));
     s.pressure=clamp((s.pressure||0)+dt*(Math.min(5,guards.length)*.17+(s.called>0?.035:0)-(guards.length?0:.09)),0,10);
     for(const a of out)if(!a.hitchRider&&Math.abs(a.x-s.x)<55&&Math.random()<dt*.22)a.fearT=Math.max(a.fearT||0,rr(6,12));
     s.attackAt=(s.attackAt||0)-dt;
@@ -848,7 +871,7 @@ const ECO = (() => {
         if(q.length<4&&!q.some(r=>r[0]===prey.name)){q.push([prey.name,colony.time+DAY*.35]);s.attacks=(s.attacks||0)+1;prey.fearT=16;toast('Uma cortadeira foi atacada por uma mosca parasitoide. A colônia corre risco de perder essa operária.','alert',6,s);}
       }
     }
-    if(s.life<=0||s.pressure>=8){const repelled=s.pressure>=8;s.leaving=true;s.life=5;s.dir=s.x<nestCol()*CS?-1:1;
+    if(s.life<=0||s.pressure>=8){const repelled=s.pressure>=8;s.leaving=true;s.life=6;s.leaveT=0;s.dir=s.x<nestCol()*CS?-1:1;
       if(repelled){colony.stats.repelled++;log('as defensoras dispersaram as moscas parasitoides');toast('As moscas se afastaram da trilha.','good',4,s);}}
   }
   function updatePhoridRisks(){
@@ -1038,7 +1061,7 @@ const ECO = (() => {
     const sway=Math.sin(b.t*3+b.phase)*Math.min(5,d*.18);
     const vx=Math.cos(angle)*speed*slow-Math.sin(angle)*sway,vy=Math.sin(angle)*speed*slow+Math.cos(angle)*sway;
     b.vx=lerp(b.vx||0,vx,Math.min(1,dt*5));b.vy=lerp(b.vy||0,vy,Math.min(1,dt*5));
-    b.x=clamp(b.x+b.vx*dt,CS*2,WW-CS*2);b.y=clamp(b.y+b.vy*dt,groundAt(colOf(b.x))-170,groundAt(colOf(b.x))-2);
+    b.x=clamp(b.x+b.vx*dt,CS*2,WW-CS*2);{const fg=b.target?groundAt(colOf(b.x)):flyGroundAt(colOf(b.x));b.y=clamp(b.y+b.vy*dt,fg-170,fg-2);}
     if(Math.abs(b.vx)>3)b.dir=b.vx>0?1:-1;
   }
   // Borboleta em 2,5D: no voo, vista de três quartos com as asas batendo em ângulo real;
@@ -1054,7 +1077,7 @@ const ECO = (() => {
     let v=butterflyViews.get(b);if(!v){v={q:qT,p:pT,t};butterflyViews.set(b,v);}
     const dt=clamp(t-v.t,0,.1);v.t=t;
     if(typeof S==='undefined'||!S.paused){v.q+=clamp(qT-v.q,-dt*Math.PI/.35,dt*Math.PI/.35);v.p+=clamp(pT-v.p,-dt*2,dt*2);}
-    g.save();g.translate(b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y);
+    g.save();if(b.state==='fly'&&!b.fromBrood)g.globalAlpha*=clamp((b.t||0)/1,0,1);g.translate(b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y);
     if(fly)g.rotate(clamp((b.vy||0)/160,-.35,.35)*dir);
     const scale=FAUNA_VISUAL.borboleta*b.scale*1.12;g.scale(scale,scale);
     if(!fly)g.translate(0,-1.8);
@@ -1257,7 +1280,7 @@ const ECO = (() => {
     const q=ladyPoint(p,li);if(!q)return false;
     const same=l.p===p&&l.state==='walk';
     l.p=p;l.li=li;l.state='fly';l.flight=0;l.fromX=l.x;l.fromY=l.y;l.eating=false;
-    const d=Math.hypot(q.x-l.x,q.y-l.y);l.flightDur=clamp(d/(same?15:48)+(same?.85:.6),1.3,5);l.flightArc=same?clamp(d*.20,3,12):clamp(d*.13,9,24);l.dir=q.x>=l.x?1:-1;return true;
+    const d=Math.hypot(q.x-l.x,q.y-l.y);l.flightDur=clamp(d/(same?15:48)+(same?.85:.6),1.3,12);l.flightArc=same?clamp(d*.20,3,12):clamp(d*.13,9,24);l.dir=q.x>=l.x?1:-1;return true;
   }
   function spawnLadybug(preferred=null){
     if(ladybugs.length>=3)return false;

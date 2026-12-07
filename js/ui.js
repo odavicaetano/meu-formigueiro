@@ -550,7 +550,15 @@ function render(dt) {
     ctx.save();ctx.globalAlpha=.85;ctx.translate(x,y);ctx.rotate(carrier?carrier.h:0);ctx.scale(o.s*.84,o.s*.84);drawFocusedObject(ctx,o,(g,tint)=>paintDeadTint(g,tint,b=>drawAnt(b,0,0,.1,1,0,false,null,o.caste==='sol'?'soldier':'worker',0,{sleep:true,dead:true})));ctx.restore();
   }
   // formigas
+  // Correções de posição da simulação (terra depositada, rota refeita) aparecem como um deslize curto, não um salto.
+  const nowR=performance.now(),dtR=Math.min(.1,Math.max(0,(nowR-(S.antRenderAt||nowR))/1000));S.antRenderAt=nowR;
   for (const a of ants) {
+    const sx0=a.x,sy0=a.y;
+    if(a.rx===undefined||Math.abs(a.x-a.rx)+Math.abs(a.y-a.ry)>70||a.state==='landing'||a.wings){a.rx=a.x;a.ry=a.y;}
+    else if(Math.abs(a.x-a.rx)+Math.abs(a.y-a.ry)<5){a.rx=a.x;a.ry=a.y;}
+    else{const k=Math.min(1,dtR*11);a.rx+=(a.x-a.rx)*k;a.ry+=(a.y-a.ry)*k;}
+    a.x=a.rx;a.y=a.ry;
+    try{
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isEmerging(a)))continue;
@@ -566,6 +574,7 @@ function render(dt) {
       const facing=Math.cos(a.h),h=(facing<0?Math.PI:0);
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),0,false,a.carry,type,t+a.id,{breath:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
     }else drawAntFast(a, type, sc, a.leafCol);
+    }finally{a.x=sx0;a.y=sy0;}
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   for(const h of ants){const a=h.hitchRider;if(!a||a.dead||h.dead||h.x<V.x0||h.x>V.x1||h.y<V.y0||h.y>V.y1)continue;
