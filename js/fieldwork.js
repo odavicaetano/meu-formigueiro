@@ -476,5 +476,5 @@ const COLONY_FIELDWORK=(()=>{
     colony.fieldRescueNoticeAt=colony.time+DAY*.65;saveSoon();
   }
   function rescueTarget(){state();const m=markers().find(m=>m.item.fieldEvent==='rescue');return m?.item||null;}
-  return {rescueTarget,register,bias,foundFood,marker,markers,activate,tap,camera,isTracing,isActive:()=>!!mode,drawSpotlight,royalRiskStart};
+  return {rescueTarget,register,bias,foundFood,marker,markers,activate,tap,camera,isTracing,isActive:()=>!!mode,endMode,drawSpotlight,royalRiskStart};
 })();
