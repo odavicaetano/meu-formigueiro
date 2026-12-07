@@ -142,6 +142,25 @@ const HOW_PAGES = [
     },
   },
   {
+    title: 'O tempo da colônia',
+    lead: 'O formigueiro tem o próprio calendário. Ele só avança com o jogo aberto e sem pausa.',
+    tips: [['cycle', 'Um <b>dia da colônia</b> dura cerca de 3 minutos na velocidade normal; em 2× ou 4× passa mais rápido.'], ['leaf', 'Cada <b>estação</b> tem 6 dias e um <b>ano</b> tem 24 dias: primavera, verão, outono e inverno.'], ['egg', 'Prazos do jogo, como crias e estações, aparecem em <b>dias e horas da colônia</b>. Sem pressa: pausar não faz perder nada.']],
+    draw(g, W, H, t) {
+      const gy = Math.round(H * .56), k = (t * .12) % 1, day = Math.sin(k * Math.PI * 2) > 0;
+      const sky = g.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, day ? '#b9d6e3' : '#33385a'); sky.addColorStop(1, day ? '#f2e8c8' : '#6d6a86');
+      g.fillStyle = sky; g.fillRect(0, 0, W, gy);
+      // Sol e lua em lados opostos da órbita; o solo esconde quem está abaixo do horizonte.
+      const ang = Math.PI + k * Math.PI * 2, rx = W * .36, ry = gy - 22;
+      g.fillStyle = '#f3c552'; g.beginPath(); g.arc(W / 2 + Math.cos(ang) * rx, gy - 6 + Math.sin(ang) * ry, 13, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#f4efd9'; g.beginPath(); g.arc(W / 2 - Math.cos(ang) * rx, gy - 6 - Math.sin(ang) * ry, 11, 0, Math.PI * 2); g.fill();
+      hwSoil(g, W, H, gy);
+      const names = ['primavera', 'verão', 'outono', 'inverno'], cols = ['#8fbf62', '#e0b04a', '#c9773d', '#9fb8c8'];
+      names.forEach((n, i) => { const x = W * (.14 + i * .24), on = Math.floor(t * .4) % 4 === i; g.fillStyle = on ? cols[i] : 'rgba(255,250,240,.55)'; g.beginPath(); g.roundRect(x - 38, H - 34, 76, 22, 11); g.fill(); g.fillStyle = on ? '#2f2416' : '#6e5640'; g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(n, x, H - 19); });
+      const [x, a] = walkX(t, 40, 380, 24); drawAnt(g, x, gy - 4, a, 2, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
+      hwLabel(g, W / 2, gy + 16, '1 dia ≈ 3 min (1×)');
+    },
+  },
+  {
     title: 'Controles',
     lead: 'Tudo funciona com mouse ou com os dedos. O jogo salva sozinho a cada ação.',
     tips: [['mouse', '<b>Mouse:</b> arraste para mover, rodinha para zoom, botão direito move com qualquer ferramenta.'], ['touch', '<b>Toque:</b> um dedo pinta ou move; dois dedos movem e dão zoom.'], ['key', '<b>Teclado:</b> 1 a 7 trocam a ferramenta, espaço pausa, + e − dão zoom.']],

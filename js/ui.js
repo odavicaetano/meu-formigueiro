@@ -2156,8 +2156,9 @@ const ROOM_MENU_ICONS={
 const HUD_STAT_LABELS={day:'Dia da colônia',season:'Estação do ano',weather:'Clima',pop:'População',fungus:'Jardim de fungos',leaves:'Reserva de folhas',moist:'Umidade do ninho',brood:'Cria'};
 function seasonCountdown(si){
   const next=(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase();
-  const seconds=Math.max(1,Math.ceil(si.daysLeft*DAY-1e-7)),min=Math.floor(seconds/60),sec=seconds%60;
-  return 'Faltam '+(min?min+' min ':'')+sec+' s de simulação para '+next;
+  // Só o calendário do jogo: sem contagem em minutos e segundos reais.
+  const dias=Math.ceil(si.daysLeft-1e-6),Next=next.charAt(0).toUpperCase()+next.slice(1);
+  return dias<=1?Next+' chega amanhã':Next+' chega em '+dias+' dias';
 }
 function manualHudStatInfo(id){
   const gc=world.stats.gardenCells.length,f=fungusTotal(),pct=gc?Math.round(f/gc*100):0;
@@ -2865,7 +2866,7 @@ function nestObjectAt(w,broodOnly=false,excludeBrood=false){
   if(world.water[i]>.05)return {kind:'water',i,d:5};
   return best;
 }
-const nestTime=sec=>sec<=0?'Agora':sec<60?'~'+Math.ceil(sec)+' s de jogo':'~'+Math.ceil(sec/60)+' min de jogo';
+const nestTime=sec=>{if(sec<=0)return 'Agora';const h=sec/DAY*24;return h<1?'Em instantes':h<20?'~'+Math.ceil(h)+' h de jogo':'~'+Math.round(h/24*2)/2+' '+(h/24<=1.25?'dia':'dias')+' de jogo';};
 function openLeafInspect(p,L){
   const occupied=ECO.leafOccupancy(p,L);
   if(occupied?.ref&&occupied.kind!=='aphids'){openNestInspect({kind:'eco',ref:occupied.ref});return;}

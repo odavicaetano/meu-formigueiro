@@ -393,7 +393,11 @@ const gardenCoverage = () => world.stats.gardenCells.length >= 8 ? 100*fungusTot
 const chamberCount = type => world.chambers.filter(c=>c.type===type&&c.cells.length>=4&&c.cells.some(i=>world.fields.out[i]!==UNREACH)).length;
 function ecoAchievement(id,title,category,text,target,measure,unit='',fact=null){
   return {id,title,category,text,bonus:false,fact,check:()=>measure()>=target-1e-7,
-    prog:()=>`${Math.min(target,Math.floor(measure()+1e-7))}/${target}${unit?' '+unit:''}`};
+    prog:()=>{
+      // Metas de duração aparecem em dias do jogo, nunca em segundos.
+      if(unit==='s'||unit==='segundos'){const d=Math.min(target,measure())/DAY;return `${(Math.floor(d*10)/10).toString().replace('.',',')}/${target/DAY} ${target/DAY===1?'dia':'dias'}`;}
+      return `${Math.min(target,Math.floor(measure()+1e-7))}/${target}${unit?' '+unit:''}`;
+    }};
 }
 const metric = key => () => achievementMetric(key);
 const ec=ecoAchievement;
