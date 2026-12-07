@@ -2267,3 +2267,79 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-ampliada img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.5);animation:foto-amplia .28s cubic-bezier(.2,.9,.3,1) both}
 @keyframes foto-amplia{from{transform:scale(.82) rotate(-2deg);opacity:.4}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.foto-ampliada,.foto-ampliada img{animation:none}}
+
+/* ===== Formigas acompanhadas ===== */
+#inspect .inspect-follow{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin:4px 0 2px;min-height:30px;padding:0 12px 0 9px;border-radius:999px;border:1px solid rgba(160,112,40,.45);background:#fff6dc;color:#7a5418;font:700 12.5px "Trebuchet MS",system-ui,sans-serif;box-shadow:none;cursor:pointer;transition:background .15s,transform .15s}
+#inspect .inspect-follow svg{width:16px;height:16px;flex:none}
+#inspect .inspect-follow[data-on="true"]{background:#ffcf4a;border-color:#c79424;color:#4f3410}
+#inspect .inspect-follow:active{transform:scale(.95)}
+#acompBarra{position:fixed;z-index:60;left:50%;top:calc(var(--st,0px) + 122px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;max-width:calc(100vw - 24px);padding:7px 7px 7px 12px;border-radius:999px;background:var(--paper-solid,#f8efd9);border:1px solid var(--line,#c9b28f);box-shadow:var(--shadow,0 6px 18px rgba(0,0,0,.2));color:var(--ink,#61442c)}
+#acompBarra[hidden]{display:none}
+#acompBarra.entrando{animation:acomp-entra .28s cubic-bezier(.2,.9,.3,1.2) both}
+#acompBarra.saindo{animation:acomp-sai .2s ease-in both}
+@keyframes acomp-entra{from{opacity:0;transform:translate(-50%,-10px) scale(.96)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes acomp-sai{to{opacity:0;transform:translate(-50%,-8px)}}
+#acompBarra .acomp-estrela{color:#e0a51e;display:grid}
+#acompBarra .acomp-estrela svg{width:20px;height:20px}
+#acompBarra .acomp-txt{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+#acompBarra .acomp-txt b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#acompBarra .acomp-txt small{font-size:11.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+#acompBarra button{min-height:32px;padding:0 12px;border-radius:999px;font:700 12px "Trebuchet MS",system-ui,sans-serif;box-shadow:none;white-space:nowrap}
+#acompBarra .acomp-ver{background:transparent;border:1px solid var(--line,#c9b28f);color:inherit}
+#acompBarra .acomp-parar{background:#7d5a35;border:1px solid #6a4a2a;color:#fff8ec}
+.acomp-lista{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+.acomp-card{padding:12px;border-radius:16px;background:rgba(255,250,236,.7);border:1px solid var(--line,#c9b28f);transition:opacity .2s,transform .2s}
+.acomp-card.saindo{opacity:0;transform:scale(.97)}
+.acomp-card.acomp-memoria{opacity:.78}
+.acomp-topo{display:flex;gap:12px;align-items:center}
+.acomp-topo canvas{width:56px;height:56px;border-radius:14px;background:#f1e3c3;flex:none}
+.acomp-topo b{display:block;font-size:16px}
+.acomp-topo small{display:block;font-size:12px;opacity:.75;margin-top:1px}
+.acomp-agora{display:inline-block;margin-top:5px;padding:3px 9px;border-radius:999px;background:#fff1c7;color:#6b4a14;font-size:12px;font-weight:700}
+.acomp-rotina{list-style:none;margin:10px 0 0;padding:0 0 0 12px;border-left:2px dashed rgba(140,100,50,.3);display:flex;flex-direction:column;gap:5px}
+.acomp-rotina li{position:relative;display:flex;gap:9px;font-size:12.5px;line-height:1.3}
+.acomp-rotina li::before{content:"";position:absolute;left:-17px;top:5px;width:8px;height:8px;border-radius:50%;background:#d9c39a}
+.acomp-rotina li.agora::before{background:#e0a51e;box-shadow:0 0 0 3px rgba(224,165,30,.22)}
+.acomp-rotina time{flex:none;min-width:82px;opacity:.65;font-variant-numeric:tabular-nums}
+.acomp-acoes{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.acomp-acoes button{flex:1;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.acomp-acoes button svg{width:17px;height:17px}
+.acomp-vazio{text-align:center;padding:24px 12px;opacity:.8}
+.acomp-vazio svg{width:40px;height:40px;color:#c79424}
+
+/* ===== Álbum de fotos ===== */
+.foto-guardada{margin:0;min-height:20px;display:flex;flex-direction:column;align-items:center;gap:4px;color:#fbf5e4;font:700 13px "Trebuchet MS",system-ui,sans-serif;opacity:0;transform:translateY(4px);transition:opacity .35s,transform .35s}
+.foto-guardada.on{opacity:.95;transform:none;transition-delay:1.2s}
+.foto-guardada svg{width:15px;height:15px;vertical-align:-3px;margin-right:4px}
+.foto-guardada .foto-momento{padding:4px 11px;border-radius:999px;background:#ffcf4a;color:#4f3410;font-size:12.5px}
+.album-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:12px 0}
+.album-foto{display:flex;flex-direction:column;gap:5px;padding:6px 6px 7px;border-radius:6px;background:#fdfaf2;border:1px solid rgba(120,96,60,.2);box-shadow:0 3px 8px rgba(60,40,20,.14);cursor:zoom-in;min-height:0;transition:transform .15s}
+.album-foto:nth-child(odd){transform:rotate(-1.2deg)}.album-foto:nth-child(even){transform:rotate(1deg)}
+.album-foto:active{transform:scale(.96)}
+.album-foto img{display:block;width:100%;height:auto;border-radius:2px}
+.album-foto span{font-size:11.5px;color:#6b5136;font-weight:700}
+.album-vazio{grid-column:1/-1;text-align:center;padding:18px 8px}
+.album-momentos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.album-momento{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:118px;padding:10px;border-radius:14px;border:1.6px dashed rgba(140,100,50,.38);background:rgba(255,250,236,.5);text-align:center;color:var(--ink,#61442c)}
+.album-momento b{font-size:13px}.album-momento small{font-size:11px;opacity:.7;line-height:1.25}
+.album-momento .album-selo{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(140,100,50,.12);font-weight:700;opacity:.7}
+.album-momento.feito{border-style:solid;border-color:#d4a73b;background:#fff8e3;cursor:zoom-in}
+.album-momento.feito .album-selo{background:#ffcf4a;opacity:1;color:#4f3410}
+.album-momento.feito img{width:100%;height:76px;object-fit:cover;border-radius:8px}
+.album-pagina.album-entra{animation:album-entra .26s ease-out both}
+@keyframes album-entra{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+.album-ver{flex-direction:column;gap:14px;cursor:default}
+.album-ver{display:flex;align-items:center;justify-content:center}
+.album-ver img{max-height:calc(100% - 80px)}
+.album-ver-acoes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(460px,calc(100vw - 36px))}
+.album-ver-acoes button{min-height:46px;border-radius:14px;border:1px solid rgba(255,245,225,.5);background:#fbf5e4;color:#3d2a17;font:700 13.5px "Trebuchet MS",system-ui,sans-serif}
+.album-ver-acoes [data-v="del"]{background:transparent;color:#fbf5e4}
+.album-ver-acoes [data-v="del"].confirmar{background:#a4553a;color:#fff8ec;font-size:11.5px}
+.album-ver .foto-x{z-index:2}
+@media(prefers-reduced-motion:reduce){#acompBarra.entrando,#acompBarra.saindo,.album-pagina.album-entra{animation:none}}
+
+.album-abas button{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.album-abas button small{font-size:12px;padding:1px 8px;border-radius:999px;background:rgba(120,90,50,.13);font-weight:700}
+.album-abas button.on small{background:rgba(255,248,236,.25)}
+.foto-guardada .foto-ok{display:inline-flex;align-items:center;gap:5px}
+.foto-guardada .foto-ok svg{margin:0}

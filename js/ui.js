@@ -38,6 +38,8 @@ const ICON = {
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
+  album: '<rect x="3.5" y="4" width="17" height="16" rx="2.6"/><rect x="6.5" y="7" width="11" height="8" rx="1"/><path d="m6.5 13.5 3-2.6 2.4 2 2-1.6 3.6 3"/>',
+  star: '<path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',
   camera: '<path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><circle cx="12" cy="13.1" r="3.5"/><circle cx="17.4" cy="9.6" r=".55" fill="currentColor" stroke="none"/>',
   diary: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 3.5v17M12.5 3.5v7.5l2-1.5 2 1.5V3.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -673,6 +675,7 @@ function render(dt) {
   drawCollectionAttention(performance.now());
   drawThreatReticle();
   drawEventFocus(performance.now());
+  window.MF_ACOMP?.desenhar();
   if(typeof COLONY_JOURNEY!=='undefined')COLONY_JOURNEY.drawAttention(performance.now());
   drawImportantGardenAlert(performance.now());
   drawToolCursor(t);
@@ -2641,6 +2644,8 @@ function buildQuickMenu() {
   const items = [
     ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
     ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
+    ['album', 'album', 'Álbum de fotos', '<small id="qmAlbum">Fotos e momentos especiais</small>'],
+    ['acomp', 'star', 'Formigas acompanhadas', '<small id="qmAcomp">Marque formigas para ver a rotina</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
@@ -2656,7 +2661,7 @@ function buildQuickMenu() {
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    const child={observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
+    const child={album:()=>window.MF_FOTO?.abrirAlbum(),acomp:()=>window.MF_ACOMP?.abrirLista(),observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
     if(child)openSubmenu(child,returnToQuickMenu);else if(q==='photo'){if(window.MF_FOTO)setTimeout(()=>MF_FOTO.abrir(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:260);}else if(q==='home')goMenu();
   };
 }
@@ -2759,7 +2764,7 @@ function updateHUD() {
   refreshHudStat();
   if(hudNow>=(S.extraHudAt||0)){S.extraHudAt=hudNow+1000;updateGoals();refreshMenuNotices();updateDiaryMilestones();COLONY_CARE.tips();}
   if(nestInspect)refreshNestInspect();
-  if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else showInspect(S.follow); }
+  if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else if(S.acompLeve!==S.follow) showInspect(S.follow); }
 }
 // a barra de indicadores rola na horizontal; o esmaecido só aparece onde há mais conteúdo
 function statsFade() {
@@ -3064,6 +3069,12 @@ function refreshNestInspect(){
     btn.disabled=false;delete btn.dataset.attraction;actionIcon(btn,d.occupied.kind==='ladybug'?'ladybug':'egg','Observar');btn.onclick=()=>openNestInspect({kind:'eco',ref:d.occupied.ref});
   }else btn?.remove();
 }
+// O que a formiga está fazendo agora, em uma frase (ficha e rotina das acompanhadas).
+function antVerb(a){
+  const royal=a.caste==='queen',repro=a.caste==='bitu'||a.caste==='ica',sleeping=antSleeping(a),job=JOBS[a.job]||JOBS.idle,activity=socialLabel(a);
+  const carry={water:'Carregando água para a câmara',seed:'Carregando uma semente',fruit:'Carregando um fruto',morsel:'Levando um fragmento de inseto',leaf:'Carregando uma folha',petal:'Carregando uma pétala',soil:'Levando terra para fora',fungus:'Alimentando a cria',waste:'Levando resíduos',egg:'Carregando um ovo',larva:'Carregando uma larva',pupa:'Carregando uma pupa'}[a.carry];
+  return a.webTrap?'Aguardando resgate':repro?(a.state==='emerging'?'Expandindo as asas':a.state==='maturing'?'Preparando-se para a revoada':a.state==='ready'?'Aguardando a revoada':a.state==='departing'?'Caminhando para a saída':'Em voo nupcial'):sleeping?(royal?'Dormindo':a.reserveHidden?'Descansando em reserva':'Descansando'):a.guardReserve?'Indo ao posto de repouso':activity||(a.restVisit?.manual?'Indo descansar':null)||carry||(a.waterTrip?'Indo buscar água':null)||(royal?(a.royalActivity||job.verb):job.verb);
+}
 function showInspect(a) {
   nestInspect=null;
   const el=$('inspect'),now=performance.now(),fresh=el.hidden||el.classList.contains('inspect-exit')||el.dataset.id!==String(a.id),royal=a.caste==='queen',repro=a.caste==='bitu'||a.caste==='ica',male=a.caste==='bitu';
@@ -3101,6 +3112,7 @@ function showInspect(a) {
   if(action.dataset.verb!==verb||action.dataset.icon!==actionIcon){action.replaceChildren();action.insertAdjacentHTML('beforeend',inspectIcon(actionIcon));const label=document.createElement('span');label.textContent=verb;action.append(label);action.dataset.verb=verb;action.dataset.icon=actionIcon;}
   const metrics=[brain.energy*100,royal?(colony.royalNutrition??85):(1-brain.hunger)*100,(brain.hydration??.85)*100,royal?(colony.royalHygiene??90):(brain.hygiene??.9)*100];
   inspectMetrics.forEach(([key],i)=>{const value=Math.round(clamp(Number.isFinite(metrics[i])?metrics[i]:0,0,100)),label=el.querySelector('[data-value="'+key+'"]'),bar=el.querySelector('[data-meter="'+key+'"]');if(label.textContent!==value+'%'){label.textContent=value+'%';bar.setAttribute('aria-valuenow',String(value));bar.firstElementChild.style.width=value+'%';} });
+  window.MF_ACOMP?.botaoFicha(el,a);
   if(isObservationMode()){el.querySelector('.inspect-groom-action')?.remove();el.querySelector('.inspect-sleep-action')?.remove();el.classList.remove('inspect-two-care');const portrait=el.querySelector('canvas');showPortrait(portrait,royal?'crown':repro?'wings':roleIcon,a,()=>antThumb(portrait,a),true);return;}
   let hygiene=el.querySelector('.inspect-groom-action');const care=COLONY_CARE.action({kind:'ant',ref:a});
   if(royal||!a.dead){
@@ -3381,7 +3393,7 @@ function installModalClose(sheet){
   // Cabeçalho padrão: telas com só um título ganham o ícone correspondente, como as demais.
   const first=sheet.firstElementChild;
   if(first&&first.tagName==='H2'){
-    const t=first.textContent||'',ic=/Diário/.test(t)?'diary':/Configura/.test(t)?'gear':'antHead';
+    const t=first.textContent||'',ic=/Diário/.test(t)?'diary':/Configura/.test(t)?'gear':/acompanhadas/.test(t)?'star':/Álbum/.test(t)?'album':'antHead';
     const wrap=document.createElement('div');wrap.className='modal-heading';
     wrap.innerHTML='<span class="modal-heading-icon">'+svg(ic)+'</span><div></div>';
     first.before(wrap);wrap.lastElementChild.append(first);
