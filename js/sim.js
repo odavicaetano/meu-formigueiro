@@ -791,9 +791,10 @@ function assignJobs() {
       }
     }
   }
-  // Modo Observação: no máximo ~1 babá por cria (+2); o excedente vai para funções com demanda real.
-  if(colony.observationMode===true&&tot>0){
-    const live=brood.reduce((n,b)=>n+(b.dead?0:1),0),cap=Math.max(2,Math.ceil(live*1.05)+2);
+  // Babás além do que a cria precisa só ficariam paradas no berçário: o excedente vai para funções com demanda real.
+  // Observação: ~1 por cria (+2). Modo normal: margem maior (1,6 por cria +3), para a prioridade do jogador continuar valendo.
+  if(tot>0){
+    const live=brood.reduce((n,b)=>n+(b.dead?0:1),0),obs=colony.observationMode===true,cap=obs?Math.max(2,Math.ceil(live*1.05)+2):Math.max(3,Math.ceil(live*1.6)+3);
     let extra=(target.nurse||0)-cap;
     if(extra>0){
       target.nurse=cap;
