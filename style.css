@@ -2205,15 +2205,20 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 .foto-camada.saindo{animation:foto-fundo-sai .26s ease-in both}
 @keyframes foto-fundo{from{opacity:0}to{opacity:1}}
 @keyframes foto-fundo-sai{from{opacity:1}to{opacity:0}}
-.foto-cartao{width:min(86vw,58vh,460px);transform:rotate(-2deg);filter:drop-shadow(0 14px 26px rgba(20,10,0,.42));animation:foto-cai .62s cubic-bezier(.18,1.2,.36,1) .08s both}
+.foto-cartao{position:relative;width:min(86vw,58vh,460px);transform:rotate(-2deg);filter:drop-shadow(0 14px 26px rgba(20,10,0,.42));animation:foto-sai-camera 1.15s cubic-bezier(.2,.9,.25,1) .05s both}
+/* A Polaroid sai girando e assenta na posição final */
+@keyframes foto-sai-camera{0%{opacity:0;transform:translateY(46vh) rotate(-16deg) scale(.86)}18%{opacity:1}55%{transform:translateY(-14px) rotate(4deg) scale(1.01)}78%{transform:translateY(3px) rotate(-3.2deg)}100%{opacity:1;transform:rotate(-2deg)}}
+/* Revelação: começa branquinha, passa por um tom leitoso e a imagem aparece */
+.foto-revelar{position:absolute;pointer-events:none;border-radius:2px;background:#f7f3ea;animation:foto-revela 3.6s ease-in .7s both}
+@keyframes foto-revela{0%{opacity:1;background:#f7f3ea}30%{opacity:.96;background:#ece5d6}60%{opacity:.62;background:#d8cdb8}100%{opacity:0;background:#cfc3ab}}
 .foto-cartao canvas{display:block;width:100%;height:auto;border-radius:3px}
 @keyframes foto-cai{from{opacity:0;transform:translateY(-34px) rotate(4deg) scale(.92)}to{opacity:1;transform:rotate(-2deg)}}
-.foto-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;animation:foto-fundo .3s ease-out .35s both}
+.foto-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;animation:foto-fundo .4s ease-out 1.1s both}
 .foto-acoes button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 15px;border-radius:14px;border:1px solid rgba(255,245,225,.5);background:#fbf5e4;color:#3d2a17;font:700 14px "Trebuchet MS",system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.22);cursor:pointer}
 .foto-acoes button svg{width:19px;height:19px}
 .foto-acoes button[data-f="save"]{background:#a4553a;color:#fff8ec;border-color:#7d3c27}
 .foto-acoes .foto-fechar{background:transparent;color:#fbf5e4;border-color:rgba(255,245,225,.55);box-shadow:none;padding:0 18px}
-@media(prefers-reduced-motion:reduce){.foto-flash,.foto-camada,.foto-cartao,.foto-acoes{animation:none}.foto-flash{display:none}}
+@media(prefers-reduced-motion:reduce){.foto-flash,.foto-camada,.foto-cartao,.foto-acoes{animation:none}.foto-flash,.foto-revelar{display:none}}
 /* Visor da câmera: a pessoa enquadra e dispara */
 body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-modo #quickMenu,body.foto-modo #hudStatPanel{opacity:0!important;pointer-events:none!important;transition:opacity .2s}
 .foto-visor{position:fixed;inset:0;z-index:180;pointer-events:none;animation:foto-fundo .25s ease-out both}
