@@ -188,16 +188,29 @@
     ctx.save();ctx.translate(x,y);ctx.rotate(angulo);ctx.scale(escala,escala);
     formaFormiga(ctx,fase,1.15*Math.max(.4,intensidade),Math.sin(fase)*.2,cor,corPerna);ctx.restore();
   }
-  function fonte(g,tam){g.font=CFG.fonte.replace('{S}',tam);g.fontKerning='none';}
+  // Fontes incluídas no projeto (SIL Open Font License): iguais em Android, iPhone e computador.
+  var FONTES=[
+    {id:'bloco',nome:'Bloco',fam:'"Archivo Black"',peso:400,arq:'archivo-black-latin-400-normal'},
+    {id:'alta',nome:'Alta',fam:'"Anton"',peso:400,arq:'anton-latin-400-normal'},
+    {id:'serifa',nome:'Serifa',fam:'"Alfa Slab One"',peso:400,arq:'alfa-slab-one-latin-400-normal'},
+    {id:'redonda',nome:'Redonda',fam:'"Fredoka"',peso:700,arq:'fredoka-latin-700-normal'},
+    {id:'letreiro',nome:'Placa',fam:'"Bungee"',peso:400,arq:'bungee-latin-400-normal'}
+  ],FONTE={};FONTES.forEach(function(f){FONTE[f.id]=f;});
+  var fonteAtiva='bloco',fontesProntas=null;
+  function fonte(g,tam,fid){var f=FONTE[fid]||FONTE.bloco;g.font=f.peso+' '+tam+'px '+f.fam+', "Arial Black", "Segoe UI Black", Arial, sans-serif';g.fontKerning='none';}
+  function carregarFontes(){
+    if(fontesProntas||!document.fonts||!document.fonts.load)return;
+    fontesProntas=Promise.all(FONTES.map(function(f){return document.fonts.load(f.peso+' 40px '+f.fam,'AÁÇ').catch(function(){});})).then(function(){cacheLayout.clear();previaSuja=true;if(rodando){atualizarCaixa();atualizarFerramentas();}});
+  }
   // Letras levemente afastadas e várias linhas: cada traço recebe formigas suficientes para ser lido.
   var TRACK=.05,ENTRELINHA=1.1,ALTURA_CAP=.74,cacheLayout=new Map();
   function larguraLinha(g,s,tam){return s?g.measureText(s).width+TRACK*tam*(s.length-1):0;}
   function layoutTexto(g,t,w,h){
-    var str=t.texto||'TEXTO',maxW=w*(t.auto?.8:.9),key=str+'|'+(t.auto?'a':t.size)+'|'+Math.round(w)+'x'+Math.round(h);
+    var str=t.texto||'TEXTO',maxW=w*(t.auto?.8:.9),key=(t.fonte||'bloco')+'|'+str+'|'+(t.auto?'a':t.size)+'|'+Math.round(w)+'x'+Math.round(h);
     var pronto=cacheLayout.get(key);if(pronto)return pronto;
     var toks=[],re=/\S+/g,m;while((m=re.exec(str)))toks.push({ini:m.index,fim:m.index+m[0].length});
     if(!toks.length)toks.push({ini:0,fim:str.length});
-    fonte(g,100);var memo={};
+    fonte(g,100,t.fonte);var memo={};
     function lw(a,b){var k=a+','+b;if(!(k in memo))memo[k]=larguraLinha(g,str.slice(a,b),100);return memo[k];}
     var linhas,tam;
     if(t.auto){
@@ -330,7 +343,7 @@
     textos=textos.filter(function(t){return !!t.texto;});
     if(textos.length>=12){status.textContent='Você pode adicionar até 12 caixas de texto.';return null;}
     fixarProporcao();
-    var t={id:++contadorTexto,texto:valor||'',x:.5,y:Math.min(.82,.35+textos.length*.1),size:.22,angle:0,cor:corAtiva,auto:!textos.some(function(x){return !!x.texto;})};
+    var t={id:++contadorTexto,texto:valor||'',x:.5,y:Math.min(.82,.35+textos.length*.1),size:.22,angle:0,cor:corAtiva,fonte:fonteAtiva,auto:!textos.some(function(x){return !!x.texto;})};
     textos.push(t);textoSelecionado=t.id;return t;
   }
   function inserirCaixaCentral(acaoUsuario){
@@ -353,7 +366,7 @@
   function caixaDoTexto(t,m){return {w:t.texto?Math.max(64,m.w+28):104,h:Math.max(44,m.h+m.tam*.4+16)};}
   function pintarTexto(g,t,w,h){
     if(!t.texto)return;
-    var L=layoutTexto(g,t,w,h);g.save();g.translate(t.x*w,t.y*h);g.rotate(t.angle);fonte(g,L.tam);
+    var L=layoutTexto(g,t,w,h);g.save();g.translate(t.x*w,t.y*h);g.rotate(t.angle);fonte(g,L.tam,t.fonte);
     g.fillStyle=t.cor||CORES_ARTE[0][0];g.textAlign='left';g.textBaseline='alphabetic';
     L.linhas.forEach(function(l,i){
       var x=-l.w/2,y=-L.h/2+L.cap+i*L.lh;
@@ -369,7 +382,7 @@
     if(t.texto){
       var idx=Math.min(t.texto.length,campo.selectionStart==null?t.texto.length:campo.selectionStart),li=L.linhas.length-1;
       for(var i=0;i<L.linhas.length;i++)if(idx<=L.linhas[i].fim){li=i;break;}
-      var l=L.linhas[li],pre=t.texto.slice(l.ini,Math.max(l.ini,idx));fonte(g,L.tam);
+      var l=L.linhas[li],pre=t.texto.slice(l.ini,Math.max(l.ini,idx));fonte(g,L.tam,t.fonte);
       x=-l.w/2+(pre?larguraLinha(g,pre,L.tam)+TRACK*L.tam*.5:-2);y=-L.h/2+L.cap/2+li*L.lh;
     }else alt=Math.max(22,Math.min(a.w,a.h)*.08);
     g.save();g.translate(a.x+t.x*a.w,a.y+t.y*a.h+panArte);g.rotate(t.angle);g.fillStyle=t.cor||CORES_ARTE[0][0];
@@ -380,7 +393,7 @@
     camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;
   }
   function selecionarTexto(t){
-    textoSelecionado=t?t.id:null;if(t)corAtiva=t.cor||CORES_ARTE[0][0];sincronizarCampo();entrarEdicao();
+    textoSelecionado=t?t.id:null;if(t){corAtiva=t.cor||CORES_ARTE[0][0];fonteAtiva=t.fonte||'bloco';}sincronizarCampo();entrarEdicao();
   }
   function atualizarCaixa(){
     if(!caixaTexto)return;
@@ -579,6 +592,7 @@
     });
     zoom=zoomAlvo;zoomVel=0;
   }
+  function fecharMenuFonte(){var m=camada&&camada.querySelector('#fsn-font-menu');if(m&&!m.hidden){m.hidden=true;camada.querySelector('#fsn-font-btn').setAttribute('aria-expanded','false');}}
   function atualizarFerramentas(){
     if(!camada)return;
     var t=selecionado(),sel=modo==='texto'?(inserirTexto||t&&!t.texto?'text':'select'):ferramenta;
@@ -590,6 +604,9 @@
     if(tracoSel&&layoutBox){var aT=areaEditor(),px=Math.round(Math.max(2,Math.min(28,tracoSel.size*Math.min(aT.w,aT.h))));if(!ajusteTraco)camada.querySelector('#fsn-size').value=String(px);var si=camada.querySelector('#fsn-size-sample i');si.style.width=si.style.height=px+'px';}
     else{var si2=camada.querySelector('#fsn-size-sample i');camada.querySelector('#fsn-size').value=String(espessura);si2.style.width=si2.style.height=espessura+'px';}
     var tt=camada.querySelector('#fsn-text-tools');tt.hidden=!editando||modo!=='texto'||!t||!layoutBox;
+    var fAt=FONTE[(t&&t.fonte)||fonteAtiva]||FONTE.bloco,fb=camada.querySelector('#fsn-font-btn');camada.querySelector('#fsn-font-nome').textContent=fAt.nome;fb.querySelector('b').style.fontFamily=fAt.fam;
+    if(tt.hidden)fecharMenuFonte();
+    camada.querySelectorAll('[data-font]').forEach(function(b){b.setAttribute('aria-checked',String(b.dataset.font===fAt.id));});
     if(!tt.hidden){var sl=camada.querySelector('#fsn-tsize');if(!ajusteSlider)sl.value=String(Math.round(Math.max(3,Math.min(34,tamanhoEfetivo(t)*100))*2)/2);camada.querySelector('#fsn-autofit').setAttribute('aria-pressed',String(!!t.auto));}
     camada.querySelector('#fsn-label').hidden=true;
     // O campo de texto fica dentro da caixa selecionada, nunca na barra.
@@ -1042,6 +1059,27 @@
 #fsn-text-tools{display:flex;align-items:center;gap:8px;flex:1;max-width:360px}
 #fsn-tsize-wrap{display:flex;align-items:center;gap:6px;flex:1;min-width:90px;color:var(--ink-soft);font-size:11px}
 #fsn-tsize{width:100%;min-width:50px;accent-color:#657a39}
+@font-face{font-family:"Archivo Black";font-weight:400;font-display:swap;src:url("./assets/fonts/archivo-black-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Anton";font-weight:400;font-display:swap;src:url("./assets/fonts/anton-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Alfa Slab One";font-weight:400;font-display:swap;src:url("./assets/fonts/alfa-slab-one-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Fredoka";font-weight:700;font-display:swap;src:url("./assets/fonts/fredoka-latin-700-normal.woff2") format("woff2")}
+@font-face{font-family:"Bungee";font-weight:400;font-display:swap;src:url("./assets/fonts/bungee-latin-400-normal.woff2") format("woff2")}
+#fsn-camada .fsn-sr{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
+#fsn-font-btn{flex:none;display:inline-flex;align-items:center;gap:5px;height:32px;min-height:32px;padding:0 8px 0 9px;border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:var(--ink);box-shadow:none;font:700 11px "Trebuchet MS",system-ui,sans-serif}
+#fsn-font-btn b{font-size:15px;font-weight:400;line-height:1}
+#fsn-font-btn svg{width:12px;height:12px;opacity:.7;transition:transform .2s}
+#fsn-font-btn[aria-expanded="true"]{background:#e6e7c6;border-color:#a7af7c;color:#46522f}
+#fsn-font-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+#fsn-camada #fsn-painel #fsn-font-menu{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:min(calc(100vw - 32px),460px);padding:8px;background:rgba(251,245,228,.98);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 28px rgba(58,38,22,.2);animation:fsn-menu-f .16s ease-out}
+#fsn-camada #fsn-painel #fsn-font-menu[hidden]{display:none!important}
+@keyframes fsn-menu-f{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+#fsn-font-menu button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:56px;padding:6px 2px;border:1px solid transparent;border-radius:11px;background:#fffdf6;color:var(--ink);box-shadow:none;font-size:15px;line-height:1.05}
+#fsn-font-menu button small{font-size:10px;opacity:.6;letter-spacing:.02em}
+#fsn-font-menu button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#fsn-font-menu button[aria-checked="true"]{background:#e6e7c6;border-color:#a7af7c;color:#46522f}
+#fsn-font-menu button:focus-visible{outline:2px solid #657a39;outline-offset:1px}
+@media(max-width:420px){#fsn-tsize-wrap{font-size:0;gap:0}#fsn-text-tools{gap:6px}#fsn-font-menu button{font-size:13px}}
+@media(prefers-reduced-motion:reduce){#fsn-camada #fsn-painel #fsn-font-menu{animation:none}}
 #fsn-del-traco{flex:none;width:34px;height:34px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:#8a3b2a;box-shadow:none}
 #fsn-del-traco svg{width:17px;height:17px}
 #fsn-autofit{border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:var(--ink);padding:5px 10px;min-height:32px;font:700 11px "Trebuchet MS",system-ui,sans-serif;box-shadow:none}
@@ -1140,12 +1178,13 @@
     barra.innerHTML=tool('','Selecionar texto','<path d="m4 3 15 10-7 1-3 7-5-18Z"/>','data-art-tool="select"')+tool('','Inserir texto','<path fill="currentColor" stroke="none" d="M5.03 2.73 Q5.13 2.59 5.38 2.75 C6.08 3.06 7.53 3.09 9.55 3.09 H17.03 Q18.51 3.08 19.49 2.82 Q19.67 2.78 19.66 3.02 L19.6 5.93 Q19.58 6.25 19.38 6.05 C19.29 4.64 18.66 4.3 16.9 4.15 L13.17 4.08 V17.95 C13.17 20.59 13.36 20.84 15.41 20.97 Q15.69 21.05 15.47 21.21 Q15.39 21.33 14.99 21.29 L12.33 21.24 L9.53 21.3 Q9.19 21.28 9.3 21.08 C11.12 20.93 11.16 20.44 11.16 17.95 V4.08 L7.55 4.12 C5.67 4.13 5.28 4.49 4.55 5.85 Q4.3 6.09 4.4 5.65 Z"/>','data-art-tool="text"')+tool('','Lápis','<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>','data-art-tool="lapis"')+tool('','Borracha','<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>','data-art-tool="borracha"')+'<i class="fsn-sep" aria-hidden="true"></i>'+tool('fsn-undo','Desfazer','<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+tool('fsn-redo','Refazer','<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+tool('fsn-clear','Limpar toda a criação','<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'<button type="button" id="fsn-play" title="Soltar formigas" aria-label="Soltar formigas">'+iconeFormiga+'</button>';
     painel.prepend(barra);
     var linha=camada.querySelector('#fsn-linha');campo.remove();linha.remove();campo.placeholder='';campo.setAttribute('aria-label','Digite o texto da criação');campo.setAttribute('enterkeyhint','done');
-    var contexto=document.createElement('div');contexto.id='fsn-context';contexto.innerHTML='<div id="fsn-colors" role="group" aria-label="Cor das formigas"></div><div id="fsn-contextual"><div id="fsn-draw-tools"><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><span id="fsn-size-sample" aria-hidden="true"><i></i></span><button type="button" id="fsn-del-traco" hidden aria-label="Excluir traço" title="Excluir traço"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></div><div id="fsn-text-tools" hidden><label id="fsn-tsize-wrap" for="fsn-tsize">Tamanho <input type="range" id="fsn-tsize" min="3" max="34" step="0.5" value="10" aria-label="Tamanho do texto"></label><button type="button" id="fsn-autofit" aria-pressed="true" title="Ajustar o texto ao papel">Ajustar</button></div></div><p id="fsn-hint" role="status"></p>';
+    var contexto=document.createElement('div');contexto.id='fsn-context';contexto.innerHTML='<div id="fsn-colors" role="group" aria-label="Cor das formigas"></div><div id="fsn-contextual"><div id="fsn-draw-tools"><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><span id="fsn-size-sample" aria-hidden="true"><i></i></span><button type="button" id="fsn-del-traco" hidden aria-label="Excluir traço" title="Excluir traço"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></div><div id="fsn-text-tools" hidden><button type="button" id="fsn-font-btn" aria-haspopup="true" aria-expanded="false" aria-label="Escolher fonte" title="Escolher fonte"><b>Aa</b><span id="fsn-font-nome">Bloco</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button><label id="fsn-tsize-wrap" for="fsn-tsize">Tamanho <input type="range" id="fsn-tsize" min="3" max="34" step="0.5" value="10" aria-label="Tamanho do texto"></label><button type="button" id="fsn-autofit" aria-pressed="true" title="Ajustar o texto ao papel">Ajustar</button></div></div><p id="fsn-hint" role="status"></p>';
     barra.after(contexto);
     var cores=contexto.querySelector('#fsn-colors');
     CORES_ARTE.forEach(function(c,i){var btn=document.createElement('button');btn.type='button';btn.dataset.artColor=c[0];btn.title=c[1];btn.setAttribute('aria-label',c[1]);btn.style.setProperty('--swatch',c[0]);cores.appendChild(btn);btn.addEventListener('pointerdown',function(e){if(editandoTextoInline)e.preventDefault();});btn.addEventListener('click',function(){corAtiva=c[0];var t=selecionado();if(modo==='texto'&&t){guardarHistorico();t.cor=corAtiva;}else if(tracoSel&&modo!=='desenho'){editarTraco(function(x){x.cor=corAtiva;});}entrarEdicao();});});
     camada.querySelector('#fsn-share').setAttribute('aria-label','Compartilhar imagem');
     camada.querySelector('#fsn-download').setAttribute('aria-label','Baixar imagem');
+    ['#fsn-share','#fsn-download'].forEach(function(sel){var b=camada.querySelector(sel);Array.from(b.childNodes).forEach(function(n){if(n.nodeType===3&&n.textContent.trim()){var sp=document.createElement('span');sp.className='fsn-sr';sp.textContent=n.textContent;b.replaceChild(sp,n);}});});
     caixaTexto=document.createElement('div');caixaTexto.id='fsn-caixa-texto';caixaTexto.hidden=true;caixaTexto.tabIndex=0;caixaTexto.setAttribute('aria-label','Caixa de texto selecionada. Use as setas para mover.');
     caixaTexto.innerHTML='<button type="button" id="fsn-text-rotate" data-action="rotate" aria-label="Girar texto" title="Girar texto">'+ic('<path d="M3 11a9 9 0 1 1 3 7M3 5v6h6"/>')+'</button><button type="button" id="fsn-text-delete" data-action="delete" aria-label="Excluir texto" title="Excluir texto">'+ic('<path d="m6 6 12 12M18 6 6 18"/>')+'</button><button type="button" id="fsn-text-resize" data-action="resize" aria-label="Redimensionar texto" title="Redimensionar texto">'+ic('<path d="M7 17 17 7M11 7h6v6M7 11v6h6"/>')+'</button>';
     campo.setAttribute('inputmode','text');campo.setAttribute('autocorrect','off');
@@ -1196,6 +1235,20 @@
     var tsize=camada.querySelector('#fsn-tsize');
     tsize.addEventListener('input',function(){var t=selecionado();if(!t)return;if(!ajusteSlider){guardarHistorico();ajusteSlider=true;}t.auto=false;t.size=Number(tsize.value)/100;previaSuja=true;atualizarFerramentas();});
     tsize.addEventListener('change',function(){ajusteSlider=false;somEditor('journeyTap');atualizarFerramentas();});
+    // Menu de fontes: cada opção aparece escrita na própria fonte.
+    var menuF=document.createElement('div');menuF.id='fsn-font-menu';menuF.setAttribute('role','menu');menuF.hidden=true;
+    menuF.innerHTML=FONTES.map(function(f){return '<button type="button" role="menuitemradio" data-font="'+f.id+'" aria-checked="false" style="font-family:'+f.fam.replace(/"/g,"'")+';font-weight:'+f.peso+'"><span>'+f.nome+'</span><small>AÇÃO</small></button>';}).join('');
+    painel.appendChild(menuF);
+    var fontBtn=camada.querySelector('#fsn-font-btn');
+    fontBtn.addEventListener('pointerdown',function(e){if(editandoTextoInline)e.preventDefault();});
+    fontBtn.addEventListener('click',function(){var abrirM=menuF.hidden;menuF.hidden=!abrirM;fontBtn.setAttribute('aria-expanded',String(abrirM));somEditor('toolBubble');if(abrirM){var m=menuF.querySelector('[aria-checked="true"]')||menuF.querySelector('button');m.focus({preventScroll:true});}});
+    menuF.addEventListener('pointerdown',function(e){if(editandoTextoInline)e.preventDefault();});
+    menuF.addEventListener('click',function(e){
+      var b=e.target.closest('[data-font]');if(!b)return;var t=selecionado();fonteAtiva=b.dataset.font;
+      if(t&&t.fonte!==fonteAtiva){guardarHistorico();t.fonte=fonteAtiva;}
+      somEditor('uiDrop');fecharMenuFonte();previaSuja=true;entrarEdicao();if(editandoTextoInline)ajustarTeclado();
+    });
+    camada.addEventListener('pointerdown',function(e){if(!menuF.hidden&&!e.target.closest('#fsn-font-menu,#fsn-font-btn'))fecharMenuFonte();},true);
     camada.querySelector('#fsn-autofit').addEventListener('click',function(){var t=selecionado();if(!t||t.auto)return;guardarHistorico();t.auto=true;entrarEdicao();});
     camada.querySelector('#fsn-undo').addEventListener('click',function(){encerrarTexto();restaurarHistorico(historico,futuro);});
     camada.querySelector('#fsn-redo').addEventListener('click',function(){encerrarTexto();restaurarHistorico(futuro,historico);});
@@ -1292,13 +1345,14 @@
         else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
       }
     });
-    window.addEventListener('keydown',function(e){if(rodando&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(editandoTextoInline)encerrarTexto();else AntNome.fechar();}},true);
+    window.addEventListener('keydown',function(e){if(rodando&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();var mf=camada.querySelector('#fsn-font-menu');if(mf&&!mf.hidden){fecharMenuFonte();camada.querySelector('#fsn-font-btn').focus();}else if(editandoTextoInline)encerrarTexto();else AntNome.fechar();}},true);
     window.addEventListener('resize',redimensionar);
     if(window.visualViewport){window.visualViewport.addEventListener('resize',function(){if(!rodando)return;if(editandoTextoInline)ajustarTeclado();else if(alturaTravada&&window.visualViewport.height>=alturaTravada-80)destravarAreaTexto();});window.visualViewport.addEventListener('scroll',ajustarTeclado);}
     if(typeof ResizeObserver==='function'){observer=new ResizeObserver(redimensionar);observer.observe(palco);observer.observe(camada.querySelector('#fsn-espaco'));}
   }
   var bloqueados=[],fechando=false;
   function abrir(){
+    carregarFontes();
     if(!camada||rodando)return;
     focoAnterior=document.activeElement;rodando=true;ultimo=0;
     if(typeof mfHistoryEnter==='function')mfHistoryEnter('art');
