@@ -353,7 +353,8 @@
     var limite=bottom-r.top-24;
     var bw=Math.max(64,t.texto?m.w+28:104),bh=Math.max(44,m.tam*1.20+16);
     var metade=Math.max(22,(Math.abs(Math.sin(t.angle))*bw+Math.abs(Math.cos(t.angle))*bh)/2+20);
-    var centro=a.y+t.y*a.h,topo=painel.getBoundingClientRect().bottom-r.top+metade+8;
+    var centro=a.y+t.y*a.h,topo=camada.querySelector('#fsn-cab').getBoundingClientRect().bottom-r.top+metade+8;
+    limite=Math.min(limite,painel.getBoundingClientRect().top-r.top-8);
     var novo=Math.min(0,limite-centro-metade);
     if(centro+novo<topo&&topo<=limite-metade)novo=topo-centro;
     panArte=Math.min(0,novo);atualizarCaixa();
@@ -444,7 +445,7 @@
   }
   function atualizarFerramentas(){
     if(!camada)return;
-    var t=selecionado(),sel=modo==='texto'?(inserirTexto?'text':'select'):ferramenta;
+    var t=selecionado(),sel=modo==='texto'?(inserirTexto||t&&!t.texto?'text':'select'):ferramenta;
     camada.querySelectorAll('[data-art-tool]').forEach(function(b){b.setAttribute('aria-pressed',String(editando&&b.dataset.artTool===sel));});
     camada.querySelectorAll('[data-art-color]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.artColor===corAtiva));});
     camada.querySelector('#fsn-draw-tools').hidden=!editando||modo!=='desenho';
@@ -456,7 +457,7 @@
     camada.querySelector('#fsn-context').hidden=!editando;
     camada.querySelector('#fsn-export').hidden=editando;
     var corNome=(CORES_ARTE.find(function(c){return c[0]===corAtiva;})||CORES_ARTE[0])[1];
-    camada.querySelector('#fsn-hint').textContent=modo==='desenho'?(ferramenta==='borracha'?'Arraste para apagar o rastro':'Desenhe livremente · '+corNome):(inserirTexto?'Toque na área para inserir texto':t?(editandoTextoInline?'Digite aqui mesmo':'Toque para editar · arraste para mover'):'Toque em um texto para selecionar');
+    camada.querySelector('#fsn-hint').textContent=modo==='desenho'?(ferramenta==='borracha'?'Arraste para apagar o rastro':'Desenhe livremente · '+corNome):(inserirTexto?'Toque na área para inserir texto':t?(editandoTextoInline?'Digite aqui mesmo':!t.texto?'Toque na caixa para digitar':'Toque para editar · arraste para mover'):'Toque em um texto para selecionar');
     var play=camada.querySelector('#fsn-play');play.innerHTML=editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
     play.setAttribute('aria-label',editando?'Soltar formigas':'Editar criação');play.title=editando?'Soltar formigas':'Editar criação';
     palco.style.cursor=editando?(modo==='desenho'?'crosshair':inserirTexto?'text':'default'):'default';atualizarCaixa();
@@ -782,11 +783,11 @@
 @media(max-height:480px){#fsn-camada #fsn-painel{gap:3px;padding:4px 8px;max-width:690px}#fsn-toolbar button{height:30px}#fsn-context,#fsn-export{min-height:45px}#fsn-context{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:4px}#fsn-colors{flex:1}#fsn-contextual{flex:1;min-height:29px}#fsn-colors button{height:23px;flex-basis:23px}#fsn-hint{flex:0 0 100%;font-size:10px}#fsn-export-heading{flex:0 1 auto}}
 `;
     css.textContent+=`
-/* Ferramentas no topo e texto nativo editável no próprio papel. */
-#fsn-camada{grid-template-rows:auto auto minmax(0,1fr)}
+/* Ferramentas na parte inferior e texto nativo no próprio papel. */
+#fsn-camada{grid-template-rows:auto minmax(0,1fr) auto}
 #fsn-camada #fsn-cab{grid-row:1}
-#fsn-camada #fsn-painel{grid-row:2;z-index:3;margin:0 auto}
-#fsn-camada #fsn-espaco{grid-row:3}
+#fsn-camada #fsn-painel{grid-row:3;z-index:3;margin:0 auto}
+#fsn-camada #fsn-espaco{grid-row:2}
 #fsn-camada #fsn-caixa-texto{z-index:2;overflow:visible;cursor:move}
 #fsn-camada #fsn-caixa-texto.fsn-inline-edit{border-style:solid;border-color:#6d754c}
 #fsn-camada #fsn-caixa-texto #fsn-texto{position:absolute;left:50%;top:50%;display:block;min-width:0;max-width:none;min-height:0;margin:0;padding:0 2px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;text-align:center;line-height:1;letter-spacing:0;caret-color:#3a2616;text-transform:uppercase;font-kerning:none;transform-origin:center;opacity:0;pointer-events:none;user-select:text;-webkit-user-select:text;touch-action:auto}
@@ -803,10 +804,12 @@
 `;
     css.textContent+=`
 /* Mantém a geometria do papel e da barra durante a abertura do teclado. */
-#fsn-camada.fsn-keyboard{grid-template-rows:var(--fsn-locked-head) var(--fsn-locked-panel) minmax(0,1fr)}
+#fsn-camada.fsn-keyboard{grid-template-rows:var(--fsn-locked-head) minmax(0,1fr) var(--fsn-locked-panel)}
 #fsn-camada.fsn-keyboard #fsn-painel{height:var(--fsn-locked-panel);min-height:0;overflow:visible}
 #fsn-camada.fsn-keyboard #fsn-cab{height:var(--fsn-locked-head)}
 #fsn-camada #fsn-caixa-texto{border:1px solid #6d754c}
+#fsn-camada #fsn-toolbar [data-art-tool="text"] svg{width:23px;height:23px}
+#fsn-camada #fsn-caixa-texto:focus-visible{outline:1px solid #fffdf6;outline-offset:2px}
 #fsn-camada #fsn-caixa-texto #fsn-texto{box-sizing:border-box;line-height:1.2}
 #fsn-camada .fsn-empty-caret{display:none;position:absolute;left:50%;top:50%;width:2px;height:23px;background:#3a2616;border-radius:1px;transform:translate(-50%,-50%);pointer-events:none;animation:fsn-caret 1.05s step-end infinite}
 #fsn-camada #fsn-caixa-texto.fsn-empty-text:not(.fsn-inline-edit) .fsn-empty-caret{display:block}
@@ -825,7 +828,7 @@
     iconeFormiga=typeof statSvg==='function'?statSvg('ant').replace('<svg ','<svg aria-hidden="true" '):ic('<ellipse cx="5.4" cy="13.3" rx="3.7" ry="2.9"/><ellipse cx="12.5" cy="12" rx="2" ry="1.6"/><ellipse cx="17.5" cy="11.2" rx="2.5" ry="2.15"/><path d="m14 13 2 3 1.5 2.5M12 13.5l1 5M11 13l-3 5M18 9l1-3 2.5-1"/>');
     var tool=function(id,label,path,attr){return '<button type="button" '+(attr||'id="'+id+'"')+' aria-label="'+label+'" title="'+label+'">'+ic(path)+'</button>';};
     var barra=document.createElement('div');barra.id='fsn-toolbar';barra.setAttribute('role','group');barra.setAttribute('aria-label','Ferramentas de criação');
-    barra.innerHTML=tool('','Selecionar texto','<path d="m4 3 15 10-7 1-3 7-5-18Z"/>','data-art-tool="select"')+tool('','Inserir texto','<path d="M5 5h14M12 5v15M8 20h8"/>','data-art-tool="text"')+tool('','Lápis','<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>','data-art-tool="lapis"')+tool('','Borracha','<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>','data-art-tool="borracha"')+'<i class="fsn-sep" aria-hidden="true"></i>'+tool('fsn-undo','Desfazer','<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+tool('fsn-redo','Refazer','<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+tool('fsn-clear','Limpar toda a criação','<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'<button type="button" id="fsn-play" title="Soltar formigas" aria-label="Soltar formigas">'+iconeFormiga+'</button>';
+    barra.innerHTML=tool('','Selecionar texto','<path d="m4 3 15 10-7 1-3 7-5-18Z"/>','data-art-tool="select"')+tool('','Inserir texto','<path fill="currentColor" stroke="none" d="M4.2 4.5h15.6l.5 5h-1.15c-.55-2.2-1.25-3.15-3.4-3.15h-2.1v12.25c0 1.3.55 1.65 2.6 1.8v1.1H7.75v-1.1c2.05-.15 2.6-.5 2.6-1.8V6.35h-2.1c-2.15 0-2.85.95-3.4 3.15H3.7z"/>','data-art-tool="text"')+tool('','Lápis','<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>','data-art-tool="lapis"')+tool('','Borracha','<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>','data-art-tool="borracha"')+'<i class="fsn-sep" aria-hidden="true"></i>'+tool('fsn-undo','Desfazer','<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+tool('fsn-redo','Refazer','<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+tool('fsn-clear','Limpar toda a criação','<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'<button type="button" id="fsn-play" title="Soltar formigas" aria-label="Soltar formigas">'+iconeFormiga+'</button>';
     painel.prepend(barra);
     var linha=camada.querySelector('#fsn-linha');campo.remove();linha.remove();campo.placeholder='';campo.setAttribute('aria-label','Digite o texto da criação');campo.setAttribute('enterkeyhint','done');
     var contexto=document.createElement('div');contexto.id='fsn-context';contexto.innerHTML='<div id="fsn-colors" role="group" aria-label="Cor das folhas"></div><div id="fsn-contextual"><div id="fsn-draw-tools"><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><span id="fsn-size-sample" aria-hidden="true"><i></i></span></div></div><p id="fsn-hint" role="status"></p>';
@@ -864,7 +867,23 @@
     caixaTexto.querySelector('#fsn-text-resize').addEventListener('click',function(e){if(e.detail===0&&selecionado()){guardarHistorico();selecionado().size=Math.max(.04,Math.min(.85,selecionado().size*(e.shiftKey?1/1.1:1.1)));entrarEdicao();}});
     barra.querySelectorAll('[data-art-tool]').forEach(function(b){b.addEventListener('click',function(){
       var id=b.dataset.artTool;encerrarTexto();textoSelecionado=null;sincronizarCampo();ultimoTextoEdit=0;
-      if(id==='text'||id==='select'){modo='texto';inserirTexto=id==='text';}
+      if(id==='text'){
+        modo='texto';inserirTexto=false;entrarEdicao();redimensionar();
+        if(!layoutBox)return;
+        guardarHistorico();
+        var t=criarTexto('');
+        if(!t){atualizarFerramentas();return;}
+        var a=areaEditor(),dim=Math.max(1,Math.min(a.w,a.h));
+        // Começa no papel, ao centro; as próximas caixas aparecem ligeiramente abaixo.
+        var usados=textos.filter(function(x){return x.id!==t.id&&x.texto;});
+        var candidatos=[.42,.60,.25,.76,.50],y=candidatos.find(function(c){return !usados.some(function(x){return Math.abs(x.x-.5)<.3&&Math.abs(x.y-c)<.12;});});
+        t.x=.5;t.y=y===undefined?.42:y;t.size=Math.max(.04,Math.min(.85,Math.max(24,Math.min(42,dim*.14))/dim));
+        selecionarTexto(t);
+        // O cursor aparece imediatamente, sem abrir o teclado do celular antes de tocar na caixa.
+        if(matchMedia('(pointer:coarse)').matches)caixaTexto.focus({preventScroll:true});else focarTexto();
+        return;
+      }
+      if(id==='select'){modo='texto';inserirTexto=false;}
       else{modo='desenho';ferramenta=id;inserirTexto=false;}
       entrarEdicao();
     });});
