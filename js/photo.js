@@ -34,8 +34,8 @@
   }
 
   // Renderiza o mundo uma vez, fora da tela, com a câmera afastada, e devolve a imagem quadrada.
-  function fotografar() {
-    const q = enquadramento(), dpr = 1.5, css = SAIDA / dpr;
+  function fotografar(alvo) {
+    const q = alvo || enquadramento(), dpr = 1.5, css = SAIDA / dpr;
     const salvo = { SW, SH, DPR, w: canvas.width, h: canvas.height, x: cam.x, y: cam.y, z: cam.z, ev: S.eventCamera, zt: S.zoomTarget };
     let foto = null;
     try {
@@ -121,8 +121,23 @@
     g.restore();
   }
 
+  // Som de câmera de filme: clique da cortina, estalo do espelho e o motor avançando o filme.
   function somObturador() {
-    try { audioInit(); if (typeof noiseBurst === 'function') { noiseBurst(.05, 2600, .05, 'bandpass'); setTimeout(() => noiseBurst(.07, 1400, .035, 'bandpass'), 90); } else sfx('click'); } catch (e) {}
+    try {
+      audioInit(); const c = SND.ctx, out = SND.master; if (!c || !out || !SND.white) { sfx('click'); return; }
+      const t0 = c.currentTime + .01;
+      const clique = (t, freq, q, vol, dur) => {
+        const s = c.createBufferSource(); s.buffer = SND.white; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+        const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .002); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+        s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random()); s.stop(t + dur + .02);
+      };
+      clique(t0, 3200, 1.2, .34, .035); clique(t0 + .004, 900, .9, .22, .05);
+      clique(t0 + .085, 2400, 1.4, .26, .03); clique(t0 + .088, 700, .8, .16, .06);
+      const o = c.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(70, t0 + .2); o.frequency.linearRampToValueAtTime(130, t0 + .55);
+      const fo = c.createBiquadFilter(); fo.type = 'bandpass'; fo.frequency.value = 900; fo.Q.value = 2.5;
+      const go = c.createGain(); go.gain.setValueAtTime(0, t0 + .2); go.gain.linearRampToValueAtTime(.035, t0 + .26); go.gain.setValueAtTime(.035, t0 + .5); go.gain.linearRampToValueAtTime(0, t0 + .58);
+      o.connect(fo); fo.connect(go); go.connect(out); o.start(t0 + .2); o.stop(t0 + .6);
+    } catch (e) { try { sfx('click'); } catch (_) {} }
   }
 
   function nomeArquivo() {
@@ -142,18 +157,71 @@
   }
   function teclas(e) { if (e.key === 'Escape' && aberta) { e.preventDefault(); e.stopPropagation(); fechar(); } }
 
-  function abrir() {
-    if (aberta || S.mode !== 'play') return;
+  // ---------- Visor: a pessoa enquadra e decide quando fotografar ----------
+  let visor = null;
+  function geometriaVisor() {
+    const lado = Math.round(Math.max(180, Math.min(SW * .86, (SH - 230) * .9, 640)));
+    return { lado, x: Math.round((SW - lado) / 2), y: Math.round(Math.max(70, (SH - lado) / 2 - 34)) };
+  }
+  function posicionarJanela() {
+    if (!visor) return; const G = geometriaVisor(), j = visor.el.querySelector('.visor-janela');
+    j.style.left = G.x + 'px'; j.style.top = G.y + 'px'; j.style.width = j.style.height = G.lado + 'px'; visor.G = G;
+  }
+  function enquadrarNinho() {
+    const q = enquadramento(), G = geometriaVisor(), sc = G.lado / q.lado, z = sc / baseScale();
+    const cxs = G.x + G.lado / 2, cys = G.y + G.lado / 2;
+    S.eventFocus = null; S.follow = null; S.zoomTarget = 0;
+    S.eventCamera = { x: q.x - (cxs - SW / 2) / sc, y: q.y - (cys - SH / 2) / sc, z };
+  }
+  function sairVisor(restaurar) {
+    if (!visor) return; const v = visor; visor = null;
+    if (v.tool && S.tool === 'hand') S.tool = v.tool;
+    document.body.classList.remove('foto-modo'); removeEventListener('keydown', teclasVisor, true); removeEventListener('resize', posicionarJanela);
+    v.el.classList.add('saindo'); setTimeout(() => v.el.remove(), 240);
+    if (restaurar) S.eventCamera = { x: v.cam.x, y: v.cam.y, z: v.cam.z };
+  }
+  function teclasVisor(e) {
+    if (!visor) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sairVisor(true); try { sfx('menuWood'); } catch (_) {} }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); disparar(); }
+  }
+  function disparar() {
+    if (!visor) return;
+    const G = visor.G || geometriaVisor(), sc = scale();
+    const alvo = { x: cam.x + (G.x + G.lado / 2 - SW / 2) / sc, y: cam.y + (G.y + G.lado / 2 - SH / 2) / sc, lado: G.lado / sc };
     somObturador();
-    const flash = document.createElement('div'); flash.className = 'foto-flash'; document.body.appendChild(flash);
-    setTimeout(() => flash.remove(), 700);
-    // A foto é feita no próximo quadro, já com o flash cobrindo a tela.
-    requestAnimationFrame(() => {
-      const pol = montarPolaroid(fotografar());
+    const flash = document.createElement('div'); flash.className = 'foto-flash'; document.body.appendChild(flash); setTimeout(() => flash.remove(), 700);
+    sairVisor(false);
+    requestAnimationFrame(() => mostrarPolaroid(montarPolaroid(fotografar(alvo))));
+  }
+  function abrir() {
+    if (aberta || visor || S.mode !== 'play') return;
+    try { audioInit(); sfx('uiDrop'); } catch (e) {}
+    const el = document.createElement('div'); el.className = 'foto-visor';
+    el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
+      + '<p class="visor-dica">Arraste e use o zoom para enquadrar</p>'
+      + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'
+      + '<button type="button" class="visor-disparo" aria-label="Tirar a foto" title="Tirar a foto"><span></span></button>'
+      + '<button type="button" class="visor-reenquadrar" aria-label="Enquadrar o formigueiro inteiro" title="Enquadrar tudo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>';
+    document.body.appendChild(el); document.body.classList.add('foto-modo');
+    // No visor, arrastar só move a câmera: nada de cavar ou aterrar sem querer.
+    visor = { el, cam: { x: cam.x, y: cam.y, z: cam.z }, G: null, tool: S.tool };
+    if (S.tool !== 'hand') S.tool = 'hand';
+    posicionarJanela(); enquadrarNinho();
+    el.querySelector('.visor-disparo').onclick = disparar;
+    el.querySelector('.visor-cancelar').onclick = () => { sairVisor(true); try { sfx('menuWood'); } catch (_) {} };
+    el.querySelector('.visor-reenquadrar').onclick = () => { enquadrarNinho(); try { sfx('click'); } catch (_) {} };
+    addEventListener('keydown', teclasVisor, true); addEventListener('resize', posicionarJanela);
+    el.querySelector('.visor-disparo').focus({ preventScroll: true });
+  }
+
+  function mostrarPolaroid(pol) {
+    {
       const el = document.createElement('div'); el.className = 'foto-camada'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Foto do formigueiro');
       el.innerHTML = '<div class="foto-cartao"></div><div class="foto-acoes">'
         + '<button type="button" data-f="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.4 10.7 7.2-4.2M8.4 13.3l7.2 4.2"/></svg>Compartilhar</button>'
         + '<button type="button" data-f="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>Baixar</button>'
+        + '<button type="button" data-f="again" class="foto-fechar">Outra foto</button>'
         + '<button type="button" data-f="close" class="foto-fechar">Fechar</button></div>';
       pol.setAttribute('aria-label', `Polaroid de ${nomeColonia()}, dia ${diaAtual()}, ${populacao()} formigas`);
       el.querySelector('.foto-cartao').appendChild(pol);
@@ -161,13 +229,13 @@
       addEventListener('keydown', teclas, true);
       el.addEventListener('click', e => { if (e.target === el) fechar(); });
       el.querySelector('[data-f="close"]').onclick = fechar;
+      el.querySelector('[data-f="again"]').onclick = () => { fechar(); setTimeout(abrir, 280); };
       el.querySelector('[data-f="save"]').onclick = async () => {
         const b = await blobDe(pol); if (!b) return;
         const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nomeArquivo(); document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000); try { sfx('click'); } catch (e) {}
       };
-      const share = el.querySelector('[data-f="share"]');
-      share.onclick = async () => {
+      el.querySelector('[data-f="share"]').onclick = async () => {
         const b = await blobDe(pol); if (!b) return;
         const f = new File([b], nomeArquivo(), { type: 'image/jpeg' });
         try {
@@ -176,8 +244,8 @@
         } catch (e) { /* compartilhamento cancelado */ }
       };
       el.querySelector('[data-f="save"]').focus({ preventScroll: true });
-    });
+    }
   }
 
-  window.MF_FOTO = { abrir, fechar, montarPolaroid, fotografar };
+  window.MF_FOTO = { abrir, fechar, disparar, montarPolaroid, fotografar };
 })();
