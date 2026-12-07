@@ -140,7 +140,7 @@
   <script src="./js/intro.js?v=5.16.165-sem-parede"></script>
   <script src="./js/ui.js?v=5.16.167-polaroid"></script>
   <script src="./js/howto.js?v=5.16.157-tempo-do-jogo"></script>
-  <script src="./js/photo.js?v=5.16.167-polaroid"></script>
+  <script src="./js/photo.js?v=5.16.168-polaroid-recordacao"></script>
   <script src="./js/report.js?v=5.16.108-expedicoes-fungos"></script>
   <script src="./js/pastimes.js?v=5.16.114-observacao"></script>
   <script src="./js/care.js?v=5.16.114-observacao"></script>
@@ -158,7 +158,7 @@
     corFundo: '#f2dc9b', corFormiga: '#3a1b0d', corPerna: '#4a2615',
     tamanhoFormiga: 1, maxFormigas: innerWidth < 700 ? 2100 : 3200,
     maxCaracteres: 40, fonte: '900 {S}px "Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif',
-    textoMarcaDagua: 'Meu Formigueiro'
+    textoMarcaDagua: 'Meu, Formigueiro'
   };
   var PERMITIDOS = /[^A-Za-zÀ-ÖØ-öø-ÿ0-9 \n.,;:!?¡¿'"“”‘’«»()\[\]\-–—_\/\\&@#%+*=ºª°$€…]/g;
   function limparTexto(t) {
@@ -558,7 +558,7 @@
     var m=Math.min(w,h),margin=Math.max(9,m*.032),font=Math.max(12,Math.round(m*.024));
     var familia=familiaMarca;
     g.save();g.globalAlpha=.36;g.fillStyle=CFG.corFormiga;g.font='700 '+font+'px '+familia;
-    g.textAlign='left';g.textBaseline='bottom';g.fillText('Meu',x+margin,y+h-margin-font*.94);g.fillText('Formigueiro',x+margin,y+h-margin);
+    g.textAlign='left';g.textBaseline='bottom';g.fillText('Meu,',x+margin,y+h-margin-font*1.02);g.fillText('Formigueiro',x+margin,y+h-margin);
     g.font='400 '+Math.max(9,Math.round(font*.65))+'px system-ui, sans-serif';g.textAlign='right';
     g.fillText('Criado por Davi Caetano',x+w-margin,y+h-margin);g.restore();
   }
@@ -1101,7 +1101,7 @@
   }
   function compartilhar(){
     var img=imagemPronta;if(editando||!composicaoAtual||!podeCompartilhar(img)||img.id!==composicaoAtual.id||img.formato!==formatoAtual)return;
-    try{navigator.share({files:[img.file],title:img.texto||'Meu Formigueiro'}).catch(function(e){if(e.name!=='AbortError')status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';});}catch(e){status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';}
+    try{navigator.share({files:[img.file],title:img.texto||'Meu, Formigueiro'}).catch(function(e){if(e.name!=='AbortError')status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';});}catch(e){status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';}
   }
   function montarUI(){
     if(camada)return;

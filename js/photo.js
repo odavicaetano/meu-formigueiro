@@ -5,7 +5,7 @@
 
   const SAIDA = 1080;          // lado da foto quadrada, em pixels
   const MARGEM = 56;           // borda fina da Polaroid
-  const FAIXA = 262;           // faixa larga de baixo, com as informações
+  const FAIXA = 330;           // faixa larga de baixo, com as informações
   let aberta = null;
 
   function diaAtual() { return Math.floor(colony.time / DAY) + 1; }
@@ -72,19 +72,53 @@
     const sombra = g.createLinearGradient(0, MARGEM, 0, MARGEM + 26); sombra.addColorStop(0, 'rgba(40,24,10,.22)'); sombra.addColorStop(1, 'rgba(40,24,10,0)');
     g.fillStyle = sombra; g.fillRect(MARGEM, MARGEM, lado, 26);
     g.strokeStyle = 'rgba(60,40,20,.16)'; g.lineWidth = 2; g.strokeRect(MARGEM + 1, MARGEM + 1, lado - 2, lado - 2);
-    // Faixa larga com as informações.
-    const x = MARGEM + 6, base = MARGEM + lado, larg = lado - 12;
-    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    g.fillStyle = '#9a7445'; g.font = '700 27px Georgia, "Noto Serif", serif';
-    g.fillText('Meu Formigueiro', x, base + 58);
-    g.fillStyle = '#35210f'; g.font = '700 58px Georgia, "Noto Serif", serif';
-    g.fillText(cortarTexto(g, nomeColonia(), larg), x, base + 128);
-    const n = populacao(), dia = diaAtual();
-    g.fillStyle = '#6b5136'; g.font = '600 32px "Trebuchet MS", system-ui, sans-serif';
-    g.fillText(`Dia ${dia} · ${n.toLocaleString('pt-BR')} ${n === 1 ? 'formiga' : 'formigas'}`, x, base + 180);
-    g.fillStyle = '#a08a6c'; g.font = '400 23px "Trebuchet MS", system-ui, sans-serif'; g.textAlign = 'right';
-    g.fillText('Criado por Davi Caetano', MARGEM + lado - 4, H - 34);
+    // Faixa larga com as informações de recordação.
+    const x = MARGEM + 6, base = MARGEM + lado, dir = MARGEM + lado - 6, larg = lado - 12;
+    let snap = null; try { snap = ECO.snapshot(); } catch (e) {}
+    g.textBaseline = 'alphabetic';
+    // Marca: "Meu," em cima e "Formigueiro" embaixo, alinhados à esquerda (como no título).
+    g.textAlign = 'left'; g.fillStyle = '#9a7445'; g.font = '700 25px Georgia, "Noto Serif", serif';
+    g.fillText('Meu,', x, base + 46); g.fillText('Formigueiro', x, base + 74);
+    // Data real da foto, à direita da marca.
+    g.textAlign = 'right'; g.fillStyle = '#a08a6c'; g.font = '400 24px "Trebuchet MS", system-ui, sans-serif';
+    g.fillText(new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }), dir, base + 60);
+    // Nome da colônia.
+    g.textAlign = 'left'; g.fillStyle = '#35210f'; g.font = '700 56px Georgia, "Noto Serif", serif';
+    g.fillText(cortarTexto(g, nomeColonia(), larg), x, base + 146);
+    const n = populacao(), dia = diaAtual(), ano = snap && snap.year ? snap.year : Math.floor((dia - 1) / 24) + 1;
+    g.fillStyle = '#6b5136'; g.font = '600 31px "Trebuchet MS", system-ui, sans-serif';
+    g.fillText(`Dia ${dia} · ${ano}º ano · ${n.toLocaleString('pt-BR')} ${n === 1 ? 'formiga' : 'formigas'}`, x, base + 194);
+    // Selos da estação e do tempo no momento da foto.
+    let cx = x;
+    if (snap && snap.season) cx = selo(g, cx, base + 222, 'season:' + snap.season.id, snap.season.name, SELO_COR[snap.season.id] || '#8a7a5a') + 12;
+    if (snap) selo(g, cx, base + 222, 'weather:' + snap.weather, `${snap.weather} · ${Math.round(snap.temp)} °C`, '#7a8a96');
+    g.textAlign = 'right'; g.fillStyle = '#a08a6c'; g.font = '400 23px "Trebuchet MS", system-ui, sans-serif';
+    g.fillText('Criado por Davi Caetano', dir, H - 30);
     return c;
+  }
+
+  const SELO_COR = { primavera: '#7da452', verao: '#d39a2c', outono: '#c06a35', inverno: '#6f98b5' };
+  // Pílula com ícone desenhado à mão (estação ou tempo) e texto; devolve a borda direita.
+  function selo(g, x, y, icone, texto, cor) {
+    g.font = '600 25px "Trebuchet MS", system-ui, sans-serif';
+    const tw = g.measureText(texto).width, h = 44, w = tw + 70;
+    g.fillStyle = 'rgba(120,96,60,.09)'; g.strokeStyle = 'rgba(120,96,60,.22)'; g.lineWidth = 1.5;
+    g.beginPath(); g.roundRect(x, y, w, h, 22); g.fill(); g.stroke();
+    icon(g, icone, x + 25, y + h / 2, cor);
+    g.fillStyle = '#5b452e'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(texto, x + 48, y + h / 2 + 1); g.textBaseline = 'alphabetic';
+    return x + w;
+  }
+  function icon(g, id, x, y, cor) {
+    g.save(); g.translate(x, y); g.strokeStyle = cor; g.fillStyle = cor; g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round';
+    const raios = (n, r0, r1) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); } g.stroke(); };
+    if (id === 'season:primavera') { for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 - Math.PI / 2; g.beginPath(); g.ellipse(Math.cos(a) * 6.5, Math.sin(a) * 6.5, 5.2, 3.6, a, 0, Math.PI * 2); g.fill(); } g.fillStyle = '#f2d16a'; g.beginPath(); g.arc(0, 0, 3.6, 0, Math.PI * 2); g.fill(); }
+    else if (id === 'season:verao' || id === 'weather:Tempo firme' || id === 'weather:Seca') { g.beginPath(); g.arc(0, 0, 6, 0, Math.PI * 2); g.fill(); raios(8, 9, 13); }
+    else if (id === 'season:outono') { g.beginPath(); g.moveTo(-11, 9); g.quadraticCurveTo(-11, -10, 11, -11); g.quadraticCurveTo(10, 9, -11, 9); g.fill(); g.strokeStyle = 'rgba(255,248,230,.75)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-9, 7); g.lineTo(7, -7); g.stroke(); }
+    else if (id === 'season:inverno') { raios(6, 0, 12); g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, px = Math.cos(a) * 8, py = Math.sin(a) * 8; g.moveTo(px, py); g.lineTo(px + Math.cos(a + 2.2) * 4, py + Math.sin(a + 2.2) * 4); g.moveTo(px, py); g.lineTo(px + Math.cos(a - 2.2) * 4, py + Math.sin(a - 2.2) * 4); } g.stroke(); }
+    else if (id === 'weather:Noite calma') { g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(5, -4, 9, 0, Math.PI * 2); g.fill(); }
+    else if (id === 'weather:Ventania') { g.beginPath(); g.moveTo(-12, -5); g.lineTo(5, -5); g.arc(5, -9, 4, Math.PI / 2, -Math.PI * .6, true); g.moveTo(-12, 1); g.lineTo(9, 1); g.moveTo(-12, 7); g.lineTo(3, 7); g.arc(3, 11, 4, -Math.PI / 2, Math.PI * .6); g.stroke(); }
+    else { g.beginPath(); g.arc(-5, -1, 6, Math.PI * .5, Math.PI * 1.5); g.arc(2, -4, 7, Math.PI, 0); g.arc(8, 0, 5, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill(); g.beginPath(); for (let i = -1; i <= 1; i++) { g.moveTo(i * 6 + 1, 8); g.lineTo(i * 6 - 1, 13); } g.stroke(); }
+    g.restore();
   }
 
   function somObturador() {
@@ -137,7 +171,7 @@
         const b = await blobDe(pol); if (!b) return;
         const f = new File([b], nomeArquivo(), { type: 'image/jpeg' });
         try {
-          if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: nomeColonia(), text: `${nomeColonia()} · dia ${diaAtual()} · Meu Formigueiro` });
+          if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: nomeColonia(), text: `${nomeColonia()} · dia ${diaAtual()} · Meu, Formigueiro` });
           else el.querySelector('[data-f="save"]').click();
         } catch (e) { /* compartilhamento cancelado */ }
       };
