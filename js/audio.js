@@ -181,7 +181,7 @@ function sfx(kind) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
   if(kind==='careDone'||kind==='leaf')kind='careReward';
-  const gap = { dig: 160, cut: 210, drop: 140, soilDrop: 160, alarm: 1500, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350,journeyClose:450 }[kind] || 30;
+  const gap = { dig: 160, cut: 210, drop: 140, soilDrop: 160, alarm: 1500, step: 60, bird: 2200, scare: 600, ready: 300, rally: 800, antWhistle: 110, antWhistleClose: 150, menuWood: 120, editorDraw:75,editorErase:85, uiDrop: 100, uiPaper: 100, cricketTap: 480, careWater:65, careWash:95, careChew:90, careEat:180,larvaEat:140, careMatch:45, careCombo:180, careReward:350, careNurture:80,journeyTap:100,journeyStep:95,journeySeed:350,journeyClose:450 }[kind] || 30;
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   const priorBus=SND.effectBus;
@@ -266,6 +266,11 @@ function sfx(kind) {
       tone(880, .10, 'triangle', .072, -130);
       tone(630, .12, 'sine', .085, -230, .065);
       break;
+    // Texturas de papel/grafite e borracha, curtas e com pequenas variações naturais.
+    case 'editorDraw':
+      noiseBurst(.075,rr(1700,2500),.105,'bandpass');noiseBurst(.055,rr(650,1000),.043,'lowpass',.012);break;
+    case 'editorErase':
+      noiseBurst(.085,rr(520,850),.12,'lowpass');noiseBurst(.055,rr(1100,1650),.052,'bandpass',.018);break;
     case 'paint': noiseBurst(0.05, 900, 0.035); break;
     case 'squish': tone(170,.12,'sine',.11,-80);noiseBurst(.07,420,.045,'lowpass'); break;
     case 'drop': tone(260,.11,'sine',.06,-100);noiseBurst(.06,500,.025,'lowpass'); break;
