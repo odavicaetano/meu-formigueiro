@@ -1,3 +1,4 @@
+@font-face{font-family:"Archivo Black";font-weight:400;font-display:swap;src:url("assets/fonts/archivo-black-latin-400-normal.woff2") format("woff2")}
 :root {
   --paper: rgba(251, 245, 228, 0.93);
   --paper-solid: #fbf5e4;

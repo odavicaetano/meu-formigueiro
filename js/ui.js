@@ -4158,6 +4158,8 @@ function boot() {
   MENU.init();
   SLOTS.onStatus(refreshAccountBtn);
   const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
-  Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve()]).then(go);
+  // A fonte do título formado pelas formigas é a mesma em qualquer aparelho (incluída no projeto).
+  const titleFont=document.fonts?.load?Promise.race([document.fonts.load('400 100px "Archivo Black"','Meu, Formigueiro').catch(()=>{}),new Promise(r=>setTimeout(r,1800))]):Promise.resolve();
+  Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve(),titleFont]).then(go);
 }
 boot();

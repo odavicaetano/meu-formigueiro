@@ -3,12 +3,15 @@
 //  TELA DE ABERTURA: formiguinhas andando na tela amarela que,
 //  ao apertar play, formam as palavras "Meu, Formigueiro".
 // ============================================================
-const TITLE_FONT = '900 100px "Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif';
+const TITLE_FONT = '400 100px "Archivo Black", "Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif';
+// Letras levemente afastadas: o miolo de e, g, o fica aberto mesmo coberto de formigas.
+const TITLE_TRACK = 0.045;
+function titleSpacing(g,fs){if('letterSpacing' in g)g.letterSpacing=(fs*TITLE_TRACK).toFixed(2)+'px';}
 const title = { ants: [], stage: 'wander', t: 0, exitT: 0, formT: 0, step: 6, s: 0.6, layout: null };
 
 function titleLayout() {
   const el = $('titleSpace');
-  const g = makeCanvas(8, 8).getContext('2d'); g.font = TITLE_FONT;
+  const g = makeCanvas(8, 8).getContext('2d'); g.font = TITLE_FONT; titleSpacing(g,100);
   const m = s => g.measureText(s).width / 100;
   const maxW = Math.min(SW * 0.92, 1150);
   let lines, fs;
@@ -28,7 +31,7 @@ function titleTargets() {
   // O bloco continua centralizado na tela, mas as duas linhas compartilham
   // a borda esquerda visível, sem depender da margem interna de cada glifo.
   const metrics=L.lines.map(([txt,k])=>{
-    const font=TITLE_FONT.replace('100px',(L.fs*k).toFixed(1)+'px');g.font=font;
+    const font=TITLE_FONT.replace('100px',(L.fs*k).toFixed(1)+'px');g.font=font;titleSpacing(g,L.fs*k);
     const m=g.measureText(txt),left=Number.isFinite(m.actualBoundingBoxLeft)?m.actualBoundingBoxLeft:0,
       right=Number.isFinite(m.actualBoundingBoxRight)?m.actualBoundingBoxRight:m.width;
     return {font,left,width:left+right};
@@ -36,7 +39,7 @@ function titleTargets() {
   const blockW=Math.max(...metrics.map(m=>m.width)),x=r.left+(r.width-blockW)/2;
   let y = r.top;
   L.lines.forEach(([txt, k], i) => {
-    const m=metrics[i];g.font=m.font;
+    const m=metrics[i];g.font=m.font;titleSpacing(g,L.fs*k);
     g.fillText(txt,x+m.left,y+L.fs*k*.8);
     y+=L.lh[i];
   });
@@ -51,10 +54,20 @@ function titleTargets() {
       }
     return pts;
   };
-  const cap = SW < 700 ? 1100 : 1600;
-  let step = clamp(L.fs / 16, 2.4, 7), pts = sample(step);
+  const cap = SW < 700 ? 1400 : 1900;
+  let step = clamp(L.fs / 17.5, 2.2, 7), pts = sample(step);
   while (pts.length > cap) { step *= Math.sqrt(pts.length / (cap * 0.92)); pts = sample(step); }
   title.step = step; title.s = step * 1.6 / 13;
+  // Direção do traço em cada ponto: nas hastes finas as formigas param alinhadas à letra.
+  const rd = Math.max(3, step * 1.7), jstep = Math.max(1, Math.floor(rd / 5));
+  for (const q of pts) {
+    let sx=0,sy=0,sxx=0,syy=0,sxy=0,n=0;
+    const x0=Math.max(0,Math.floor(q[0]-rd)),x1=Math.min(SW-1,Math.ceil(q[0]+rd)),ya=Math.max(0,Math.floor(q[1]-rd)),yb=Math.min(SH-1,Math.ceil(q[1]+rd));
+    for(let yy=ya;yy<=yb;yy+=jstep)for(let xx=x0;xx<=x1;xx+=jstep){const dx=xx-q[0],dy=yy-q[1];if(dx*dx+dy*dy>rd*rd||img[(yy*SW+xx)*4+3]<=120)continue;sx+=dx;sy+=dy;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;n++;}
+    if(n<4){q[2]=null;continue;}
+    const mx=sx/n,my=sy/n,cxx=sxx/n-mx*mx,cyy=syy/n-my*my,cxy=sxy/n-mx*my,tr=cxx+cyy,an=tr>0?Math.sqrt((cxx-cyy)**2+4*cxy*cxy)/tr:0;
+    q[2]=an>.28?.5*Math.atan2(2*cxy,cxx-cyy):null;q[3]=Math.min(1,(an-.28)/.45);
+  }
   return pts;
 }
 
@@ -107,7 +120,7 @@ function titleForm(fromEdges = false) {
   // emparelha formigas e alvos pela posição, para os caminhos não se cruzarem demais
   const A = [...title.ants].sort((p, q) => p.x - q.x), P = [...pts].sort((p, q) => p[0] - q[0]);
   A.forEach((a,k)=>{
-    a.tx=P[k][0];a.ty=P[k][1];a.recoil=null;a.state='go';a.gone=false;
+    a.tx=P[k][0];a.ty=P[k][1];a.tdir=P[k][2]??null;a.tforca=P[k][3]||0;a.pose=null;a.recoil=null;a.state='go';a.gone=false;
     const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)||1;
     const k1=rr(.26,.68),side=rr(-1,1)*Math.min(75,d*.35);
     a.mx=clamp(a.x+dx*k1-dy/d*side,-8,SW+8);
@@ -204,7 +217,7 @@ function titleStepRecoil(a,dt){
   const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
   if(d<.75){
     a.x=tx;a.y=ty;idle();
-    if(r.phase==='out')r.phase='wait';else if(r.phase==='detour')r.phase='hesitate';else a.recoil=null;
+    if(r.phase==='out')r.phase='wait';else if(r.phase==='detour')r.phase='hesitate';else{a.recoil=null;a.pose=null;}
     return;
   }
   const wig=Math.sin(r.time*(5+Math.abs(r.bend)*4)+r.wob)*.52*Math.min(1,d/15);
@@ -244,7 +257,15 @@ function updateTitle(dt) {
   let pending = 0;
   for (const a of A) {
     if (a.state === 'hold' && a.recoil && title.stage === 'ready') { titleStepRecoil(a,dt); continue; }
-    if (a.state === 'hold') { a.moving = false; a.gait += dt * 15.5; a.s+=(a.ts-a.s)*Math.min(1,dt*4); continue; }
+    if (a.state === 'hold') {
+      a.moving = false; a.gait += dt * 15.5; a.s+=(a.ts-a.s)*Math.min(1,dt*4);
+      // Vira devagar para o sentido do traço (o mais próximo de onde já olha), com desvio próprio.
+      if(a.tdir!=null){
+        if(a.pose==null){let b=a.tdir;if(Math.abs(angDiff(a.h,b))>Math.PI/2)b+=Math.PI;a.pose=b+rr(-.35,.35)*(1-a.tforca*.6);a.poseV=rr(1.4,3);}
+        a.h+=angDiff(a.h,a.pose+Math.sin(title.t*1.1+a.wob)*.06)*Math.min(1,dt*a.poseV);
+      }
+      continue;
+    }
     if (a.state === 'flee') {
       a.v = Math.min(a.v * (1 + dt * 1.5), 420);
       a.x += Math.cos(a.h) * a.v * dt; a.y += Math.sin(a.h) * a.v * dt; a.gait += a.v * dt / (a.s * 2.4); a.moving = true;
