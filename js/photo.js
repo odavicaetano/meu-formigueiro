@@ -175,7 +175,7 @@
   // ---------- Visor: a pessoa enquadra e decide quando fotografar ----------
   let visor = null, pausaAnterior = null, formato = 'auto';
   // Formatos que a pessoa pode escolher; "Auto" ajusta ao formigueiro (quadrado até 16:10).
-  const FORMATOS = [['auto', 'Auto', 0], ['1:1', '1:1', 1], ['4:5', '4:5', .8], ['9:16', 'Stories', STORY_ASPECTO], ['4:3', '4:3', 4 / 3], ['16:9', '16:9', 16 / 9]];
+  const FORMATOS = [['auto', 'Auto', 0], ['1:1', '1:1', 1], ['4:5', '4:5', .8], ['9:16', '9:16', STORY_ASPECTO], ['4:3', '4:3', 4 / 3], ['16:9', '16:9', 16 / 9]];
   function aspectoForcado() { const f = FORMATOS.find(f => f[0] === formato); return f && f[2] ? f[2] : 0; }
   function escolherFormato(id) {
     if (!visor || id === formato && visor.el.querySelector('.visor-formatos .on')) return;
@@ -313,7 +313,7 @@
     const el = document.createElement('div'); el.className = 'foto-visor';
     el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
       + '<p class="visor-dica">Arraste para mover · gire a rodinha para dar zoom</p>'
-      + '<div class="visor-formatos" role="group" aria-label="Formato da foto">' + FORMATOS.map(f => '<button type="button" data-fmt="' + f[0] + '" aria-pressed="false"' + (f[0] === '9:16' ? ' title="Stories do Instagram (9:16), com os textos fora da área coberta pelo app"' : '') + '><i style="--a:' + (f[0] === '9:16' ? .5625 : f[2] || 1.3) + '"></i>' + f[1] + '</button>').join('') + '</div>'
+      + '<div class="visor-formatos" role="group" aria-label="Formato da foto">' + FORMATOS.map(f => '<button type="button" data-fmt="' + f[0] + '" aria-pressed="false"' + (f[0] === '9:16' ? ' title="9:16, bom para os Stories: os textos ficam fora da área coberta pelo Instagram"' : '') + '><i style="--a:' + (f[0] === '9:16' ? .5625 : f[2] || 1.3) + '"></i>' + f[1] + '</button>').join('') + '</div>'
       + '<div class="visor-zoom"><span class="visor-x" aria-live="polite">1×</span><canvas class="visor-roda" role="slider" aria-label="Rodinha de zoom: arraste para os lados" tabindex="-1"></canvas></div>'
       + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'
       + '<button type="button" class="visor-disparo" aria-label="Tirar a foto" title="Tirar a foto"><span></span></button>'
@@ -342,7 +342,8 @@
         + '<button type="button" data-f="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.4 10.7 7.2-4.2M8.4 13.3l7.2 4.2"/></svg>Compartilhar</button>'
         + '<button type="button" data-f="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>Baixar</button>'
         + '<button type="button" data-f="again" class="foto-fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><path d="M14.6 11.6a2.9 2.9 0 1 0 .3 2.6"/><path d="M15 9.6v2.2h-2.2"/></svg>Outra foto</button>'
-        + '<button type="button" data-f="close" class="foto-fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>Fechar</button></div>';
+        + '</div>'
+        + '<button type="button" data-f="close" class="foto-x" aria-label="Fechar" title="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg></button>';
       pol.setAttribute('aria-label', `Polaroid de ${nomeColonia()}, dia ${diaAtual()}, ${populacao()} formigas`);
       el.querySelector('.foto-cartao').appendChild(pol);
       el.querySelector('.foto-cartao').style.width = `min(86vw, 460px, calc(62vh * ${(pol.width / pol.height).toFixed(3)}))`;

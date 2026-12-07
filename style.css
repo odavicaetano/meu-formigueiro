@@ -2251,3 +2251,11 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-visor .visor-x{display:inline-block;min-width:46px;padding:3px 9px;border-radius:999px;background:rgba(40,26,12,.62);color:#ffd36b;text-align:center;font:700 14px "Trebuchet MS",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-bottom:-2px}
 .foto-visor .visor-roda{pointer-events:auto;display:block;width:100%;height:62px;flex:none;touch-action:none;cursor:ew-resize;-webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);background:radial-gradient(110% 150% at 50% 125%,rgba(30,19,8,.78),rgba(30,19,8,.35) 55%,rgba(30,19,8,0) 78%)}
 @media(prefers-reduced-motion:reduce){.foto-visor,.foto-visor.saindo{animation:none}}
+
+/* Polaroid: três ações iguais embaixo e um x redondinho no topo */
+.foto-acoes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(460px,calc(100vw - 36px))}
+.foto-acoes button,.foto-acoes .foto-fechar{flex-direction:column;justify-content:center;gap:5px;min-height:62px;padding:8px 6px;border-radius:16px;font-size:13.5px;text-align:center;line-height:1.15}
+.foto-acoes button svg{width:21px;height:21px}
+.foto-x{position:absolute;top:calc(16px + var(--st,0px));right:16px;width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(92,62,34,.23);background:#fbf5e4;color:#61442c;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;animation:foto-fundo .3s ease-out .5s both;transition:transform .15s,background .15s}
+.foto-x svg{width:20px;height:20px;stroke-width:1.9}
+.foto-x:hover{background:#f0e2bf}.foto-x:active{transform:scale(.93)}
