@@ -285,7 +285,7 @@ function patrolMemoryScore(a,p){
   return Math.min(18,Math.max(0,colony.time-last)/7)*(0.5+b.curiosity)-repeat-Math.max(0,swarmDangerUntil[p.i]-colony.time)*b.caution*.8;
 }
 function resetColony() {
-  usedAntNames.clear();colonyBodies.length=0;newbornVisits.length=0;trailDebris.length=0;socialScanAt=0;socialCursor=0;
+  observePlanCache=null;usedAntNames.clear();colonyBodies.length=0;newbornVisits.length=0;trailDebris.length=0;socialScanAt=0;socialCursor=0;
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
     lifeBalanceVersion:2,nameSerial:0,maleNameSerial:0,reproNext:0,reproFlight:false,
@@ -411,16 +411,21 @@ function antFloorY(i) {
   const b = world.cell[i + GW];
   return y * CS + CS / 2 + (b !== DUG && b !== AIR ? 1.8 : 0);
 }
-function observationForagePriority(){
-  if(colony.rain>.35||ECO.winterActive()||(colony.coldOut||0)>.4)return 0;
-  const season=ECO.seasonInfo();
-  return season.season.id==='outono'||season.season.id==='verao'&&season.frac>.7?3:2;
+let observePlanCache=null;
+function observationPolicy(input){
+  const {pop,food,stock,broodCount,winter,season,frac,rain,cold,daylight,space,garden}=input;
+  const reserve=food+stock*1.5,critical=reserve<Math.max(2,pop*.22),low=reserve<Math.max(4,pop*.65);
+  const safe=rain<.35&&cold<.72;
+  const forage=!safe?0:winter?(low&&daylight>.45?1:0):critical?4:low||season==='outono'||season==='verao'&&frac>.7?3:2;
+  return {forage,dig:space<pop*.8||garden<pop*.55?3:1,garden:stock>3||low||winter?4:2,nurse:broodCount>pop*.12?4:3};
 }
-function effectiveTaskWeights(){
-  if(colony.observationMode!==true)return colony.weights;
-  const forage=observationForagePriority(),stock=(colony.leaves||0)+(colony.leafCulture?.length||0);
-  return {forage,dig:2,garden:stock>3||forage===0?3:2,nurse:brood.length>ants.length*.3?3:2};
+function observationTaskPlan(){
+  if(observePlanCache&&observePlanCache.time===colony.time&&observePlanCache.ants===ants)return observePlanCache.weights;
+  const si=ECO.seasonInfo(),weights=observationPolicy({pop:ants.length,food:fungusTotal(),stock:(colony.leaves||0)+(colony.leafCulture||[]).reduce((n,b)=>n+(Number(b[1])||0)/2.4,0),broodCount:brood.length,winter:si.mix('winter')>.6,season:si.season.id,frac:si.frac,rain:colony.rain||0,cold:colony.coldOut||0,daylight:dayFactor(),space:world.stats.dug,garden:world.stats.gardenCells.length});
+  observePlanCache={time:colony.time,ants,weights};return weights;
 }
+function observationForagePriority(){return observationTaskPlan().forage;}
+function effectiveTaskWeights(){return colony.observationMode===true?observationTaskPlan():colony.weights;}
 function exteriorClosed(){return colony.observationMode===true?observationForagePriority()===0:Number(colony.weights?.forage)===0;}
 function exteriorEdgeAllowed(a,j){
   return !exteriorClosed()||a.caste==='army'||a.caste==='queen'||a.attackRouting===true||world.cell[a.ci]!==DUG||world.cell[j]===DUG;
@@ -1351,8 +1356,18 @@ function queenAI(a, dt) {
   const crowd=Math.min(spaceFactor,gardenFactor);if(!colony.founding&&crowd<1)colony.layT/=Math.max(.15,crowd*crowd);
   // Capacidade do entorno: a vegetação disponível sustenta um tamanho de colônia.
   // Perto do limite a rainha espaça as posturas (crescimento logístico); plantar amplia o limite.
-  if(!colony.founding){const K=colonyCarryingCapacity(),room=1-pop/K;if(room<.5)colony.layT/=Math.max(.08,room*2);if(ECO.winterActive())colony.layT*=1.7;}
-  const batch=colony.founding||!healthy?1:Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
+  if(!colony.founding){
+    const K=colonyCarryingCapacity(),room=1-pop/K;
+    if(room<.5)colony.layT/=Math.max(.08,room*2);
+    if(ECO.winterActive())colony.layT*=1.7;
+    // A reposição não deve ser bloqueada pelo teto de crescimento; exige alimento e espaço.
+    if(healthy&&cap>brood.length&&colony.observationMode===true){
+      const replacementRate=Math.max(1,pop/180);
+      colony.layT=Math.min(colony.layT,Math.max(2,8/replacementRate)*(ECO.winterActive()?1.25:1));
+    }
+  }
+  const naturalBatch=Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
+  const batch=colony.founding||!healthy?1:colony.observationMode===true?Math.max(naturalBatch,Math.min(5,Math.ceil(pop/220))):naturalBatch;
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
   const count=Math.min(batch,foundingCap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
@@ -1910,7 +1925,7 @@ function gardenAI(a, dt) {
       if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
       const batches=colony.leafCulture;
       if(fungusTotal()>0||colony.leaves>0||batches.length)gainExperience(a,'garden');
-      if(!processLeafCulture(a.ci,.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.025*(1+boost),a.ci);}}
+      if(!processLeafCulture(a.ci,colony.observationMode===true?.65:.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.025*(1+boost),a.ci);}}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
@@ -2552,7 +2567,7 @@ function takeFungus(amount, near) {
 function consumeFood(dt) {
   let need=0;
   const winter=ECO.winterActive();for(const a of ants)if(!a.dead)need+=(a.caste==='sol'?.0024:a.caste==='queen'?.004:.0015)*(winter&&a.restVisit?.arrived?.85:1);
-  need*=dt*(ECO.winterActive()?.7:1);
+  need*=dt*(winter?(colony.observationMode===true?.52:.7):1);
   const cells=world.stats.gardenCells;
   let left=need;
   if(colony.founding&&colony.reserve>0){const take=Math.min(left,colony.reserve/2);colony.reserve-=take*2;left-=take;}
@@ -2621,7 +2636,7 @@ function updateBrood(dt) {
       if (b.t > duration && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
     } else {
       b.t += dt * speed;
-      if(b.t>duration&&ants.length<cap&&canEmerge){b.dead=true;emerge(b);canEmerge=false;colony.nextEmergenceAt=colony.time+rr(2.8,4.8)/Math.max(1,ants.length/650);}
+      if(b.t>duration&&ants.length<cap&&canEmerge){b.dead=true;emerge(b);canEmerge=false;colony.nextEmergenceAt=colony.time+rr(2.8,4.8)/Math.max(1,ants.length/(colony.observationMode===true?250:650));}
     }
   }
   if(brood.some(b=>b.dead))brood=brood.filter(b=>!b.dead);
@@ -2769,7 +2784,7 @@ function autoPlan(dt) {
   if (colony.autoT === undefined) colony.autoT = DAY * 0.9;
   colony.autoT -= dt;
   if (colony.autoT > 0) return;
-  colony.autoT = DAY * rr(.9,1.5)/Math.min(5,Math.max(1,Math.sqrt(ants.length/250)));
+  colony.autoT = DAY * rr(.9,1.5)/Math.min(5,Math.max(1,Math.sqrt(ants.length/250)))*(colony.observationMode===true?.65:1);
   if (colony.founding || ants.length < 14) return;
   const st = world.stats, pop = ants.length, need = [];
   // Novo olheiro tem prioridade sobre o limite de planos: trânsito intenso precisa de saída.
@@ -2785,7 +2800,7 @@ function autoPlan(dt) {
   const fill = fungusTotal() / Math.max(1, st.gardenCells.length);
   if (!st.gardenCells.length || pop > st.gardenCells.length * 1.5 || fill > 0.8) need.push(ROOM_GARDEN);
   if (!need.length) return;
-  const type = need[(Math.random() * need.length) | 0];
+  const type = colony.observationMode===true&&need.includes(ROOM_GARDEN)&&fungusTotal()<pop*.3?ROOM_GARDEN:need[(Math.random() * need.length) | 0];
   if (planChamber(type)) {
     const nm = { 2: 'um novo jardim de fungos', 3: 'um novo berçário', 4: 'uma nova lixeira' }[type];
     toast(`A colônia cresceu: as operárias começaram a cavar ${nm} por conta própria.`, 'good');

@@ -2130,3 +2130,15 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 .hbook-paper-layer{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;border-radius:12px}
 .hbook-paper-layer>svg{display:block;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden}
 
+
+/* Nascimentos e baixas: totais reais do save, compactos nos dois HUDs. */
+.population-balance{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:9px;line-height:1.15;font-variant-numeric:tabular-nums}
+.population-balance .pop-born{color:#477c3e}
+.population-balance .pop-dead{color:#ab5044}
+.population-balance b{font-size:10px!important;color:inherit!important;font-weight:750}
+.pop-stat-copy{display:flex;flex-direction:column;gap:2px;line-height:1.1}
+#obsPop .population-balance{gap:5px}
+#observationIndicator>b{font-weight:inherit}
+#observationIndicator.is-paused>span{animation:none;background:#ad9578;box-shadow:none}
+#observationStats .observe-pill{min-height:40px}
+@media(max-width:849px){#observationStats .observe-pill{min-height:34px}}

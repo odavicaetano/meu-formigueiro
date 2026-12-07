@@ -2307,7 +2307,7 @@ const ECO = (() => {
   }
   function snapshot() {
     ensureStats();
-    const c = C || climate(), s = c.info;
+    const c = climate(), s = c.info;
     const hasWeather = colony.rainLeft > 0 ? (colony.stormPow > 0.9 ? 'Tempestade' : 'Chuva') : droughtActive() ? 'Seca' : colony.windPow > 0.6 ? 'Ventania' : dayFactor() > 0.45 ? 'Tempo firme' : 'Noite calma';
     return { season: s.season, next: s.next, daysLeft: s.daysLeft, frac: s.frac, year: s.year, temp: c.temp, weather: hasWeather, drought: droughtActive() };
   }
@@ -2358,7 +2358,7 @@ const ECO = (() => {
     drawHopperDead: (g, kind, seed) => { const size = hopperDrawScale(kind); g.save(); g.scale(1 / size, 1 / size); g.rotate(.30); drawHopper(g, { kind, x: 0, y: 1.2 * size, dir: 1, air: false, perch: null, jumpT: 0, t: 0, exitFade: 0, feeding: false,deadPose:true }, 0); g.restore(); },
     regrowFactor: () => { const w = (C || climate()).winter; return w > 0.6 ? 0 : 1; },
     leafToolMult: () => 1 + 1.3 * (C || climate()).winter,
-    winterActive: () => (C || climate()).winter > 0.6,
+    winterActive: () => (C&&C.info.idx===Math.floor(colony.time/DAY/SEASON_DAYS)%4?C.winter:seasonInfo().mix('winter')) > 0.6,
     // easter egg: tocar numa borboleta (fora da lupa) faz ela levantar voo, assustada
     startleButterfly: (w, tol) => {
       let hit = null, bd = Infinity;

@@ -334,7 +334,7 @@ function loadGame(str) {
 let offlineSummary=null;
 function applyOfflineCombat(data){
   offlineSummary=null;
-  if(!Number.isFinite(data.offlineSince)||colony.founding||(!colony.observationMode&&S.offlineCombat===false))return;
+  if(!Number.isFinite(data.offlineSince)||colony.founding||colony.observationMode===true||S.offlineCombat===false)return;
   const hours=clamp((Date.now()-data.offlineSince)/3600000,0,24);
   if(hours<.25)return;
   const workers=ants.filter(a=>a.caste!=='queen'&&!a.dead),n=workers.length;
@@ -2529,7 +2529,7 @@ function openObservation(){
     <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
     ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
-    <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Ao fechar o jogo, o estado é salvo. A simulação completa só acontece com o jogo aberto. Na próxima abertura, podem ser registradas baixas limitadas de ataques. Suas expedições e prioridades manuais ficam preservadas.</p></details>`,()=>{
+    <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Ao fechar o jogo, a simulação é preservada e retomada ao abrir. Não há baixas isoladas durante a ausência. Com o jogo aberto, as estações, os ataques e a reprodução seguem normalmente.</p></details>`,()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
@@ -2610,7 +2610,11 @@ let observeStatsAt=0;
 function refreshObservationStats(force=false){
   if(!isObservationMode())return;
   const now=performance.now();if(!force&&now<observeStatsAt)return;observeStatsAt=now+500;
-  const x=observationValues(ECO.snapshot(),ants.filter(a=>!a.dead).length,colony.moist,fungusTotal(),world.stats.gardenCells.length,Number(colony.reserve)||0);
+  const snapshot=ECO.snapshot();
+  const x=observationValues(snapshot,ants.filter(a=>!a.dead).length,colony.moist,fungusTotal(),world.stats.gardenCells.length,Number(colony.reserve)||0);
+  hudText('obsModeLabel',S.paused?'Observação pausada':'Modo Observação');$('observationIndicator').classList.toggle('is-paused',S.paused);
+  hudText('obsSeasonLabel','Dia '+(Math.floor(colony.time/DAY)+1)+' · '+Math.max(1,Math.ceil(snapshot.daysLeft))+'d restantes');
+  refreshPopulationBalance('obsBorn','obsDeaths');
   const icons={rain:'<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 15Zm2 3-1 3m5-3-1 3m5-3-1 3"/>',wind:'<path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3"/>'};
   const icon=(id,key,html)=>{const node=$(id).querySelector('i');if(node.dataset.icon!==key){node.dataset.icon=key;node.innerHTML=html;}};
   icon('obsSeason',x.seasonId,seasonSvg(x.seasonId));$('obsSeason').dataset.season=x.seasonId;
@@ -2619,8 +2623,13 @@ function refreshObservationStats(force=false){
   hudText('obsSeasonValue',x.season);hudText('obsWeatherLabel',x.weather);hudText('obsWeatherValue',x.temperature);hudText('obsPopValue',x.population.toLocaleString('pt-BR'));hudText('obsMoistValue',x.moisture);hudText('obsFoodLabel',x.foodLabel);hudText('obsFoodValue',x.food);
   $('obsFood').title=x.foodTitle;$('obsMoist').title='Umidade do ninho';$('obsWeather').title='Clima e temperatura na superfície';
 }
+function refreshPopulationBalance(birthId,deathId){
+  const born=Math.max(0,Math.floor(Number(colony.born)||0)),dead=Math.max(0,Math.floor(Number(colony.deaths)||0));
+  hudText(birthId,'+'+born.toLocaleString('pt-BR'));hudText(deathId,'−'+dead.toLocaleString('pt-BR'));
+}
 function updateHUD() {
   refreshObservationStats();
+  refreshPopulationBalance('vBorn','vDeaths');
   updateTaskBadge();
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
   hudText('vDay',Math.floor(colony.time / DAY) + 1);
@@ -3038,8 +3047,12 @@ function clearAchievementToasts(){
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
   // No modo contemplativo, só avisos críticos naturais ou de operação do save.
   if(isObservationMode()){
-    const plain=String(html).replace(/<[^>]+>/g,'');
-    if(target||taskHint||iconKey==='tasks'||kind!=='alert'||/toque|utilize|cave|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare/i.test(plain))return;
+    const plain=String(html).replace(/<[^>]+>/g,' ').trim();
+    const natural=/começou (?:a|o) (?:primavera|verão|outono|inverno)|chuva|tempestade|granizo|arco-íris|seca|revoada|invasão|invasoras|ataques?|minhoca|borboleta|joaninha|sabiá|germinou|floração|vento|desmoronamento|soterramento|perdas?|baix[a-z]+|morreu|morreram/i.test(plain);
+    if(taskHint||iconKey==='tasks'||/toque|utilize|cave|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare|minigame/i.test(plain)||(!natural&&kind!=='alert'))return;
+    if(kind==='achievement'||kind==='discovery')return;
+    if(!/começou (?:a|o) (?:primavera|verão|outono|inverno)/i.test(plain)&&colony.time<(colony.observeNoticeAt||0))return;
+    colony.observeNoticeAt=colony.time+12;target=null;taskHint=null;factId=null;
   }
   // Separa palavras adjacentes a títulos em negrito sem alterar pontuação ou marcação.
   html=String(html).replace(/(<\/(?:b|strong)>)(?=[\p{L}\p{N}])/gu,'$1 ');
@@ -3844,6 +3857,7 @@ async function goMenu() {
 }
 function enterPlay() {
   S.mode = 'play'; $('hud').hidden = false;
+  S.paused=false;S.modalPaused=false;simAccumulator=0;last=performance.now();$('btnPause').innerHTML=svg('pause');$('btnPause').setAttribute('aria-label','Pausar');
   syncObservationUI();
   MENU.hide();
   titleExit();
@@ -3901,11 +3915,12 @@ function samplePerformance(now,sim,render,steps,elapsed){if(!perfWindow.start)pe
 window.MFPerformance=()=>perfLast?{...perfLast}:null;
 let simAccumulator=0,simOwner=null,simSpeed=0,simQuantum=0;
 function simulationBudget(dt,pop,speed){
-  const quantum=pop>=1000?1/30:pop>=500?1/40:0;
+  const quantum=pop>=1000?1/30:pop>=500?1/40:1/60;
+  speed=[1,2,4].includes(speed)?speed:1;
   if(simOwner!==colony||simSpeed!==speed||simQuantum!==quantum){simAccumulator=0;simOwner=colony;simSpeed=speed;simQuantum=quantum;}
-  if(!quantum)return {steps:speed,dt};
-  simAccumulator+=Math.max(0,dt)*speed;
-  const steps=Math.min(8,Math.floor((simAccumulator+1e-9)/quantum));simAccumulator=Math.max(0,simAccumulator-steps*quantum);
+  simAccumulator=Math.min(2,simAccumulator+Math.max(0,Math.min(.5,dt))*speed);
+  const steps=Math.min(pop>=1000?6:8,Math.floor((simAccumulator+1e-9)/quantum));
+  simAccumulator=Math.max(0,simAccumulator-steps*quantum);
   return {steps,dt:quantum};
 }
 // Ajuste de resolução somente quando a queda de quadros é sustentada.
@@ -3948,8 +3963,8 @@ function runFrame(now) {
     simAccumulator=0;updateTitle(dtR); drawTitleScreen();
   } else {
     const simStart=performance.now();let measuredSteps=0;
-    if (!S.paused) {
-      const budget=simulationBudget(dtR,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;measuredSteps=steps;
+    if (!S.paused&&!document.hidden&&!S.restoreBusy) {
+      const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;measuredSteps=steps;
       for (let k = 0; k < steps; k++) {
         if (queen && queen.state === 'landing') { updateLanding(dtSim); colony.time += dtSim; }
         else if (queen && queen.state === 'shed') {
@@ -3984,7 +3999,7 @@ function runFrame(now) {
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play');
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); } });
+document.addEventListener('visibilitychange', () => { last=performance.now();simAccumulator=0;if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); } });
 addEventListener('pagehide', () => { if (S.mode === 'play') saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); });
 
 // ---------- partida ----------
