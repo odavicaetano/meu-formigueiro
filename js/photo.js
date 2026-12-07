@@ -7,6 +7,10 @@
   const MARGEM = 56;           // borda fina da Polaroid
   const FAIXA = 330;           // faixa larga de baixo, com as informações
   let aberta = null;
+  // Stories (9:16): a Polaroid inteira vira 1080×1920. Os textos ficam dentro da área segura do
+  // Instagram (≈250 px livres no topo, 340 px embaixo e 65 px nas laterais); embaixo sobra só papel.
+  const STORY = { H: 1920, BAIXO: 340, FAIXA: 310, LADO: 80 };
+  const STORY_ASPECTO = (SAIDA - MARGEM * 2) / (STORY.H - STORY.BAIXO - STORY.FAIXA - MARGEM);
 
   function diaAtual() { return Math.floor(colony.time / DAY) + 1; }
   function populacao() { return ants.reduce((n, a) => n + (a.dead ? 0 : 1), 0); }
@@ -65,8 +69,10 @@
     return s.trimEnd() + '…';
   }
 
-  function montarPolaroid(foto) {
-    const lado = SAIDA - MARGEM * 2, altF = foto ? Math.round(lado * foto.height / foto.width) : lado, W = SAIDA, H = MARGEM + altF + FAIXA;
+  function montarPolaroid(foto, story) {
+    const lado = SAIDA - MARGEM * 2, W = SAIDA;
+    const altF = story ? STORY.H - STORY.BAIXO - STORY.FAIXA - MARGEM : foto ? Math.round(lado * foto.height / foto.width) : lado;
+    const H = story ? STORY.H : MARGEM + altF + FAIXA;
     const c = makeCanvas(W, H), g = c.getContext('2d');
     // Papel da Polaroid com textura leve.
     const papel = g.createLinearGradient(0, 0, 0, H); papel.addColorStop(0, '#fdfaf2'); papel.addColorStop(1, '#f5efe0');
@@ -80,7 +86,7 @@
     g.strokeStyle = 'rgba(60,40,20,.16)'; g.lineWidth = 2; g.strokeRect(MARGEM + 1, MARGEM + 1, lado - 2, altF - 2);
     c._foto = { x: MARGEM / W, y: MARGEM / H, w: lado / W, h: altF / H };
     // Faixa larga com as informações de recordação.
-    const x = MARGEM + 6, base = MARGEM + altF, dir = MARGEM + lado - 6, larg = lado - 12;
+    const x = story ? STORY.LADO : MARGEM + 6, base = MARGEM + altF, dir = story ? W - STORY.LADO : MARGEM + lado - 6, larg = dir - x;
     let snap = null; try { snap = ECO.snapshot(); } catch (e) {}
     g.textBaseline = 'alphabetic';
     // Marca: "Meu," em cima e "Formigueiro" embaixo, alinhados à esquerda (como no título).
@@ -100,7 +106,7 @@
     if (snap && snap.season) cx = selo(g, cx, base + 222, 'season:' + snap.season.id, snap.season.name, SELO_COR[snap.season.id] || '#8a7a5a') + 12;
     if (snap) selo(g, cx, base + 222, 'weather:' + snap.weather, `${snap.weather} · ${Math.round(snap.temp)} °C`, '#7a8a96');
     g.textAlign = 'right'; g.fillStyle = '#a08a6c'; g.font = '400 23px "Trebuchet MS", system-ui, sans-serif';
-    g.fillText('Criado por Davi Caetano', dir, H - 30);
+    g.fillText('Criado por Davi Caetano', dir, story ? H - STORY.BAIXO - 18 : H - 30);
     return c;
   }
 
@@ -169,7 +175,7 @@
   // ---------- Visor: a pessoa enquadra e decide quando fotografar ----------
   let visor = null, pausaAnterior = null, formato = 'auto';
   // Formatos que a pessoa pode escolher; "Auto" ajusta ao formigueiro (quadrado até 16:10).
-  const FORMATOS = [['auto', 'Auto', 0], ['1:1', '1:1', 1], ['4:5', '4:5', .8], ['4:3', '4:3', 4 / 3], ['16:9', '16:9', 16 / 9]];
+  const FORMATOS = [['auto', 'Auto', 0], ['1:1', '1:1', 1], ['4:5', '4:5', .8], ['9:16', 'Stories', STORY_ASPECTO], ['4:3', '4:3', 4 / 3], ['16:9', '16:9', 16 / 9]];
   function aspectoForcado() { const f = FORMATOS.find(f => f[0] === formato); return f && f[2] ? f[2] : 0; }
   function escolherFormato(id) {
     if (!visor || id === formato && visor.el.querySelector('.visor-formatos .on')) return;
@@ -297,7 +303,8 @@
     somObturador();
     const flash = document.createElement('div'); flash.className = 'foto-flash'; document.body.appendChild(flash); setTimeout(() => flash.remove(), 700);
     visor0 = visor.cam; sairVisor(false);
-    requestAnimationFrame(() => mostrarPolaroid(montarPolaroid(fotografar(alvo))));
+    const story = formato === '9:16';
+    requestAnimationFrame(() => mostrarPolaroid(montarPolaroid(fotografar(alvo), story)));
   }
   let visor0 = null; // câmera de antes da primeira foto, para voltar a ela depois de "Outra foto"
   function abrir() {
@@ -306,7 +313,7 @@
     const el = document.createElement('div'); el.className = 'foto-visor';
     el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
       + '<p class="visor-dica">Arraste para mover · gire a rodinha para dar zoom</p>'
-      + '<div class="visor-formatos" role="group" aria-label="Formato da foto">' + FORMATOS.map(f => '<button type="button" data-fmt="' + f[0] + '" aria-pressed="false"><i style="--a:' + (f[2] || 1.3) + '"></i>' + f[1] + '</button>').join('') + '</div>'
+      + '<div class="visor-formatos" role="group" aria-label="Formato da foto">' + FORMATOS.map(f => '<button type="button" data-fmt="' + f[0] + '" aria-pressed="false"' + (f[0] === '9:16' ? ' title="Stories do Instagram (9:16), com os textos fora da área coberta pelo app"' : '') + '><i style="--a:' + (f[0] === '9:16' ? .5625 : f[2] || 1.3) + '"></i>' + f[1] + '</button>').join('') + '</div>'
       + '<div class="visor-zoom"><span class="visor-x" aria-live="polite">1×</span><canvas class="visor-roda" role="slider" aria-label="Rodinha de zoom: arraste para os lados" tabindex="-1"></canvas></div>'
       + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'
       + '<button type="button" class="visor-disparo" aria-label="Tirar a foto" title="Tirar a foto"><span></span></button>'

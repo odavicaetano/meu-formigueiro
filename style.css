@@ -2244,7 +2244,8 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-visor .visor-formatos button i{display:inline-block;height:12px;width:calc(12px * var(--a,1));max-width:22px;border:1.6px solid currentColor;border-radius:2.5px;box-sizing:border-box}
 .foto-visor .visor-formatos button[data-fmt="auto"] i{border-style:dashed}
 .foto-visor .visor-formatos button.on{background:#fff8e8;color:#3d2a17}
-@media(max-width:370px){.foto-visor .visor-formatos button{padding:0 8px;gap:4px}.foto-visor .visor-formatos button i{display:none}}
+@media(max-width:460px){.foto-visor .visor-formatos{gap:2px;padding:4px}.foto-visor .visor-formatos button{padding:0 8px;gap:5px;font-size:12.5px}}
+@media(max-width:400px){.foto-visor .visor-formatos button i{display:none}.foto-visor .visor-formatos button[data-fmt="9:16"] i{display:inline-block}}
 /* Rodinha de zoom do visor */
 .foto-visor .visor-zoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + var(--sb,0px));width:min(380px,calc(100vw - 24px));height:88px;pointer-events:none;display:flex;flex-direction:column;align-items:center}
 .foto-visor .visor-x{display:inline-block;min-width:46px;padding:3px 9px;border-radius:999px;background:rgba(40,26,12,.62);color:#ffd36b;text-align:center;font:700 14px "Trebuchet MS",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-bottom:-2px}
