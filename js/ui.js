@@ -2154,13 +2154,18 @@ const ROOM_MENU_ICONS={
 };
 // ---------- HUD ----------
 const HUD_STAT_LABELS={day:'Dia da colônia',season:'Estação do ano',weather:'Clima',pop:'População',fungus:'Jardim de fungos',leaves:'Reserva de folhas',moist:'Umidade do ninho',brood:'Cria'};
+function seasonCountdown(si){
+  const next=(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase();
+  const seconds=Math.max(1,Math.ceil(si.daysLeft*DAY-1e-7)),min=Math.floor(seconds/60),sec=seconds%60;
+  return 'Faltam '+(min?min+' min ':'')+sec+' s de simulação para '+next;
+}
 function manualHudStatInfo(id){
   const gc=world.stats.gardenCells.length,f=fungusTotal(),pct=gc?Math.round(f/gc*100):0;
   const m=colony.moist,si=ECO.seasonInfo(),n=ants.length;
   const info=(icon,value,status,tone,meaning,tip,extra='')=>({icon,value,status,tone,meaning,tip,extra});
   switch(id){
     case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Mostra quantos dias se passaram desde a fundação da colônia. O ciclo de luz influencia o ambiente.','Observe o ritmo da colônia. Você pode acelerar ou pausar o tempo nos controles do jogo.');
-    case 'season':{const remaining=Math.max(1,Math.ceil(si.daysLeft));return info('season',si.season.name,remaining===1?'Falta 1 dia para '+(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase():'Faltam '+remaining+' dias para '+(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase(),'neutral',si.season.desc,'Observe a umidade, as chuvas e a disponibilidade de folhas durante cada estação.','Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');}
+    case 'season':return info('season',si.season.name,seasonCountdown(si),'neutral',si.season.desc,'O calendário avança com o jogo aberto e sem pausa. Use 2× ou 4× para acelerar.','Dia '+(Math.floor(colony.time/DAY)+1)+' · Ano '+si.year+' · '+(S.paused?'Pausado':'Velocidade '+S.speed+'×')+' · Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');
     case 'weather':{const w=ECO.snapshot(),glyph=w.weather==='Noite calma'?'moon':'sun';return info(glyph,Math.round(w.temp)+' °C',w.weather,'neutral','Clima e temperatura atuais na superfície. As condições mudam com a hora do dia e a estação.','A chuva e o frio influenciam a coleta de folhas e as atividades externas.','Ninho: '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C · Dia '+(Math.floor(colony.time/DAY)+1));}
     case 'pop':return {...info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','Número de formigas da colônia, incluindo rainha, operárias e soldados. Não existe uma quantidade ideal fixa.','Mantenha alimento disponível, câmaras acessíveis e proteja as formigas de predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias'),born:Math.max(0,Math.floor(Number(colony.born)||0)),losses:Math.max(0,Math.floor(Number(colony.deaths)||0))};
     case 'fungus':{
@@ -2702,7 +2707,7 @@ function updateHUD() {
   const si = ECO.seasonInfo(), se = $('stSeason'), sic = se.querySelector('i');
   if (sic.dataset.ic !== si.season.id) { sic.dataset.ic = si.season.id; sic.innerHTML = seasonSvg(si.season.id); $('vSeason').textContent = si.season.name; se.className = 'stat season s-' + si.season.id; }
   hudText('vSeason',si.season.name);
-  se.title = `${si.season.name} · ${Math.max(1, Math.ceil(si.daysLeft))} dia(s) para ${si.next.art === 'da' ? 'a' : 'o'} ${si.next.name.toLowerCase()}`;
+  se.title = si.season.name+' · '+seasonCountdown(si);
   hudText('vPop',ants.length);
   const pct=gc?f/gc*100:0;
   hudText('vFungus',gc ? (pct>0&&pct<1?'<1%':Math.round(pct)+'%') : '—');
@@ -4033,11 +4038,15 @@ function samplePerformance(now,sim,render,steps,elapsed){if(!perfWindow.start)pe
 window.MFPerformance=()=>perfLast?{...perfLast}:null;
 let simAccumulator=0,simOwner=null,simSpeed=0,simQuantum=0;
 function simulationBudget(dt,pop,speed){
-  const quantum=pop>=1000?1/30:pop>=500?1/40:1/60;
   speed=[1,2,4].includes(speed)?speed:1;
-  if(simOwner!==colony||simSpeed!==speed||simQuantum!==quantum){simAccumulator=0;simOwner=colony;simSpeed=speed;simQuantum=quantum;}
+  // Aceleração usa passos um pouco maiores, mas nunca acima de 1/30 s.
+  // Assim a baixa taxa de quadros não prende o calendário em uma estação.
+  const quantum=speed===4?1/30:speed===2?(pop>=1000?1/30:1/40):pop>=1000?1/30:pop>=500?1/40:1/60;
+  if(simOwner!==colony){simAccumulator=0;simOwner=colony;}
+  simSpeed=speed;simQuantum=quantum;
   simAccumulator=Math.min(2,simAccumulator+Math.max(0,Math.min(.5,dt))*speed);
-  const steps=Math.min(pop>=1000?6:8,Math.floor((simAccumulator+1e-9)/quantum));
+  const maxSteps=speed===4?12:speed===2?10:pop>=1000?6:8;
+  const steps=Math.min(maxSteps,Math.floor((simAccumulator+1e-9)/quantum));
   simAccumulator=Math.max(0,simAccumulator-steps*quantum);
   return {steps,dt:quantum};
 }
