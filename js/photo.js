@@ -380,7 +380,7 @@
         if (!res || !aviso.isConnected) return;
         const novos = res.novos.map(id => MOMENTOS.find(m => m[0] === id)?.[1]).filter(Boolean);
         aviso.innerHTML = '<span class="foto-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4L19 7"/></svg>Guardada no álbum</span>'
-          + (novos.length ? '<span class="foto-momento">✦ Momento registrado: ' + novos.map(esc).join(', ') + '</span>' : '');
+          + (res.novos.length ? '<span class="foto-momento">' + res.novos.map(id => { const m = MOMENTOS.find(x => x[0] === id); return m ? ic(m[4], 2) + esc(m[1]) : ''; }).join(' · ') + '</span>' : '');
         aviso.classList.add('on'); if (novos.length) { try { sfx('careReward'); } catch (_) {} }
       });
       el.querySelector('[data-f="close"]').onclick = () => fechar();
@@ -406,17 +406,31 @@
   // ================= Álbum de fotos =================
   // As fotos ficam no aparelho (IndexedDB), separadas por colônia. Momentos especiais são
   // cenas que só se completam quando fotografadas no instante certo.
+  // [id, nome, dica, condição, ícone]
+  const IC = {
+    camera: '<path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><circle cx="12" cy="13.1" r="3.5"/>',
+    formiga: '<ellipse cx="12" cy="7" rx="2.2" ry="2"/><ellipse cx="12" cy="12" rx="1.8" ry="2.2"/><ellipse cx="12" cy="17.6" rx="2.8" ry="3.4"/><path d="M10 11 6 9M14 11l4-2M10 13l-4 2M14 13l4 2M11 5.4 9.5 3M13 5.4 14.5 3"/>',
+    formigas: '<circle cx="8" cy="8" r="2"/><circle cx="16" cy="8" r="2"/><ellipse cx="8" cy="15" rx="2.6" ry="3.2"/><ellipse cx="16" cy="15" rx="2.6" ry="3.2"/>',
+    coroa: '<path d="M4 17.5 3 7l5 4 4-6 4 6 5-4-1 10.5z"/><path d="M4.5 20h15"/>',
+    chuva: '<path d="M7 15a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.5 8 3.6 3.6 0 0 1 17.5 15z"/><path d="m8 18-1 2.5M12.5 18l-1 2.5M17 18l-1 2.5"/>',
+    lua: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
+    arco: '<path d="M3 18a9 9 0 0 1 18 0"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M10 18a2 2 0 0 1 4 0"/>',
+    neve: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="m9.5 4.5 2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2"/>',
+    asas: '<path d="M12 9c-2-4-7-5.5-9-4 0 4 3.5 7 9 7M12 9c2-4 7-5.5 9-4 0 4-3.5 7-9 7"/><path d="M12 8v11"/>',
+    bolo: '<path d="M4 20h16v-7H4z"/><path d="M4 15.5c2 1.5 4 1.5 5.3 0 1.4 1.5 4 1.5 5.4 0 1.3 1.5 3.3 1.5 5.3 0M12 13V9"/><path d="M12 6.8c-.9-.9-.6-2.2 0-3 .6.8.9 2.1 0 3z"/>',
+  };
+  const ic = (k, sw) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
   const MOMENTOS = [
-    ['primeira', 'Primeira foto', 'Tire a primeira foto da colônia', () => true],
-    ['cem', '100 formigas', 'Fotografe quando a colônia chegar a 100 formigas', s => s.pop >= 100],
-    ['quinhentas', '500 formigas', 'Fotografe com 500 formigas', s => s.pop >= 500],
-    ['mil', '1.000 formigas', 'Fotografe com 1.000 formigas', s => s.pop >= 1000],
-    ['chuva', 'Dia de chuva', 'Fotografe enquanto chove', s => s.chuva > .25],
-    ['noite', 'Noite no formigueiro', 'Fotografe à noite', s => s.luz < .35],
-    ['arcoiris', 'Arco-íris', 'Fotografe quando aparecer um arco-íris', s => s.arco],
-    ['inverno', 'Primeiro inverno', 'Fotografe durante o inverno', s => s.estacao === 'inverno'],
-    ['revoada', 'Revoada', 'Fotografe as formigas aladas saindo para o voo', s => s.revoada],
-    ['aniversario', 'Um ano de colônia', 'Fotografe a colônia no segundo ano', s => s.ano >= 2],
+    ['primeira', 'Primeira foto', 'Tire a primeira foto', () => true, 'camera'],
+    ['cem', '100 formigas', 'Fotografe com 100 formigas', s => s.pop >= 100, 'formiga'],
+    ['quinhentas', '500 formigas', 'Fotografe com 500 formigas', s => s.pop >= 500, 'formigas'],
+    ['mil', '1.000 formigas', 'Fotografe com 1.000 formigas', s => s.pop >= 1000, 'coroa'],
+    ['chuva', 'Chuva', 'Fotografe enquanto chove', s => s.chuva > .25, 'chuva'],
+    ['noite', 'Noite', 'Fotografe à noite', s => s.luz < .35, 'lua'],
+    ['arcoiris', 'Arco-íris', 'Fotografe um arco-íris', s => s.arco, 'arco'],
+    ['inverno', 'Inverno', 'Fotografe no inverno', s => s.estacao === 'inverno', 'neve'],
+    ['revoada', 'Revoada', 'Fotografe a revoada', s => s.revoada, 'asas'],
+    ['aniversario', '1 ano', 'Fotografe no 2º ano', s => s.ano >= 2, 'bolo'],
   ];
   function momentosAgora() {
     let snap = null; try { snap = ECO.snapshot(); } catch (e) {}
@@ -454,54 +468,74 @@
   let urlsAlbum = [];
   function liberarUrls() { urlsAlbum.forEach(u => URL.revokeObjectURL(u)); urlsAlbum = []; }
   const url = b => { const u = URL.createObjectURL(b); urlsAlbum.push(u); return u; };
-  async function abrirAlbum(aba) {
+  // Álbum em forma de livro: a mesma animação de virar página da História da colônia.
+  const chev = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const IC_ACAO = {
+    share: '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.4 10.7 7.2-4.2M8.4 13.3l7.2 4.2"/>',
+    save: '<path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/>',
+    del: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+    zoom: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M11 8.5v5M8.5 11h5"/>',
+  };
+  const icA = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC_ACAO[k] + '</svg>';
+  async function abrirAlbum() {
     liberarUrls();
-    const fotos = await fotosDaColonia(), porId = new Map(fotos.map(f => [f.id, f]));
+    const fotos = (await fotosDaColonia()).reverse(), porId = new Map(fotos.map(f => [f.id, f]));
     const feitos = new Map((colony.albumMomentos || []).map(m => [m[0], m[1]]));
-    const nM = MOMENTOS.filter(m => feitos.has(m[0])).length, tab = aba || 'fotos';
-    const grade = fotos.length ? fotos.map(f => `<button type="button" class="album-foto" data-id="${f.id}" aria-label="Foto do dia ${f.dia}"><img alt="" src="${url(f.mini || f.blob)}"><span>Dia ${f.dia}${f.momentos && f.momentos.length ? ' · ✦' : ''}</span></button>`).join('')
-      : '<div class="album-vazio"><p>Nenhuma foto ainda.</p><p class="small-note">Use <b>Tirar foto</b> no menu: cada foto fica guardada aqui.</p></div>';
-    const slots = MOMENTOS.map(m => { const fid = feitos.get(m[0]), f = fid && porId.get(fid);
-      return f ? `<button type="button" class="album-momento feito" data-id="${f.id}"><img alt="" src="${url(f.mini || f.blob)}"><b>${esc(m[1])}</b></button>`
-        : fid ? `<div class="album-momento feito sem-foto"><span class="album-selo">✦</span><b>${esc(m[1])}</b><small>Registrado</small></div>`
-        : `<div class="album-momento"><span class="album-selo">?</span><b>${esc(m[1])}</b><small>${esc(m[2])}</small></div>`; }).join('');
-    openModal(`<h2>Álbum de fotos</h2>
-      <div class="tabs album-abas" role="tablist"><button type="button" role="tab" data-aba="fotos" class="${tab === 'fotos' ? 'on' : ''}">Fotos <small>${fotos.length}</small></button><button type="button" role="tab" data-aba="momentos" class="${tab === 'momentos' ? 'on' : ''}">Momentos <small>${nM}/${MOMENTOS.length}</small></button></div>
-      <div class="album-pagina" data-pag="fotos"${tab === 'fotos' ? '' : ' hidden'}><div class="album-grade">${grade}</div></div>
-      <div class="album-pagina" data-pag="momentos"${tab === 'momentos' ? '' : ' hidden'}><p class="small-note">Cenas especiais que só entram no álbum quando você fotografa no momento certo.</p><div class="album-momentos">${slots}</div></div>
-      <div class="actions"><button type="button" id="albumFoto">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><circle cx="12" cy="13.1" r="3.5"/></svg>'}Tirar foto</button><button class="primary" id="mClose">Fechar</button></div>`, () => {
-      const sh = $('sheet');
-      sh.querySelectorAll('.album-abas button').forEach(b => b.onclick = () => {
-        sh.querySelectorAll('.album-abas button').forEach(x => x.classList.toggle('on', x === b));
-        sh.querySelectorAll('.album-pagina').forEach(p => { const on = p.dataset.pag === b.dataset.aba; p.hidden = !on; if (on) { p.classList.remove('album-entra'); void p.offsetWidth; p.classList.add('album-entra'); } });
+    const nM = MOMENTOS.filter(m => feitos.has(m[0])).length;
+    const capa = '<div class="hbook-cover"><span class="hbook-emblem">' + svg('album') + '</span><small>Álbum de</small><strong>' + esc(nomeColonia()) + '</strong><span>'
+      + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui.') + '</span>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
+    const paginas = [capa, ...fotos.map(f => {
+      const ms = (f.momentos || []).map(id => MOMENTOS.find(m => m[0] === id)).filter(Boolean);
+      return '<article class="album-folha" data-foto="' + f.id + '"><img alt="Foto do dia ' + f.dia + '" src="' + url(f.mini || f.blob) + '">'
+        + '<div class="album-legenda"><b>Dia ' + f.dia + '</b><span>' + ic('formiga') + (f.pop || 0).toLocaleString('pt-BR') + '</span>' + ms.map(m => '<i class="album-chip" title="' + esc(m[1]) + '">' + ic(m[4], 2) + '</i>').join('') + '</div>'
+        + '<div class="album-folha-acoes"><button type="button" data-pa="zoom" aria-label="Ver em tela cheia" title="Ver">' + icA('zoom') + '</button><button type="button" data-pa="share" aria-label="Compartilhar" title="Compartilhar">' + icA('share') + '</button><button type="button" data-pa="save" aria-label="Baixar" title="Baixar">' + icA('save') + '</button><button type="button" data-pa="del" aria-label="Excluir" title="Excluir">' + icA('del') + '</button></div></article>';
+    })];
+    const momentos = MOMENTOS.map(m => '<button type="button" class="album-m' + (feitos.has(m[0]) ? ' feito' : '') + '" data-m="' + m[0] + '" aria-label="' + esc(m[1] + (feitos.has(m[0]) ? ': registrado' : ': ' + m[2])) + '">' + ic(m[4]) + '<small>' + esc(m[1]) + '</small></button>').join('');
+    const livro = '<section class="hbook album-livro" aria-label="Álbum de fotos"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior">' + chev('M15 5l-7 7 7 7') + '</button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página">' + chev('M9 5l7 7-7 7') + '</button></div></section>';
+    openModal('<div class="achievement-heading"><span class="achievement-badge">' + svg('album') + '</span><div><h2>Álbum de fotos</h2><p class="small-note">' + ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + ' momentos</p></div></div>'
+      + livro + '<div class="album-ms" aria-label="Momentos especiais">' + momentos + '</div><p class="album-m-dica small-note" aria-live="polite"></p>'
+      + '<div class="actions"><button type="button" id="albumFoto">' + ic('camera') + 'Tirar foto</button><button class="primary" id="mClose">Fechar</button></div>', () => {
+      const sh = $('sheet'), stage = sh.querySelector('.hbook-stage');
+      try { COLONY_HISTORY.openBook(paginas); } catch (e) { console.warn('Álbum', e); }
+      // Botões dentro da folha não viram a página.
+      stage.addEventListener('pointerdown', e => { if (e.target.closest('[data-pa]')) e.stopPropagation(); }, true);
+      stage.addEventListener('click', e => {
+        const b = e.target.closest('[data-pa]'); if (!b) return; e.stopPropagation();
+        const f = porId.get(Number(b.closest('[data-foto]').dataset.foto)); if (!f) return;
+        acaoFoto(f, b.dataset.pa, b);
+      });
+      sh.querySelectorAll('.album-m').forEach(b => b.onclick = () => {
+        const m = MOMENTOS.find(x => x[0] === b.dataset.m), d = sh.querySelector('.album-m-dica');
+        sh.querySelectorAll('.album-m').forEach(x => x.classList.toggle('sel', x === b));
+        d.innerHTML = ic(m[4]) + '<b>' + esc(m[1]) + '</b> · ' + (feitos.has(m[0]) ? 'registrado ✦' : esc(m[2]));
         try { sfx('uiPaper'); } catch (_) {}
       });
-      sh.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { const f = porId.get(Number(b.dataset.id)); if (f) verFoto(f); });
       sh.querySelector('#albumFoto').onclick = () => { closeModal(); setTimeout(abrir, 360); };
     });
   }
+  function nomeArquivoDe(f) { return `meu-formigueiro-${String(f.nome || 'formigueiro').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-dia-${f.dia}.jpg`; }
+  async function acaoFoto(f, acao, b) {
+    if (acao === 'zoom') return verFoto(f);
+    if (acao === 'save') { const a = document.createElement('a'); a.href = url(f.blob); a.download = nomeArquivoDe(f); document.body.appendChild(a); a.click(); a.remove(); try { sfx('click'); } catch (_) {} return; }
+    if (acao === 'share') {
+      try { sfx('click'); } catch (_) {}
+      const file = new File([f.blob], nomeArquivoDe(f), { type: 'image/jpeg' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Meu Formigueiro' }); else acaoFoto(f, 'save'); } catch (e) {}
+      return;
+    }
+    if (acao === 'del') {
+      if (!b.classList.contains('confirmar')) { b.classList.add('confirmar'); b.title = 'Toque de novo para excluir'; try { sfx('uiPaper'); } catch (_) {} setTimeout(() => b.classList.remove('confirmar'), 2600); return; }
+      try { await tx('readwrite', st => st.delete(f.id)); } catch (e) {}
+      colony.albumMomentos = (colony.albumMomentos || []).map(m => m[1] === f.id ? [m[0], 0] : m); try { saveSoon(); sfx('menuWood'); } catch (e) {}
+      abrirAlbum();
+    }
+  }
   function verFoto(f) {
     if (ampliada) return;
-    const el = document.createElement('div'); el.className = 'foto-ampliada album-ver'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Foto do álbum');
+    const el = document.createElement('div'); el.className = 'foto-ampliada'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Foto do álbum');
     const img = new Image(); img.alt = `Foto do dia ${f.dia}`; img.src = url(f.blob);
-    const acoes = document.createElement('div'); acoes.className = 'album-ver-acoes';
-    acoes.innerHTML = '<button type="button" data-v="share">Compartilhar</button><button type="button" data-v="save">Baixar</button><button type="button" data-v="del">Excluir</button>';
-    const x = document.createElement('button'); x.type = 'button'; x.className = 'foto-x'; x.setAttribute('aria-label', 'Fechar'); x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg>';
-    el.append(img, acoes, x); document.body.appendChild(el); ampliada = el;
-    el.addEventListener('click', e => { if (e.target === el || e.target.closest('.foto-x')) reduzir(); });
-    const nomeF = `meu-formigueiro-${String(f.nome || 'formigueiro').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-dia-${f.dia}.jpg`;
-    acoes.querySelector('[data-v="save"]').onclick = () => { const a = document.createElement('a'); a.href = url(f.blob); a.download = nomeF; document.body.appendChild(a); a.click(); a.remove(); try { sfx('click'); } catch (_) {} };
-    acoes.querySelector('[data-v="share"]').onclick = async () => {
-      const file = new File([f.blob], nomeF, { type: 'image/jpeg' });
-      try { if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Meu Formigueiro' }); else acoes.querySelector('[data-v="save"]').click(); } catch (e) {}
-    };
-    acoes.querySelector('[data-v="del"]').onclick = async () => {
-      const b = acoes.querySelector('[data-v="del"]');
-      if (!b.classList.contains('confirmar')) { b.classList.add('confirmar'); b.textContent = 'Tocar de novo para excluir'; return; }
-      try { await tx('readwrite', st => st.delete(f.id)); } catch (e) {}
-      colony.albumMomentos = (colony.albumMomentos || []).map(m => m[1] === f.id ? [m[0], 0] : m); try { saveSoon(); } catch (e) {}
-      reduzir(); setTimeout(() => abrirAlbum(), 220);
-    };
+    el.appendChild(img); document.body.appendChild(el); ampliada = el;
+    el.addEventListener('click', reduzir);
     try { sfx('click'); } catch (_) {}
   }
 

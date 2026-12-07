@@ -69,7 +69,7 @@
     const a = S.follow, ativo = S.mode === 'play' && a && !a.dead && marcado(a) && $('inspect').hidden && $('modal').hidden && !document.body.classList.contains('foto-modo');
     if (!barra) {
       barra = document.createElement('div'); barra.id = 'acompBarra'; barra.hidden = true; barra.setAttribute('role', 'status');
-      barra.innerHTML = '<span class="acomp-estrela" aria-hidden="true"></span><span class="acomp-txt"><b></b><small></small></span><button type="button" class="acomp-ver">Ficha</button><button type="button" class="acomp-parar" aria-label="Parar de seguir">Parar</button>';
+      barra.innerHTML = '<span class="acomp-estrela" aria-hidden="true"></span><span class="acomp-txt"><b></b><small></small></span><button type="button" class="acomp-ver" aria-label="Abrir ficha" title="Ficha">' + icA('ficha') + '</button><button type="button" class="acomp-parar" aria-label="Parar de seguir" title="Parar">' + icA('parar') + '</button>';
       barra.querySelector('.acomp-estrela').innerHTML = estrelaSVG(true);
       document.body.appendChild(barra);
       barra.querySelector('.acomp-parar').onclick = parar;
@@ -82,28 +82,34 @@
     const r = ref && ref.getBoundingClientRect(); if (r && r.height) barra.style.top = Math.round(r.bottom + 10) + 'px';
     if (barra.hidden) { barra.hidden = false; barra.classList.remove('entrando'); void barra.offsetWidth; barra.classList.add('entrando'); }
     const b = barra.querySelector('b'), s = barra.querySelector('small'), v = antVerb(a);
-    if (ultimoSeguido !== a) { b.textContent = 'Seguindo ' + a.name; ultimoSeguido = a; }
+    if (ultimoSeguido !== a) { b.textContent = a.name; ultimoSeguido = a; }
     if (s.textContent !== v) s.textContent = v;
   }
 
+  const ICA = {
+    ficha: '<rect x="4" y="3.5" width="16" height="17" rx="2.5"/><circle cx="12" cy="9" r="2.6"/><path d="M8 15.5h8M9.5 18h5"/>',
+    parar: '<path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/>',
+    seguir: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
+    remover: '<path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/><path d="M4 4l16 16"/>',
+    relogio: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  };
+  const icA = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICA[k] + '</svg>';
   function estrelaSVG(cheia) {
     return `<svg viewBox="0 0 24 24" fill="${cheia ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>`;
   }
 
   // ---------- marquinha sobre as formigas acompanhadas ----------
+  // Marca discreta: um pontinho dourado sobre as acompanhadas (some de longe, para não poluir).
   function desenhar() {
     estado(); if (!colony.marcadas.length || S.mode !== 'play') return;
-    const sc = scale(), seguida = S.follow;
+    const sc = scale(); if (sc < .9) return;
     ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     for (const nome of colony.marcadas) {
       const a = formigaPorNome(nome); if (!a) continue;
-      const p = toScreen(a.x, a.y); if (p.x < -20 || p.x > SW + 20 || p.y < -30 || p.y > SH + 20) continue;
-      const r = Math.max(5.5, Math.min(9, 4 * sc)), y = p.y - Math.max(12, 9 * sc) - Math.sin(S.t * 2.4 + a.id) * 1.2;
-      ctx.globalAlpha = .95;
-      ctx.fillStyle = a === seguida ? '#ffcf4a' : '#ffe08a'; ctx.strokeStyle = 'rgba(92,56,20,.85)'; ctx.lineWidth = 1.3; ctx.lineJoin = 'round';
-      ctx.beginPath();
-      for (let k = 0; k < 10; k++) { const ang = -Math.PI / 2 + k * Math.PI / 5, rr2 = k % 2 ? r * .45 : r; ctx.lineTo(p.x + Math.cos(ang) * rr2, y + Math.sin(ang) * rr2); }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      const p = toScreen(a.x, a.y); if (p.x < -10 || p.x > SW + 10 || p.y < -20 || p.y > SH + 10) continue;
+      const r = Math.max(2.2, Math.min(3.6, 1.6 * sc)), y = p.y - Math.max(8, 6.5 * sc);
+      ctx.fillStyle = '#ffc93a'; ctx.strokeStyle = 'rgba(80,48,14,.7)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p.x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
   }
@@ -116,21 +122,22 @@
   function cartao(nome) {
     const a = formigaPorNome(nome), r = rotinaDe(nome), viva = !!a;
     const papel = a ? (a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'bitu' ? 'Bitu' : a.caste === 'ica' ? 'Içá' : (JOBS[a.job] || JOBS.idle).name) : 'Memória';
-    const itens = r[1].slice(-6).reverse().map((e, i) => `<li${i === 0 && viva ? ' class="agora"' : ''}><time>${horaDoJogo(e[0])}</time><span>${esc(e[1])}</span></li>`).join('');
+    const itens = r[1].slice(viva ? -5 : -4, viva ? -1 : undefined).reverse().map(e => `<li><time>${horaDoJogo(e[0])}</time><span>${esc(e[1])}</span></li>`).join('');
     return `<article class="acomp-card${viva ? '' : ' acomp-memoria'}" data-nome="${esc(nome)}">
       <div class="acomp-topo"><canvas width="96" height="96" aria-hidden="true"></canvas>
-        <div><b>${esc(nome)}</b><small>${esc(papel)}${a ? ' · ' + (a.age / DAY).toFixed(1).replace('.', ',') + ' dias' : ''}</small>
-        <span class="acomp-agora">${viva ? esc(antVerb(a)) : 'Chegou ao fim do seu ciclo'}</span></div></div>
-      <ol class="acomp-rotina" aria-label="Rotina recente">${itens || '<li><span>Ainda sem registros.</span></li>'}</ol>
-      <div class="acomp-acoes">${viva ? '<button type="button" class="primary" data-a="seguir">' + svg('eye') + 'Seguir</button>' : ''}<button type="button" data-a="remover">${viva ? 'Deixar de acompanhar' : 'Remover da lista'}</button></div>
+        <div class="acomp-id"><b>${esc(nome)}</b><small>${esc(papel)}${a ? ' · ' + (a.age / DAY).toFixed(1).replace('.', ',') + ' d' : ''}</small></div>
+        ${viva ? '<button type="button" class="acomp-ic primary" data-a="seguir" aria-label="Seguir ' + esc(nome) + '" title="Seguir">' + icA('seguir') + '</button>' : ''}
+        <button type="button" class="acomp-ic" data-a="remover" aria-label="${viva ? 'Deixar de acompanhar' : 'Remover da lista'}" title="${viva ? 'Deixar de acompanhar' : 'Remover'}">${icA('remover')}</button></div>
+      <p class="acomp-agora">${viva ? estrelaSVG(true) + esc(antVerb(a)) : icA('relogio') + 'Chegou ao fim do seu ciclo'}</p>
+      ${itens ? '<ol class="acomp-rotina" aria-label="Rotina recente">' + itens + '</ol>' : ''}
     </article>`;
   }
   function abrirLista() {
     estado();
     const nomes = colony.marcadas.slice();
     openModal(`<h2>Formigas acompanhadas</h2>
-      <p class="small-note">Toque numa formiga, abra a ficha e use <b>Acompanhar</b>. Aqui aparece a rotina recente de cada uma, no horário do jogo, e você pode pedir para a câmera seguir.</p>
-      <div class="acomp-lista">${nomes.length ? nomes.map(cartao).join('') : '<div class="acomp-vazio">' + estrelaSVG(false) + '<p>Nenhuma formiga acompanhada ainda.<br>Você pode acompanhar até ' + MAX + '.</p></div>'}</div>
+      <p class="small-note">Toque na ${estrelaSVG(false)} da ficha de uma formiga · até ${MAX}</p>
+      <div class="acomp-lista">${nomes.length ? nomes.map(cartao).join('') : '<div class="acomp-vazio">' + estrelaSVG(false) + '<p>Nenhuma formiga acompanhada ainda.</p></div>'}</div>
       <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => {
       $('sheet').querySelectorAll('.acomp-card').forEach(c => {
         const nome = c.dataset.nome, a = formigaPorNome(nome), cv = c.querySelector('canvas');
@@ -138,23 +145,24 @@
         c.querySelector('[data-a="seguir"]')?.addEventListener('click', () => { const f = formigaPorNome(nome); if (f) seguir(f); });
         c.querySelector('[data-a="remover"]').addEventListener('click', () => {
           colony.marcadas = colony.marcadas.filter(n => n !== nome); colony.rotinas = colony.rotinas.filter(r => r[0] !== nome);
-          saveSoon(); c.classList.add('saindo'); setTimeout(() => abrirLista(), 220);
+          saveSoon(); try { sfx('uiPaper'); } catch (_) {} c.classList.add('saindo'); setTimeout(() => abrirLista(), 220);
         });
       });
     });
   }
 
   // Botão da ficha da formiga (☆ Acompanhar / ★ Acompanhando).
+  // Estrela na ficha da formiga: toque para acompanhar (só o ícone, ao lado do nome).
   function botaoFicha(el, a) {
     let b = el.querySelector('.inspect-follow');
     if (!a || a.dead || !a.name) { b?.remove(); return; }
     if (!b) {
       b = document.createElement('button'); b.type = 'button'; b.className = 'inspect-follow';
-      el.querySelector('.inspect-title')?.after(b);
-      b.onclick = () => { const f = ants.find(x => String(x.id) === el.dataset.id) || reproductives.find(x => String(x.id) === el.dataset.id) || a; alternar(f); botaoFicha(el, f); };
+      const t = el.querySelector('.inspect-title'); if (t) t.appendChild(b); else return;
+      b.onclick = () => { const f = ants.find(x => String(x.id) === el.dataset.id) || reproductives.find(x => String(x.id) === el.dataset.id) || a; if (alternar(f)) { b.classList.remove('pulso'); void b.offsetWidth; b.classList.add('pulso'); } botaoFicha(el, f); };
     }
-    const on = marcado(a), txt = on ? 'Acompanhando' : 'Acompanhar';
-    if (b.dataset.on !== String(on)) { b.innerHTML = estrelaSVG(on) + '<span>' + txt + '</span>'; b.dataset.on = String(on); b.setAttribute('aria-pressed', String(on)); b.title = on ? 'Deixar de acompanhar' : 'Acompanhar a rotina desta formiga'; }
+    const on = marcado(a);
+    if (b.dataset.on !== String(on)) { b.innerHTML = estrelaSVG(on); b.dataset.on = String(on); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Deixar de acompanhar' : 'Acompanhar a rotina'); b.title = on ? 'Acompanhando · toque para deixar' : 'Acompanhar a rotina'; }
   }
 
   window.MF_ACOMP = { marcado, alternar, seguir, parar, abrirLista, desenhar, botaoFicha, atualizarMenu, tick };

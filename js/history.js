@@ -247,5 +247,5 @@ const COLONY_HISTORY=(()=>{
   const originalNotice=refreshMenuNotices;refreshMenuNotices=function(){originalNotice();notice();};
   const originalInspect=showInspect;showInspect=function(a){originalInspect(a);inspect(a);};
   menu();
-  return {scan,open};
+  return {scan,open,openBook};
 })();
