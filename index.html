@@ -592,6 +592,25 @@
     fn&&fn(c);tracos[i]=c;tracoSel=c;previaSuja=true;return c;
   }
   function removerTraco(){var i=tracos.indexOf(tracoSel);if(i<0)return;guardarHistorico();tracos.splice(i,1);tracoSel=null;if(!tracos.length&&!textos.length)proporcao=0;somEditor('menuWood');entrarEdicao();}
+  // Guias estilo Canva: ao passar pelo centro da área, o elemento trava, as linhas rosa aparecem
+  // e o celular dá uma vibradinha.
+  var guiaV=null,guiaH=null,guiaOn={v:false,h:false},GUIA_TRAVA=8;
+  function encaixeCentro(cx,cy,a){
+    var r={dx:0,dy:0,v:false,h:false};
+    if(Math.abs(cx-a.w/2)<GUIA_TRAVA){r.dx=a.w/2-cx;r.v=true;}
+    if(Math.abs(cy-a.h/2)<GUIA_TRAVA){r.dy=a.h/2-cy;r.h=true;}
+    return r;
+  }
+  function mostrarGuias(v,h){
+    if(!camada)return;
+    if(!guiaV){guiaV=document.createElement('i');guiaV.className='fsn-guia fsn-guia-v';guiaH=document.createElement('i');guiaH.className='fsn-guia fsn-guia-h';camada.appendChild(guiaV);camada.appendChild(guiaH);}
+    var a=areaEditor();
+    guiaV.style.left=(a.x+a.w/2)+'px';guiaV.style.top=(a.y+panArte)+'px';guiaV.style.height=a.h+'px';
+    guiaH.style.top=(a.y+a.h/2+panArte)+'px';guiaH.style.left=a.x+'px';guiaH.style.width=a.w+'px';
+    if((v&&!guiaOn.v)||(h&&!guiaOn.h)){try{navigator.vibrate&&navigator.vibrate(8);}catch(e){}somEditor('click');}
+    guiaOn.v=!!v;guiaOn.h=!!h;guiaV.classList.toggle('on',!!v);guiaH.classList.toggle('on',!!h);
+  }
+  function esconderGuias(){mostrarGuias(false,false);}
   function limitesTraco(t,a){
     var md=Math.min(a.w,a.h),r=t.size*md/2,x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     t.p.forEach(function(q){x0=Math.min(x0,q[0]*a.w);y0=Math.min(y0,q[1]*a.h);x1=Math.max(x1,q[0]*a.w);y1=Math.max(y1,q[1]*a.h);});
@@ -654,9 +673,10 @@
     camada.querySelector('#fsn-export').hidden=editando;
     var corNome=(CORES_ARTE.find(function(c){return c[0]===corAtiva;})||CORES_ARTE[0])[1];
     camada.querySelector('#fsn-hint').textContent=tracoSel&&modo!=='desenho'?'Traço selecionado · arraste para mover':modo==='desenho'?(ferramenta==='borracha'?'Arraste para apagar o rastro':'Desenhe livremente · '+corNome):(inserirTexto?'Toque na área para inserir texto':t?(editandoTextoInline?'Digite aqui mesmo':!t.texto?'Toque na caixa para digitar':'Toque para editar · arraste para mover'):'Toque em um texto ou traço para selecionar');
-    var play=camada.querySelector('#fsn-play');play.innerHTML=editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
-    play.insertAdjacentHTML('beforeend',editando?'<span>Chamar</span>':'<span>Editar</span>');
-    play.setAttribute('aria-label',editando?'Chamar formigas':'Editar criação');play.title=editando?'Chamar formigas':'Editar criação';
+    var formando=!editando&&composicaoAtual&&!nomeFormado&&!pulo;
+    var play=camada.querySelector('#fsn-play');play.innerHTML=formando?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5v11l7.5-5.5zM12.5 6.5v11L20 12z"/></svg>':editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
+    play.insertAdjacentHTML('beforeend',formando?'<span>Pular</span>':editando?'<span>Chamar</span>':'<span>Editar</span>');
+    play.setAttribute('aria-label',formando?'Pular a animação':editando?'Chamar formigas':'Editar criação');play.title=play.getAttribute('aria-label');play.dataset.estado=formando?'pular':editando?'chamar':'editar';
     palco.style.cursor=editando?(modo==='desenho'?'crosshair':inserirTexto?'text':'default'):'default';atualizarCaixa();
   }
   // Som contínuo e macio de grafite no papel: o volume e o brilho seguem a velocidade do traço.
@@ -1015,7 +1035,7 @@
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
     if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);desenharPincel(ctx,now);
-    if(composicaoAtual&&!faltam&&Math.abs(zoom-zoomAlvo)<.015){nomeFormado=true;if(somConclusao&&!editando){somConclusao=false;somEditor('ready');}}
+    if(composicaoAtual&&!faltam&&Math.abs(zoom-zoomAlvo)<.015&&!nomeFormado){nomeFormado=true;atualizarFerramentas();if(somConclusao&&!editando){somConclusao=false;somEditor('ready');}}
     raf=requestAnimationFrame(passo);
   }
   function redimensionar(){
@@ -1303,6 +1323,11 @@
 #fsn-camada #fsn-export{gap:10px!important}
 @media(max-width:420px){#fsn-camada #fsn-painel{padding:12px 12px 10px!important;gap:11px!important}#fsn-camada #fsn-colors{gap:6px!important}#fsn-camada #fsn-colors button{width:26px!important;height:26px!important;flex-basis:26px!important}}
 @media(max-height:560px){#fsn-camada #fsn-painel{padding:8px 12px!important;gap:6px!important}#fsn-camada #fsn-context{gap:6px!important}}
+/* Guias de alinhamento (estilo Canva) */
+#fsn-camada .fsn-guia{position:absolute;z-index:6;pointer-events:none;opacity:0;transition:opacity .12s;background:#ff3d9a;box-shadow:0 0 0 .5px rgba(255,255,255,.5)}
+#fsn-camada .fsn-guia.on{opacity:1}
+#fsn-camada .fsn-guia-v{width:1px;margin-left:-.5px}
+#fsn-camada .fsn-guia-h{height:1px;margin-top:-.5px}
 /* Botão Chamar/Editar com respiro interno. */
 #fsn-camada #fsn-toolbar #fsn-play{padding:0 11px 0 8px!important;gap:5px!important;font-size:11.5px!important}
 #fsn-camada #fsn-toolbar #fsn-play svg{width:20px!important;height:20px!important}
@@ -1366,12 +1391,12 @@
       var k=gestoTexto;if(!k||k.id!==e.pointerId)return;
       if(!k.mudou){if(Math.hypot(e.clientX-k.x,e.clientY-k.y)<4)return;guardarHistorico();k.mudou=true;somEditor('uiPaper');}
       var a=areaEditor(),t=k.t;
-      if(k.action==='move'){t.x=Math.max(0,Math.min(1,k.tx+(e.clientX-k.x)/a.w));t.y=Math.max(0,Math.min(1,k.ty+(e.clientY-k.y)/a.h));}
+      if(k.action==='move'){var nx=Math.max(0,Math.min(1,k.tx+(e.clientX-k.x)/a.w)),ny=Math.max(0,Math.min(1,k.ty+(e.clientY-k.y)/a.h)),en=encaixeCentro(nx*a.w,ny*a.h,a);t.x=nx+en.dx/a.w;t.y=ny+en.dy/a.h;mostrarGuias(en.v,en.h);}
       if(k.action==='resize'){t.auto=false;t.size=Math.max(.03,Math.min(.6,k.size*Math.hypot(e.clientX-k.cx,e.clientY-k.cy)/k.dist));}
       if(k.action==='rotate')t.angle=k.angle+Math.atan2(e.clientY-k.cy,e.clientX-k.cx)-k.startAngle;
       previaSuja=true;atualizarCaixa();
     });
-    function fimGesto(e){if(gestoTexto&&gestoTexto.id===e.pointerId){var k=gestoTexto;gestoTexto=null;atualizarFerramentas();if(e.type==='pointerup'&&!k.mudou&&k.action==='move')focarTexto();else if(editandoTextoInline)ajustarTeclado();}}
+    function fimGesto(e){if(gestoTexto&&gestoTexto.id===e.pointerId){var k=gestoTexto;gestoTexto=null;esconderGuias();atualizarFerramentas();if(e.type==='pointerup'&&!k.mudou&&k.action==='move')focarTexto();else if(editandoTextoInline)ajustarTeclado();}}
     ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){caixaTexto.addEventListener(ev,fimGesto);});
     caixaTexto.querySelector('#fsn-text-rotate').addEventListener('click',function(e){if(e.detail===0&&selecionado()){guardarHistorico();selecionado().angle+=(e.shiftKey?-1:1)*Math.PI/12;entrarEdicao();}});
     caixaTexto.querySelector('#fsn-text-resize').addEventListener('click',function(e){if(e.detail===0&&selecionado()){guardarHistorico();var st=selecionado();st.size=Math.max(.03,Math.min(.6,(st.auto?tamanhoEfetivo(st):st.size)*(e.shiftKey?1/1.1:1.1)));st.auto=false;entrarEdicao();}});
@@ -1441,7 +1466,10 @@
     camada.querySelector('#fsn-undo').addEventListener('click',function(){encerrarTexto();restaurarHistorico(historico,futuro);});
     camada.querySelector('#fsn-redo').addEventListener('click',function(){encerrarTexto();restaurarHistorico(futuro,historico);});
     camada.querySelector('#fsn-clear').addEventListener('click',function(){if(!tracos.length&&!textos.length)return;encerrarTexto();guardarHistorico();tracos=[];textos=[];textoSelecionado=null;tracoSel=null;proporcao=0;sincronizarCampo();entrarEdicao();});
-    camada.querySelector('#fsn-play').addEventListener('click',function(){encerrarTexto();if(!editando){somEditor('uiPaper');entrarEdicao();return;}if(formar(campo.value)){somEditor('antWhistle');somConclusao=true;}});
+    camada.querySelector('#fsn-play').addEventListener('click',function(){encerrarTexto();
+      // Segundo toque enquanto as formigas se organizam: pula direto para o resultado.
+      if(!editando&&composicaoAtual&&!nomeFormado){if(pularFormacao())somEditor('click');atualizarFerramentas();return;}
+      if(!editando){somEditor('uiPaper');entrarEdicao();return;}if(formar(campo.value)){somEditor('antWhistle');somConclusao=true;atualizarFerramentas();}});
     function posicao(e,area){var r=palco.getBoundingClientRect();return [(e.clientX-r.left-area.x)/area.w,(e.clientY-r.top-area.y-panArte)/area.h];}
     // Som tátil de grafite/borracha: limita a frequência e só toca enquanto há movimento.
     function somDoTraco(e){if(e)moverRisco(e.clientX,e.clientY);}
@@ -1456,9 +1484,11 @@
       var k=gestoTraco;if(!k||k.id!==e.pointerId||!tracoSel)return;
       if(!k.mudou){if(Math.hypot(e.clientX-k.x,e.clientY-k.y)<4)return;editarTraco(null);k.orig=tracoSel.p.map(function(q){return q.slice();});k.mudou=true;}
       var a=areaEditor(),dx=(e.clientX-k.x)/a.w,dy=(e.clientY-k.y)/a.h;
+      if(!k.L0)k.L0=limitesTraco({p:k.orig,size:tracoSel.size},a);
+      var en=encaixeCentro(k.L0.cx+dx*a.w,k.L0.cy+dy*a.h,a);dx+=en.dx/a.w;dy+=en.dy/a.h;mostrarGuias(en.v,en.h);
       tracoSel.p=k.orig.map(function(q){return [q[0]+dx,q[1]+dy];});previaSuja=true;
     });
-    function fimTraco(e){if(gestoTraco&&gestoTraco.id===e.pointerId){gestoTraco=null;atualizarFerramentas();}if(e.pointerId===ponteiro){if(somRisco){var bor=somRisco.borracha;pararRisco(false);if(tracoAtivo&&tracoAtivo.p.length>3)somLevantar(bor);}tracoAtivo=null;ponteiro=null;atualizarFerramentas();}}
+    function fimTraco(e){if(gestoTraco&&gestoTraco.id===e.pointerId){gestoTraco=null;esconderGuias();atualizarFerramentas();}if(e.pointerId===ponteiro){if(somRisco){var bor=somRisco.borracha;pararRisco(false);if(tracoAtivo&&tracoAtivo.p.length>3)somLevantar(bor);}tracoAtivo=null;ponteiro=null;atualizarFerramentas();}}
     palco.addEventListener('pointerup',fimTraco);palco.addEventListener('pointercancel',fimTraco);palco.addEventListener('lostpointercapture',fimTraco);
     atualizarFerramentas();
     palco.addEventListener('pointerdown',function(e){
