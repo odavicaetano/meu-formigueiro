@@ -123,6 +123,13 @@ const VIEW_LEFT=CS,VIEW_RIGHT=WW-CS,VIEW_BOTTOM=WH-2*CS;
 function clampCam() {
   const zMin=camZMin();
   cam.z=clamp(cam.z,zMin,Math.max(zMin,(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning()||typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isTracing())?7:4));
+  const V=S.visorRect;
+  if(V){ // No visor da foto, quem precisa caber no mundo é a moldura, não a tela inteira.
+    const sc=scale(),hw=V.w/2/sc,hh=V.h/2/sc,ox=(V.cx-SW/2)/sc,oy=(V.cy-SH/2)/sc;
+    cam.x=clamp(cam.x+ox,VIEW_LEFT+hw,Math.max(VIEW_LEFT+hw,VIEW_RIGHT-hw))-ox;
+    cam.y=clamp(cam.y+oy,SKY_TOP+hh,Math.max(SKY_TOP+hh,VIEW_BOTTOM-hh))-oy;
+    return;
+  }
   const sc=scale(),hw=SW/2/sc,hh=SH/2/sc;
   cam.x=clamp(cam.x,VIEW_LEFT+hw,VIEW_RIGHT-hw);
   cam.y=clamp(cam.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
@@ -1662,7 +1669,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 // zoom com animação: chega no alvo aos poucos, mantendo o ponto sob o mouse
-function camZMin() { const b=baseScale();return Math.max(SW/((VIEW_RIGHT-VIEW_LEFT)*b),SH/((VIEW_BOTTOM-SKY_TOP)*b))*1.002; }
+function camZMin() { const b=baseScale(),V=S.visorRect,w=V?V.w:SW,h=V?V.h:SH;return Math.max(w/((VIEW_RIGHT-VIEW_LEFT)*b),h/((VIEW_BOTTOM-SKY_TOP)*b))*1.002; }
 function zoomTo(z, sx, sy) { S.waterFollow=null;S.eventCamera=null;S.eventFocus=null; S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
 function updateZoom(dt) {
   if (!S.zoomTarget) return;

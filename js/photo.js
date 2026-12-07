@@ -125,18 +125,20 @@
   function somObturador() {
     try {
       audioInit(); const c = SND.ctx, out = SND.master; if (!c || !out || !SND.white) { sfx('click'); return; }
+      // Obturador suave: um "tic" abafado com corpo de madeira e um "toc" mais baixo, sem chiado nem motor.
       const t0 = c.currentTime + .01;
-      const clique = (t, freq, q, vol, dur) => {
-        const s = c.createBufferSource(); s.buffer = SND.white; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-        const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .002); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
-        s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random()); s.stop(t + dur + .02);
+      const ruido = (t, freq, vol, dur) => {
+        const n = c.createBufferSource(); n.buffer = SND.white; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; f.Q.value = .6;
+        const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .003); g.gain.exponentialRampToValueAtTime(.0004, t + dur);
+        n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + dur + .02);
       };
-      clique(t0, 3200, 1.2, .34, .035); clique(t0 + .004, 900, .9, .22, .05);
-      clique(t0 + .085, 2400, 1.4, .26, .03); clique(t0 + .088, 700, .8, .16, .06);
-      const o = c.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(70, t0 + .2); o.frequency.linearRampToValueAtTime(130, t0 + .55);
-      const fo = c.createBiquadFilter(); fo.type = 'bandpass'; fo.frequency.value = 900; fo.Q.value = 2.5;
-      const go = c.createGain(); go.gain.setValueAtTime(0, t0 + .2); go.gain.linearRampToValueAtTime(.035, t0 + .26); go.gain.setValueAtTime(.035, t0 + .5); go.gain.linearRampToValueAtTime(0, t0 + .58);
-      o.connect(fo); fo.connect(go); go.connect(out); o.start(t0 + .2); o.stop(t0 + .6);
+      const corpo = (t, f0, f1, vol, dur) => {
+        const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.0004, t + dur);
+        o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .02);
+      };
+      ruido(t0, 2300, .13, .035); corpo(t0, 520, 210, .11, .06);
+      ruido(t0 + .075, 1500, .08, .045); corpo(t0 + .075, 330, 140, .08, .08);
     } catch (e) { try { sfx('click'); } catch (_) {} }
   }
 
@@ -166,12 +168,16 @@
   function posicionarJanela() {
     if (!visor) return; const G = geometriaVisor(), j = visor.el.querySelector('.visor-janela');
     j.style.left = G.x + 'px'; j.style.top = G.y + 'px'; j.style.width = j.style.height = G.lado + 'px'; visor.G = G;
+    S.visorRect = { cx: G.x + G.lado / 2, cy: G.y + G.lado / 2, w: G.lado, h: G.lado };
   }
-  function enquadrarNinho() {
+  // Abre já mostrando o formigueiro inteiro; com "suave", desliza até lá (botão de reenquadrar).
+  function enquadrarNinho(suave) {
     const q = enquadramento(), G = geometriaVisor(), sc = G.lado / q.lado, z = sc / baseScale();
     const cxs = G.x + G.lado / 2, cys = G.y + G.lado / 2;
-    S.eventFocus = null; S.follow = null; S.zoomTarget = 0;
-    S.eventCamera = { x: q.x - (cxs - SW / 2) / sc, y: q.y - (cys - SH / 2) / sc, z };
+    S.eventFocus = null; S.follow = null; S.zoomTarget = 0; S.waterFollow = null;
+    const alvo = { x: q.x - (cxs - SW / 2) / sc, y: q.y - (cys - SH / 2) / sc, z };
+    if (suave) { S.eventCamera = alvo; return; }
+    S.eventCamera = null; cam.x = alvo.x; cam.y = alvo.y; cam.z = alvo.z; clampCam();
   }
   // Zoom do visor: escala logarítmica, ancorada no centro da janela.
   function faixaZoom() { const a = camZMin(), b = Math.max(a * 1.01, 4); return { a, b }; }
@@ -190,7 +196,7 @@
     visor.raf = requestAnimationFrame(sincronizarZoom);
   }
   function sairVisor(restaurar) {
-    if (!visor) return; const v = visor; visor = null; cancelAnimationFrame(v.raf);
+    if (!visor) return; const v = visor; visor = null; cancelAnimationFrame(v.raf); S.visorRect = null;
     if (v.tool && S.tool === 'hand') S.tool = v.tool;
     document.body.classList.remove('foto-modo'); removeEventListener('keydown', teclasVisor, true); removeEventListener('resize', posicionarJanela);
     v.el.classList.add('saindo'); setTimeout(() => v.el.remove(), 240);
@@ -232,7 +238,7 @@
     posicionarJanela(); enquadrarNinho();
     el.querySelector('.visor-disparo').onclick = disparar;
     el.querySelector('.visor-cancelar').onclick = () => { sairVisor(true); try { sfx('menuWood'); } catch (_) {} };
-    el.querySelector('.visor-reenquadrar').onclick = () => { enquadrarNinho(); try { sfx('click'); } catch (_) {} };
+    el.querySelector('.visor-reenquadrar').onclick = () => { enquadrarNinho(true); try { sfx('click'); } catch (_) {} };
     visor.escala = el.querySelector('.visor-escala'); visor.rotulo = el.querySelector('.visor-x');
     el.querySelector('.visor-mais').onclick = () => passoZoom(1.25);
     el.querySelector('.visor-menos').onclick = () => passoZoom(.8);
