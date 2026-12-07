@@ -3950,6 +3950,12 @@ function mfHistoryLeave(screen){
 try{if(mfHistoryScreen())history.replaceState(mfHistoryState(null),'');}catch(e){}
 window.addEventListener('popstate',async ()=>{
   if(historyReturning)return;
+  // Voltar com a câmera aberta só fecha a câmera; o jogo continua na tela.
+  if(S.mode==='play'&&window.MF_FOTO?.ativo()){
+    historyReturning=true;
+    try{MF_FOTO.encerrar();mfHistoryEnter('play');}finally{historyReturning=false;}
+    return;
+  }
   if(S.mode==='play'){
     historyReturning=true;
     try{
@@ -3975,6 +3981,7 @@ function goMenu(){
   return menuReturnTask;
 }
 async function goMenuInternal() {
+  try{window.MF_FOTO?.encerrar();}catch(e){console.warn('Câmera:',e);}
   COLONY_CARE.stopClean(false);
   closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {

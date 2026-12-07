@@ -372,5 +372,14 @@
     }
   }
 
-  window.MF_FOTO = { abrir, fechar, disparar, montarPolaroid, fotografar };
+  // A câmera está na tela (visor ou Polaroid)?
+  function ativo() { return !!(visor || aberta); }
+  // Fecha a câmera de vez: botão voltar do celular, ida ao menu principal ou troca de tela.
+  function encerrar() {
+    if (visor) sairVisor(true);
+    if (aberta) fechar();
+    document.querySelectorAll('.foto-visor,.foto-camada,.foto-flash').forEach(e => e.remove());
+    document.body.classList.remove('foto-modo'); S.visorRect = null;
+  }
+  window.MF_FOTO = { abrir, fechar, disparar, montarPolaroid, fotografar, ativo, encerrar };
 })();
