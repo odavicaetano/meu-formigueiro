@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Meu, Formigueiro">
   <meta name="twitter:description" content="Cave túneis, cultive o jardim de fungos e proteja sua colônia de saúvas.">
   <meta name="twitter:image" content="https://odavicaetano.github.io/meu-formigueiro/og-image-whatsapp.jpg">
-  <link rel="stylesheet" href="./style.css?v=5.16.163-hud-respiro">
+  <link rel="stylesheet" href="./style.css?v=5.16.167-polaroid">
   <link rel="manifest" href="./manifest.json?v=5">
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=5">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -138,8 +138,9 @@
   <script src="./js/slots.js?v=5.16.115-observacao-save"></script>
   <script src="./js/menu.js?v=5.16.123-equilibrio-observacao"></script>
   <script src="./js/intro.js?v=5.16.165-sem-parede"></script>
-  <script src="./js/ui.js?v=5.16.166-caixas-suaves"></script>
+  <script src="./js/ui.js?v=5.16.167-polaroid"></script>
   <script src="./js/howto.js?v=5.16.157-tempo-do-jogo"></script>
+  <script src="./js/photo.js?v=5.16.167-polaroid"></script>
   <script src="./js/report.js?v=5.16.108-expedicoes-fungos"></script>
   <script src="./js/pastimes.js?v=5.16.114-observacao"></script>
   <script src="./js/care.js?v=5.16.114-observacao"></script>
@@ -163,7 +164,7 @@
   function limparTexto(t) {
     return normalizarEntrada(t).trim();
   }
-  function normalizarEntrada(t){return Array.from(String(t || '').normalize('NFC').replace(PERMITIDOS, '').toLocaleUpperCase('pt-BR')).slice(0,CFG.maxCaracteres).join('');}
+  function normalizarEntrada(t){return Array.from(String(t || '').normalize('NFC').replace(PERMITIDOS, '')).slice(0,CFG.maxCaracteres).join('');}
   var TAU = Math.PI * 2;
   // Mesmo desenho da abertura do jogo: corpo, pernas em tripé e antenas geniculadas.
   function formaFormiga(g,gait,amp,w,cor,corPerna){
@@ -189,15 +190,12 @@
     formaFormiga(ctx,fase,1.15*Math.max(.4,intensidade),Math.sin(fase)*.2,cor,corPerna);ctx.restore();
   }
   // Fontes incluídas no projeto (SIL Open Font License): iguais em Android, iPhone e computador.
+  // Uma só fonte, arredondada e de peso médio: forma letras limpas sem os blocos pesados das fontes display.
   var FONTES=[
-    {id:'bloco',nome:'Bloco',fam:'"Archivo Black"',peso:400,arq:'archivo-black-latin-400-normal'},
-    {id:'alta',nome:'Alta',fam:'"Anton"',peso:400,arq:'anton-latin-400-normal'},
-    {id:'serifa',nome:'Serifa',fam:'"Alfa Slab One"',peso:400,arq:'alfa-slab-one-latin-400-normal'},
-    {id:'redonda',nome:'Redonda',fam:'"Fredoka"',peso:700,arq:'fredoka-latin-700-normal'},
-    {id:'letreiro',nome:'Placa',fam:'"Bungee"',peso:400,arq:'bungee-latin-400-normal'}
+    {id:'redonda',nome:'Redonda',fam:'"Fredoka"',peso:600,arq:'fredoka-latin-600-normal'}
   ],FONTE={};FONTES.forEach(function(f){FONTE[f.id]=f;});
-  var fonteAtiva='bloco',fontesProntas=null,fontesCarregadas=false;
-  function fonte(g,tam,fid){var f=FONTE[fid]||FONTE.bloco;g.font=f.peso+' '+tam+'px '+f.fam+', "Arial Black", "Segoe UI Black", Arial, sans-serif';g.fontKerning='none';}
+  var fonteAtiva='redonda',fontesProntas=null,fontesCarregadas=false;
+  function fonte(g,tam,fid){var f=FONTE[fid]||FONTES[0];g.font=f.peso+' '+tam+'px '+f.fam+', "Trebuchet MS", "Segoe UI", Arial, sans-serif';g.fontKerning='none';}
   function carregarFontes(){
     if(fontesProntas||!document.fonts||!document.fonts.load)return;
     fontesProntas=Promise.all(FONTES.map(function(f){return document.fonts.load(f.peso+' 40px '+f.fam,'AÁÇ').catch(function(){});})).then(function(){fontesCarregadas=true;metricas={};cacheLayout.clear();previaSuja=true;if(rodando){atualizarCaixa();atualizarFerramentas();}});
@@ -205,9 +203,9 @@
   // Letras levemente afastadas e várias linhas: cada traço recebe formigas suficientes para ser lido.
   var TRACK=.05,ENTRELINHA=1.1,ALTURA_CAP=.74,cacheLayout=new Map(),metricas={};
   // Cada fonte tem proporções próprias: mede a altura das maiúsculas e dos acentos para o espaçamento ficar bonito em todas.
-  var TRACK_FONTE={bloco:.05,alta:.075,serifa:.04,redonda:.055,letreiro:.025};
+  var TRACK_FONTE={redonda:.06};
   function metricasFonte(g,fid){
-    fid=FONTE[fid]?fid:'bloco';var pr=fontesCarregadas?'1':'0',k=fid+pr;if(metricas[k])return metricas[k];
+    fid=FONTE[fid]?fid:FONTES[0].id;var pr=fontesCarregadas?'1':'0',k=fid+pr;if(metricas[k])return metricas[k];
     fonte(g,100,fid);var mH=g.measureText('HE'),mA=g.measureText('ÃÉÂ'),mD=g.measureText('ÇQ,');
     var cap=(mH.actualBoundingBoxAscent||74)/100,top=Math.max(cap,(mA.actualBoundingBoxAscent||cap*100)/100),desc=Math.max(0,(mD.actualBoundingBoxDescent||12)/100);
     var lh=Math.max(cap*1.28,cap+(top-cap)+Math.min(desc,.22)+.12);
@@ -215,7 +213,7 @@
   }
   function larguraLinha(g,s,tam,track){return s?g.measureText(s).width+(track??TRACK)*tam*(s.length-1):0;}
   function layoutTexto(g,t,w,h){
-    var str=t.texto||'TEXTO',maxW=w*(t.auto?.8:.9),key=(t.fonte||'bloco')+'|'+str+'|'+(t.auto?'a':t.size)+'|'+Math.round(w)+'x'+Math.round(h);
+    var str=t.texto||'TEXTO',maxW=w*(t.auto?.8:.9),key=(t.fonte||FONTES[0].id)+'|'+str+'|'+(t.auto?'a':t.size)+'|'+Math.round(w)+'x'+Math.round(h);
     var pronto=cacheLayout.get(key);if(pronto)return pronto;
     var toks=[],re=/\S+/g,m;while((m=re.exec(str)))toks.push({ini:m.index,fim:m.index+m[0].length});
     if(!toks.length)toks.push({ini:0,fim:str.length});
@@ -335,7 +333,7 @@
   }
   var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',zoom=1,zoomAlvo=1,zoomVel=0,layoutBox=null,nomeFormado=false,formatoAtual=innerWidth<700?'9:16':'16:9',imagemPronta=null,geracao=0,gerandoChave='',fundoCache=null,focoAnterior=null,observer=null,sprites=null,spriteKey='';
   // Texto e rastro são camadas independentes; a borracha nunca apaga o texto.
-  var tracos=[],tracoAtivo=null,ponteiro=null,modo='texto',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=true,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',spritesColoridos=new Map(),editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null,medidasTravadas=null,ultimoSomTraco=-Infinity,ultimoSomTexto=-Infinity,somConclusao=false,alphaFormigas=1,cursorDesde=0,ajusteSlider=false,tracoSel=null,gestoTraco=null,ajusteTraco=false,pulo=null,caixaTraco=null,gestoCaixaTraco=null,chaveCaixaTraco='';
+  var tracos=[],tracoAtivo=null,ponteiro=null,modo='texto',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=true,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',spritesColoridos=new Map(),editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null,medidasTravadas=null,ultimoSomTraco=-Infinity,ultimoSomTexto=-Infinity,somConclusao=false,alphaFormigas=1,cursorDesde=0,folhas=[],folhasSaindo=[],folhasComp=null,tamFolha=6,ultimoSomFolha=0,ajusteSlider=false,tracoSel=null,gestoTraco=null,ajusteTraco=false,pulo=null,caixaTraco=null,gestoCaixaTraco=null,chaveCaixaTraco='';
   var CORES_ARTE=[['#3a1b0d','Marrom natural'],['#527b37','Verde'],['#9eac40','Verde claro'],['#e2a72f','Amarelo'],['#cf713b','Laranja'],['#b54b42','Vermelho'],['#b76b88','Rosa'],['#78649d','Roxo'],['#467c9e','Azul'],['#f7efda','Creme']];
   function guardarHistorico(){historico.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});if(historico.length>35)historico.shift();futuro=[];}
   function restaurarHistorico(origem,destino){if(!origem.length)return;destino.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});var e=origem.pop();tracoSel=null;gestoTraco=null;tracos=e.tracos;textos=e.textos;proporcao=e.ratio;textoSelecionado=null;inserirTexto=false;ultimoTextoEdit=0;sincronizarCampo();entrarEdicao();}
@@ -404,7 +402,7 @@
     camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;
   }
   function selecionarTexto(t){
-    textoSelecionado=t?t.id:null;if(t){corAtiva=t.cor||CORES_ARTE[0][0];fonteAtiva=t.fonte||'bloco';}sincronizarCampo();entrarEdicao();
+    textoSelecionado=t?t.id:null;if(t){corAtiva=t.cor||CORES_ARTE[0][0];fonteAtiva=FONTE[t.fonte]?t.fonte:FONTES[0].id;}sincronizarCampo();entrarEdicao();
   }
   function atualizarCaixa(){
     if(!caixaTexto)return;
@@ -484,6 +482,18 @@
       g.stroke();
     });g.globalCompositeOperation='source-over';return c;
   }
+  // Mapa de escala: letras minúsculas recebem formigas menores (e mais juntas) que maiúsculas.
+  var MINUSCULA=/\p{Ll}/u;
+  function temMinuscula(comp){return (comp.textos||[]).some(function(t){return MINUSCULA.test(t.texto||'');});}
+  function mascaraEscala(comp,w,h){
+    var c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));var g=c.getContext('2d',{willReadFrequently:true});
+    (comp.textos||[]).forEach(function(t){
+      if(!t.texto)return;var L=layoutTexto(g,t,c.width,c.height);g.save();g.translate(t.x*c.width,t.y*c.height);g.rotate(t.angle);fonte(g,L.tam,t.fonte);g.textAlign='left';g.textBaseline='alphabetic';
+      L.linhas.forEach(function(l,i){var x=-l.w/2,y=-L.h/2+L.cap+i*L.lh;for(var k=0;k<l.s.length;k++){var ch=l.s[k];g.fillStyle=MINUSCULA.test(ch)?'#808080':'#ffffff';g.fillText(ch,x,y);x+=g.measureText(ch).width+L.track*L.tam;}});
+      g.restore();
+    });
+    return c;
+  }
   function mascaraComposicao(comp,w,h){
     var c=mascaraRastro(comp.tracos,w,h),g=c.getContext('2d');
     if(comp.textos)comp.textos.forEach(function(t){pintarTexto(g,t,c.width,c.height);});
@@ -497,7 +507,7 @@
     if(!n)return {pontos:[],passo:4};
     // Passo guiado pela letra mais fina: cerca de 14 formigas por altura de letra (como na abertura).
     var md=Math.min(w,h),alvo=Infinity;
-    (comp.textos||[]).forEach(function(t){if(t.texto)alvo=Math.min(alvo,layoutTexto(g,t,w,h).tam*.068);});
+    (comp.textos||[]).forEach(function(t){if(t.texto)alvo=Math.min(alvo,layoutTexto(g,t,w,h).tam*(MINUSCULA.test(t.texto)?.06:.068));});
     comp.tracos.forEach(function(t){if(!t.erase)alvo=Math.min(alvo,t.size*md*.42);});
     if(!isFinite(alvo))alvo=md/60;
     var p=Math.max(Math.min(Math.max(alvo,md/150),md/72),Math.sqrt(n/max)*1.18),pts=[];
@@ -526,7 +536,8 @@
     }
     pts=amostrar(p);for(var j=0;pts.length>max&&j<24;j++){p*=1.18;pts=amostrar(p);}
     if(pts.length>max){var all=pts;pts=Array.from({length:max},function(_,i){return all[Math.floor(i*all.length/max)];});}
-    pts.forEach(function(q){var k=(Math.floor(q.y)*c.width+Math.floor(q.x))*4;q.cor=corDoPixel(d[k],d[k+1],d[k+2]);});
+    pts.forEach(function(q){var k=(Math.floor(q.y)*c.width+Math.floor(q.x))*4;q.cor=corDoPixel(d[k],d[k+1],d[k+2]);q.esc=1;});
+    if(temMinuscula(comp)){var es=mascaraEscala(comp,c.width,c.height).getContext('2d').getImageData(0,0,c.width,c.height).data;pts.forEach(function(q){var k=(Math.floor(q.y)*c.width+Math.floor(q.x))*4;if(es[k+3]>100&&es[k]<200)q.esc=.84;});}
     // Cada formiga recebe a direção do traço onde está: em hastes finas elas se alinham; no miolo cheio ficam livres.
     var r=Math.max(3,p*1.7),passoJ=Math.max(1,Math.floor(r/6));
     pts.forEach(function(q){
@@ -610,7 +621,7 @@
     pulo={fase:'out',t:0};return true;
   }
   function encaixarFormigas(){
-    formigas=formigas.filter(function(f){return !f.sobra;});
+    formigas=formigas.filter(function(f){if(f.carga&&f.home){var fl=f.carga.folha;fl.t=1;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);return false;}return !f.sobra;});
     formigas.forEach(function(f){
       if(!f.home)return;
       f.entrada=null;f.recoil=null;f.atraso=0;f.vaga=false;f.alvo=f.home;f.x=f.home.x;f.y=f.home.y;f.chegou=true;f.escalaVisual=f.escalaDestino;
@@ -630,7 +641,7 @@
     if(tracoSel&&layoutBox){var aT=areaEditor(),px=Math.round(Math.max(2,Math.min(28,tracoSel.size*Math.min(aT.w,aT.h))));if(!ajusteTraco)camada.querySelector('#fsn-size').value=String(px);var si=camada.querySelector('#fsn-size-sample i');si.style.width=si.style.height=px+'px';}
     else{var si2=camada.querySelector('#fsn-size-sample i');camada.querySelector('#fsn-size').value=String(espessura);si2.style.width=si2.style.height=espessura+'px';}
     var tt=camada.querySelector('#fsn-text-tools');tt.hidden=!editando||modo!=='texto'||!t||!layoutBox;
-    var fAt=FONTE[(t&&t.fonte)||fonteAtiva]||FONTE.bloco,fb=camada.querySelector('#fsn-font-btn');camada.querySelector('#fsn-font-nome').textContent=fAt.nome;fb.querySelector('b').style.fontFamily=fAt.fam;
+    var fAt=FONTE[(t&&t.fonte)||fonteAtiva]||FONTES[0],fb=camada.querySelector('#fsn-font-btn');camada.querySelector('#fsn-font-nome').textContent=fAt.nome;fb.querySelector('b').style.fontFamily=fAt.fam;
     if(tt.hidden)fecharMenuFonte();
     camada.querySelectorAll('[data-font]').forEach(function(b){b.setAttribute('aria-checked',String(b.dataset.font===fAt.id));});
     if(!tt.hidden){var sl=camada.querySelector('#fsn-tsize');if(!ajusteSlider)sl.value=String(Math.round(Math.max(3,Math.min(34,tamanhoEfetivo(t)*100))*2)/2);camada.querySelector('#fsn-autofit').setAttribute('aria-pressed',String(!!t.auto));}
@@ -732,12 +743,21 @@
     var res=pontosComposicao(comp,area.w,area.h,CFG.maxFormigas),pts=res.pontos;
     if(!pts.length)return false;
     pts.forEach(function(p){p.x+=area.x;p.y+=area.y;});
+    formigas.forEach(function(f){if(f.carga&&!f.chegou)f.carga=null;});
     nomeFormado=false;
     zoomAlvo=Math.max(.38,Math.min(1.3,res.passo*.178/CFG.tamanhoFormiga));
-    pts=pts.map(function(p){return {x:W/2+(p.x-W/2)/zoomAlvo,y:H/2+(p.y-H/2)/zoomAlvo,cor:p.cor,dir:p.dir,forca:p.forca};});
+    pts=pts.map(function(p){return {x:W/2+(p.x-W/2)/zoomAlvo,y:H/2+(p.y-H/2)/zoomAlvo,cor:p.cor,dir:p.dir,forca:p.forca,esc:p.esc||1};});
+    // Partes coloridas: uma operária traz um pedacinho de folha da cor, deixa no lugar e vai embora.
+    tamFolha=res.passo*1.55/zoomAlvo;
+    var coloridos=pts.filter(function(p){return p.cor&&p.cor!==CORES_ARTE[0][0];});
+    pts=pts.filter(function(p){return !p.cor||p.cor===CORES_ARTE[0][0];});
+    var mesmaComp=folhasComp===comp;
+    if(!mesmaComp){folhas.forEach(function(l){folhasSaindo.push(l);});folhas=[];}
+    else folhas=[];
+    folhasComp=comp;
     // A cor de uma operária não muda à vista do jogador.
     // Reaproveita apenas operárias da mesma cor; as demais saem pela borda.
-    function corGrupo(c){return !c||c===CORES_ARTE[0][0]?null:c;}
+    function corGrupo(c){return null;}
     var grupos=new Map(),destinos=new Map(),usadas=new Set();
     formigas=formigas.filter(function(f){
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
@@ -762,14 +782,26 @@
           f.ang=Math.atan2(p.y-f.y,p.x-f.x)+(Math.random()-.5)*.4;
           formigas.push(f);
         }
-        usadas.add(f);f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
+        usadas.add(f);f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.carga=null;f.escalaDestino=p.esc||1;
         // Entradas em ondas suaves, sem teletransporte nem mudança instantânea de cor.
         f.atraso=nova?Math.random()*Math.min(3.4,.8+pts.length/480):Math.random()*.38;
       });
     });
+    // Carregadoras: primeiro as que sobraram na tela, depois novas vindas da borda.
+    var livres=formigas.filter(function(f){return !usadas.has(f)&&!f.sobra;});
+    coloridos.sort(function(a,b){return a.x-b.x||a.y-b.y;});
+    coloridos.forEach(function(p,i){
+      var jitter=(Math.random()-.5)*.9,ang=p.dir==null?Math.random()*TAU:p.dir+(Math.random()<.5?0:Math.PI)+jitter*.6;
+      var folha={x:p.x,y:p.y,cor:p.cor,ang:ang,tam:tamFolha*(.88+Math.random()*.24),tom:Math.random()*2-1,t:mesmaComp?1:0};
+      if(mesmaComp){folhas.push(folha);return;}
+      var f=livres.length?livres.splice(Math.floor(i*livres.length/Math.max(1,coloridos.length-i))%livres.length,1)[0]:null,nova=!f;
+      if(nova){var b=borda();f=criarFormiga(0,0);f.escalaVisual=1;f.entrada=b;posicionarEntrada(f);f.ang=Math.atan2(p.y-f.y,p.x-f.x);formigas.push(f);}
+      usadas.add(f);f.cor=null;f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
+      f.carga={cor:p.cor,folha:folha};f.atraso=nova?Math.random()*Math.min(3.4,.8+(pts.length+coloridos.length)/480):Math.random()*.38;
+    });
     formigas.forEach(function(f){
       if(usadas.has(f)||f.sobra)return;
-      f.entrada=null;f.vaga=false;f.chegou=false;f.sobra=true;f.home=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
+      f.entrada=null;f.vaga=false;f.chegou=false;f.sobra=true;f.home=null;f.carga=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
     });
     return true;
   }
@@ -859,6 +891,30 @@
     if(sprites&&spriteKey===key)return;
     spriteKey=key;spritesColoridos.clear();sprites=criarQuadrosFormiga(coresFormiga(null));
   }
+  // Pedacinho de folha: forma de gota com nervura central; o tom varia um pouco de folha para folha.
+  function formaFolha(g,x,y,ang,L,cor,tom){
+    var Wf=L*.36;g.save();g.translate(x,y);g.rotate(ang);
+    g.beginPath();g.moveTo(-L/2,0);g.quadraticCurveTo(-L*.08,-Wf*1.15,L/2,0);g.quadraticCurveTo(-L*.08,Wf*1.15,-L/2,0);g.closePath();
+    g.fillStyle=cor;g.fill();
+    if(tom){g.fillStyle=tom>0?'rgba(255,250,235,'+(tom*.16)+')':'rgba(30,18,6,'+(-tom*.18)+')';g.fill();}
+    g.strokeStyle='rgba(40,25,10,.22)';g.lineWidth=Math.max(.5,L*.045);g.stroke();
+    g.beginPath();g.moveTo(-L*.42,0);g.lineTo(L*.36,0);g.strokeStyle='rgba(255,252,240,.38)';g.lineWidth=Math.max(.4,L*.05);g.stroke();
+    g.restore();
+  }
+  function desenharFolhas(g,dt){
+    if(!folhas.length&&!folhasSaindo.length)return;
+    g.setTransform(dpr,0,0,dpr,0,0);
+    for(var k=folhasSaindo.length-1;k>=0;k--){var o=folhasSaindo[k];o.sai=(o.sai||0)+dt;if(o.sai>.45){folhasSaindo.splice(k,1);continue;}g.globalAlpha=(1-o.sai/.45)*alphaFormigas;formaFolha(g,W/2+(o.x-W/2)*zoom,H/2+(o.y-H/2)*zoom,o.ang,o.tam*zoom,o.cor,o.tom);}
+    for(var j=0;j<folhas.length;j++){
+      var l=folhas[j];l.t=Math.min(1,(l.t||0)+dt*3.5);
+      // Ao ser deixada, a folha "assenta": cai de leve, gira um pouco e chega ao tamanho final.
+      var q=l.t,es=.7+.3*(1-Math.pow(1-q,3)),rot=(1-q)*.35;
+      g.globalAlpha=Math.min(1,.4+q)*(editando?Math.max(.35,alphaFormigas):1);
+      formaFolha(g,W/2+(l.x-W/2)*zoom,H/2+(l.y-H/2)*zoom,l.ang+rot,l.tam*zoom*es,l.cor,l.tom);
+    }
+    g.globalAlpha=1;
+  }
+  function somFolha(){if(!audioPronto()||typeof tone!=='function')return;try{noiseBurst(.035,1800,.008,'bandpass');}catch(e){}}
   function spriteFormiga(cor,frame){
     if(!cor||cor===CORES_ARTE[0][0])return sprites[frame];
     var quadros=spritesColoridos.get(cor);
@@ -881,6 +937,7 @@
     if(pulo){pulo.t+=dt;if(pulo.fase==='out'){fatorPulo=Math.max(0,1-pulo.t/.18);if(pulo.t>=.18){encaixarFormigas();pulo={fase:'in',t:0};fatorPulo=0;}}else{fatorPulo=Math.min(1,pulo.t/.3);if(pulo.t>=.3)pulo=null;}}
     var alvoAlpha=editando&&(tracos.length||textos.some(function(t){return !!t.texto;}))?.3:1;alphaFormigas+=(alvoAlpha-alphaFormigas)*Math.min(1,dt*6);
     var faltam=0;
+    desenharFolhas(ctx,dt);
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
       f.atraso=Math.max(0,f.atraso-dt);
@@ -913,6 +970,11 @@
         f.x+=Math.cos(dir+curva)*v;f.y+=Math.sin(dir+curva)*v;f.fase+=dt*20;
       }else{
         f.chegou=true;f.x=f.alvo.x;f.y=f.alvo.y;f.fase+=dt*13.2;
+        if(f.carga&&f.home){
+          var fl=f.carga.folha;fl.t=0;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);
+          if(now-ultimoSomFolha>90){ultimoSomFolha=now;somFolha();}
+          f.carga=null;f.home=null;f.sobra=true;f.chegou=false;f.alvo=saida(f);f.atraso=.18+Math.random()*.3;
+        }else
         if(f.home&&!f.sobra){
           if(!f.pose){
             var base=f.alvo.dir==null?f.ang:f.alvo.dir;
@@ -936,6 +998,7 @@
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
       ctx.globalAlpha=alphaFormigas*fatorPulo;ctx.drawImage(spr,-6.8*visual,-5.5*visual,15.5*visual,11*visual);
+      if(f.carga)formaFolha(ctx,5.8*visual,-1.4*visual,-.55+Math.sin(f.fase*.5)*.12,8.5*visual,f.carga.cor,.2);
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
     if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);desenharPincel(ctx,now);
@@ -982,7 +1045,9 @@
     var mx=ew*.05,my=eh*.05,area=areaComposicao({x:mx,y:my,w:ew-mx*2,h:eh-my*2-Math.min(ew,eh)*.04},comp.ratio),res=pontosComposicao(comp,area.w,area.h,6500);
     var esc=Math.max(.5,Math.min(4,res.passo/7.5))*CFG.tamanhoFormiga;
     res.pontos.forEach(function(p,i){
-      var h1=Math.sin(i*12.9898)*43758.5453,h2=h1-Math.floor(h1),ang=p.dir==null?(i*2.399963)%TAU:p.dir+(h2<.5?0:Math.PI)+(h2*4%1-.5)*.7*(1-(p.forca||0)*.6),cores=coresFormiga(p.cor);desenharFormiga(g,p.x+area.x,p.y+area.y,ang,esc,(i*1.618)%TAU,.4,cores.corpo,cores.perna);
+      var h0=Math.sin(i*78.233)*24634.6345,hv=h0-Math.floor(h0);
+      if(p.cor&&p.cor!==CORES_ARTE[0][0]){formaFolha(g,p.x+area.x,p.y+area.y,p.dir==null?hv*TAU:p.dir+(hv<.5?0:Math.PI)+(hv-.5)*.5,res.passo*1.55*(.88+hv*.24),p.cor,hv*2-1);return;}
+      var h1=Math.sin(i*12.9898)*43758.5453,h2=h1-Math.floor(h1),ang=p.dir==null?(i*2.399963)%TAU:p.dir+(h2<.5?0:Math.PI)+(h2*4%1-.5)*.7*(1-(p.forca||0)*.6),cores=coresFormiga(p.cor);desenharFormiga(g,p.x+area.x,p.y+area.y,ang,esc*(p.esc||1),(i*1.618)%TAU,.4,cores.corpo,cores.perna);
     });
     marcaDagua(g,0,0,ew,eh);
     var slug=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase().slice(0,30)||'rastro';
@@ -1130,11 +1195,7 @@
 #fsn-text-tools{display:flex;align-items:center;gap:8px;flex:1;max-width:360px}
 #fsn-tsize-wrap{display:flex;align-items:center;gap:6px;flex:1;min-width:90px;color:var(--ink-soft);font-size:11px}
 #fsn-tsize{width:100%;min-width:50px;accent-color:#657a39}
-@font-face{font-family:"Archivo Black";font-weight:400;font-display:swap;src:url("./assets/fonts/archivo-black-latin-400-normal.woff2") format("woff2")}
-@font-face{font-family:"Anton";font-weight:400;font-display:swap;src:url("./assets/fonts/anton-latin-400-normal.woff2") format("woff2")}
-@font-face{font-family:"Alfa Slab One";font-weight:400;font-display:swap;src:url("./assets/fonts/alfa-slab-one-latin-400-normal.woff2") format("woff2")}
-@font-face{font-family:"Fredoka";font-weight:700;font-display:swap;src:url("./assets/fonts/fredoka-latin-700-normal.woff2") format("woff2")}
-@font-face{font-family:"Bungee";font-weight:400;font-display:swap;src:url("./assets/fonts/bungee-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Fredoka";font-weight:600;font-display:swap;src:url("./assets/fonts/fredoka-latin-600-normal.woff2") format("woff2")}
 #fsn-camada .fsn-sr{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
 #fsn-font-btn{flex:none;display:inline-flex;align-items:center;gap:5px;height:32px;min-height:32px;padding:0 8px 0 9px;border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:var(--ink);box-shadow:none;font:700 11px "Trebuchet MS",system-ui,sans-serif}
 #fsn-font-btn b{font-size:15px;font-weight:400;line-height:1}
@@ -1151,6 +1212,7 @@
 #fsn-font-menu button:focus-visible{outline:2px solid #657a39;outline-offset:1px}
 @media(max-width:420px){#fsn-tsize-wrap{font-size:0;gap:0}#fsn-text-tools{gap:6px}#fsn-font-menu button{font-size:13px}}
 @media(prefers-reduced-motion:reduce){#fsn-camada #fsn-painel #fsn-font-menu{animation:none}}
+#fsn-font-btn,#fsn-camada #fsn-painel #fsn-font-menu{display:none!important}
 #fsn-del-traco{flex:none;width:34px;height:34px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:#8a3b2a;box-shadow:none}
 #fsn-del-traco svg{width:17px;height:17px}
 #fsn-autofit{border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:var(--ink);padding:5px 10px;min-height:32px;font:700 11px "Trebuchet MS",system-ui,sans-serif;box-shadow:none}

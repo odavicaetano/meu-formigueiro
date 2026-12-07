@@ -2197,3 +2197,20 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
   #observationStats{top:calc(14px + var(--st) + var(--bar-h) + 7px)!important;left:calc(16px + var(--sl))!important;right:calc(16px + var(--sr))!important}
   #quickMenu{right:calc(16px + var(--sr))!important}
 }
+
+/* ===== Foto Polaroid do formigueiro ===== */
+.foto-flash{position:fixed;inset:0;z-index:200;background:#fff;pointer-events:none;animation:foto-flash .65s ease-out forwards}
+@keyframes foto-flash{0%{opacity:0}12%{opacity:.95}100%{opacity:0}}
+.foto-camada{position:fixed;inset:0;z-index:190;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(20px + var(--st,0px)) 18px calc(20px + var(--sb,0px));background:rgba(34,24,14,.62);backdrop-filter:blur(3px);animation:foto-fundo .3s ease-out both}
+.foto-camada.saindo{animation:foto-fundo-sai .26s ease-in both}
+@keyframes foto-fundo{from{opacity:0}to{opacity:1}}
+@keyframes foto-fundo-sai{from{opacity:1}to{opacity:0}}
+.foto-cartao{width:min(86vw,58vh,460px);transform:rotate(-2deg);filter:drop-shadow(0 14px 26px rgba(20,10,0,.42));animation:foto-cai .62s cubic-bezier(.18,1.2,.36,1) .08s both}
+.foto-cartao canvas{display:block;width:100%;height:auto;border-radius:3px}
+@keyframes foto-cai{from{opacity:0;transform:translateY(-34px) rotate(4deg) scale(.92)}to{opacity:1;transform:rotate(-2deg)}}
+.foto-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;animation:foto-fundo .3s ease-out .35s both}
+.foto-acoes button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 15px;border-radius:14px;border:1px solid rgba(255,245,225,.5);background:#fbf5e4;color:#3d2a17;font:700 14px "Trebuchet MS",system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.22);cursor:pointer}
+.foto-acoes button svg{width:19px;height:19px}
+.foto-acoes button[data-f="save"]{background:#a4553a;color:#fff8ec;border-color:#7d3c27}
+.foto-acoes .foto-fechar{background:transparent;color:#fbf5e4;border-color:rgba(255,245,225,.55);box-shadow:none;padding:0 18px}
+@media(prefers-reduced-motion:reduce){.foto-flash,.foto-camada,.foto-cartao,.foto-acoes{animation:none}.foto-flash{display:none}}

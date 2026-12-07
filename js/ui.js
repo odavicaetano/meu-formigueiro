@@ -2632,6 +2632,7 @@ function buildQuickMenu() {
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
+    ['photo', 'photo', 'Tirar foto', '<small>Polaroid do formigueiro inteiro</small>'],
     ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
     ['how', 'howto', 'Como jogar', ''],
     ['cfg', 'gear', 'Configurações', ''],
@@ -2640,12 +2641,12 @@ function buildQuickMenu() {
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
   $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div>'+items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
-    `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
+    `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):ic==='photo'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>':svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
     const child={observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
-    if(child)openSubmenu(child,returnToQuickMenu);else if(q==='home')goMenu();
+    if(child)openSubmenu(child,returnToQuickMenu);else if(q==='photo'){if(window.MF_FOTO)setTimeout(()=>MF_FOTO.abrir(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:260);}else if(q==='home')goMenu();
   };
 }
 function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }

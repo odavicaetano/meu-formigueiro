@@ -1,6 +1,3 @@
-Fontes do "Crie seu rastro" (SIL Open Font License 1.1, via Fontsource):
-- Archivo Black — Omnibus-Type
-- Anton — Vernon Adams
-- Alfa Slab One — JM Solé
-- Fredoka — Milena Brandão e Hafontia
-- Bungee — David Jonathan Ross
+Fontes incluídas (SIL Open Font License 1.1, via Fontsource):
+- Archivo Black — Omnibus-Type (título "Meu, Formigueiro")
+- Fredoka — Milena Brandão e Hafontia (texto do "Crie seu rastro")
