@@ -1033,6 +1033,15 @@
 @media(max-height:480px){#fsn-camada #fsn-toolbar>button,#fsn-camada #fsn-toolbar #fsn-play{height:30px}#fsn-camada #fsn-export{gap:4px}#fsn-camada #fsn-formatos button,#fsn-camada #fsn-acoes button{height:30px;min-height:30px}}
 `;
     css.textContent+=`
+/* Exportação na mesma grade da barra: formatos sob as ferramentas, compartilhar e baixar sob o botão Editar. */
+#fsn-camada #fsn-export{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(72px,1.95fr);column-gap:4px;row-gap:6px;width:100%;margin:0;align-items:center}
+#fsn-camada #fsn-export-heading{grid-column:1/-1}
+#fsn-camada #fsn-formatos{grid-column:1/9;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#fsn-camada #fsn-acoes{grid-column:9/10;display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%}
+#fsn-camada #fsn-export #fsn-acoes button{width:100%;min-width:0;height:35px;padding:0;display:grid;place-items:center;font-size:0}
+#fsn-camada #fsn-export #fsn-acoes button svg{width:19px;height:19px;margin:0}
+@media(max-width:420px){#fsn-camada #fsn-export{grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(62px,1.95fr);column-gap:2px}#fsn-camada #fsn-acoes{gap:4px}}
+@media(max-width:335px){#fsn-camada #fsn-export{grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(60px,1.8fr);column-gap:1px}}
 /* Reflexo diagonal no atalho Crie seu rastro do menu principal. */
 #menu .menu-foot #fsn-menu-open{position:relative;isolation:isolate;overflow:hidden}
 #menu .menu-foot #fsn-menu-open::after{content:'';position:absolute;z-index:1;top:-25%;bottom:-25%;left:-70%;width:46%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,248,222,.35) 28%,rgba(255,255,255,.98) 50%,rgba(255,248,222,.35) 72%,rgba(255,255,255,0) 100%);mix-blend-mode:soft-light;transform:skewX(-22deg);animation:fsn-menu-glint 4.2s cubic-bezier(.45,.05,.3,1) 1.2s infinite}
