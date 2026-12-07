@@ -1104,7 +1104,9 @@
     }
     atualizarCaixa();
     if(!formigas.length&&!composicaoAtual&&W&&H){
-      for(var i=0;i<(W<700?220:300);i++){var f=criarFormiga(Math.random()*W,Math.random()*H);passear(f);formigas.push(f);}
+      // Usa a população da abertura, que já é calculada conforme a resolução e o título.
+      var quantidade=typeof title!=='undefined'&&title.ants&&title.ants.length?Math.max(200,title.ants.length):(W<700?550:850);
+      for(var i=0;i<quantidade;i++){var f=criarFormiga(Math.random()*W,Math.random()*H);passear(f);formigas.push(f);}
     }
     camada.querySelector('#fsn-fechar').focus({preventScroll:true});
     if(!raf)raf=requestAnimationFrame(passo);
