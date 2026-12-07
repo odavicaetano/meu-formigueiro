@@ -274,7 +274,7 @@
   }
   var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',zoom=1,zoomAlvo=1,zoomVel=0,layoutBox=null,nomeFormado=false,formatoAtual=innerWidth<700?'9:16':'16:9',imagemPronta=null,geracao=0,gerandoChave='',fundoCache=null,focoAnterior=null,observer=null,sprites=null,spriteKey='';
   // Texto e rastro são camadas independentes; a borracha nunca apaga o texto.
-  var tracos=[],tracoAtivo=null,ponteiro=null,modo='desenho',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=false,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',folhasSprite={},editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0;
+  var tracos=[],tracoAtivo=null,ponteiro=null,modo='desenho',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=false,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',folhasSprite={},editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null;
   var CORES_ARTE=[['#3a1b0d','Sem folha'],['#527b37','Verde'],['#9eac40','Verde claro'],['#e2a72f','Amarelo'],['#cf713b','Laranja'],['#b54b42','Vermelho'],['#b76b88','Rosa'],['#78649d','Roxo'],['#467c9e','Azul'],['#f7efda','Creme']];
   function guardarHistorico(){historico.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});if(historico.length>35)historico.shift();futuro=[];}
   function restaurarHistorico(origem,destino){if(!origem.length)return;destino.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});var e=origem.pop();tracos=e.tracos;textos=e.textos;proporcao=e.ratio;textoSelecionado=null;inserirTexto=false;ultimoTextoEdit=0;sincronizarCampo();entrarEdicao();}
@@ -320,7 +320,7 @@
     caixaTexto.hidden=!editando||modo!=='texto'||!t||!layoutBox;
     if(caixaTexto.hidden)return;
     var a=areaEditor(),m=medidasTexto(ctx,t,a.w,a.h);
-    var bw=Math.max(t.texto?48:86,m.w+20),bh=Math.max(40,m.h+20);
+    var bw=t.texto?Math.max(48,m.w+20):92,bh=Math.max(40,m.h+20);
     caixaTexto.style.left=(a.x+t.x*a.w)+'px';caixaTexto.style.top=(a.y+t.y*a.h+panArte)+'px';
     caixaTexto.style.width=bw+'px';caixaTexto.style.height=bh+'px';
     caixaTexto.style.transform='translate(-50%,-50%) rotate('+t.angle+'rad)';
@@ -786,10 +786,11 @@
 #fsn-camada #fsn-caixa-texto button{z-index:2}
 #fsn-camada #fsn-toolbar #fsn-play svg{width:28px;height:28px}
 #fsn-camada #fsn-toolbar #fsn-play:hover{background:#52652d;color:#fffdf3}
-#fsn-camada #fsn-contextual:has(#fsn-draw-tools[hidden]){display:none}
+#fsn-camada #fsn-contextual{min-height:35px}
+#fsn-camada #fsn-contextual:has(#fsn-draw-tools[hidden]){visibility:hidden;pointer-events:none}
 #fsn-camada #fsn-context{min-height:0}
 #fsn-camada.fsn-keyboard #fsn-palco{touch-action:none}
-@media(max-height:480px){#fsn-camada #fsn-context{min-height:0}}
+@media(max-height:480px){#fsn-camada #fsn-context{min-height:0}#fsn-camada #fsn-contextual{min-height:29px}}
 `;
     document.head.appendChild(css);
     var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Crie seu rastro';document.body.appendChild(abrir);
@@ -835,7 +836,7 @@
       if(k.action==='rotate')t.angle=k.angle+Math.atan2(e.clientY-k.cy,e.clientX-k.cx)-k.startAngle;
       previaSuja=true;atualizarCaixa();
     });
-    function fimGesto(e){if(gestoTexto&&gestoTexto.id===e.pointerId){var k=gestoTexto;gestoTexto=null;atualizarFerramentas();if(e.type==='pointerup'&&!k.mudou&&k.action==='move')focarTexto();}}
+    function fimGesto(e){if(gestoTexto&&gestoTexto.id===e.pointerId){var k=gestoTexto;gestoTexto=null;atualizarFerramentas();if(e.type==='pointerup'&&!k.mudou&&k.action==='move')focarTexto();else if(editandoTextoInline)ajustarTeclado();}}
     ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){caixaTexto.addEventListener(ev,fimGesto);});
     caixaTexto.querySelector('#fsn-text-rotate').addEventListener('click',function(e){if(e.detail===0&&selecionado()){guardarHistorico();selecionado().angle+=(e.shiftKey?-1:1)*Math.PI/12;entrarEdicao();}});
     caixaTexto.querySelector('#fsn-text-resize').addEventListener('click',function(e){if(e.detail===0&&selecionado()){guardarHistorico();selecionado().size=Math.max(.04,Math.min(.85,selecionado().size*(e.shiftKey?1/1.1:1.1)));entrarEdicao();}});
@@ -875,7 +876,7 @@
       if(editando&&modo==='texto'&&layoutBox){
         var a=areaEditor(),p=posicao(e,a),hit=null;
         if(p.some(function(v){return v<0||v>1;}))return;
-        if(inserirTexto){encerrarTexto();guardarHistorico();var t=criarTexto('');if(t){t.x=Math.max(.08,Math.min(.92,p[0]));t.y=Math.max(.08,Math.min(.92,p[1]));inserirTexto=false;selecionarTexto(t);focarTexto();}return;}
+        if(inserirTexto){encerrarTexto();guardarHistorico();var t=criarTexto('');if(t){t.x=Math.max(.08,Math.min(.92,p[0]));t.y=Math.max(.08,Math.min(.92,p[1]));var dim=Math.max(1,Math.min(a.w,a.h));t.size=Math.max(.04,Math.min(.85,Math.max(24,Math.min(42,dim*.14))/dim));inserirTexto=false;selecionarTexto(t);ponteiroInsercao=e.pointerId;focarTexto();}return;}
         for(var i=textos.length-1;i>=0;i--){
           var t=textos[i];if(!t.texto)continue;
           var m=medidasTexto(ctx,t,a.w,a.h),dx=(p[0]-t.x)*a.w,dy=(p[1]-t.y)*a.h,co=Math.cos(t.angle),si=Math.sin(t.angle);
@@ -885,13 +886,15 @@
       }
       var r=palco.getBoundingClientRect();if(dispersarLocal(e.clientX-r.left,e.clientY-r.top)>0&&typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('antWhistle');}
     });
+    camada.addEventListener('pointerup',function(e){if(e.pointerId===ponteiroInsercao){ponteiroInsercao=null;if(editandoTextoInline&&document.activeElement!==campo)focarTexto();}},true);
+    camada.addEventListener('pointercancel',function(e){if(e.pointerId===ponteiroInsercao)ponteiroInsercao=null;},true);
     function atualizarEntrada(e){
       if(e&&e.isComposing)return;
       var antes=campo.value,pos=campo.selectionStart, fim=campo.selectionEnd;
       var novo=normalizarEntrada(antes);
       if(novo!==antes){campo.value=novo;try{campo.setSelectionRange(normalizarEntrada(antes.slice(0,pos)).length,normalizarEntrada(antes.slice(0,fim)).length);}catch(err){}}
       var t=selecionado();if(!t&&novo)t=criarTexto(novo);if(t&&t.texto!==novo){var agora=performance.now();if(!ultimoTextoEdit||agora-ultimoTextoEdit>650)guardarHistorico();ultimoTextoEdit=agora;t.texto=novo;}
-      camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;entrarEdicao();
+      camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;entrarEdicao();ajustarTeclado();
     }
     campo.addEventListener('focus',function(){ultimoTextoEdit=0;travarAreaTexto();editandoTextoInline=true;previaSuja=true;atualizarCaixa();ajustarTeclado();});
     campo.addEventListener('blur',function(){editandoTextoInline=false;previaSuja=true;panArte=0;atualizarCaixa();clearTimeout(liberarTecladoTimer);liberarTecladoTimer=setTimeout(function(){if(!editandoTextoInline)destravarAreaTexto();},420);});
@@ -941,7 +944,7 @@
   }
   function fechar(){
     if(!rodando||fechando)return;
-    fechando=true;encerrarTexto();destravarAreaTexto();tracoAtivo=null;ponteiro=null;gestoTexto=null;
+    fechando=true;ponteiroInsercao=null;encerrarTexto();destravarAreaTexto();tracoAtivo=null;ponteiro=null;gestoTexto=null;
     if(typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('menuWood');}
     camada.classList.add('fsn-closing');painel.inert=true;camada.querySelector('#fsn-cab').inert=true;
     function terminar(){
