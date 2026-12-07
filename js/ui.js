@@ -38,6 +38,7 @@ const ICON = {
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
+  camera: '<path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><circle cx="12" cy="13.1" r="3.5"/><circle cx="17.4" cy="9.6" r=".55" fill="currentColor" stroke="none"/>',
   diary: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 3.5v17M12.5 3.5v7.5l2-1.5 2 1.5V3.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   antHead: '<path d="M12 8c-4 0-6.5 2.7-6.5 6.2 0 3.8 3 6.3 6.5 6.3s6.5-2.5 6.5-6.3C18.5 10.7 16 8 12 8Z"/><path d="M8.5 8.8 6 4.5 3.5 3M15.5 8.8 18 4.5 20.5 3M9 19.8l-2 2M15 19.8l2 2"/><circle cx="9.2" cy="13.3" r=".85" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.3" r=".85" fill="currentColor" stroke="none"/>',
@@ -2636,10 +2637,10 @@ function openObservation(){
 function buildQuickMenu() {
   const items = [
     ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
+    ['photo', 'camera', 'Tirar foto', '<small>Polaroid do formigueiro inteiro</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
-    ['photo', 'photo', 'Tirar foto', '<small>Polaroid do formigueiro inteiro</small>'],
     ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
     ['how', 'howto', 'Como jogar', ''],
     ['cfg', 'gear', 'Configurações', ''],
@@ -2648,7 +2649,7 @@ function buildQuickMenu() {
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
   $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div>'+items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
-    `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):ic==='photo'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>':svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
+    `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
@@ -4134,7 +4135,7 @@ function runFrame(now) {
       const p=S.eventCamera,live=S.eventFocus&&eventMarkerFor(S.eventFocus.item);
       if(live){p.x=live.x;p.y=live.y;}
       if(p.z){cam.z=lerp(cam.z,p.z,1-Math.exp(-dtR*7));clampCam();}
-      const hw=SW/2/scale(),hh=SH/2/scale();const tx=clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
+      const hw=SW/2/scale(),hh=SH/2/scale();const tx=S.visorRect?p.x:clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=S.visorRect?p.y:clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
       const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*7);
       cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
       if(Math.hypot(cam.x-tx,cam.y-ty)<1&&(!p.z||Math.abs(cam.z-p.z)<.015))S.eventCamera=null;

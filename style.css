@@ -2229,7 +2229,7 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-visor .visor-janela i:nth-child(2){right:-6px;top:-6px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
 .foto-visor .visor-janela i:nth-child(3){left:-6px;bottom:-6px;border-right:0;border-top:0;border-radius:0 0 0 8px}
 .foto-visor .visor-janela i:nth-child(4){right:-6px;bottom:-6px;border-left:0;border-top:0;border-radius:0 0 8px 0}
-.foto-visor .visor-dica{position:absolute;left:0;right:0;top:calc(18px + var(--st,0px));margin:0;text-align:center;color:#fff8e8;font:700 14px "Trebuchet MS",system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.foto-visor .visor-dica{position:absolute;left:0;right:0;top:calc(14px + var(--st,0px));margin:0;text-align:center;color:#fff8e8;font:700 14px "Trebuchet MS",system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .foto-visor .visor-barra{position:absolute;left:0;right:0;bottom:calc(26px + var(--sb,0px));display:flex;align-items:center;justify-content:center;gap:34px}
 .foto-visor .visor-barra button{pointer-events:auto;cursor:pointer}
 .foto-visor .visor-cancelar,.foto-visor .visor-reenquadrar{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;padding:0;border:1px solid rgba(255,248,232,.6);background:rgba(40,26,12,.45);color:#fff8e8;backdrop-filter:blur(4px)}
@@ -2238,6 +2238,13 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-visor .visor-disparo span{width:58px;height:58px;border-radius:50%;background:#fff8e8;transition:transform .12s,background .12s}
 .foto-visor .visor-disparo:active{transform:scale(.94)}
 .foto-visor .visor-disparo:active span{transform:scale(.9);background:#f0e2c4}
+/* Formatos da foto */
+.foto-visor .visor-formatos{position:absolute;left:50%;transform:translateX(-50%);top:calc(48px + var(--st,0px));display:flex;gap:6px;padding:5px;border-radius:999px;background:rgba(40,26,12,.55);border:1px solid rgba(255,248,232,.25);backdrop-filter:blur(6px);pointer-events:auto;max-width:calc(100vw - 20px);box-sizing:border-box}
+.foto-visor .visor-formatos button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border:0;border-radius:999px;background:transparent;color:rgba(255,248,232,.85);font:700 13px "Trebuchet MS",system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.foto-visor .visor-formatos button i{display:inline-block;height:12px;width:calc(12px * var(--a,1));max-width:22px;border:1.6px solid currentColor;border-radius:2.5px;box-sizing:border-box}
+.foto-visor .visor-formatos button[data-fmt="auto"] i{border-style:dashed}
+.foto-visor .visor-formatos button.on{background:#fff8e8;color:#3d2a17}
+@media(max-width:370px){.foto-visor .visor-formatos button{padding:0 8px;gap:4px}.foto-visor .visor-formatos button i{display:none}}
 /* Rodinha de zoom do visor */
 .foto-visor .visor-zoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + var(--sb,0px));width:min(380px,calc(100vw - 24px));height:88px;pointer-events:none;display:flex;flex-direction:column;align-items:center}
 .foto-visor .visor-x{display:inline-block;min-width:46px;padding:3px 9px;border-radius:999px;background:rgba(40,26,12,.62);color:#ffd36b;text-align:center;font:700 14px "Trebuchet MS",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-bottom:-2px}

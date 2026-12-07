@@ -16,7 +16,7 @@
   // Retângulo do mundo com todo o ninho, os montes e um pouco de céu. A proporção vai de quadrada
   // a paisagem (até 16:10) para formigueiros largos caberem inteiros sem sobrar terra embaixo.
   const ASPECTO_MAX = 1.6;
-  function enquadramento() {
+  function enquadramento(Af) {
     let x0 = GW, x1 = -1, y1 = SURF;
     for (let i = 0; i < world.cell.length; i++) {
       if (world.cell[i] !== DUG) continue;
@@ -29,9 +29,9 @@
     for (let x = x0; x <= x1; x++) topo = Math.min(topo, world.top[x]);
     const l = x0 * CS, r = (x1 + 1) * CS, t = (topo - 16) * CS, b = Math.min(GH - 2, y1 + 7) * CS;
     const altMax = (WH - 2 * CS) - (-240);
-    let A = clamp((r - l) / Math.max(1, b - t), 1, ASPECTO_MAX);
+    let A = Af || clamp((r - l) / Math.max(1, b - t), 1, ASPECTO_MAX);
     let w = Math.max(r - l, (b - t) * A), h = w / A;
-    if (h > altMax) { h = altMax; w = Math.min(WW - 2 * CS, Math.max(r - l, h)); A = w / h; }
+    if (h > altMax) { h = altMax; w = Af ? h * A : Math.min(WW - 2 * CS, Math.max(r - l, h)); A = w / h; }
     if (w > WW - 2 * CS) { w = WW - 2 * CS; h = w / A; }
     const cx = (l + r) / 2, cy = (t + b) / 2;
     const qx = clamp(cx - w / 2, CS, Math.max(CS, WW - CS - w));
@@ -167,16 +167,25 @@
   function teclas(e) { if (e.key === 'Escape' && aberta) { e.preventDefault(); e.stopPropagation(); fechar(); } }
 
   // ---------- Visor: a pessoa enquadra e decide quando fotografar ----------
-  let visor = null, pausaAnterior = null;
+  let visor = null, pausaAnterior = null, formato = 'auto';
+  // Formatos que a pessoa pode escolher; "Auto" ajusta ao formigueiro (quadrado até 16:10).
+  const FORMATOS = [['auto', 'Auto', 0], ['1:1', '1:1', 1], ['4:5', '4:5', .8], ['4:3', '4:3', 4 / 3], ['16:9', '16:9', 16 / 9]];
+  function aspectoForcado() { const f = FORMATOS.find(f => f[0] === formato); return f && f[2] ? f[2] : 0; }
+  function escolherFormato(id) {
+    if (!visor || id === formato && visor.el.querySelector('.visor-formatos .on')) return;
+    formato = id; const Af = aspectoForcado(); visor.A = Af || enquadramento().A;
+    visor.el.querySelectorAll('.visor-formatos button').forEach(b => { const on = b.dataset.fmt === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    posicionarJanela(); enquadrarNinho(true);
+  }
   // Enquanto a câmera está aberta (visor e Polaroid), a simulação para e o som ambiente se cala.
   function pausar() { if (pausaAnterior === null) pausaAnterior = !!S.paused; S.paused = true; S.fotoSilencio = true; }
   function retomar() { if (pausaAnterior !== null && S.mode === 'play') S.paused = pausaAnterior; pausaAnterior = null; S.fotoSilencio = false; }
   function geometriaVisor() {
     const A = (visor && visor.A) || 1;
     let w = Math.min(SW * (A > 1.05 ? .94 : .86), 640 * A), h = w / A;
-    const hMax = Math.max(160, SH - 330); if (h > hMax) { h = hMax; w = h * A; }
+    const hMax = Math.max(160, SH - 360); if (h > hMax) { h = hMax; w = h * A; }
     w = Math.round(w); h = Math.round(h);
-    return { w, h, lado: w, x: Math.round((SW - w) / 2), y: Math.round(Math.max(62, (SH - h) / 2 - 60)) };
+    return { w, h, lado: w, x: Math.round((SW - w) / 2), y: Math.round(Math.max(104, (SH - h) / 2 - 50)) };
   }
   function posicionarJanela() {
     if (!visor) return; const G = geometriaVisor(), j = visor.el.querySelector('.visor-janela');
@@ -185,7 +194,7 @@
   }
   // Abre já mostrando o formigueiro inteiro; com "suave", desliza até lá (botão de reenquadrar).
   function enquadrarNinho(suave) {
-    const q = enquadramento(), G = geometriaVisor(), sc = G.w / q.w, z = sc / baseScale();
+    const q = enquadramento(aspectoForcado()), G = geometriaVisor(), sc = G.w / q.w, z = sc / baseScale();
     const cxs = G.x + G.w / 2, cys = G.y + G.h / 2;
     S.eventFocus = null; S.follow = null; S.zoomTarget = 0; S.waterFollow = null;
     const alvo = { x: q.x - (cxs - SW / 2) / sc, y: q.y - (cys - SH / 2) / sc, z };
@@ -196,7 +205,7 @@
   // Rodinha de zoom (estilo câmera de celular): arrasta de lado e o disco gira sob o marcador.
   // u = log2(zoom relativo ao formigueiro inteiro); 1× = tudo enquadrado.
   function faixaZoom() { const a = camZMin(), b = Math.max(a * 1.01, 4); return { a, b }; }
-  function zEnquadra() { const q = enquadramento(), G = (visor && visor.G) || geometriaVisor(); return (G.w / q.w) / baseScale(); }
+  function zEnquadra() { const q = enquadramento(aspectoForcado()), G = (visor && visor.G) || geometriaVisor(); return (G.w / q.w) / baseScale(); }
   function zoomVisor(z, imediato) {
     if (!visor) return; const G = visor.G || geometriaVisor(), f = faixaZoom(); z = clamp(z, f.a, f.b);
     S.eventCamera = null; zoomTo(z, G.x + G.w / 2, G.y + G.h / 2);
@@ -297,6 +306,7 @@
     const el = document.createElement('div'); el.className = 'foto-visor';
     el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
       + '<p class="visor-dica">Arraste para mover · gire a rodinha para dar zoom</p>'
+      + '<div class="visor-formatos" role="group" aria-label="Formato da foto">' + FORMATOS.map(f => '<button type="button" data-fmt="' + f[0] + '" aria-pressed="false"><i style="--a:' + (f[2] || 1.3) + '"></i>' + f[1] + '</button>').join('') + '</div>'
       + '<div class="visor-zoom"><span class="visor-x" aria-live="polite">1×</span><canvas class="visor-roda" role="slider" aria-label="Rodinha de zoom: arraste para os lados" tabindex="-1"></canvas></div>'
       + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'
       + '<button type="button" class="visor-disparo" aria-label="Tirar a foto" title="Tirar a foto"><span></span></button>'
@@ -304,7 +314,9 @@
     document.body.appendChild(el); document.body.classList.add('foto-modo');
     // No visor, arrastar só move a câmera: nada de cavar ou aterrar sem querer.
     pausar(); carregarSom();
-    visor = { el, cam: visor0 || { x: cam.x, y: cam.y, z: cam.z }, G: null, tool: S.tool, A: enquadramento().A };
+    visor = { el, cam: visor0 || { x: cam.x, y: cam.y, z: cam.z }, G: null, tool: S.tool, A: aspectoForcado() || enquadramento().A };
+    el.querySelectorAll('.visor-formatos button').forEach(b => { const on = b.dataset.fmt === formato; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+      b.onclick = () => { escolherFormato(b.dataset.fmt); try { sfx('click'); } catch (_) {} }; });
     if (S.tool !== 'hand') S.tool = 'hand';
     posicionarJanela(); enquadrarNinho();
     el.querySelector('.visor-disparo').onclick = disparar;
@@ -322,10 +334,11 @@
       el.innerHTML = '<div class="foto-cartao"></div><div class="foto-acoes">'
         + '<button type="button" data-f="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.4 10.7 7.2-4.2M8.4 13.3l7.2 4.2"/></svg>Compartilhar</button>'
         + '<button type="button" data-f="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>Baixar</button>'
-        + '<button type="button" data-f="again" class="foto-fechar">Outra foto</button>'
-        + '<button type="button" data-f="close" class="foto-fechar">Fechar</button></div>';
+        + '<button type="button" data-f="again" class="foto-fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><path d="M14.6 11.6a2.9 2.9 0 1 0 .3 2.6"/><path d="M15 9.6v2.2h-2.2"/></svg>Outra foto</button>'
+        + '<button type="button" data-f="close" class="foto-fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>Fechar</button></div>';
       pol.setAttribute('aria-label', `Polaroid de ${nomeColonia()}, dia ${diaAtual()}, ${populacao()} formigas`);
       el.querySelector('.foto-cartao').appendChild(pol);
+      el.querySelector('.foto-cartao').style.width = `min(86vw, 460px, calc(62vh * ${(pol.width / pol.height).toFixed(3)}))`;
       document.body.appendChild(el); aberta = el;
       addEventListener('keydown', teclas, true);
       el.addEventListener('click', e => { if (e.target === el) fechar(); });
@@ -334,7 +347,7 @@
         r.style.left = f.x * 100 + '%'; r.style.top = f.y * 100 + '%'; r.style.width = f.w * 100 + '%'; r.style.height = f.h * 100 + '%';
         el.querySelector('.foto-cartao').appendChild(r); r.addEventListener('animationend', () => r.remove()); }
       el.querySelector('[data-f="close"]').onclick = () => fechar();
-      el.querySelector('[data-f="again"]').onclick = () => { fechar(true); setTimeout(abrir, 280); };
+      el.querySelector('[data-f="again"]').onclick = () => { try { sfx('uiDrop'); } catch (_) {} fechar(true); setTimeout(abrir, 280); };
       el.querySelector('[data-f="save"]').onclick = async () => {
         const b = await blobDe(pol); if (!b) return;
         const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nomeArquivo(); document.body.appendChild(a); a.click(); a.remove();
