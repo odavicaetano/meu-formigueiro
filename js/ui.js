@@ -3948,7 +3948,8 @@ async function goMenuInternal() {
   COLONY_CARE.stopClean(false);
   closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {
-    closeQuickMenu();closeModal();
+    closeQuickMenu();
+    if(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isActive())COLONY_FIELDWORK.endMode?.();
     if(typeof PASTIMES!=='undefined')PASTIMES.close();
     visitAway=null;
     showLoading('Salvando seu formigueiro…');
@@ -3958,6 +3959,9 @@ async function goMenuInternal() {
     await hideLoading(450);
     toast(CLOUD.enabled && CLOUD.loggedIn && SLOTS.status === 'offline' ? 'Progresso salvo neste aparelho (vai para a nuvem quando a conexão voltar).' : 'Progresso salvo.', 'good');
   }
+  // Fecha a interface somente após o salvamento, sem acionar retornos de submenus.
+  clearTimeout(modalCloseTimer);modalCloseTimer=null;releaseBackupNames();modalParent=null;pendingModalParent=null;
+  $('modal').hidden=true;$('modal').classList.remove('cozy-opening','cozy-closing');$('sheet').inert=false;S.modalPaused=false;
   clearTimeout(menuHideTimer);
   setGoalPanel('closed');
   clearAchievementToasts();
