@@ -40,7 +40,7 @@
       <div id="mainMenu" class="main-menu" inert>
         <div class="who"></div>
         <div class="slots"></div>
-        <div class="menu-foot"><button id="fsn-menu-open" type="button" class="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/><path d="M13 20h7"/></svg><span>Faça seu nome</span></button><button class="link" data-act="how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1 0-4h14M8 7h8M8 11h6"/></svg><span>Como jogar</span></button><button class="link" data-act="cfg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.7 2.7 2 .9 2.5-1.3 2 3.4-2 1.8v2.3l2 1.8-2 3.4-2.5-1.3-2 .9L14 21h-4l-.7-2.4-2-.9-2.5 1.3-2-3.4 2-1.8v-2.3l-2-1.8 2-3.4 2.5 1.3 2-.9L10 3Z"/><circle cx="12" cy="12" r="3"/></svg><span>Configurações</span></button><button class="link" data-act="saves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/></svg><span>Saves</span></button></div>
+        <div class="menu-foot"><button id="fsn-menu-open" type="button" class="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/><path d="M13 20h7"/></svg><span>Crie seu rastro</span></button><button class="link" data-act="how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1 0-4h14M8 7h8M8 11h6"/></svg><span>Como jogar</span></button><button class="link" data-act="cfg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.7 2.7 2 .9 2.5-1.3 2 3.4-2 1.8v2.3l2 1.8-2 3.4-2.5-1.3-2 .9L14 21h-4l-.7-2.4-2-.9-2.5 1.3-2-3.4 2-1.8v-2.3l-2-1.8 2-3.4 2.5 1.3 2-.9L10 3Z"/><circle cx="12" cy="12" r="3"/></svg><span>Configurações</span></button><button class="link" data-act="saves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/></svg><span>Saves</span></button></div>
         <footer class="menu-credit" aria-label="Créditos do jogo">
           <p>Criado por <strong>Davi Caetano</strong>. Obrigado por jogar!</p>
           <a href="https://www.linkedin.com/in/davicaetanosilva/" target="_blank" rel="noopener noreferrer" aria-label="Enviar sugestões ou comentários pelo LinkedIn de Davi Caetano (abre em nova aba)">
@@ -150,14 +150,14 @@
   <script src="./js/journey.js?v=5.16.114-observacao"></script>
 
 <script>
-/* Faça seu nome — módulo independente, sem bibliotecas. */
+/* Crie seu rastro — módulo independente, sem bibliotecas. */
 (function () {
   'use strict';
   var CFG = {
     corFundo: '#f2dc9b', corFormiga: '#3a1b0d', corPerna: '#4a2615',
     tamanhoFormiga: 1, maxFormigas: innerWidth < 700 ? 2100 : 3200,
     maxCaracteres: 40, fonte: '900 {S}px "Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif',
-    textoMarcaDagua: ''
+    textoMarcaDagua: 'Meu Formigueiro'
   };
   var PERMITIDOS = /[^A-Za-zÀ-ÖØ-öø-ÿ0-9 \n.,;:!?¡¿'"“”‘’«»()\[\]\-–—_\/\\&@#%+*=ºª°$€…]/g;
   function limparTexto(t) {
@@ -219,7 +219,7 @@
     }
     return melhor;
   }
-  function pontosDoTexto(texto,w,h,maxPontos,densidade){
+  function pontosDoTexto(texto,w,h,maxPontos,densidade,somenteMascara){
     var c=document.createElement('canvas');c.width=Math.max(1,Math.floor(w));c.height=Math.max(1,Math.floor(h));
     var g=c.getContext('2d',{willReadFrequently:true}), layout=quebrarLinhas(g,texto,w,h),tam=layout.tamanho;
     fonte(g,tam);g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle='#000';
@@ -239,6 +239,7 @@
         x+=m.width;
       });
     });
+    if(somenteMascara)return c;
     var dados=g.getImageData(0,0,c.width,c.height).data,cheios=0;
     for(var k=3;k<dados.length;k+=4)if(dados[k]>128)cheios++;
     var passo=Math.max(1.35,tam/densidade,Math.sqrt(cheios/Math.max(1,maxPontos-glyphs.length)));
@@ -272,6 +273,84 @@
     return {pontos:pts.slice(0,maxPontos),passo:passo};
   }
   var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',zoom=1,zoomAlvo=1,zoomVel=0,layoutBox=null,nomeFormado=false,formatoAtual=innerWidth<700?'9:16':'16:9',imagemPronta=null,geracao=0,gerandoChave='',fundoCache=null,focoAnterior=null,observer=null,sprites=null,spriteKey='';
+  // Texto e rastro são camadas independentes; a borracha nunca apaga o texto.
+  var tracos=[],tracoAtivo=null,ponteiro=null,modo='texto',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[];
+  function areaComposicao(area,ratio){
+    if(!ratio)return area;
+    var w=Math.min(area.w,area.h*ratio),h=w/ratio;
+    return {x:area.x+(area.w-w)/2,y:area.y+(area.h-h)/2,w:w,h:h};
+  }
+  function areaEditor(){return areaComposicao(layoutBox||{x:0,y:0,w:W,h:H},proporcao);}
+  function mascaraRastro(lista,w,h){
+    var c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));
+    var g=c.getContext('2d');g.lineCap='round';g.lineJoin='round';g.strokeStyle=g.fillStyle='#000';
+    lista.forEach(function(t){
+      if(!t.p.length)return;
+      g.globalCompositeOperation=t.erase?'destination-out':'source-over';
+      g.lineWidth=Math.max(1,t.size*Math.min(c.width,c.height));
+      g.beginPath();g.moveTo(t.p[0][0]*c.width,t.p[0][1]*c.height);
+      if(t.p.length===1){g.lineTo(t.p[0][0]*c.width+.001,t.p[0][1]*c.height);}
+      else t.p.slice(1).forEach(function(p){g.lineTo(p[0]*c.width,p[1]*c.height);});
+      g.stroke();
+    });g.globalCompositeOperation='source-over';return c;
+  }
+  function mascaraComposicao(comp,w,h){
+    var c=mascaraRastro(comp.tracos,w,h),g=c.getContext('2d');
+    if(comp.texto)g.drawImage(pontosDoTexto(comp.texto,c.width,c.height,1,25,true),0,0);
+    return c;
+  }
+  function pontosComposicao(comp,w,h,max){
+    if(!comp.tracos.length&&comp.texto)return pontosDoTexto(comp.texto,w,h,max,25);
+    var c=mascaraComposicao(comp,w,h),g=c.getContext('2d',{willReadFrequently:true}),d=g.getImageData(0,0,c.width,c.height).data;
+    var n=0;for(var i=3;i<d.length;i+=4)if(d[i]>100)n++;
+    if(!n)return {pontos:[],passo:4};
+    var p=Math.max(2,Math.sqrt(n/max)*1.08,Math.min(w,h)/120),pts=[];
+    function amostrar(step){
+      var cols=Math.ceil(c.width/step),map=new Map();
+      // Uma formiga por célula ocupada, inclusive em linhas finas e pontos isolados.
+      for(var y=0;y<c.height;y++)for(var x=0;x<c.width;x++){
+        if(d[(y*c.width+x)*4+3]<=100)continue;
+        var gx=Math.floor(x/step),gy=Math.floor(y/step),key=gy*cols+gx;
+        var dist=Math.pow(x-(gx+.5)*step,2)+Math.pow(y-(gy+.5)*step,2),old=map.get(key);
+        if(!old||dist<old.dist)map.set(key,{x:x+.5,y:y+.5,dist:dist});
+      }
+      return Array.from(map.values());
+    }
+    pts=amostrar(p);for(var j=0;pts.length>max&&j<24;j++){p*=1.18;pts=amostrar(p);}
+    if(pts.length>max){var all=pts;pts=Array.from({length:max},function(_,i){return all[Math.floor(i*all.length/max)];});}
+    return {pontos:pts,passo:p};
+  }
+  function marcaDagua(g,x,y,w,h){
+    if(!CFG.textoMarcaDagua)return;
+    var m=Math.min(w,h),margin=Math.max(8,m*.035),font=Math.max(10,Math.round(m*.018));
+    g.save();g.globalAlpha=.28;g.fillStyle=CFG.corFormiga;g.font='400 '+font+'px system-ui, sans-serif';
+    g.textAlign='left';g.textBaseline='bottom';g.fillText(CFG.textoMarcaDagua,x+margin,y+h-margin);g.restore();
+  }
+  function pintarPrevia(g){
+    if(!editando||!layoutBox||(!tracos.length&&!limparTexto(campo.value)))return;
+    var a=areaEditor();
+    if(previaSuja||!previa){
+      previa=mascaraComposicao({texto:limparTexto(campo.value),tracos:tracos},a.w,a.h);
+      var pg=previa.getContext('2d');pg.globalCompositeOperation='source-in';pg.fillStyle='#657a39';pg.fillRect(0,0,previa.width,previa.height);pg.globalCompositeOperation='source-over';
+      previaSuja=false;
+    }
+    g.save();g.globalAlpha=.55;g.drawImage(previa,a.x,a.y,a.w,a.h);g.restore();
+  }
+  function atualizarFerramentas(){
+    if(!camada)return;
+    camada.querySelectorAll('[data-fsn-modo]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.fsnModo===modo));});
+    camada.querySelectorAll('[data-fsn-tool]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.fsnTool===ferramenta));});
+    camada.querySelector('#fsn-draw-tools').hidden=modo!=='desenho';
+    camada.querySelector('#fsn-label').hidden=modo!=='texto';
+    camada.querySelector('#fsn-input-wrap').hidden=modo!=='texto';
+    camada.querySelector('#fsn-undo').disabled=!tracos.length;
+    camada.querySelector('#fsn-redo').disabled=!refazerTracos.length;
+    camada.querySelector('#fsn-clear').disabled=!tracos.length;
+    palco.style.cursor=editando&&modo==='desenho'?'crosshair':'default';
+  }
+  function entrarEdicao(){
+    editando=true;previaSuja=true;status.textContent='';atualizarFerramentas();atualizarExportacao();
+  }
   function pintarFundo(g,w,h){
     var key=w+'x'+h+'|'+CFG.corFundo;
     if(!fundoCache||fundoCache.key!==key){
@@ -297,34 +376,34 @@
     return {x:W/2+dx/d*(W+H)/Math.min(zoom,zoomAlvo),y:H/2+dy/d*(W+H)/Math.min(zoom,zoomAlvo)};
   }
   function passear(f){f.alvo={x:Math.random()*W,y:Math.random()*H};f.chegou=false;f.sobra=false;f.atraso=0;}
-  function formar(texto){
-    if(!rodando||W<1||H<1)return false;
-    var limpo=limparTexto(texto);
-    if(!limpo){status.textContent='Digite pelo menos um caractere válido.';return false;}
-    var area=layoutBox||{x:0,y:0,w:W,h:H};
-    var res=pontosDoTexto(limpo,area.w,area.h,CFG.maxFormigas,25),pts=res.pontos;
+  function aplicarComposicao(comp){
+    var area=areaComposicao(layoutBox||{x:0,y:0,w:W,h:H},comp.ratio);
+    var res=pontosComposicao(comp,area.w,area.h,CFG.maxFormigas),pts=res.pontos;
+    if(!pts.length)return false;
     pts.forEach(function(p){p.x+=area.x;p.y+=area.y;});
-    if(!pts.length){status.textContent='Não foi possível formar esse texto. Tente um nome mais curto.';return false;}
-    textoAtual=limpo; nomeFormado=false; campo.value=limpo;camada.querySelector('#fsn-count').textContent=limpo.length+'/'+CFG.maxCaracteres;
-    // Escala fixa no mundo: somente a câmera muda de distância.
+    nomeFormado=false;
     zoomAlvo=Math.max(.25,Math.min(.78,res.passo/(6.4*.75*CFG.tamanhoFormiga)));
     pts=pts.map(function(p){return {x:W/2+(p.x-W/2)/zoomAlvo,y:H/2+(p.y-H/2)/zoomAlvo};});
     while(formigas.length<pts.length){var b=borda();formigas.push(criarFormiga(b[0],b[1]));}
-    // Atribui destinos pela posição atual, reduzindo travessias e cruzamentos.
     formigas.sort(function(a,b){return a.x-b.x||a.y-b.y;});pts.sort(function(a,b){return a.x-b.x||a.y-b.y;});
     formigas.forEach(function(f,i){
-      f.chegou=false;f.sobra=i>=pts.length;f.home=f.sobra?null:pts[i];f.alvo=f.sobra?saida(f):f.home;f.recoil=null;
-      f.atraso=Math.random()*.38;
-    });
-    exportBtns.forEach(function(b){b.disabled=false;});
-    status.textContent='';prepararExportacao();
-    return true;
+      f.chegou=false;f.sobra=i>=pts.length;f.home=f.sobra?null:pts[i];f.alvo=f.sobra?saida(f):f.home;f.recoil=null;f.atraso=Math.random()*.38;
+    });return true;
+  }
+  function formar(texto){
+    if(!rodando||W<1||H<1)return false;
+    var limpo=limparTexto(texto);
+    var comp={texto:limpo,tracos:tracos.map(function(t){return {erase:t.erase,size:t.size,p:t.p.map(function(p){return p.slice();})};}),ratio:tracos.length?proporcao:0,id:++versaoComposicao};
+    if(!aplicarComposicao(comp)){status.textContent='Escreva ou desenhe um rastro antes de soltar as formigas.';return false;}
+    composicaoAtual=comp;textoAtual=limpo;editando=false;
+    campo.value=limpo;camada.querySelector('#fsn-count').textContent=limpo.length+'/'+CFG.maxCaracteres;
+    status.textContent='';atualizarFerramentas();prepararExportacao();return true;
   }
   function angDif(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b));}
   // O toque só afeta as formigas dentro de um pequeno círculo de tela.
   // As coordenadas originais das letras e o JPEG não são alterados.
   function dispersarLocal(x,y){
-    if(!rodando||fechando||!nomeFormado||!textoAtual)return 0;
+    if(!rodando||fechando||!nomeFormado||!composicaoAtual||editando)return 0;
     var radius=Math.max(33,Math.min(74,Math.min(W,H)*.115)),count=0;
     formigas.forEach(function(f){
       if(f.sobra||!f.home||!f.chegou||f.recoil)return;
@@ -406,7 +485,7 @@
         f.x+=Math.cos(dir+curva)*v;f.y+=Math.sin(dir+curva)*v;f.fase+=dt*20;
       }else{
         f.chegou=true;f.x=f.alvo.x;f.y=f.alvo.y;f.fase+=dt*13.2;
-        if(!textoAtual)passear(f);
+        if(!composicaoAtual)passear(f);
       }
       if(!f.sobra&&!f.chegou)faltam++;
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
@@ -416,9 +495,11 @@
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
-      ctx.drawImage(spr,-8*f.s,-6*f.s,16*f.s,12*f.s);
+      ctx.globalAlpha=editando?.22:1;ctx.drawImage(spr,-8*f.s,-6*f.s,16*f.s,12*f.s);
     }
-    if(textoAtual&&!faltam&&Math.abs(zoom-zoomAlvo)<.015)nomeFormado=true;
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;pintarPrevia(ctx);
+    if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);
+    if(composicaoAtual&&!faltam&&Math.abs(zoom-zoomAlvo)<.015)nomeFormado=true;
     raf=requestAnimationFrame(passo);
   }
   function redimensionar(){
@@ -435,33 +516,32 @@
     var pw=Math.round(W*dpr),ph=Math.round(H*dpr);
     if(palco.width!==pw||palco.height!==ph){palco.width=pw;palco.height=ph;}
     if(ow&&oh&&(ow!==W||oh!==H))formigas.forEach(function(f){f.x*=W/ow;f.y*=H/oh;});
-    if(textoAtual){
-      var draft=campo.value;
-      formar(textoAtual);
-      campo.value=draft;camada.querySelector('#fsn-count').textContent=draft.length+'/'+CFG.maxCaracteres;
-    }else formigas.forEach(passear);
+    previaSuja=true;
+    if(composicaoAtual)aplicarComposicao(composicaoAtual);
+    else formigas.forEach(passear);
   }
   function baixar(blob,nome){
     var url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download=nome;document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(url);},10000);
   }
-  function gerarImagem(texto,formato){
+  function gerarImagem(comp,formato){
+    var texto=comp.texto;
     var ew=formato==='9:16'?1080:1920,eh=formato==='9:16'?1920:1080;
     var c=document.createElement('canvas');c.width=ew;c.height=eh;var g=c.getContext('2d');pintarFundo(g,ew,eh);
-    var mx=ew*.05,my=eh*.05,res=pontosDoTexto(texto,ew-mx*2,eh-my*2,6500,25);
+    var mx=ew*.05,my=eh*.05,area=areaComposicao({x:mx,y:my,w:ew-mx*2,h:eh-my*2},comp.ratio),res=pontosComposicao(comp,area.w,area.h,6500);
     var esc=Math.max(.25,Math.min(4,res.passo/7.2))*CFG.tamanhoFormiga;
     res.pontos.forEach(function(p,i){
-      desenharFormiga(g,p.x+mx,p.y+my,(i*2.399963)%TAU,esc,(i*1.618)%TAU,.4,CFG.corFormiga,CFG.corPerna);
+      desenharFormiga(g,p.x+area.x,p.y+area.y,(i*2.399963)%TAU,esc,(i*1.618)%TAU,.4,CFG.corFormiga,CFG.corPerna);
     });
-    if(CFG.textoMarcaDagua){g.fillStyle=CFG.corFormiga;g.font='600 '+Math.round(eh*.018)+'px system-ui';g.textAlign='center';g.fillText(CFG.textoMarcaDagua,ew/2,eh*.97);}
-    var slug=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase().slice(0,30)||'nome';
+    marcaDagua(g,0,0,ew,eh);
+    var slug=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase().slice(0,30)||'rastro';
     var nome='formigas-'+slug+'-'+formato.replace(':','x')+'.jpg';
     return new Promise(function(resolve,reject){
       c.toBlob(function(blob){
         if(!blob){reject(new Error('JPEG indisponível'));return;}
         var file=typeof File==='function'?new File([blob],nome,{type:'image/jpeg'}):null;
-        resolve({blob:blob,file:file,nome:nome,texto:texto,formato:formato});
+        resolve({blob:blob,file:file,nome:nome,texto:texto,id:comp.id,formato:formato});
       },'image/jpeg',.92);
     });
   }
@@ -471,22 +551,23 @@
   function atualizarExportacao(){
     if(!camada)return;
     exportBtns.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.fmt===formatoAtual));});
-    var pronto=!!(imagemPronta&&imagemPronta.texto===textoAtual&&imagemPronta.formato===formatoAtual);
+    exportBtns.forEach(function(b){b.disabled=editando||!composicaoAtual;});
+    var pronto=!!(!editando&&composicaoAtual&&imagemPronta&&imagemPronta.id===composicaoAtual.id&&imagemPronta.formato===formatoAtual);
     var baixarBtn=camada.querySelector('#fsn-download'),comp=camada.querySelector('#fsn-share');
     baixarBtn.disabled=!pronto;comp.disabled=!pronto||!podeCompartilhar(imagemPronta);
     comp.title=pronto&&!podeCompartilhar(imagemPronta)?'Compartilhamento de arquivos não disponível neste navegador':'Compartilhar imagem';
     camada.querySelector('#fsn-dimensoes').textContent=formatoAtual==='9:16'?'1080 × 1920 px':'1920 × 1080 px';
   }
   function prepararExportacao(){
-    if(!textoAtual){atualizarExportacao();return;}
-    var texto=textoAtual,fmt=formatoAtual,key=texto+'|'+fmt;
-    if(imagemPronta&&imagemPronta.texto===texto&&imagemPronta.formato===fmt){atualizarExportacao();return;}
+    if(!composicaoAtual||editando){atualizarExportacao();return;}
+    var comp=composicaoAtual,fmt=formatoAtual,key=comp.id+'|'+fmt;
+    if(imagemPronta&&imagemPronta.id===comp.id&&imagemPronta.formato===fmt){atualizarExportacao();return;}
     if(gerandoChave===key)return;
     imagemPronta=null;gerandoChave=key;var token=++geracao;atualizarExportacao();
     // Pré-renderiza o arquivo, preservando o gesto do usuário para o compartilhamento nativo.
     setTimeout(function(){
       if(token!==geracao)return;
-      Promise.resolve().then(function(){return gerarImagem(texto,fmt);}).then(function(img){
+      Promise.resolve().then(function(){return gerarImagem(comp,fmt);}).then(function(img){
         if(token!==geracao)return;imagemPronta=img;gerandoChave='';atualizarExportacao();
       }).catch(function(){
         if(token!==geracao)return;gerandoChave='';status.textContent='Não foi possível preparar a imagem. Selecione o formato novamente.';
@@ -498,26 +579,69 @@
     formatoAtual=fmt;status.textContent='';atualizarExportacao();prepararExportacao();
   }
   function exportar(formato){
-    if(!textoAtual||!['9:16','16:9'].includes(formato))return;
-    if(imagemPronta&&imagemPronta.formato===formato&&imagemPronta.texto===textoAtual){baixar(imagemPronta.blob,imagemPronta.nome);return;}
-    return Promise.resolve().then(function(){return gerarImagem(textoAtual,formato);}).then(function(img){baixar(img.blob,img.nome);}).catch(function(){status.textContent='Não foi possível baixar a imagem.';});
+    if(editando||!composicaoAtual||!['9:16','16:9'].includes(formato))return;
+    if(imagemPronta&&imagemPronta.formato===formato&&imagemPronta.id===composicaoAtual.id){baixar(imagemPronta.blob,imagemPronta.nome);return;}
+    return Promise.resolve().then(function(){return gerarImagem(composicaoAtual,formato);}).then(function(img){baixar(img.blob,img.nome);}).catch(function(){status.textContent='Não foi possível baixar a imagem.';});
   }
   function compartilhar(){
-    var img=imagemPronta;if(!podeCompartilhar(img)||img.texto!==textoAtual||img.formato!==formatoAtual)return;
-    try{navigator.share({files:[img.file],title:img.texto}).catch(function(e){if(e.name!=='AbortError')status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';});}catch(e){status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';}
+    var img=imagemPronta;if(editando||!composicaoAtual||!podeCompartilhar(img)||img.id!==composicaoAtual.id||img.formato!==formatoAtual)return;
+    try{navigator.share({files:[img.file],title:img.texto||'Meu Formigueiro'}).catch(function(e){if(e.name!=='AbortError')status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';});}catch(e){status.textContent='Não foi possível compartilhar. Você pode baixar a imagem.';}
   }
   function montarUI(){
     if(camada)return;
     var css=document.createElement('style');css.textContent="\n#fsn-abrir{display:none}\n#fsn-menu-open svg{width:15px;height:15px}\n#fsn-camada{position:fixed;inset:0;z-index:9999;display:none;background:radial-gradient(ellipse at 50% 40%,#faedbf 0%,var(--fsn-bg,#f2dc9b) 65%,#e9cb83 100%);color:var(--ink,#3a2616);font:15px \"Trebuchet MS\",system-ui,sans-serif;grid-template-rows:auto minmax(0,1fr) auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-sizing:border-box;gap:10px}\n#fsn-camada.ativo{display:grid;animation:fsn-in .32s ease-out}\n@keyframes fsn-in{from{opacity:0}to{opacity:1}}\n#fsn-camada *{box-sizing:border-box}\n#fsn-cab{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:10px;width:min(100%,760px);margin:auto;text-align:center}\n#fsn-cab h2{margin:0;font-size:clamp(20px,4vw,30px);font-family:var(--title-font,Georgia,serif);font-weight:700;letter-spacing:-.03em}\n#fsn-cab small{display:block;font-size:12px;color:var(--ink-soft);margin-top:4px}\n#fsn-palco{display:block;width:100%;height:100%;min-width:0;min-height:0;border-radius:16px}\n#fsn-painel{width:min(100%,520px);margin:0 auto;background:rgba(251,245,228,.93);border:1px solid var(--line);border-radius:20px;padding:15px 16px 12px;box-shadow:0 8px 28px rgba(58,38,22,.12);position:relative}\n#fsn-label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700}\n#fsn-count{color:var(--ink-soft);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}\n#fsn-linha{display:flex;gap:8px;margin-top:7px}\n#fsn-texto{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font-size:16px;font-weight:600;font-family:inherit;color:var(--ink);background:#fffdf6;user-select:text;-webkit-user-select:text;outline:none}\n#fsn-texto:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(166,90,56,.12)}\n#fsn-camada button{touch-action:manipulation}\n#fsn-camada button.fsn-btn{min-height:42px;padding:8px 14px;border-radius:12px;font:700 13px \"Trebuchet MS\",system-ui,sans-serif;white-space:nowrap}\n#fsn-camada button:disabled{opacity:.42;cursor:not-allowed}\n#fsn-export{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}\n#fsn-export span{grid-column:1/-1;font-size:11px;letter-spacing:.04em;color:var(--ink-soft);font-weight:700;text-transform:uppercase}\n#fsn-export button{box-shadow:none;background:rgba(255,253,246,.7);gap:7px}\n#fsn-export svg{width:15px;height:15px}\n#fsn-status{font-size:12px;color:var(--danger);margin:6px 0 0}\n#fsn-status:empty{display:none}\n#fsn-fechar{width:42px;height:42px;padding:0;border-radius:50%;font-size:22px;box-shadow:none}\n@media(max-height:430px){#fsn-camada{gap:4px;padding-top:5px;padding-bottom:5px}#fsn-painel{padding:7px 12px}#fsn-cab h2{font-size:18px}#fsn-cab small{display:none}#fsn-export{margin-top:5px;padding-top:5px;grid-template-columns:auto 1fr 1fr;align-items:center}#fsn-export span{grid-column:auto}#fsn-camada button.fsn-btn{min-height:32px;padding:5px 8px}}\n@media(prefers-reduced-motion:reduce){#fsn-camada.ativo{animation:none}}\n\n.menu-foot .link{gap:6px}\n.menu-foot .link svg{width:15px;height:15px;flex:none}\n#fsn-cab h2{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:8px 16px;border:1px solid rgba(92,62,34,.18);border-radius:18px;background:rgba(251,245,228,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.55);font-size:clamp(18px,3.5vw,26px)}\n#fsn-cab h2 svg{width:19px;height:19px;color:var(--accent-dark);flex:none}\n#fsn-fechar{border:1px solid rgba(92,62,34,.18);background:rgba(251,245,228,.65);border-radius:14px}\n#fsn-fechar svg{width:18px;height:18px}\n#fsn-input-wrap{position:relative;flex:1;min-width:0;display:flex}\n#fsn-input-wrap>svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--ink-soft);pointer-events:none}\n#fsn-texto{width:100%;padding-left:36px;text-transform:uppercase;letter-spacing:.025em}\n#fsn-texto::placeholder{letter-spacing:0;text-transform:none;font-weight:400}\n#fsn-export span{display:flex;align-items:center;gap:6px}\n#fsn-export span svg{width:14px;height:14px}\n#fsn-camada .fsn-btn svg{width:16px;height:16px;flex:none}\n@media(max-width:360px){.menu-foot .link{padding-inline:10px;gap:4px}#fsn-cab h2{padding:7px 10px;gap:6px}#fsn-cab h2 svg{width:16px;height:16px}}\n@media(max-height:430px){#fsn-cab h2{padding:4px 12px;border-radius:12px;font-size:18px}#fsn-fechar{height:34px;width:34px}#fsn-texto{padding-block:7px}}\n\n/* Barra de quatro atalhos: uma única linha, inclusive em telas estreitas. */\n#menu .menu-foot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:8px;width:min(100%,570px);padding:0;flex-wrap:nowrap}\n#menu .menu-foot>.link{width:100%;min-width:0;justify-content:center;white-space:nowrap;gap:6px;padding:6px 8px;min-height:36px}\n#menu .menu-foot>.link span{min-width:0}\n#menu.menu-on .menu-foot>.link{animation:fsn-menu-rise .54s cubic-bezier(.18,.8,.24,1.1) backwards}\n#menu.menu-on .menu-foot>.link:nth-child(1){animation-delay:.07s}\n#menu.menu-on .menu-foot>.link:nth-child(2){animation-delay:.17s}\n#menu.menu-on .menu-foot>.link:nth-child(3){animation-delay:.27s}\n#menu.menu-on .menu-foot>.link:nth-child(4){animation-delay:.37s}\n@keyframes fsn-menu-rise{0%{opacity:0;transform:translateY(20px) scale(.83)}65%{opacity:1;transform:translateY(-3px) scale(1.035)}100%{opacity:1;transform:translateY(0) scale(1)}}\n@media(max-width:700px){#menu .menu-foot{gap:5px;width:100%}#menu .menu-foot>.link{flex-direction:column;gap:4px;padding:6px 2px;min-height:46px;font-size:clamp(9px,2.8vw,12px);line-height:1.1;border-radius:13px}#menu .menu-foot>.link svg{width:17px;height:17px}}\n@media(max-width:340px){#menu .menu-foot{gap:3px}#menu .menu-foot>.link{font-size:9px;padding-inline:1px}}\n@media(prefers-reduced-motion:reduce){#menu.menu-on .menu-foot>.link{animation:none}}\n/* Papel contínuo em toda a janela, sem retângulo delimitando o palco. */\n#fsn-camada{isolation:isolate;background-color:var(--fsn-bg,#f2dc9b);background-image:radial-gradient(ellipse at 50% 40%,#faedbf 0%,var(--fsn-bg,#f2dc9b) 65%,#e9cb83 100%)}\n#fsn-camada::before{content:\"\";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:var(--fsn-paper,none);background-repeat:repeat;mix-blend-mode:multiply;opacity:.22}\n#fsn-palco{border-radius:0;background:transparent}\n#fsn-fechar{border-radius:50%;aspect-ratio:1;min-height:0;flex-shrink:0;justify-self:end}\n\n/* A animação ocupa a janela inteira; a área central apenas mede a composição. */\n#fsn-camada{overflow:hidden}\n#fsn-palco{position:absolute;inset:0;width:100%;height:100%;z-index:0;touch-action:none;cursor:default}\n#fsn-espaco{grid-row:2;min-width:0;min-height:0;width:100%;height:100%;pointer-events:none}\n#fsn-cab{grid-row:1;position:relative;z-index:1;pointer-events:none}\n#fsn-cab button{pointer-events:auto}\n#fsn-painel{grid-row:3;z-index:1}\n\n\n/* Cores de baixa saturação, inspiradas na paleta natural do formigueiro. */\n#menu .menu-foot>.link:nth-child(1){background:#f3d5b6;border-color:#c99b79;color:#693e27}\n#menu .menu-foot>.link:nth-child(2){background:#e6e7c6;border-color:#a7af7c;color:#46522f}\n#menu .menu-foot>.link:nth-child(3){background:#dce7e3;border-color:#a3bcb4;color:#355953}\n#menu .menu-foot>.link:nth-child(4){background:#eee0b9;border-color:#bfa66e;color:#695121}\n#menu .menu-foot>.link:hover{filter:brightness(1.045)}\n#fsn-export{display:grid;grid-template-columns:1fr;gap:7px}\n#fsn-export-heading{display:flex;justify-content:space-between;align-items:center;gap:6px}\n#fsn-export-heading span{font-size:11px;letter-spacing:.04em;color:var(--ink-soft)}\n#fsn-dimensoes{font-size:10px;color:var(--ink-soft);font-variant-numeric:tabular-nums}\n#fsn-formatos,#fsn-acoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}\n#fsn-formatos button{min-width:0;white-space:nowrap}\n#fsn-formatos button[aria-pressed=\"true\"]{background:#f1dfb4;color:#62461f;border-color:#b79a5a;box-shadow:inset 0 0 0 1px #b79a5a}\n#fsn-acoes #fsn-share{background:#e1e8cf;border-color:#a9b58a;color:#3f542e}\n#fsn-acoes #fsn-download{background:#a65a38;border-color:#85462b;color:#fffaf1}\n#fsn-acoes button:hover:not(:disabled){filter:brightness(1.06)}\n@media(max-height:430px){#fsn-export{grid-template-columns:1fr 1fr;gap:5px}#fsn-export-heading{grid-column:1/-1}#fsn-formatos,#fsn-acoes{gap:4px}#fsn-camada #fsn-export .fsn-btn{font-size:11px;padding:4px;gap:3px}#fsn-camada #fsn-export svg{width:13px;height:13px}}\n@media(max-width:340px){#fsn-camada #fsn-export .fsn-btn{font-size:11px;padding-inline:5px}}\n\n#fsn-camada.ativo.fsn-closing{animation:fsn-out .24s ease-in both}\n#fsn-camada.fsn-closing #fsn-painel{animation:fsn-panel-out .24s cubic-bezier(.35,0,.7,1) both}\n#fsn-camada.fsn-closing #fsn-cab{animation:fsn-head-out .24s ease-in both}\n@keyframes fsn-out{from{opacity:1}to{opacity:0}}\n@keyframes fsn-panel-out{from{transform:translateY(0) scale(1)}to{transform:translateY(9px) scale(.97)}}\n@keyframes fsn-head-out{from{transform:translateY(0)}to{transform:translateY(-6px)}}\n@media(prefers-reduced-motion:reduce){#fsn-camada.ativo.fsn-closing,#fsn-camada.fsn-closing #fsn-painel,#fsn-camada.fsn-closing #fsn-cab{animation:none}}\n\n#fsn-fechar{width:36px;height:36px;min-height:36px;border:1px solid rgba(92,62,34,.23);background:#fbf5e4;color:var(--ink);border-radius:50%;aspect-ratio:1}\n#fsn-fechar svg{width:18px;height:18px;stroke-width:1.7}\n#fsn-fechar:hover{background:#f0e2bf}\n";
+    css.textContent+=`
+#fsn-painel [hidden]{display:none!important}
+#fsn-modos{display:flex;gap:6px;margin-bottom:8px}
+#fsn-modos button{flex:1}
+#fsn-modos button[aria-pressed="true"],#fsn-draw-tools button[aria-pressed="true"]{background:#e6e7c6;color:#46522f;border-color:#a7af7c;box-shadow:inset 0 0 0 1px #a7af7c}
+#fsn-draw-tools{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#fsn-draw-tools button{min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:9px;background:#fffdf6;color:var(--ink);padding:5px;box-shadow:none;font-size:12px}
+#fsn-draw-tools svg{width:17px;height:17px;display:block}
+#fsn-size-wrap{display:flex;align-items:center;gap:5px;flex:1;min-width:78px;color:var(--ink-soft);font-size:11px}
+#fsn-size{width:100%;min-width:44px;accent-color:#657a39}
+#fsn-linha>button:only-child,#fsn-linha.fsn-draw>button{flex:1;justify-content:center}
+#fsn-help{margin:0 0 7px;color:var(--ink-soft);font-size:12px;text-align:center}
+@media(max-height:480px){#fsn-modos{margin-bottom:3px}#fsn-help{display:none}#fsn-draw-tools button{min-height:28px;min-width:28px;padding:3px}#fsn-draw-tools svg{width:15px;height:15px}#fsn-linha{margin-top:4px}}
+`;
     document.head.appendChild(css);
-    var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Faça seu nome';document.body.appendChild(abrir);
+    var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Crie seu rastro';document.body.appendChild(abrir);
     camada=document.createElement('div');camada.id='fsn-camada';camada.setAttribute('role','dialog');camada.setAttribute('aria-modal','true');camada.setAttribute('aria-labelledby','fsn-titulo');camada.setAttribute('aria-hidden','true');
-    camada.innerHTML="<header id=\"fsn-cab\"><span aria-hidden=\"true\"></span><div><h2 id=\"fsn-titulo\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z\"/><path d=\"M13 20h7\"/></svg><span>Faça seu nome</span></h2></div><button id=\"fsn-fechar\" type=\"button\" aria-label=\"Fechar\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg></button></header><canvas id=\"fsn-palco\" aria-label=\"Nome formado por formigas animadas\"></canvas><div id=\"fsn-espaco\" aria-hidden=\"true\"></div><div id=\"fsn-painel\"><div id=\"fsn-label\"><label for=\"fsn-texto\">Nome ou palavra</label><span id=\"fsn-count\">0/40</span></div><form id=\"fsn-linha\"><div id=\"fsn-input-wrap\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z\"/><path d=\"M13 20h7\"/></svg><input id=\"fsn-texto\" maxlength=\"40\" placeholder=\"Digite aqui…\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" enterkeyhint=\"go\"></div><button class=\"fsn-btn primary\" type=\"submit\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 9.8 9.8 3 12l6.8 2.2L12 21l2.2-6.8L21 12l-6.8-2.2L12 3Z\"/></svg>Formar</button></form><div id=\"fsn-export\"><div id=\"fsn-export-heading\"><span>Formato · JPEG</span><small id=\"fsn-dimensoes\"></small></div><div id=\"fsn-formatos\" role=\"group\" aria-label=\"Formato da imagem\"><button class=\"fsn-btn\" type=\"button\" data-fmt=\"9:16\" aria-pressed=\"false\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"7\" y=\"3\" width=\"10\" height=\"18\" rx=\"2\"/></svg>9:16 Stories</button><button class=\"fsn-btn\" type=\"button\" data-fmt=\"16:9\" aria-pressed=\"false\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"7\" width=\"18\" height=\"10\" rx=\"2\"/></svg>16:9 Tela</button></div><div id=\"fsn-acoes\"><button class=\"fsn-btn\" id=\"fsn-share\" type=\"button\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><path d=\"m8.7 10.5 6.6-4m-6.6 7 6.6 4\"/></svg>Compartilhar</button><button class=\"fsn-btn\" id=\"fsn-download\" type=\"button\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5\"/></svg>Baixar</button></div></div><p id=\"fsn-status\" role=\"status\" aria-live=\"polite\"></p></div>";
+    camada.innerHTML="<header id=\"fsn-cab\"><span aria-hidden=\"true\"></span><div><h2 id=\"fsn-titulo\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z\"/><path d=\"M13 20h7\"/></svg><span>Crie seu rastro</span></h2></div><button id=\"fsn-fechar\" type=\"button\" aria-label=\"Fechar\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg></button></header><canvas id=\"fsn-palco\" aria-label=\"Texto e desenho formados por formigas animadas\"></canvas><div id=\"fsn-espaco\" aria-hidden=\"true\"></div><div id=\"fsn-painel\"><div id=\"fsn-label\"><label for=\"fsn-texto\">Nome ou frase</label><span id=\"fsn-count\">0/40</span></div><form id=\"fsn-linha\"><div id=\"fsn-input-wrap\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z\"/><path d=\"M13 20h7\"/></svg><input id=\"fsn-texto\" maxlength=\"40\" placeholder=\"Digite aqui…\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" enterkeyhint=\"go\"></div><button class=\"fsn-btn primary\" type=\"submit\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 9.8 9.8 3 12l6.8 2.2L12 21l2.2-6.8L21 12l-6.8-2.2L12 3Z\"/></svg>Soltar formigas</button></form><div id=\"fsn-export\"><div id=\"fsn-export-heading\"><span>Formato · JPEG</span><small id=\"fsn-dimensoes\"></small></div><div id=\"fsn-formatos\" role=\"group\" aria-label=\"Formato da imagem\"><button class=\"fsn-btn\" type=\"button\" data-fmt=\"9:16\" aria-pressed=\"false\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"7\" y=\"3\" width=\"10\" height=\"18\" rx=\"2\"/></svg>9:16 Stories</button><button class=\"fsn-btn\" type=\"button\" data-fmt=\"16:9\" aria-pressed=\"false\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"7\" width=\"18\" height=\"10\" rx=\"2\"/></svg>16:9 Tela</button></div><div id=\"fsn-acoes\"><button class=\"fsn-btn\" id=\"fsn-share\" type=\"button\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><path d=\"m8.7 10.5 6.6-4m-6.6 7 6.6 4\"/></svg>Compartilhar</button><button class=\"fsn-btn\" id=\"fsn-download\" type=\"button\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5\"/></svg>Baixar</button></div></div><p id=\"fsn-status\" role=\"status\" aria-live=\"polite\"></p></div>";
     document.body.appendChild(camada);
     palco=camada.querySelector('#fsn-palco');ctx=palco.getContext('2d');campo=camada.querySelector('#fsn-texto');painel=camada.querySelector('#fsn-painel');status=camada.querySelector('#fsn-status');
     exportBtns=Array.from(camada.querySelectorAll('[data-fmt]'));
+    var ic=function(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';};
+    painel.insertAdjacentHTML('afterbegin','<p id="fsn-help">Escreva ou desenhe. As formigas dão vida à sua criação.</p><div id="fsn-modos" role="group" aria-label="Ferramenta de criação"><button type="button" class="fsn-btn" data-fsn-modo="texto" aria-pressed="true">Texto</button><button type="button" class="fsn-btn" data-fsn-modo="desenho" aria-pressed="false">Desenhar</button></div>');
+    camada.querySelector('#fsn-linha').insertAdjacentHTML('beforebegin','<div id="fsn-draw-tools" hidden role="group" aria-label="Ferramentas de desenho"><button type="button" data-fsn-tool="lapis" aria-label="Lápis" title="Lápis">'+ic('<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>')+'</button><button type="button" data-fsn-tool="borracha" aria-label="Borracha" title="Borracha">'+ic('<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>')+'</button><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><button type="button" id="fsn-undo" title="Desfazer" aria-label="Desfazer">'+ic('<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+'</button><button type="button" id="fsn-redo" title="Refazer" aria-label="Refazer">'+ic('<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+'</button><button type="button" id="fsn-clear" title="Limpar desenho" aria-label="Limpar desenho">'+ic('<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'</button></div>');
+    camada.querySelectorAll('[data-fsn-modo]').forEach(function(b){b.addEventListener('click',function(){modo=b.dataset.fsnModo;camada.querySelector('#fsn-linha').classList.toggle('fsn-draw',modo==='desenho');entrarEdicao();});});
+    camada.querySelectorAll('[data-fsn-tool]').forEach(function(b){b.addEventListener('click',function(){ferramenta=b.dataset.fsnTool;entrarEdicao();});});
+    camada.querySelector('#fsn-size').addEventListener('input',function(e){espessura=Number(e.target.value);entrarEdicao();});
+    camada.querySelector('#fsn-undo').addEventListener('click',function(){if(tracos.length)refazerTracos.push(tracos.pop());entrarEdicao();});
+    camada.querySelector('#fsn-redo').addEventListener('click',function(){if(refazerTracos.length)tracos.push(refazerTracos.pop());entrarEdicao();});
+    camada.querySelector('#fsn-clear').addEventListener('click',function(){tracos=[];refazerTracos=[];proporcao=0;entrarEdicao();});
+    function posicao(e,area){var r=palco.getBoundingClientRect();return [(e.clientX-r.left-area.x)/area.w,(e.clientY-r.top-area.y)/area.h];}
+    function adicionarPonto(e){
+      if(!tracoAtivo||e.pointerId!==ponteiro)return;
+      var p=posicao(e,areaEditor());p=p.map(function(v){return Math.max(0,Math.min(1,v));});
+      var last=tracoAtivo.p[tracoAtivo.p.length-1];
+      if(tracoAtivo.p.length<6000&&Math.hypot(p[0]-last[0],p[1]-last[1])>.0008){tracoAtivo.p.push(p);previaSuja=true;}
+    }
+    palco.addEventListener('pointermove',adicionarPonto);
+    function fimTraco(e){if(e.pointerId===ponteiro){tracoAtivo=null;ponteiro=null;atualizarFerramentas();}}
+    palco.addEventListener('pointerup',fimTraco);palco.addEventListener('pointercancel',fimTraco);palco.addEventListener('lostpointercapture',fimTraco);
+    atualizarFerramentas();
     palco.addEventListener('pointerdown',function(e){
       if(e.button!==0||!e.isPrimary)return;
+      if(editando&&modo==='desenho'&&layoutBox){
+        var a=areaEditor(),p=posicao(e,a);
+        if(p.some(function(v){return v<0||v>1;}))return;
+        if(!proporcao)proporcao=a.w/a.h;
+        if(tracos.length>=300){status.textContent='Limite de traços atingido. Desfaça ou limpe parte do desenho.';return;}
+        e.preventDefault();ponteiro=e.pointerId;palco.setPointerCapture(ponteiro);
+        tracoAtivo={erase:ferramenta==='borracha',size:espessura/Math.min(a.w,a.h),p:[p]};
+        tracos.push(tracoAtivo);refazerTracos=[];entrarEdicao();return;
+      }
       var r=palco.getBoundingClientRect();if(dispersarLocal(e.clientX-r.left,e.clientY-r.top)>0&&typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('antWhistle');}
     });
     function atualizarEntrada(e){
@@ -525,7 +649,7 @@
       var antes=campo.value,pos=campo.selectionStart, fim=campo.selectionEnd;
       var novo=normalizarEntrada(antes);
       if(novo!==antes){campo.value=novo;try{campo.setSelectionRange(normalizarEntrada(antes.slice(0,pos)).length,normalizarEntrada(antes.slice(0,fim)).length);}catch(err){}}
-      camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;status.textContent='';
+      camada.querySelector('#fsn-count').textContent=campo.value.length+'/'+CFG.maxCaracteres;entrarEdicao();
     }
     campo.addEventListener('input',atualizarEntrada);
     campo.addEventListener('compositionend',atualizarEntrada);
@@ -540,7 +664,7 @@
     camada.addEventListener('keydown',function(e){
       e.stopPropagation();
       if(e.key==='Tab'){
-        var els=Array.from(camada.querySelectorAll('button:not(:disabled),input')),first=els[0],last=els[els.length-1];
+        var els=Array.from(camada.querySelectorAll('button:not(:disabled),input')).filter(function(el){return el.getClientRects().length;}),first=els[0],last=els[els.length-1];
         if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
         else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
       }
@@ -561,7 +685,7 @@
     bloqueados=Array.from(document.body.children).filter(function(e){return e!==camada&&e.tagName!=='SCRIPT'&&!e.inert;});
     bloqueados.forEach(function(e){e.inert=true;});
     redimensionar();
-    if(!formigas.length&&!textoAtual&&W&&H){
+    if(!formigas.length&&!composicaoAtual&&W&&H){
       for(var i=0;i<(W<700?220:300);i++){var f=criarFormiga(Math.random()*W,Math.random()*H);passear(f);formigas.push(f);}
     }
     camada.querySelector('#fsn-fechar').focus({preventScroll:true});
@@ -569,7 +693,7 @@
   }
   function fechar(){
     if(!rodando||fechando)return;
-    fechando=true;
+    fechando=true;tracoAtivo=null;ponteiro=null;
     if(typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('menuWood');}
     camada.classList.add('fsn-closing');painel.inert=true;camada.querySelector('#fsn-cab').inert=true;
     function terminar(){
