@@ -756,7 +756,7 @@
     // O rastro fica atrás das operárias: nenhuma ferramenta altera sua cor ou transparência.
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;pintarPrevia(ctx);desenharCursor(ctx,now);
     // Durante a edição as operárias ficam discretas para não cobrir o que está sendo escrito.
-    var alvoAlpha=editando&&(tracos.length||textos.length)?.3:1;alphaFormigas+=(alvoAlpha-alphaFormigas)*Math.min(1,dt*6);
+    var alvoAlpha=editando&&(tracos.length||textos.some(function(t){return !!t.texto;}))?.3:1;alphaFormigas+=(alvoAlpha-alphaFormigas)*Math.min(1,dt*6);
     var faltam=0;
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
