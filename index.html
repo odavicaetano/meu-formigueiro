@@ -138,7 +138,7 @@
   <script src="./js/slots.js?v=5.16.115-observacao-save"></script>
   <script src="./js/menu.js?v=5.16.123-equilibrio-observacao"></script>
   <script src="./js/intro.js?v=5.16.165-sem-parede"></script>
-  <script src="./js/ui.js?v=5.16.161-titulo-legivel"></script>
+  <script src="./js/ui.js?v=5.16.166-caixas-suaves"></script>
   <script src="./js/howto.js?v=5.16.157-tempo-do-jogo"></script>
   <script src="./js/report.js?v=5.16.108-expedicoes-fungos"></script>
   <script src="./js/pastimes.js?v=5.16.114-observacao"></script>
@@ -967,7 +967,8 @@
     }
     previaSuja=true;atualizarCaixa();
     // Alterar ferramentas ou digitar não redistribui nenhuma formiga.
-    if(composicaoAtual&&!editando&&mudou)aplicarComposicao(composicaoAtual);
+    // Enquanto o painel anima de tamanho, espera a área assentar antes de redistribuir as formigas.
+    if(composicaoAtual&&!editando&&mudou){clearTimeout(redistribuirT);redistribuirT=setTimeout(function(){if(rodando&&composicaoAtual&&!editando)aplicarComposicao(composicaoAtual);},180);}
   }
   function baixar(blob,nome){
     var url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -1470,9 +1471,10 @@
     }
     window.__fsnAlinhar=alinharExportacao;
     if(typeof ResizeObserver==='function'){new ResizeObserver(function(){requestAnimationFrame(alinharExportacao);}).observe(camada.querySelector('#fsn-play'));}
+    if(typeof window.suavizarAltura==='function')window.suavizarAltura(painel);
     if(typeof ResizeObserver==='function'){observer=new ResizeObserver(redimensionar);observer.observe(palco);observer.observe(camada.querySelector('#fsn-espaco'));}
   }
-  var bloqueados=[],fechando=false;
+  var bloqueados=[],fechando=false,redistribuirT=0;
   function abrir(){
     carregarFontes();
     if(!camada||rodando)return;

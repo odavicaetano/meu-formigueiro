@@ -4152,8 +4152,29 @@ addEventListener('pagehide', () => { if(S.mode==='play'){visitAway=visitAway||po
 addEventListener('pageshow', e=>{if(e.persisted&&S.mode==='play'&&!document.hidden&&visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}});
 
 // ---------- partida ----------
+// Caixas que mudam de altura (troca de ferramenta, submenus, inspeção) crescem/encolhem suavemente.
+// Só para caixas que ainda não tinham animação própria de tamanho.
+function suavizarAltura(el){
+  if(!el||el.__suave||typeof ResizeObserver!=='function'||!el.animate)return;el.__suave=true;
+  let prev=0,anim=null;
+  const reduz=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const animar=(from,to)=>{
+    const ov=el.style.overflow;el.style.overflow='hidden';
+    anim=el.animate([{height:from+'px'},{height:to+'px'}],{duration:Math.min(360,170+Math.abs(to-from)*.9),easing:'cubic-bezier(.22,.72,.25,1)'});
+    const fim=()=>{if(!anim)return;anim=null;el.style.overflow=ov;const h=el.offsetHeight;if(h&&Math.abs(h-prev)>2&&!reduz()){const p=prev;prev=h;animar(p,h);}else prev=h;};
+    anim.onfinish=fim;anim.oncancel=fim;
+  };
+  new ResizeObserver(()=>{
+    if(anim)return; // muda durante a animação: retomada no fim, a partir da altura atual
+    const h=el.offsetHeight;
+    if(!prev||!h||el.hidden||reduz()||Math.abs(h-prev)<2){prev=h;return;}
+    const from=prev;prev=h;animar(from,h);
+  }).observe(el);
+}
+window.suavizarAltura=suavizarAltura;
 function boot() {
   resize(); loadPrefs(); initArt(); buildHUD();
+  for(const id of ['toolOpts','inspect'])suavizarAltura(document.getElementById(id));
   resetColony();
   MENU.init();
   SLOTS.onStatus(refreshAccountBtn);
