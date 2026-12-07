@@ -924,8 +924,8 @@
     css.textContent+=`
 /* Reflexo diagonal leve e espaçado, exclusivo da ferramenta de texto. */
 #fsn-camada #fsn-toolbar [data-art-tool="text"]{position:relative;isolation:isolate;overflow:hidden}
-#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{content:"";position:absolute;top:-45%;bottom:-45%;left:-75%;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.88) 50%,transparent);transform:translateX(0) skewX(-24deg);pointer-events:none;opacity:0;animation:fsn-text-glint 7s ease-in-out infinite}
-@keyframes fsn-text-glint{0%,72%{opacity:0;transform:translateX(0) skewX(-24deg)}76%{opacity:.85}89%{opacity:.85}94%,100%{opacity:0;transform:translateX(510%) skewX(-24deg)}}
+#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{content:'';position:absolute;z-index:1;top:-20%;bottom:-20%;left:-60%;width:38%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,250,230,.15) 30%,rgba(255,255,255,.72) 50%,rgba(255,250,230,.15) 70%,rgba(255,255,255,0) 100%);transform:skewX(-22deg);animation:fsn-text-glint 7s ease-in-out 2.5s infinite}
+@keyframes fsn-text-glint{0%,82%{left:-60%}96%,100%{left:125%}}
 @media(prefers-reduced-motion:reduce){#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{animation:none;display:none}}
 `;
     document.head.appendChild(css);
