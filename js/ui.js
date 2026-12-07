@@ -852,7 +852,7 @@ function drawEventFocus(now){
   if(!m||now-f.requested>10000){S.eventFocus=null;S.eventCamera=null;return;}
   const p=toScreen(m.x,m.y);
   if(!f.start){
-    if(S.eventCamera&&now-f.requested<2500)return;
+    if(S.eventCamera&&now-f.requested<(S.eventCamera.rate?4200:2500))return;
     if(p.x<0||p.x>SW||p.y<0||p.y>SH)return;
     f.start=now;
   }
@@ -1077,7 +1077,10 @@ function drawThreatReticle(){
 function navigateToEvent(m){
   if(!m||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning())return false;
   const live=eventMarkerFor(m.item);if(!live)return false;m=live;
-  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;S.eventCamera={x:m.x,y:m.y,z:m.item?.waterEvent||m.item?.fieldEvent||m.item?.journeyEvent?Math.max(cam.z,2.5):m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
+  closeHudStat(false);hideInspect();clearEventFocus();resetHandTaps();S.zoomTarget=0;
+  // No Modo Observação a câmera viaja devagar e com pouco zoom, para quem assiste acompanhar o caminho.
+  if(isObservationMode()){const zObs=clamp(Math.max(cam.z,1.15),camZMin(),Math.max(camZMin(),1.6));S.eventCamera={x:m.x,y:m.y,z:zObs,rate:2.3};}
+  else S.eventCamera={x:m.x,y:m.y,z:m.item?.waterEvent||m.item?.fieldEvent||m.item?.journeyEvent?Math.max(cam.z,2.5):m.item?.stage||m.icon==='ladybug'||(m.food&&!carcasses.includes(m.item)&&!m.pile)?Math.max(cam.z,2.5):m.plant?Math.max(cam.z,1.8):cam.z};
   S.eventFocus={item:m.item,icon:m.item?.kind==='gafanhoto'?(m.food?'leaf':'attention'):EVENT_GLYPHS[m.item?.kind]?m.item.kind:m.icon,requested:performance.now(),start:0,threat:isThreatEvent(m),marker:m};
   // A câmera não modifica tarefas, alvos ou prioridade de coleta.
   // Semente ainda não solicitada: o sinalizador só localiza. O toque no chão decide coletar.
@@ -3143,10 +3146,10 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
   if(isObservationMode()){
     const plain=String(html).replace(/<[^>]+>/g,' ').trim();
     const natural=/começou (?:a|o) (?:primavera|verão|outono|inverno)|chuva|tempestade|granizo|arco-íris|seca|revoada|invasão|invasoras|ataques?|minhoca|borboleta|joaninha|sabiá|germinou|floração|vento|desmoronamento|soterramento|perdas?|baix[a-z]+|morreu|morreram/i.test(plain);
-    if(taskHint||iconKey==='tasks'||/toque|utilize|cave|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare|minigame/i.test(plain)||(!natural&&kind!=='alert'))return;
+    if(taskHint||iconKey==='tasks'||/toque|utilize|\bcave\b|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare|minigame/i.test(plain)||(!natural&&kind!=='alert'))return;
     if(kind==='achievement'||kind==='discovery')return;
     if(!/começou (?:a|o) (?:primavera|verão|outono|inverno)/i.test(plain)&&colony.time<(colony.observeNoticeAt||0))return;
-    colony.observeNoticeAt=colony.time+12;target=null;taskHint=null;factId=null;
+    colony.observeNoticeAt=colony.time+12;taskHint=null;factId=null; // o alvo fica: o botão Ver leva a câmera até lá
   }
   // Separa palavras adjacentes a títulos em negrito sem alterar pontuação ou marcação.
   html=String(html).replace(/(<\/(?:b|strong)>)(?=[\p{L}\p{N}])/gu,'$1 ');
@@ -3198,7 +3201,7 @@ function directEventKey(t){
   if(t?.journeyEvent)return 'journey:'+t.ref?.[0];
   return null;
 }
-function eventAction(t){return {label:t?.journeyEvent?'Explorar':t?.fieldEvent==='sign'?'Construir':directEventKey(t)?'Ajudar':'Ver'};}
+function eventAction(t){if(isObservationMode())return {label:'Ver'};return {label:t?.journeyEvent?'Explorar':t?.fieldEvent==='sign'?'Construir':directEventKey(t)?'Ajudar':'Ver'};}
 // Um único caminho para botão, cartão, teclado e sinalizador. Os cuidados
 // validam o alvo ao abrir e possuem sua própria câmera; não iniciam uma segunda navegação.
 function performEventAction(t){
@@ -3265,6 +3268,7 @@ function pumpToasts() {
         activateEvent=()=>{
           if(m.classList.contains('out')||q.owner!==colony||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive())return;
           if(!eventMarkerFor(q.target)){close();return;}
+          if(isObservationMode()){if(navigateToEvent(eventMarkerFor(q.target)))close();return;}
           if(performEventAction(q.target))close();
         };
         m._closeEventToast=close;
@@ -4145,9 +4149,10 @@ function runFrame(now) {
     else if(S.eventCamera){
       const p=S.eventCamera,live=S.eventFocus&&eventMarkerFor(S.eventFocus.item);
       if(live){p.x=live.x;p.y=live.y;}
-      if(p.z){cam.z=lerp(cam.z,p.z,1-Math.exp(-dtR*7));clampCam();}
+      const camRate=p.rate||7;
+      if(p.z){cam.z=lerp(cam.z,p.z,1-Math.exp(-dtR*camRate));clampCam();}
       const hw=SW/2/scale(),hh=SH/2/scale();const tx=S.visorRect?p.x:clamp(p.x,VIEW_LEFT+hw,VIEW_RIGHT-hw),ty=S.visorRect?p.y:clamp(p.y,SKY_TOP+hh,VIEW_BOTTOM-hh);
-      const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*7);
+      const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dtR*camRate);
       cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);clampCam();
       if(Math.hypot(cam.x-tx,cam.y-ty)<1&&(!p.z||Math.abs(cam.z-p.z)<.015))S.eventCamera=null;
     }

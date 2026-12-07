@@ -1697,7 +1697,8 @@ const ECO = (() => {
       const why={rain:'depois da chuva forte',humid:'com o solo encharcado',unstable:'num túnel longo e sem apoio'}[cause]||'';
       const food=[...payload.values()].reduce((n,p)=>n+p[2],0),trash=[...payload.values()].some(p=>p[0]===ROOM_TRASH);
       const head=food?'Comida soterrada!':trash?'Lixeira soterrada':'Passagem soterrada';
-      const what=food?` e cobriu ${food} ${food>1?'fragmentos':'fragmento'} de folha. Cave a terra marcada com Cavar para recuperá-${food>1?'los':'lo'}.`:trash?'. Cave a terra marcada com Cavar para recuperar o espaço da lixeira.':'. Cave a terra marcada com Cavar para reabrir o túnel.';
+      const obs=typeof isObservationMode==='function'&&isObservationMode();
+      const what=obs?(food?` e cobriu ${food} ${food>1?'fragmentos':'fragmento'} de folha. As escavadeiras logo vão recuperá-${food>1?'los':'lo'}.`:'. As escavadeiras logo vão reabrir a passagem.'):food?` e cobriu ${food} ${food>1?'fragmentos':'fragmento'} de folha. Cave a terra marcada com Cavar para recuperá-${food>1?'los':'lo'}.`:trash?'. Cave a terra marcada com Cavar para recuperar o espaço da lixeira.':'. Cave a terra marcada com Cavar para reabrir o túnel.';
       toast(`<b>${head}</b>Um trecho de túnel cedeu ${why}${what}${iso.length ? ` ${iso.length} formiga(s) ficaram isoladas.` : ''}`, 'alert',12,target,food?'leaf':'dig');
       log(`um túnel desmoronou ${why}${iso.length ? ` e isolou ${iso.length} formiga(s)` : ''}`);
       unlockFact('reconstrucao');
