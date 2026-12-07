@@ -459,7 +459,8 @@
     var corNome=(CORES_ARTE.find(function(c){return c[0]===corAtiva;})||CORES_ARTE[0])[1];
     camada.querySelector('#fsn-hint').textContent=modo==='desenho'?(ferramenta==='borracha'?'Arraste para apagar o rastro':'Desenhe livremente · '+corNome):(inserirTexto?'Toque na área para inserir texto':t?(editandoTextoInline?'Digite aqui mesmo':!t.texto?'Toque na caixa para digitar':'Toque para editar · arraste para mover'):'Toque em um texto para selecionar');
     var play=camada.querySelector('#fsn-play');play.innerHTML=editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
-    play.setAttribute('aria-label',editando?'Soltar formigas':'Editar criação');play.title=editando?'Soltar formigas':'Editar criação';
+    play.insertAdjacentHTML('beforeend',editando?'<span>Chamar</span>':'<span>Editar</span>');
+    play.setAttribute('aria-label',editando?'Chamar formigas':'Editar criação');play.title=editando?'Chamar formigas':'Editar criação';
     palco.style.cursor=editando?(modo==='desenho'?'crosshair':inserirTexto?'text':'default'):'default';atualizarCaixa();
   }
   function entrarEdicao(){
@@ -480,9 +481,26 @@
     return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),atraso:0};
   }
   function borda(){
-    var b=Math.floor(Math.random()*4);
-    var z=Math.min(zoom,zoomAlvo),hw=W/(2*z),hh=H/(2*z),m=28/z;
-    return b===0?[W/2-hw-m,H/2+(Math.random()*2-1)*hh]:b===1?[W/2+hw+m,H/2+(Math.random()*2-1)*hh]:b===2?[W/2+(Math.random()*2-1)*hw,H/2-hh-m]:[W/2+(Math.random()*2-1)*hw,H/2+hh+m];
+    // Coordenadas do canvas inteiro em pixels CSS, nunca da composição central.
+    var lado=Math.floor(Math.random()*4),m=32,fr=.035+Math.random()*.93;
+    return lado===0?{x:-m,y:H*fr}:lado===1?{x:W+m,y:H*fr}:lado===2?{x:W*fr,y:-m}:{x:W*fr,y:H+m};
+  }
+  function posicionarEntrada(f){
+    f.x=W/2+(f.entrada.x-W/2)/zoom;f.y=H/2+(f.entrada.y-H/2)/zoom;
+  }
+  function passoEntrada(f,dt,now){
+    var e=f.entrada;
+    if(f.atraso>0){posicionarEntrada(f);return false;}
+    var tx=W/2+(f.alvo.x-W/2)*zoom,ty=H/2+(f.alvo.y-H/2)*zoom;
+    var dx=tx-e.x,dy=ty-e.y,d=Math.hypot(dx,dy);
+    var dir=Math.atan2(dy,dx)+Math.sin(f.ruido+now*.004)*.10;
+    var v=Math.min(d,f.vel*dt*.82);
+    e.x+=Math.cos(dir)*v;e.y+=Math.sin(dir)*v;
+    f.ang+=angDif(dir,f.ang)*Math.min(1,dt*9);f.fase+=dt*20;posicionarEntrada(f);
+    // Só volta às coordenadas da câmera quando já atravessou completamente a extremidade.
+    var m=Math.min(18,Math.min(W,H)*.12);
+    if((e.x>=m&&e.x<=W-m&&e.y>=m&&e.y<=H-m)||d<1.2)f.entrada=null;
+    return true;
   }
   function saida(f){
     var dx=f.x-W/2,dy=f.y-H/2,d=Math.hypot(dx,dy);
@@ -521,7 +539,7 @@
       lista.forEach(function(p,i){
         var f=posicoes.get(i),nova=!f;
         if(nova){
-          var b=borda();f=criarFormiga(b[0],b[1]);f.cor=cor;
+          var b=borda();f=criarFormiga(0,0);f.entrada=b;posicionarEntrada(f);f.cor=cor;
           f.ang=Math.atan2(p.y-f.y,p.x-f.x)+(Math.random()-.5)*.4;
           formigas.push(f);
         }
@@ -532,7 +550,7 @@
     });
     formigas.forEach(function(f){
       if(usadas.has(f)||f.sobra)return;
-      f.chegou=false;f.sobra=true;f.home=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
+      f.entrada=null;f.chegou=false;f.sobra=true;f.home=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
     });
     return true;
   }
@@ -639,7 +657,8 @@
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
       f.atraso=Math.max(0,f.atraso-dt);
-      if(f.recoil){andando=passoDispersao(f,dt);}
+      if(f.entrada){andando=passoEntrada(f,dt,now);}
+      else if(f.recoil){andando=passoDispersao(f,dt);}
       else if(f.atraso>0){
         f.fase+=dt*12;andando=false;
       }else if(andando){
@@ -656,7 +675,7 @@
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
       if(f.sobra&&(f.chegou||(Math.abs(zoom-zoomAlvo)<.01&&(sx< -40||sy< -40||sx>W+40||sy>H+40)))){formigas.splice(i,1);continue;}
       var frame=Math.floor(f.fase/TAU*8)%8+(andando?0:8),spr=sprites[frame];
-      var margem=12*f.s*zoom+2;
+      var margem=16*f.s*zoom+4;
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
@@ -681,7 +700,7 @@
     var ow=W,oh=H;W=w;H=h;dpr=dp;layoutBox=area;
     var pw=Math.round(W*dpr),ph=Math.round(H*dpr);
     if(palco.width!==pw||palco.height!==ph){palco.width=pw;palco.height=ph;}
-    if(ow&&oh&&(ow!==W||oh!==H))formigas.forEach(function(f){f.x*=W/ow;f.y*=H/oh;});
+    if(ow&&oh&&(ow!==W||oh!==H))formigas.forEach(function(f){if(f.entrada){f.entrada.x*=W/ow;f.entrada.y*=H/oh;posicionarEntrada(f);}else{f.x*=W/ow;f.y*=H/oh;}});
     previaSuja=true;atualizarCaixa();
     if(composicaoAtual&&!editando)aplicarComposicao(composicaoAtual);
     else formigas.forEach(passear);
@@ -823,17 +842,22 @@
 `;
     css.textContent+=`
 /* Ferramentas na parte inferior e texto nativo no próprio papel. */
-#fsn-camada{grid-template-rows:auto minmax(0,1fr) auto}
-#fsn-camada #fsn-cab{grid-row:1}
-#fsn-camada #fsn-painel{grid-row:3;z-index:3;margin:0 auto}
-#fsn-camada #fsn-espaco{grid-row:2}
+#fsn-camada.ativo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch}
+#fsn-camada #fsn-cab{grid-column:1;grid-row:1}
+#fsn-camada #fsn-painel{grid-column:1;grid-row:3;align-self:end;justify-self:center;z-index:3;margin:0 auto}
+#fsn-camada #fsn-espaco{grid-column:1;grid-row:2}
+#fsn-camada #fsn-palco{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;transform:none;clip-path:none}
 #fsn-camada #fsn-caixa-texto{z-index:2;overflow:visible;cursor:move}
 #fsn-camada #fsn-caixa-texto.fsn-inline-edit{border-style:solid;border-color:#6d754c}
 #fsn-camada #fsn-caixa-texto #fsn-texto{position:absolute;left:50%;top:50%;display:block;min-width:0;max-width:none;min-height:0;margin:0;padding:0 2px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;text-align:center;line-height:1;letter-spacing:0;caret-color:#3a2616;text-transform:uppercase;font-kerning:none;transform-origin:center;opacity:0;pointer-events:none;user-select:text;-webkit-user-select:text;touch-action:auto}
 #fsn-camada #fsn-caixa-texto.fsn-inline-edit #fsn-texto{opacity:1;pointer-events:auto}
 #fsn-camada #fsn-caixa-texto #fsn-texto::placeholder{color:transparent}
 #fsn-camada #fsn-caixa-texto button{z-index:2}
-#fsn-camada #fsn-toolbar #fsn-play svg{width:28px;height:28px}
+#fsn-camada #fsn-toolbar #fsn-play{display:flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;width:auto;min-width:76px;padding:0 9px;white-space:nowrap;font:700 12px "Trebuchet MS",system-ui,sans-serif}
+#fsn-camada #fsn-toolbar #fsn-play svg{width:25px;height:25px;flex:none}
+#fsn-camada #fsn-toolbar #fsn-play span{display:inline;line-height:1}
+@media(max-width:420px){#fsn-camada #fsn-toolbar #fsn-play{min-width:70px;gap:3px;padding:0 5px;font-size:11px}#fsn-camada #fsn-toolbar #fsn-play svg{width:23px;height:23px}#fsn-camada #fsn-toolbar>button:not(#fsn-play){flex:1 1 34px;min-width:0}}
+@media(max-width:335px){#fsn-camada #fsn-toolbar #fsn-play{min-width:62px;font-size:10px;padding:0 3px}#fsn-camada #fsn-toolbar #fsn-play svg{width:20px;height:20px}#fsn-camada #fsn-toolbar{gap:1px}#fsn-camada #fsn-toolbar>button:not(#fsn-play) svg{width:17px;height:17px}}
 #fsn-camada #fsn-toolbar #fsn-play:hover{background:#52652d;color:#fffdf3}
 #fsn-camada #fsn-contextual{min-height:35px}
 #fsn-camada #fsn-contextual:has(#fsn-draw-tools[hidden]){visibility:hidden;pointer-events:none}
@@ -843,7 +867,7 @@
 `;
     css.textContent+=`
 /* Mantém a geometria do papel e da barra durante a abertura do teclado. */
-#fsn-camada.fsn-keyboard{grid-template-rows:var(--fsn-locked-head) minmax(0,1fr) var(--fsn-locked-panel)}
+#fsn-camada.ativo.fsn-keyboard{grid-template-rows:var(--fsn-locked-head) minmax(0,1fr) var(--fsn-locked-panel)}
 #fsn-camada.fsn-keyboard #fsn-painel{height:var(--fsn-locked-panel);min-height:0;overflow:visible}
 #fsn-camada.fsn-keyboard #fsn-cab{height:var(--fsn-locked-head)}
 #fsn-camada #fsn-caixa-texto{border:1px solid #6d754c}
@@ -867,7 +891,7 @@
     iconeFormiga=typeof statSvg==='function'?statSvg('ant').replace('<svg ','<svg aria-hidden="true" '):ic('<ellipse cx="5.4" cy="13.3" rx="3.7" ry="2.9"/><ellipse cx="12.5" cy="12" rx="2" ry="1.6"/><ellipse cx="17.5" cy="11.2" rx="2.5" ry="2.15"/><path d="m14 13 2 3 1.5 2.5M12 13.5l1 5M11 13l-3 5M18 9l1-3 2.5-1"/>');
     var tool=function(id,label,path,attr){return '<button type="button" '+(attr||'id="'+id+'"')+' aria-label="'+label+'" title="'+label+'">'+ic(path)+'</button>';};
     var barra=document.createElement('div');barra.id='fsn-toolbar';barra.setAttribute('role','group');barra.setAttribute('aria-label','Ferramentas de criação');
-    barra.innerHTML=tool('','Selecionar texto','<path d="m4 3 15 10-7 1-3 7-5-18Z"/>','data-art-tool="select"')+tool('','Inserir texto','<path fill="currentColor" stroke="none" d="M4.2 4.5h15.6l.5 5h-1.15c-.55-2.2-1.25-3.15-3.4-3.15h-2.1v12.25c0 1.3.55 1.65 2.6 1.8v1.1H7.75v-1.1c2.05-.15 2.6-.5 2.6-1.8V6.35h-2.1c-2.15 0-2.85.95-3.4 3.15H3.7z"/>','data-art-tool="text"')+tool('','Lápis','<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>','data-art-tool="lapis"')+tool('','Borracha','<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>','data-art-tool="borracha"')+'<i class="fsn-sep" aria-hidden="true"></i>'+tool('fsn-undo','Desfazer','<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+tool('fsn-redo','Refazer','<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+tool('fsn-clear','Limpar toda a criação','<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'<button type="button" id="fsn-play" title="Soltar formigas" aria-label="Soltar formigas">'+iconeFormiga+'</button>';
+    barra.innerHTML=tool('','Selecionar texto','<path d="m4 3 15 10-7 1-3 7-5-18Z"/>','data-art-tool="select"')+tool('','Inserir texto','<path fill="currentColor" stroke="none" d="M3.6 4h16.8l.35 5.1h-1.05c-.55-2.5-1.35-3.35-3.55-3.35h-2.4v12.2c0 1.45.65 1.95 2.8 2.05v1H7.45v-1c2.15-.1 2.8-.6 2.8-2.05V5.75h-2.4c-2.2 0-3 .85-3.55 3.35H3.25z"/>','data-art-tool="text"')+tool('','Lápis','<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>','data-art-tool="lapis"')+tool('','Borracha','<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>','data-art-tool="borracha"')+'<i class="fsn-sep" aria-hidden="true"></i>'+tool('fsn-undo','Desfazer','<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+tool('fsn-redo','Refazer','<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+tool('fsn-clear','Limpar toda a criação','<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'<button type="button" id="fsn-play" title="Soltar formigas" aria-label="Soltar formigas">'+iconeFormiga+'</button>';
     painel.prepend(barra);
     var linha=camada.querySelector('#fsn-linha');campo.remove();linha.remove();campo.placeholder='';campo.setAttribute('aria-label','Digite o texto da criação');campo.setAttribute('enterkeyhint','done');
     var contexto=document.createElement('div');contexto.id='fsn-context';contexto.innerHTML='<div id="fsn-colors" role="group" aria-label="Cor das folhas"></div><div id="fsn-contextual"><div id="fsn-draw-tools"><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><span id="fsn-size-sample" aria-hidden="true"><i></i></span></div></div><p id="fsn-hint" role="status"></p>';
