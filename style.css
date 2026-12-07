@@ -1261,6 +1261,9 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 #hudStatPanel .stat-pop-tip-icon{display:inline-flex}
 #hudStatPanel .stat-guide-section p{margin:0;font-size:12px;line-height:1.45;font-weight:400}
 #hudStatPanel .stat-guide-note{margin:0;padding:7px 0 0;border-top:1px dashed var(--line);font-size:11px;line-height:1.4;color:var(--ink-soft)}
+#hudStatPanel .stat-time-conv{margin:0;padding:7px 0 0;border-top:1px dashed var(--line);font-size:11px;line-height:1.45;color:var(--ink-soft)}
+#hudStatPanel .stat-time-conv b{display:block;color:var(--ink);font-size:11px;margin-bottom:2px}
+#hudStatPanel .stat-time-conv[hidden]{display:none}
 #hud .bottom-center{z-index:9;pointer-events:none}
 #hud #toast{pointer-events:none}
 #hud #toast .msg.locatable:not(.out){pointer-events:auto;touch-action:manipulation}

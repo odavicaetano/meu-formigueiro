@@ -2276,6 +2276,12 @@ function refreshHudStat(){
   p.querySelector('.stat-pop-tip').innerHTML=esc(data.tip);
   p.querySelector('.stat-pop-tip-icon').innerHTML=tipIcon;
   const note=p.querySelector('.stat-guide-note');note.textContent=data.extra;note.hidden=!data.extra;
+  // Conversão do relógio só dentro do "i": a contagem visível fica em dias da colônia.
+  let conv=p.querySelector('.stat-time-conv');
+  if(hudStatId==='season'||hudStatId==='day'){
+    if(!conv){conv=document.createElement('p');conv.className='stat-time-conv';note.after(conv);}
+    conv.innerHTML='<b>Tempo do jogo</b> 1 dia da colônia dura cerca de 3 min em 1×, 1 min 30 s em 2× e 45 s em 4×. Cada estação tem '+SEASON_DAYS+' dias; o ano, '+YEAR_DAYS+'. Pausado, o tempo para.';conv.hidden=false;
+  }else if(conv)conv.hidden=true;
 }
 function openHudStat(id){
   if(hudStatId===id){closeHudStat();return;}
