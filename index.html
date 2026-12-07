@@ -129,7 +129,7 @@
   <script src="./js/world.js?v=5.16.85-galeria-protegida"></script>
   <script src="./js/paint.js?v=5.16.7-habitats-e-cuidados"></script>
   <script src="./js/ant-art.js?v=5.16.104-mosca-3d"></script>
-  <script src="./js/audio.js?v=5.16.97-inicio-sons"></script>
+  <script src="./js/audio.js?v=5.16.137-grafite"></script>
   <script src="./js/sim.js?v=5.16.123-equilibrio-observacao"></script>
   <script src="./js/eco.js?v=5.16.123-equilibrio-observacao"></script>
   <script src="./js/content.js?v=5.16.74-descobertas"></script>
@@ -405,7 +405,7 @@
     var c=mascaraComposicao(comp,w,h),g=c.getContext('2d',{willReadFrequently:true}),d=g.getImageData(0,0,c.width,c.height).data;
     var n=0;for(var i=3;i<d.length;i+=4)if(d[i]>100)n++;
     if(!n)return {pontos:[],passo:4};
-    var p=Math.max(4.5,Math.sqrt(n/max)*1.12,Math.min(w,h)/82),pts=[];
+    var p=Math.max(6.6,Math.sqrt(n/max)*1.18,Math.min(w,h)/65),pts=[];
     function amostrar(step){
       var cols=Math.ceil(c.width/step),map=new Map();
       // Uma formiga por célula ocupada, inclusive em linhas finas e pontos isolados.
@@ -413,11 +413,21 @@
         if(d[(y*c.width+x)*4+3]<=100)continue;
         var gx=Math.floor(x/step),gy=Math.floor(y/step),key=gy*cols+gx;
         var old=map.get(key),tx,ty;
-        if(old){tx=old.tx;ty=old.ty;}else{var jx=Math.sin((gx+1)*127.1+(gy+1)*311.7)*43758.5453,jy=Math.sin((gx+1)*269.5+(gy+1)*183.3)*21341.329;tx=(gx+.2+.6*(jx-Math.floor(jx)))*step;ty=(gy+.2+.6*(jy-Math.floor(jy)))*step;}
+        if(old){tx=old.tx;ty=old.ty;}else{var jx=Math.sin((gx+1)*127.1+(gy+1)*311.7)*43758.5453,jy=Math.sin((gx+1)*269.5+(gy+1)*183.3)*21341.329;tx=(gx+.29+.42*(jx-Math.floor(jx)))*step;ty=(gy+.29+.42*(jy-Math.floor(jy)))*step;}
         var dist=(x-tx)*(x-tx)+(y-ty)*(y-ty);
         if(!old||dist<old.dist)map.set(key,{x:x+.5,y:y+.5,dist:dist,tx:tx,ty:ty});
       }
-      return Array.from(map.values());
+      // Remove pontos quase coincidentes em células vizinhas, preservando traços finos.
+      var livres=[],grade=new Map(),distMin=step*.73,d2=distMin*distMin;
+      map.forEach(function(q){
+        var ix=Math.floor(q.x/distMin),iy=Math.floor(q.y/distMin),livre=true;
+        for(var dy=-1;dy<=1&&livre;dy++)for(var dx=-1;dx<=1&&livre;dx++){
+          var viz=grade.get((ix+dx)+','+(iy+dy))||[];
+          for(var k=0;k<viz.length;k++){var v=viz[k];if((q.x-v.x)**2+(q.y-v.y)**2<d2){livre=false;break;}}
+        }
+        if(livre){livres.push(q);var key=ix+','+iy;if(!grade.has(key))grade.set(key,[]);grade.get(key).push(q);}
+      });
+      return livres;
     }
     pts=amostrar(p);for(var j=0;pts.length>max&&j<24;j++){p*=1.18;pts=amostrar(p);}
     if(pts.length>max){var all=pts;pts=Array.from({length:max},function(_,i){return all[Math.floor(i*all.length/max)];});}
@@ -479,7 +489,7 @@
     g.drawImage(fundoCache.c,0,0,w,h);
   }
   function criarFormiga(x,y){
-    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),atraso:0};
+    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),escalaVisual:1.35,opacidade:1,atraso:0};
   }
   function borda(){
     // Coordenadas do canvas inteiro em pixels CSS, nunca da composição central.
@@ -540,13 +550,13 @@
       lista.forEach(function(p,i){
         var f=posicoes.get(i),nova=!f;
         if(nova){
-          var b=borda();f=criarFormiga(0,0);f.entrada=b;posicionarEntrada(f);f.cor=cor;
+          var b=borda();f=criarFormiga(0,0);f.escalaVisual=1;f.entrada=b;posicionarEntrada(f);f.cor=cor;
           f.ang=Math.atan2(p.y-f.y,p.x-f.x)+(Math.random()-.5)*.4;
           formigas.push(f);
         }
         usadas.add(f);f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;
         // Entradas em ondas suaves, sem teletransporte nem mudança instantânea da carga.
-        f.atraso=nova?Math.random()*.95:Math.random()*.25;
+        f.atraso=nova?Math.random()*Math.min(3.4,.8+pts.length/480):Math.random()*.38;
       });
     });
     formigas.forEach(function(f){
@@ -654,7 +664,9 @@
     if(Math.abs(zoom-zoomAlvo)<.0005&&Math.abs(zoomVel)<.001){zoom=zoomAlvo;zoomVel=0;}
     // O fundo é uma camada contínua fixa, independente do palco e do zoom.
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,palco.width,palco.height);prepararSprites();
-    var faltam=0;
+    var faltam=0,temArte=tracos.length>0||textos.some(function(t){return !!t.texto;});
+    // A aparência inicial volta ao destaque original; durante a edição só recua quando existe arte.
+    var destaque=editando?(temArte?.48:1):1,escalaAlvo=editando?(temArte?1.18:1.35):1;
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
       f.atraso=Math.max(0,f.atraso-dt);
@@ -676,11 +688,12 @@
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
       if(f.sobra&&(f.chegou||(Math.abs(zoom-zoomAlvo)<.01&&(sx< -40||sy< -40||sx>W+40||sy>H+40)))){formigas.splice(i,1);continue;}
       var frame=Math.floor(f.fase/TAU*8)%8+(andando?0:8),spr=sprites[frame];
-      var margem=16*f.s*zoom+4;
+      f.escalaVisual+=(escalaAlvo-f.escalaVisual)*Math.min(1,dt*4);f.opacidade+=(destaque-f.opacidade)*Math.min(1,dt*5);
+      var visual=f.s*f.escalaVisual,margem=16*visual*zoom+4;
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
-      ctx.globalAlpha=editando?.16:1;ctx.drawImage(spr,-8*f.s,-6*f.s,16*f.s,12*f.s);var sway=(andando?.76:.29)*Math.sin(f.fase*.86+f.ruido)+.18*Math.sin(now*.0024+f.ruido*.73);var leaf=spriteFolha(f.cor,sway);if(leaf)ctx.drawImage(leaf,-10*f.s,-10*f.s,20*f.s,20*f.s);
+      ctx.globalAlpha=f.opacidade;ctx.drawImage(spr,-8*visual,-6*visual,16*visual,12*visual);var sway=(andando?.76:.29)*Math.sin(f.fase*.86+f.ruido)+.18*Math.sin(now*.0024+f.ruido*.73);var leaf=spriteFolha(f.cor,sway);if(leaf)ctx.drawImage(leaf,-10*visual,-10*visual,20*visual,20*visual);
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;pintarPrevia(ctx);
     if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);desenharPincel(ctx,now);
@@ -980,7 +993,7 @@
     camada.querySelector('#fsn-play').addEventListener('click',function(){encerrarTexto();if(!editando){somEditor('uiPaper');entrarEdicao();return;}if(formar(campo.value)){somEditor('antWhistle');somConclusao=true;}});
     function posicao(e,area){var r=palco.getBoundingClientRect();return [(e.clientX-r.left-area.x)/area.w,(e.clientY-r.top-area.y-panArte)/area.h];}
     // Som tátil de grafite/borracha: limita a frequência e só toca enquanto há movimento.
-    function somDoTraco(){var agora=performance.now();if(agora-ultimoSomTraco<110)return;ultimoSomTraco=agora;somEditor(ferramenta==='borracha'?'careBrush':'paint');}
+    function somDoTraco(){var agora=performance.now();if(agora-ultimoSomTraco<80)return;ultimoSomTraco=agora;somEditor(ferramenta==='borracha'?'editorErase':'editorDraw');}
     function adicionarPonto(e){
       if(!tracoAtivo||e.pointerId!==ponteiro)return;
       var p=posicao(e,areaEditor());p=p.map(function(v){return Math.max(0,Math.min(1,v));});
