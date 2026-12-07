@@ -306,7 +306,8 @@ function updateTitle(dt) {
     if (Math.random() < dt * 0.12) { a.pause = rr(0.3, 1.4); a.moving = false; a.gait += dt * 15.5; continue; }
     a.turn = clamp(a.turn + rr(-7, 7) * dt, -2.4, 2.4);
     a.h += a.turn * dt;
-    if (a.x < M || a.x > SW - M || a.y < M || a.y > SH - M) a.h += angDiff(a.h, Math.atan2(SH / 2 - a.y, SW / 2 - a.x)) * Math.min(1, dt * 3);
+    // Sem parede invisível: quem sai além da borda reaparece, fora da vista, por outro lado.
+    if (a.x < -26 || a.x > SW + 26 || a.y < -26 || a.y > SH + 26) { const [ex, ey] = edgeSpawn(); a.x = ex; a.y = ey; a.h = Math.atan2(SH * rr(.2, .8) - ey, SW * rr(.2, .8) - ex); a.turn = 0; }
     const v = a.v * clamp(Math.min(SW, SH) / 700, 0.7, 1.2);
     a.x += Math.cos(a.h) * v * dt; a.y += Math.sin(a.h) * v * dt;
     a.gait += dt * 19; a.moving = true;

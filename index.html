@@ -137,7 +137,7 @@
   <script src="./js/cloud.js?v=4.6.12-sync"></script>
   <script src="./js/slots.js?v=5.16.115-observacao-save"></script>
   <script src="./js/menu.js?v=5.16.123-equilibrio-observacao"></script>
-  <script src="./js/intro.js?v=5.16.162-titulo-legivel"></script>
+  <script src="./js/intro.js?v=5.16.165-sem-parede"></script>
   <script src="./js/ui.js?v=5.16.161-titulo-legivel"></script>
   <script src="./js/howto.js?v=5.16.157-tempo-do-jogo"></script>
   <script src="./js/report.js?v=5.16.108-expedicoes-fungos"></script>
@@ -196,29 +196,39 @@
     {id:'redonda',nome:'Redonda',fam:'"Fredoka"',peso:700,arq:'fredoka-latin-700-normal'},
     {id:'letreiro',nome:'Placa',fam:'"Bungee"',peso:400,arq:'bungee-latin-400-normal'}
   ],FONTE={};FONTES.forEach(function(f){FONTE[f.id]=f;});
-  var fonteAtiva='bloco',fontesProntas=null;
+  var fonteAtiva='bloco',fontesProntas=null,fontesCarregadas=false;
   function fonte(g,tam,fid){var f=FONTE[fid]||FONTE.bloco;g.font=f.peso+' '+tam+'px '+f.fam+', "Arial Black", "Segoe UI Black", Arial, sans-serif';g.fontKerning='none';}
   function carregarFontes(){
     if(fontesProntas||!document.fonts||!document.fonts.load)return;
-    fontesProntas=Promise.all(FONTES.map(function(f){return document.fonts.load(f.peso+' 40px '+f.fam,'AÁÇ').catch(function(){});})).then(function(){cacheLayout.clear();previaSuja=true;if(rodando){atualizarCaixa();atualizarFerramentas();}});
+    fontesProntas=Promise.all(FONTES.map(function(f){return document.fonts.load(f.peso+' 40px '+f.fam,'AÁÇ').catch(function(){});})).then(function(){fontesCarregadas=true;metricas={};cacheLayout.clear();previaSuja=true;if(rodando){atualizarCaixa();atualizarFerramentas();}});
   }
   // Letras levemente afastadas e várias linhas: cada traço recebe formigas suficientes para ser lido.
-  var TRACK=.05,ENTRELINHA=1.1,ALTURA_CAP=.74,cacheLayout=new Map();
-  function larguraLinha(g,s,tam){return s?g.measureText(s).width+TRACK*tam*(s.length-1):0;}
+  var TRACK=.05,ENTRELINHA=1.1,ALTURA_CAP=.74,cacheLayout=new Map(),metricas={};
+  // Cada fonte tem proporções próprias: mede a altura das maiúsculas e dos acentos para o espaçamento ficar bonito em todas.
+  var TRACK_FONTE={bloco:.05,alta:.075,serifa:.04,redonda:.055,letreiro:.025};
+  function metricasFonte(g,fid){
+    fid=FONTE[fid]?fid:'bloco';var pr=fontesCarregadas?'1':'0',k=fid+pr;if(metricas[k])return metricas[k];
+    fonte(g,100,fid);var mH=g.measureText('HE'),mA=g.measureText('ÃÉÂ'),mD=g.measureText('ÇQ,');
+    var cap=(mH.actualBoundingBoxAscent||74)/100,top=Math.max(cap,(mA.actualBoundingBoxAscent||cap*100)/100),desc=Math.max(0,(mD.actualBoundingBoxDescent||12)/100);
+    var lh=Math.max(cap*1.28,cap+(top-cap)+Math.min(desc,.22)+.12);
+    return metricas[k]={cap:cap,lh:lh,track:TRACK_FONTE[fid]??TRACK};
+  }
+  function larguraLinha(g,s,tam,track){return s?g.measureText(s).width+(track??TRACK)*tam*(s.length-1):0;}
   function layoutTexto(g,t,w,h){
     var str=t.texto||'TEXTO',maxW=w*(t.auto?.8:.9),key=(t.fonte||'bloco')+'|'+str+'|'+(t.auto?'a':t.size)+'|'+Math.round(w)+'x'+Math.round(h);
     var pronto=cacheLayout.get(key);if(pronto)return pronto;
     var toks=[],re=/\S+/g,m;while((m=re.exec(str)))toks.push({ini:m.index,fim:m.index+m[0].length});
     if(!toks.length)toks.push({ini:0,fim:str.length});
     fonte(g,100,t.fonte);var memo={};
-    function lw(a,b){var k=a+','+b;if(!(k in memo))memo[k]=larguraLinha(g,str.slice(a,b),100);return memo[k];}
+    var FM=metricasFonte(g,t.fonte);fonte(g,100,t.fonte);
+    function lw(a,b){var k=a+','+b;if(!(k in memo))memo[k]=larguraLinha(g,str.slice(a,b),100,FM.track);return memo[k];}
     var linhas,tam;
     if(t.auto){
       // Ajuste automático: escolhe a divisão em até 4 linhas que deixa as letras maiores.
       var maxH=h*.42,teto=Math.min(w,h)*.28,best=null;
       var avalia=function(lst){
         var lg=0;lst.forEach(function(l){lg=Math.max(lg,lw(l.ini,l.fim));});
-        var n=lst.length,sz=Math.min(100*maxW/Math.max(1,lg),maxH/((n-1)*ENTRELINHA+ALTURA_CAP),teto),score=sz*(1-.05*(n-1));
+        var n=lst.length,sz=Math.min(100*maxW/Math.max(1,lg),maxH/((n-1)*FM.lh+FM.cap),teto),score=sz*(1-.05*(n-1));
         if(!best||score>best.score)best={score:score,sz:sz,l:lst.map(function(x){return {ini:x.ini,fim:x.fim};})};
       };
       (function rec(i,lst){
@@ -236,11 +246,11 @@
       toks.forEach(function(tk){if(cur&&lw(cur.ini,tk.fim)<=lim)cur.fim=tk.fim;else{cur={ini:tk.ini,fim:tk.fim};linhas.push(cur);}});
       var maior=0;linhas.forEach(function(l){maior=Math.max(maior,lw(l.ini,l.fim));});
       if(maior>lim)tam*=lim/maior;
-      var alto=(linhas.length-1)*ENTRELINHA+ALTURA_CAP;if(tam*alto>h*.94)tam=h*.94/alto;
+      var alto=(linhas.length-1)*FM.lh+FM.cap;if(tam*alto>h*.94)tam=h*.94/alto;
     }
     var larg=0;
     linhas=linhas.map(function(l){var lwid=lw(l.ini,l.fim)*tam/100;larg=Math.max(larg,lwid);return {ini:l.ini,fim:l.fim,s:str.slice(l.ini,l.fim),w:lwid};});
-    var res={tam:tam,linhas:linhas,w:larg,cap:tam*ALTURA_CAP,lh:tam*ENTRELINHA,h:(linhas.length-1)*tam*ENTRELINHA+tam*ALTURA_CAP};
+    var res={tam:tam,linhas:linhas,w:larg,cap:tam*FM.cap,lh:tam*FM.lh,track:FM.track,h:(linhas.length-1)*tam*FM.lh+tam*FM.cap};
     if(cacheLayout.size>400)cacheLayout.clear();cacheLayout.set(key,res);
     return res;
   }
@@ -364,14 +374,14 @@
   function medidasTexto(g,t,w,h){return layoutTexto(g,t,w,h);}
   function tamanhoEfetivo(t){var a=areaEditor();return layoutTexto(ctx,t,a.w,a.h).tam/Math.max(1,Math.min(a.w,a.h));}
   // Folga generosa em volta do texto: as alças dos cantos não encostam nas letras.
-  function caixaDoTexto(t,m){var px=Math.max(22,m.tam*.32),py=Math.max(18,m.tam*.3);return {w:t.texto?Math.max(80,m.w+px*2):132,h:Math.max(56,m.h+py*2)};}
+  function caixaDoTexto(t,m){var px=Math.max(22,m.tam*.32),py=Math.max(18,m.tam*.3);return {w:t.texto?Math.max(80,m.w+px*2):132,h:Math.max(56,m.h+py*2+m.tam*.12)};}
   function pintarTexto(g,t,w,h){
     if(!t.texto)return;
     var L=layoutTexto(g,t,w,h);g.save();g.translate(t.x*w,t.y*h);g.rotate(t.angle);fonte(g,L.tam,t.fonte);
     g.fillStyle=t.cor||CORES_ARTE[0][0];g.textAlign='left';g.textBaseline='alphabetic';
     L.linhas.forEach(function(l,i){
       var x=-l.w/2,y=-L.h/2+L.cap+i*L.lh;
-      for(var k=0;k<l.s.length;k++){var ch=l.s[k];g.fillText(ch,x,y);x+=g.measureText(ch).width+TRACK*L.tam;}
+      for(var k=0;k<l.s.length;k++){var ch=l.s[k];g.fillText(ch,x,y);x+=g.measureText(ch).width+L.track*L.tam;}
     });
     g.restore();
   }
@@ -384,7 +394,7 @@
       var idx=Math.min(t.texto.length,campo.selectionStart==null?t.texto.length:campo.selectionStart),li=L.linhas.length-1;
       for(var i=0;i<L.linhas.length;i++)if(idx<=L.linhas[i].fim){li=i;break;}
       var l=L.linhas[li],pre=t.texto.slice(l.ini,Math.max(l.ini,idx));fonte(g,L.tam,t.fonte);
-      x=-l.w/2+(pre?larguraLinha(g,pre,L.tam)+TRACK*L.tam*.5:-2);y=-L.h/2+L.cap/2+li*L.lh;
+      x=-l.w/2+(pre?larguraLinha(g,pre,L.tam,L.track)+L.track*L.tam*.5:-2);y=-L.h/2+L.cap/2+li*L.lh;
     }else alt=Math.max(22,Math.min(a.w,a.h)*.08);
     g.save();g.translate(a.x+t.x*a.w,a.y+t.y*a.h+panArte);g.rotate(t.angle);g.fillStyle=t.cor||CORES_ARTE[0][0];
     g.fillRect(x-1.1,y-alt/2,2.2,alt);g.restore();
@@ -880,8 +890,12 @@
         else if(Math.random()<dt*.12){f.pausa=.3+Math.random()*1.1;f.fase+=dt*15.5;andando=false;}
         else{
           f.giro=Math.max(-2.4,Math.min(2.4,f.giro+(Math.random()*14-7)*dt));f.ang+=f.giro*dt;
-          var sx0=W/2+(f.x-W/2)*zoom,sy0=H/2+(f.y-H/2)*zoom,M=24;
-          if(sx0<M||sx0>W-M||sy0<M||sy0>H-M)f.ang+=angDif(Math.atan2(H/2-sy0,W/2-sx0),f.ang)*Math.min(1,dt*3);
+          // Sem parede invisível: quem sai da tela some além da borda e reaparece, fora da vista, por outro lado.
+          var sx0=W/2+(f.x-W/2)*zoom,sy0=H/2+(f.y-H/2)*zoom,F=26;
+          if(sx0<-F||sx0>W+F||sy0<-F||sy0>H+F){
+            var lado=Math.floor(Math.random()*4),fr=.05+Math.random()*.9,nx=lado===0?-F+2:lado===1?W+F-2:W*fr,ny=lado===2?-F+2:lado===3?H+F-2:H*fr;
+            f.x=W/2+(nx-W/2)/zoom;f.y=H/2+(ny-H/2)/zoom;f.ang=Math.atan2(H*(.2+.6*Math.random())-ny,W*(.2+.6*Math.random())-nx);f.giro=0;
+          }
           var vp=f.vPasseio*Math.max(.7,Math.min(1.2,Math.min(W,H)/700))/zoom;
           f.x+=Math.cos(f.ang)*vp*dt;f.y+=Math.sin(f.ang)*vp*dt;f.fase+=dt*19;andando=true;
         }
@@ -1148,7 +1162,7 @@
 @media(max-width:335px){#fsn-camada #fsn-toolbar #fsn-play{min-width:62px;font-size:10px;padding:0 3px}#fsn-camada #fsn-toolbar #fsn-play svg{width:20px;height:20px}#fsn-camada #fsn-toolbar{gap:1px}#fsn-camada #fsn-toolbar>button:not(#fsn-play) svg{width:17px;height:17px}}
 #fsn-camada #fsn-toolbar #fsn-play:hover{background:#52652d;color:#fffdf3}
 #fsn-camada #fsn-contextual{min-height:35px}
-#fsn-camada #fsn-contextual:has(#fsn-draw-tools[hidden]):has(#fsn-text-tools[hidden]){visibility:hidden;pointer-events:none}
+#fsn-camada #fsn-contextual:has(#fsn-draw-tools[hidden]):has(#fsn-text-tools[hidden]){display:none!important}
 #fsn-camada #fsn-context{min-height:0}
 #fsn-camada.fsn-keyboard #fsn-palco{touch-action:none}
 @media(max-height:480px){#fsn-camada #fsn-context{min-height:0}#fsn-camada #fsn-contextual{min-height:29px}}
@@ -1201,6 +1215,18 @@
 @media(max-width:335px){#fsn-camada #fsn-export{grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(60px,1.8fr);column-gap:1px}}
 /* Reflexo diagonal no atalho Crie seu rastro do menu principal. */
 #menu .menu-foot #fsn-menu-open{position:relative;isolation:isolate;overflow:hidden}
+/* Painel de ferramentas mais arejado: cada faixa (ferramentas, cores, ajustes, dica) com seu próprio espaço. */
+#fsn-camada #fsn-painel{width:min(100%,680px)!important;padding:14px 16px 12px!important;gap:12px!important;border-radius:22px!important}
+#fsn-camada #fsn-context{gap:12px!important}
+#fsn-camada #fsn-colors{gap:8px!important;padding:2px 0}
+#fsn-camada #fsn-colors button{width:28px!important;height:28px!important;flex:0 1 28px!important}
+#fsn-camada #fsn-contextual{min-height:38px!important;gap:10px!important}
+#fsn-camada #fsn-text-tools{gap:12px!important}
+#fsn-camada #fsn-draw-tools{gap:10px!important}
+#fsn-camada #fsn-hint{margin-top:2px!important;font-size:12px!important}
+#fsn-camada #fsn-export{gap:10px!important}
+@media(max-width:420px){#fsn-camada #fsn-painel{padding:12px 12px 10px!important;gap:11px!important}#fsn-camada #fsn-colors{gap:6px!important}#fsn-camada #fsn-colors button{width:26px!important;height:26px!important;flex-basis:26px!important}}
+@media(max-height:560px){#fsn-camada #fsn-painel{padding:8px 12px!important;gap:6px!important}#fsn-camada #fsn-context{gap:6px!important}}
 /* Botão Chamar/Editar com respiro interno. */
 #fsn-camada #fsn-toolbar #fsn-play{padding:0 11px 0 8px!important;gap:5px!important;font-size:11.5px!important}
 #fsn-camada #fsn-toolbar #fsn-play svg{width:20px!important;height:20px!important}
