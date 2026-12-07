@@ -416,8 +416,14 @@ function observationPolicy(input){
   const {pop,food,stock,broodCount,winter,season,frac,rain,cold,daylight,space,garden}=input;
   const reserve=food+stock*1.5,critical=reserve<Math.max(2,pop*.22),low=reserve<Math.max(4,pop*.65);
   const safe=rain<.35&&cold<.72;
-  const forage=!safe?0:winter?(low&&daylight>.45?1:0):critical?4:low||season==='outono'||season==='verao'&&frac>.7?3:2;
-  return {forage,dig:space<pop*.8||garden<pop*.55?3:1,garden:stock>3||low||winter?4:2,nurse:broodCount>pop*.12?4:3};
+  // Jardim cheio (fungo por célula) e estoque de folhas sobrando: menos coleta e menos jardineiras ociosas.
+  const fill=food/Math.max(1,garden),saturated=fill>.88&&!low,surplus=stock>Math.max(12,pop*.15);
+  const forage=!safe?0:winter?(low&&daylight>.45?1:0):critical?4:saturated&&surplus?1:low||season==='outono'||season==='verao'&&frac>.7?3:2;
+  // Berçário proporcional à cria: antes havia 3–4 vezes mais babás que larvas, a maioria parada.
+  const broodRatio=broodCount/Math.max(1,pop);
+  const nurse=broodCount<=0?1:broodRatio>.28?3:broodRatio>.12?2:1;
+  const gardenW=low||winter?4:saturated?(surplus?2:1):stock>3?3:2;
+  return {forage,dig:space<pop*.8||garden<pop*.55?3:1,garden:gardenW,nurse};
 }
 function observationTaskPlan(){
   if(observePlanCache&&observePlanCache.time===colony.time&&observePlanCache.ants===ants)return observePlanCache.weights;
@@ -783,6 +789,18 @@ function assignJobs() {
         const donor=['forage','garden','dig'].filter(k=>target[k]>(want[k]>0?1:0)).sort((a,b)=>target[b]-target[a])[0];
         if(!donor)break;target[donor]--;target.nurse++;
       }
+    }
+  }
+  // Modo Observação: no máximo ~1 babá por cria (+2); o excedente vai para funções com demanda real.
+  if(colony.observationMode===true&&tot>0){
+    const live=brood.reduce((n,b)=>n+(b.dead?0:1),0),cap=Math.max(2,Math.ceil(live*1.05)+2);
+    let extra=(target.nurse||0)-cap;
+    if(extra>0){
+      target.nurse=cap;
+      const others=['garden','forage','dig'].filter(k=>want[k]>0);
+      const sum=others.reduce((n,k)=>n+want[k],0);
+      if(!others.length)target.idle=(target.idle||0)+extra;
+      else{for(const k of others){const add=Math.floor(extra*want[k]/sum);target[k]=(target[k]||0)+add;}let left=extra-others.reduce((n,k)=>n+Math.floor(extra*want[k]/sum),0);for(let i=0;left>0;i++,left--)target[others[i%others.length]]++;}
     }
   }
   // Cada operária avalia as vagas da colônia segundo seus próprios estímulos.
