@@ -3900,10 +3900,56 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(
 const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 
 let menuHideTimer = null;
-async function goMenu() {
+// Uma entrada de histórico por tela ativa; o menu principal continua permitindo sair normalmente.
+const MF_NAV_KEY='mfInternalScreen';
+let menuReturnTask=null,historyReturning=false;
+function mfHistoryScreen(){return history.state?.[MF_NAV_KEY]||null;}
+function mfHistoryState(screen){return {...(history.state&&typeof history.state==='object'?history.state:{}),[MF_NAV_KEY]:screen};}
+function mfHistoryEnter(screen){
+  try{
+    if(mfHistoryScreen()===screen)return;
+    if(mfHistoryScreen())history.replaceState(mfHistoryState(screen),'');
+    else history.pushState(mfHistoryState(screen),'');
+  }catch(e){console.warn('Histórico do jogo:',e);}
+}
+function mfHistoryLeave(screen){
+  if(historyReturning||mfHistoryScreen()!==screen)return;
+  try{history.back();}catch(e){console.warn('Histórico do jogo:',e);}
+}
+// Recarregar uma tela não deve ressuscitar uma partida antiga no histórico.
+try{if(mfHistoryScreen())history.replaceState(mfHistoryState(null),'');}catch(e){}
+window.addEventListener('popstate',async ()=>{
+  if(historyReturning)return;
+  if(S.mode==='play'){
+    historyReturning=true;
+    try{
+      if(S.restoreBusy){mfHistoryEnter('play');toast('Aguarde a conclusão da importação.','',3);return;}
+      await goMenu();
+      if(S.mode==='play')mfHistoryEnter('play');
+    }catch(e){mfHistoryEnter('play');console.warn('Retorno ao menu:',e);}
+    finally{historyReturning=false;}
+    return;
+  }
+  if(window.AntNome?.ativo){
+    historyReturning=true;
+    try{window.AntNome.fechar();}finally{historyReturning=false;}
+    return;
+  }
+  // Avançar no navegador não reabre uma partida já encerrada.
+  if(mfHistoryScreen())try{history.replaceState(mfHistoryState(null),'');}catch(e){}
+});
+function goMenu(){
+  if(menuReturnTask)return menuReturnTask;
+  if(S.restoreBusy){toast('Aguarde a conclusão da importação.','',3);return Promise.resolve();}
+  menuReturnTask=goMenuInternal().finally(()=>{menuReturnTask=null;});
+  return menuReturnTask;
+}
+async function goMenuInternal() {
   COLONY_CARE.stopClean(false);
   closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {
+    closeQuickMenu();closeModal();
+    if(typeof PASTIMES!=='undefined')PASTIMES.close();
     visitAway=null;
     showLoading('Salvando seu formigueiro…');
     saveGame();
@@ -3919,8 +3965,10 @@ async function goMenu() {
   hideInspect();
   titleReturn();
   cam.tx = null;
+  mfHistoryLeave('play');
 }
 function enterPlay() {
+  mfHistoryEnter('play');
   S.mode = 'play'; $('hud').hidden = false;
   S.paused=false;S.modalPaused=false;simAccumulator=0;last=performance.now();$('btnPause').innerHTML=svg('pause');$('btnPause').setAttribute('aria-label','Pausar');
   syncObservationUI();
