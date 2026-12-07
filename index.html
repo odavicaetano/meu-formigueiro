@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Meu, Formigueiro">
   <meta name="twitter:description" content="Cave túneis, cultive o jardim de fungos e proteja sua colônia de saúvas.">
   <meta name="twitter:image" content="https://odavicaetano.github.io/meu-formigueiro/og-image-whatsapp.jpg">
-  <link rel="stylesheet" href="./style.css?v=5.16.158-tempo-no-i">
+  <link rel="stylesheet" href="./style.css?v=5.16.160-respiro-botoes">
   <link rel="manifest" href="./manifest.json?v=5">
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=5">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1200,6 +1200,10 @@
 @media(max-width:335px){#fsn-camada #fsn-export{grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(60px,1.8fr);column-gap:1px}}
 /* Reflexo diagonal no atalho Crie seu rastro do menu principal. */
 #menu .menu-foot #fsn-menu-open{position:relative;isolation:isolate;overflow:hidden}
+/* Botão Chamar/Editar com respiro interno. */
+#fsn-camada #fsn-toolbar #fsn-play{padding:0 11px 0 8px!important;gap:5px!important;font-size:11.5px!important}
+#fsn-camada #fsn-toolbar #fsn-play svg{width:20px!important;height:20px!important}
+#fsn-camada #fsn-toolbar{grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(max-content,1.95fr)!important}
 #menu .menu-foot #fsn-menu-open::after{content:'';position:absolute;z-index:1;top:-25%;bottom:-25%;left:-70%;width:46%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,248,222,.35) 28%,rgba(255,255,255,.98) 50%,rgba(255,248,222,.35) 72%,rgba(255,255,255,0) 100%);mix-blend-mode:soft-light;transform:skewX(-22deg);animation:fsn-menu-glint 4.2s cubic-bezier(.45,.05,.3,1) 1.2s infinite}
 #menu .menu-foot #fsn-menu-open::before{content:'';position:absolute;z-index:0;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,transparent 30%,rgba(255,236,190,.55) 50%,transparent 70%);background-size:250% 100%;animation:fsn-menu-sheen 4.2s cubic-bezier(.45,.05,.3,1) 1.2s infinite}
 #menu .menu-foot #fsn-menu-open>*{position:relative;z-index:2}
