@@ -2149,3 +2149,21 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 #hudStatPanel .stat-births{color:#477c3e}
 #hudStatPanel .stat-losses{color:#ab5044}
 #hudStatPanel .stat-pop-period{grid-column:1/-1;color:var(--ink-soft);text-align:center;font-weight:400!important}
+
+/* Resumo da última visita: separado dos totais, apenas na ficha de população. */
+#hudStatPanel .stat-visit{margin-top:10px;border-bottom:1px dashed var(--line);padding-bottom:9px}
+#hudStatPanel .stat-visit[hidden],#hudStatPanel .stat-visit-grid[hidden],#hudStatPanel .stat-visit-note[hidden],#hudStatPanel .stat-visit-empty[hidden]{display:none!important}
+#hudStatPanel .stat-visit header{display:flex;flex-direction:column;gap:3px;margin-bottom:7px}
+#hudStatPanel .stat-visit header>b,#hudStatPanel .stat-total-title{font-size:12px;color:var(--ink)}
+#hudStatPanel .stat-visit-date,#hudStatPanel .stat-visit-note,#hudStatPanel .stat-visit-empty{font-size:10.5px;line-height:1.4;color:var(--ink-soft);margin:0}
+#hudStatPanel .stat-visit-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#hudStatPanel .stat-visit-grid>div:not(.stat-visit-net){display:flex;flex-direction:column;gap:3px;padding:7px 9px;border:1px solid var(--line);border-radius:8px}
+#hudStatPanel .stat-visit-grid>div.stat-births{background:#e5ebd7}
+#hudStatPanel .stat-visit-grid>div.stat-losses{background:#f1e0d4}
+#hudStatPanel .stat-visit-grid small{font-size:11px;font-weight:600}
+#hudStatPanel .stat-visit-grid b{font-size:17px;font-variant-numeric:tabular-nums}
+#hudStatPanel .stat-visit-net{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:11px;padding:3px 0}
+#hudStatPanel .stat-visit-net b{font-size:12px}
+#hudStatPanel .stat-total-title{grid-column:1/-1}
+#hudStatPanel .stat-visit-note{margin-top:4px}
+.history-last-visit{font-size:11px;opacity:.8}

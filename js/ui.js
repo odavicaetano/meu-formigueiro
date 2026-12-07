@@ -219,6 +219,23 @@ function newGame(kind) {
 }
 
 // ---------- salvar/carregar ----------
+let visitAway=null;
+function populationSnapshot(at=Date.now()){
+  return [at,Math.max(0,Math.floor(Number(colony.born)||0)),Math.max(0,Math.floor(Number(colony.deaths)||0)),ants.filter(a=>!a.dead).length];
+}
+function visitDifference(before,after){
+  if(!Array.isArray(before)||before.length!==4||!before.every(Number.isFinite)||before[0]<=0||before[0]>after[0]||before.slice(1).some(v=>v<0)||before[1]>after[1]||before[2]>after[2])return null;
+  return [before[0],after[0],after[1]-before[1],after[2]-before[2],after[3]-before[3]];
+}
+function recentVisit(){
+  const v=colony.visitSummary;
+  return Array.isArray(v)&&v.length===5&&v.every(Number.isFinite)&&v[0]>0&&v[1]>=v[0]&&v[1]<=Date.now()&&v[2]>=0&&v[3]>=0?v:null;
+}
+function visitDate(at){return new Date(at).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});}
+function finishVisit(before){
+  colony.visitSummary=visitDifference(before,populationSnapshot())||[];
+  visitAway=null;
+}
 function saveGame() {
   if (S.restoreBusy || !S.loaded || !ants.length || !SLOTS.current) return;
   try {
@@ -239,6 +256,7 @@ function saveGame() {
     data.raidState=colony.raid?{...colony.raid}:null;
     data.invaders=invaders.filter(v=>!v.dead).map(v=>[v.ci,v.hp,v.state,v.carry||null]);
     data.offlineSince=Date.now();
+    data.colony.visitCheckpoint=visitAway||populationSnapshot(data.offlineSince);
     const str = JSON.stringify(data);
     SLOTS.save(str,{day:Math.floor(colony.time/DAY)+1,ants:ants.length,observationMode:colony.observationMode===true});
     return str;
@@ -324,7 +342,11 @@ function loadGame(str) {
     const q=data.raidState;colony.raid={total:clamp(Math.floor(q.total),0,200),toSpawn:clamp(Math.floor(q.toSpawn),0,200),side:clamp(Math.floor(q.side)+off,1,GW-2),t:.35,killed:Math.max(0,Number(q.killed)||0),stolen:Math.max(0,Number(q.stolen)||0),losses:Math.max(0,Number(q.losses)||0)};
     for(const row of (Array.isArray(data.invaders)?data.invaders:[]).slice(0,200)){if(!Array.isArray(row)||!Number.isInteger(row[0])||!Number.isFinite(row[1])||row[1]<=0)continue;const i=mapI(row[0]);if(i<0||i>=NCELL||!world.walk[i])continue;const a=newAnt('med',cx(i)*CS+CS/2,antFloorY(i));a.caste='army';a.s=1.3;a.hp=Math.min(2.2,row[1]);a.spd=30;a.ci=i;a.state=row[2]==='flee'?'flee':'in';a.job='raid';a.carry=['egg','larva','pupa'].includes(row[3])?row[3]:null;invaders.push(a);}
   }
+  const checkpoint=data.colony?.visitCheckpoint,prior=populationSnapshot(Number(data.offlineSince)||0);
+  // Saves anteriores usam os totais antes da avaliação de ataques offline.
+  const departure=Array.isArray(checkpoint)?checkpoint:prior;
   applyOfflineCombat(data);
+  if(S.restoreBusy){colony.visitSummary=[];visitAway=null;}else finishVisit(departure);
   ECO.syncVisualSeason();fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
@@ -2132,7 +2154,7 @@ const ROOM_MENU_ICONS={
 };
 // ---------- HUD ----------
 const HUD_STAT_LABELS={day:'Dia da colônia',season:'Estação do ano',weather:'Clima',pop:'População',fungus:'Jardim de fungos',leaves:'Reserva de folhas',moist:'Umidade do ninho',brood:'Cria'};
-function hudStatInfo(id){
+function manualHudStatInfo(id){
   const gc=world.stats.gardenCells.length,f=fungusTotal(),pct=gc?Math.round(f/gc*100):0;
   const m=colony.moist,si=ECO.seasonInfo(),n=ants.length;
   const info=(icon,value,status,tone,meaning,tip,extra='')=>({icon,value,status,tone,meaning,tip,extra});
@@ -2160,6 +2182,37 @@ function hudStatInfo(id){
       return info('egg',String(total),status,full?'neutral':!c.dry||space||busy||food||spaceNeeded||gardenNeeded?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As larvas precisam de alimento e as crias crescem melhor em um berçário seco.',tip,brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas · '+c.nurses+' babás. Capacidade atual: '+c.cap+' crias.');
     }
   }
+}
+function hudStatInfo(id){
+  const d=manualHudStatInfo(id);if(!d)return d;
+  if(id==='pop')d.visit=recentVisit();
+  if(!isObservationMode())return d;
+  const season=ECO.seasonInfo().season.id;
+  switch(id){
+    case 'day':d.tip='O tempo continuará avançando enquanto o jogo estiver aberto e não estiver pausado. A luz, a temperatura e as atividades da colônia acompanharão esse ciclo.';break;
+    case 'season':{
+      const copy={
+        primavera:['A vegetação volta a crescer, surgem flores e mais insetos.','As coletoras retomarão as saídas conforme o clima permitir. A colônia aproveitará a vegetação em crescimento.'],
+        verao:['Dias mais quentes, com chuvas e possibilidade de tempestades.','As formigas reduzirão as saídas durante chuvas fortes e retomarão a coleta quando as condições melhorarem.'],
+        outono:['As folhas caem e as chuvas diminuem antes do inverno.','As coletoras e jardineiras darão prioridade à formação de reservas para os dias frios.'],
+        inverno:['Período mais frio e seco, com menor atividade na superfície.','A colônia reduzirá o consumo e permanecerá mais abrigada. Se faltar alimento, poderá coletar em períodos mais seguros.']
+      }[season];
+      if(copy){d.meaning=copy[0];d.tip=copy[1];}else d.tip='As atividades da colônia acompanharão as mudanças naturais do ambiente.';
+      break;
+    }
+    case 'weather':d.tip='As formigas ajustarão a coleta e procurarão abrigo quando houver frio intenso ou chuva forte. Quando as condições forem favoráveis, as atividades externas poderão ser retomadas.';break;
+    case 'pop':d.tip='A rainha continuará produzindo crias conforme os recursos disponíveis. As operárias cuidarão da alimentação, da expansão e da proteção da colônia; baixas naturais ainda podem ocorrer.';break;
+    case 'fungus':
+      d.tip=d.status==='Jardim necessário'||d.status==='Sem reserva'?'A colônia poderá planejar novos jardins conforme houver espaço, condições de escavação e operárias disponíveis.':d.status==='Reserva nutritiva'?'A reserva será consumida conforme a necessidade da colônia enquanto as crias se desenvolvem.':d.tone==='warn'||d.tone==='care'?'As coletoras e jardineiras intensificarão a reposição de alimento quando houver folhas e condições seguras. A recuperação dependerá dos recursos disponíveis.':'As jardineiras continuarão cultivando o fungo e as coletoras reabastecerão o estoque conforme a necessidade.';
+      break;
+    case 'leaves':d.tip=d.status==='Sem reserva'?'As coletoras buscarão folhas quando houver vegetação e condições climáticas seguras.':'As jardineiras transformarão as folhas disponíveis em alimento, de acordo com a capacidade dos jardins.';break;
+    case 'moist':d.tip=d.status==='Solo muito seco'?'A umidade poderá se recuperar com as chuvas e a atividade natural da colônia. A seca prolongada ainda poderá afetar o jardim.':d.status==='Solo encharcado'||d.status==='Umidade elevada'?'A água poderá escoar ou secar naturalmente. As formigas procurarão locais mais secos para proteger as crias, quando acessíveis.':'A umidade acompanhará o clima e a profundidade do ninho. As formigas continuarão suas atividades conforme as condições.';break;
+    case 'brood':
+      if(d.status==='Amplie o jardim')d.status='Jardim precisa de espaço';
+      d.tip=d.status==='Colônia gigantesca'?'As próximas crias poderão repor as baixas dentro do limite de população.':d.status==='Pouco alimento'?'A reposição de alimento terá prioridade, e as larvas serão alimentadas conforme a disponibilidade de fungo.':d.status==='Mais espaço necessário'||d.status==='Jardim precisa de espaço'||d.status==='Berçário necessário'||d.status==='Berçário quase cheio'?'A colônia poderá planejar ampliações e transportar as crias para locais adequados, conforme os recursos e os caminhos disponíveis.':'As babás continuarão alimentando e transportando as crias, e a rainha fará novas posturas conforme as condições.';
+      break;
+  }
+  return d;
 }
 let hudStatId=null,hudStatAnchor=null,hudStatAnim=null,hudStatDetail=false,hudStatSignature='';
 function positionHudStat(){
@@ -2199,7 +2252,20 @@ function refreshHudStat(){
   p.querySelector('.stat-pop-number').textContent=data.value;
   p.querySelector('.stat-pop-status').textContent=data.status;
   const balance=p.querySelector('.stat-pop-balance');balance.hidden=hudStatId!=='pop';
-  if(hudStatId==='pop'){balance.querySelector('[data-pop-born]').textContent='+'+data.born.toLocaleString('pt-BR');balance.querySelector('[data-pop-losses]').textContent='−'+data.losses.toLocaleString('pt-BR');}
+  if(hudStatId==='pop'){
+    const fmt=n=>n.toLocaleString('pt-BR'),signed=n=>(n>0?'+':n<0?'−':'')+fmt(Math.abs(n));
+    balance.querySelector('[data-pop-born]').textContent='+'+fmt(data.born);balance.querySelector('[data-pop-losses]').textContent='−'+fmt(data.losses);
+    const visit=p.querySelector('.stat-visit');visit.hidden=false;const v=data.visit;
+    visit.querySelector('.stat-visit-date').textContent=v?'Saída: '+visitDate(v[0]):'Primeira visita registrada';
+    visit.querySelector('.stat-visit-grid').hidden=!v;
+    visit.querySelector('.stat-visit-empty').hidden=!!v;
+    if(v){
+      visit.querySelector('[data-visit-born]').textContent='+'+fmt(v[2]);
+      visit.querySelector('[data-visit-losses]').textContent='−'+fmt(v[3]);
+      const net=visit.querySelector('[data-visit-net]');net.textContent=signed(v[4])+' formigas';net.className=v[4]>0?'stat-births':v[4]<0?'stat-losses':'';
+      const note=visit.querySelector('.stat-visit-note');note.textContent=v[2]===0&&v[3]===0&&v[4]===0?'Nenhuma alteração durante a ausência.':'Resumo calculado no retorno.';note.hidden=false;
+    }else visit.querySelector('.stat-visit-note').hidden=true;
+  }
   p.querySelector('.stat-pop-meaning').textContent=data.meaning;
   p.querySelector('.stat-pop-tip').innerHTML=esc(data.tip);
   p.querySelector('.stat-pop-tip-icon').innerHTML=tipIcon;
@@ -2212,7 +2278,7 @@ function openHudStat(id){
   closeQuickMenu();setGoalPanel('closed');resetHandTaps();audioInit();sfx('uiDrop');
   const p=$('hudStatPanel');hudStatId=id;hudStatAnchor=anchor;hudStatDetail=false;hudStatSignature='';
   p.hidden=false;p.inert=false;p.setAttribute('aria-hidden','false');anchor.setAttribute('aria-expanded','true');
-  p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><div class="stat-pop-balance" hidden><div class="stat-births"><small>Nascimentos</small><b data-pop-born></b></div><div class="stat-losses"><small>Baixas</small><b data-pop-losses></b></div><small class="stat-pop-period">Acumulados desde o início da colônia</small></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> O que fazer?</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
+  p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><section class="stat-visit" hidden><header><b>Desde sua última visita</b><small class="stat-visit-date"></small></header><div class="stat-visit-grid" hidden><div class="stat-births"><small>Nascimentos</small><b data-visit-born></b></div><div class="stat-losses"><small>Baixas</small><b data-visit-losses></b></div><div class="stat-visit-net"><span>Saldo populacional</span><b data-visit-net></b></div></div><p class="stat-visit-empty">O resumo estará disponível após retornar à colônia.</p><p class="stat-visit-note" hidden></p></section><div class="stat-pop-balance" hidden><b class="stat-total-title">Histórico total</b><div class="stat-births"><small>Nascimentos</small><b data-pop-born></b></div><div class="stat-losses"><small>Baixas</small><b data-pop-losses></b></div><small class="stat-pop-period">Acumulados desde o início da colônia</small></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> ${isObservationMode()?'O que vai acontecer?':'O que fazer?'}</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
   const info=p.querySelector('.stat-pop-info'),details=p.querySelector('#statPopDetails');
   info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
   p.classList.remove('expanded');p.querySelector('.stat-pop-close').onclick=()=>closeHudStat();
@@ -3838,6 +3904,7 @@ async function goMenu() {
   COLONY_CARE.stopClean(false);
   closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {
+    visitAway=null;
     showLoading('Salvando seu formigueiro…');
     saveGame();
     try{await SLOTS.flushLocal();}catch(e){await hideLoading(0);toast(e.message,'alert',8);return;}
@@ -3868,6 +3935,7 @@ function enterPlay() {
 function startColony(kind) {
   ensureGameArt();
   newGame(kind);
+  visitAway=null;colony.visitSummary=[];
   S.loaded = true;
   enterPlay();
   if (kind === 'found') {
@@ -3997,8 +4065,14 @@ function runFrame(now) {
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play');
 }
-document.addEventListener('visibilitychange', () => { last=performance.now();simAccumulator=0;if (document.hidden && S.mode === 'play') { saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); } });
-addEventListener('pagehide', () => { if (S.mode === 'play') saveGame(); SLOTS.emergencyLocal(); SLOTS.pushNow(true).catch(()=>{}); });
+document.addEventListener('visibilitychange', () => {
+  last=performance.now();simAccumulator=0;
+  if(S.mode!=='play')return;
+  if(document.hidden){visitAway=visitAway||populationSnapshot();saveGame();SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});}
+  else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
+});
+addEventListener('pagehide', () => { if(S.mode==='play'){visitAway=visitAway||populationSnapshot();saveGame();}SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{}); });
+addEventListener('pageshow', e=>{if(e.persisted&&S.mode==='play'&&!document.hidden&&visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}});
 
 // ---------- partida ----------
 function boot() {
