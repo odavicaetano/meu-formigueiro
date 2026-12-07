@@ -489,7 +489,7 @@
     g.drawImage(fundoCache.c,0,0,w,h);
   }
   function criarFormiga(x,y){
-    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),escalaVisual:1.35,opacidade:1,atraso:0};
+    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),escalaVisual:1.35,atraso:0};
   }
   function borda(){
     // Coordenadas do canvas inteiro em pixels CSS, nunca da composição central.
@@ -664,9 +664,9 @@
     if(Math.abs(zoom-zoomAlvo)<.0005&&Math.abs(zoomVel)<.001){zoom=zoomAlvo;zoomVel=0;}
     // O fundo é uma camada contínua fixa, independente do palco e do zoom.
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,palco.width,palco.height);prepararSprites();
-    var faltam=0,temArte=tracos.length>0||textos.some(function(t){return !!t.texto;});
-    // A aparência inicial volta ao destaque original; durante a edição só recua quando existe arte.
-    var destaque=editando?(temArte?.48:1):1,escalaAlvo=editando?(temArte?1.18:1.35):1;
+    // O rastro fica atrás das operárias: nenhuma ferramenta altera sua cor ou transparência.
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;pintarPrevia(ctx);
+    var faltam=0,escalaAlvo=editando?1.35:1;
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
       f.atraso=Math.max(0,f.atraso-dt);
@@ -688,14 +688,14 @@
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
       if(f.sobra&&(f.chegou||(Math.abs(zoom-zoomAlvo)<.01&&(sx< -40||sy< -40||sx>W+40||sy>H+40)))){formigas.splice(i,1);continue;}
       var frame=Math.floor(f.fase/TAU*8)%8+(andando?0:8),spr=sprites[frame];
-      f.escalaVisual+=(escalaAlvo-f.escalaVisual)*Math.min(1,dt*4);f.opacidade+=(destaque-f.opacidade)*Math.min(1,dt*5);
+      f.escalaVisual+=(escalaAlvo-f.escalaVisual)*Math.min(1,dt*4);
       var visual=f.s*f.escalaVisual,margem=16*visual*zoom+4;
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
-      ctx.globalAlpha=f.opacidade;ctx.drawImage(spr,-8*visual,-6*visual,16*visual,12*visual);var sway=(andando?.76:.29)*Math.sin(f.fase*.86+f.ruido)+.18*Math.sin(now*.0024+f.ruido*.73);var leaf=spriteFolha(f.cor,sway);if(leaf)ctx.drawImage(leaf,-10*visual,-10*visual,20*visual,20*visual);
+      ctx.globalAlpha=1;ctx.drawImage(spr,-8*visual,-6*visual,16*visual,12*visual);var sway=(andando?.76:.29)*Math.sin(f.fase*.86+f.ruido)+.18*Math.sin(now*.0024+f.ruido*.73);var leaf=spriteFolha(f.cor,sway);if(leaf)ctx.drawImage(leaf,-10*visual,-10*visual,20*visual,20*visual);
     }
-    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;pintarPrevia(ctx);
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
     if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);desenharPincel(ctx,now);
     if(composicaoAtual&&!faltam&&Math.abs(zoom-zoomAlvo)<.015){nomeFormado=true;if(somConclusao&&!editando){somConclusao=false;somEditor('ready');}}
     raf=requestAnimationFrame(passo);
@@ -914,6 +914,13 @@
 @media(max-width:420px){#fsn-camada #fsn-toolbar{grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(62px,1.95fr);gap:2px}#fsn-camada #fsn-toolbar>button,#fsn-camada #fsn-toolbar #fsn-play{height:35px}#fsn-camada #fsn-toolbar>button:not(#fsn-play) svg{width:19px;height:19px}#fsn-camada #fsn-toolbar [data-art-tool="text"] svg{width:21px;height:21px}#fsn-camada #fsn-toolbar #fsn-play{gap:3px;font-size:11px}#fsn-camada #fsn-toolbar #fsn-play svg{width:20px;height:20px}}
 @media(max-width:335px){#fsn-camada #fsn-toolbar{gap:1px;grid-template-columns:repeat(4,minmax(0,1fr)) 1px repeat(3,minmax(0,1fr)) minmax(60px,1.8fr)}#fsn-camada #fsn-formatos button{font-size:10px;padding:0 3px;gap:3px}#fsn-camada #fsn-acoes button{width:31px}}
 @media(max-height:480px){#fsn-camada #fsn-toolbar>button,#fsn-camada #fsn-toolbar #fsn-play{height:30px}#fsn-camada #fsn-export{gap:4px}#fsn-camada #fsn-formatos button,#fsn-camada #fsn-acoes button{height:30px;min-height:30px}}
+`;
+    css.textContent+=`
+/* Reflexo diagonal leve e espaçado, exclusivo da ferramenta de texto. */
+#fsn-camada #fsn-toolbar [data-art-tool="text"]{position:relative;isolation:isolate;overflow:hidden}
+#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{content:"";position:absolute;top:-45%;bottom:-45%;left:-75%;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.88) 50%,transparent);transform:translateX(0) skewX(-24deg);pointer-events:none;opacity:0;animation:fsn-text-glint 7s ease-in-out infinite}
+@keyframes fsn-text-glint{0%,72%{opacity:0;transform:translateX(0) skewX(-24deg)}76%{opacity:.85}89%{opacity:.85}94%,100%{opacity:0;transform:translateX(510%) skewX(-24deg)}}
+@media(prefers-reduced-motion:reduce){#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{animation:none;display:none}}
 `;
     document.head.appendChild(css);
     var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Crie seu rastro';document.body.appendChild(abrir);
