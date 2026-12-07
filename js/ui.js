@@ -3953,7 +3953,7 @@ window.addEventListener('popstate',async ()=>{
   // Voltar com a câmera aberta só fecha a câmera; o jogo continua na tela.
   if(S.mode==='play'&&window.MF_FOTO?.ativo()){
     historyReturning=true;
-    try{MF_FOTO.encerrar();mfHistoryEnter('play');}finally{historyReturning=false;}
+    try{MF_FOTO.voltar();mfHistoryEnter('play');}finally{historyReturning=false;}
     return;
   }
   if(S.mode==='play'){

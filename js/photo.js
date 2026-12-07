@@ -163,6 +163,7 @@
 
   function fechar(outra) {
     if (!aberta) return;
+    if (ampliada) { ampliada.remove(); ampliada = null; }
     const el = aberta; aberta = null;
     if (!outra) { retomar(); if (visor0) { S.eventCamera = { ...visor0 }; visor0 = null; } }
     el.classList.add('saindo');
@@ -170,7 +171,24 @@
     setTimeout(() => el.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260);
     removeEventListener('keydown', teclas, true);
   }
-  function teclas(e) { if (e.key === 'Escape' && aberta) { e.preventDefault(); e.stopPropagation(); fechar(); } }
+  function teclas(e) {
+    if (e.key !== 'Escape' || !aberta) return; e.preventDefault(); e.stopPropagation();
+    if (ampliada) reduzir(); else fechar();
+  }
+  // Tocar na Polaroid abre em tela cheia; tocar de novo (ou fora) volta.
+  let ampliada = null;
+  function ampliar(pol) {
+    if (ampliada) return;
+    const el = document.createElement('div'); el.className = 'foto-ampliada'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Foto em tela cheia');
+    const img = new Image(); img.alt = pol.getAttribute('aria-label') || 'Foto do formigueiro'; img.src = pol.toDataURL('image/jpeg', .92);
+    el.appendChild(img); document.body.appendChild(el); ampliada = el;
+    el.addEventListener('click', reduzir);
+    try { sfx('click'); } catch (_) {}
+  }
+  function reduzir() {
+    if (!ampliada) return; const el = ampliada; ampliada = null;
+    el.classList.add('saindo'); setTimeout(() => el.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200);
+  }
 
   // ---------- Visor: a pessoa enquadra e decide quando fotografar ----------
   let visor = null, pausaAnterior = null, formato = 'auto';
@@ -349,7 +367,9 @@
       el.querySelector('.foto-cartao').style.width = `min(86vw, 460px, calc(62vh * ${(pol.width / pol.height).toFixed(3)}))`;
       document.body.appendChild(el); aberta = el;
       addEventListener('keydown', teclas, true);
-      el.addEventListener('click', e => { if (e.target === el) fechar(); });
+      // Fora da foto e dos botões, qualquer toque fecha.
+      el.addEventListener('click', e => { if (!e.target.closest('.foto-cartao,.foto-acoes button,.foto-x')) fechar(); });
+      el.querySelector('.foto-cartao').addEventListener('click', () => ampliar(pol));
       // Revelação: a foto sai branquinha e a imagem aparece aos poucos.
       if (pol._foto) { const r = document.createElement('div'); r.className = 'foto-revelar'; const f = pol._foto;
         r.style.left = f.x * 100 + '%'; r.style.top = f.y * 100 + '%'; r.style.width = f.w * 100 + '%'; r.style.height = f.h * 100 + '%';
@@ -378,9 +398,12 @@
   // Fecha a câmera de vez: botão voltar do celular, ida ao menu principal ou troca de tela.
   function encerrar() {
     if (visor) sairVisor(true);
+    if (ampliada) { ampliada.remove(); ampliada = null; }
     if (aberta) fechar();
-    document.querySelectorAll('.foto-visor,.foto-camada,.foto-flash').forEach(e => e.remove());
+    document.querySelectorAll('.foto-visor,.foto-camada,.foto-flash,.foto-ampliada').forEach(e => e.remove());
     document.body.classList.remove('foto-modo'); S.visorRect = null;
   }
-  window.MF_FOTO = { abrir, fechar, disparar, montarPolaroid, fotografar, ativo, encerrar };
+  // Botão voltar: primeiro sai da tela cheia, depois fecha a câmera.
+  function voltar() { if (ampliada) reduzir(); else encerrar(); }
+  window.MF_FOTO = { abrir, fechar, disparar, montarPolaroid, fotografar, ativo, encerrar, voltar };
 })();

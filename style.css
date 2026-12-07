@@ -2259,3 +2259,11 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-x{position:absolute;top:calc(16px + var(--st,0px));right:16px;width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(92,62,34,.23);background:#fbf5e4;color:#61442c;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;animation:foto-fundo .3s ease-out .5s both;transition:transform .15s,background .15s}
 .foto-x svg{width:20px;height:20px;stroke-width:1.9}
 .foto-x:hover{background:#f0e2bf}.foto-x:active{transform:scale(.93)}
+
+/* Polaroid em tela cheia */
+.foto-cartao{cursor:zoom-in}
+.foto-ampliada{position:fixed;inset:0;z-index:210;display:grid;place-items:center;padding:calc(14px + var(--st,0px)) 12px calc(14px + var(--sb,0px));background:rgba(18,11,4,.94);cursor:zoom-out;animation:foto-fundo .2s ease-out both}
+.foto-ampliada.saindo{animation:foto-fundo-sai .2s ease-in both}
+.foto-ampliada img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.5);animation:foto-amplia .28s cubic-bezier(.2,.9,.3,1) both}
+@keyframes foto-amplia{from{transform:scale(.82) rotate(-2deg);opacity:.4}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.foto-ampliada,.foto-ampliada img{animation:none}}
