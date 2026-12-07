@@ -4117,7 +4117,11 @@ function runFrame(now) {
   const elapsed=Math.max(0,(now-last)/1000);
   const dtR = Math.min(0.05, elapsed); last = now;
   updateRenderBudget(elapsed,now);
-  S.t += dtR;
+  // Relógio visual: com o jogo pausado (pausa, câmera, menus) o mundo congela de verdade —
+  // plantas, nuvens, chuva, água e brilhos. Os cuidados que pausam mas animam continuam vivos.
+  const visualVivo=S.mode!=='play'||!S.paused||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())||(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isTracing())||(typeof PASTIMES!=='undefined'&&PASTIMES.isGardenCut?.());
+  const dtV=visualVivo?dtR:0;
+  S.t += dtV;
   if (S.mode === 'menu') {
     simAccumulator=0;updateTitle(dtR); drawTitleScreen();
   } else {
@@ -4150,7 +4154,7 @@ function runFrame(now) {
     }
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
-    render(dtR);COLONY_CARE.drawClean(dtR);if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.drawSpotlight();if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
+    render(dtV);COLONY_CARE.drawClean(dtR);if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.drawSpotlight();if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }

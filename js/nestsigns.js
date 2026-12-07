@@ -128,7 +128,7 @@ const COLONY_SIGNS=(()=>{
   function draw(){
     const s=colony.nestSign;if(isObservationMode()||!s||S.mode!=='play')return;
     // Marca discreta: um anel pontilhado que respira, sem cobrir o cenário.
-    const x=cx(s.i)*CS+CS/2,y=cy(s.i)*CS+CS/2,t=performance.now()/1000,p=.5+.5*Math.sin(t*2.2);
+    const x=cx(s.i)*CS+CS/2,y=cy(s.i)*CS+CS/2,t=S.t,p=.5+.5*Math.sin(t*2.2);
     ctx.save();ctx.strokeStyle='rgba(255,236,190,'+(.35+.3*p)+')';ctx.lineWidth=.9;ctx.setLineDash([2.2,2.6]);
     ctx.beginPath();ctx.arc(x,y,CS*(1.6+.25*p),0,Math.PI*2);ctx.stroke();ctx.restore();
   }
