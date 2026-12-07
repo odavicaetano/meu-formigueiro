@@ -138,7 +138,7 @@
   <script src="./js/slots.js?v=5.16.115-observacao-save"></script>
   <script src="./js/menu.js?v=5.16.123-equilibrio-observacao"></script>
   <script src="./js/intro.js?v=5.16.23-titulo-alinhado"></script>
-  <script src="./js/ui.js?v=5.16.125-ultima-visita"></script>
+  <script src="./js/ui.js?v=5.16.131-voltar-menu"></script>
   <script src="./js/howto.js?v=5.16.45-equilibrio-biologico"></script>
   <script src="./js/report.js?v=5.16.108-expedicoes-fungos"></script>
   <script src="./js/pastimes.js?v=5.16.114-observacao"></script>
@@ -949,6 +949,7 @@
   function abrir(){
     if(!camada||rodando)return;
     focoAnterior=document.activeElement;rodando=true;ultimo=0;
+    if(typeof mfHistoryEnter==='function')mfHistoryEnter('art');
     familiaMarca=getComputedStyle(document.documentElement).getPropertyValue('--title-font').trim()||'Georgia, serif';
     camada.style.setProperty('--fsn-bg',CFG.corFundo);
     if(typeof ART!=='undefined'&&ART.paper){
@@ -966,7 +967,7 @@
   }
   function fechar(){
     if(!rodando||fechando)return;
-    fechando=true;ponteiroInsercao=null;encerrarTexto();destravarAreaTexto();tracoAtivo=null;ponteiro=null;gestoTexto=null;
+    fechando=true;if(typeof mfHistoryLeave==='function')mfHistoryLeave('art');ponteiroInsercao=null;encerrarTexto();destravarAreaTexto();tracoAtivo=null;ponteiro=null;gestoTexto=null;
     if(typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('menuWood');}
     camada.classList.add('fsn-closing');painel.inert=true;camada.querySelector('#fsn-cab').inert=true;
     function terminar(){
