@@ -2637,7 +2637,7 @@ function openObservation(){
 function buildQuickMenu() {
   const items = [
     ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
-    ['photo', 'camera', 'Tirar foto', '<small>Polaroid do formigueiro inteiro</small>'],
+    ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
     ['report', 'chart', 'Relatório da colônia', ''],
