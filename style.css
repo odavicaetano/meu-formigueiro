@@ -2233,4 +2233,16 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .foto-visor .visor-disparo span{width:58px;height:58px;border-radius:50%;background:#fff8e8;transition:transform .12s,background .12s}
 .foto-visor .visor-disparo:active{transform:scale(.94)}
 .foto-visor .visor-disparo:active span{transform:scale(.9);background:#f0e2c4}
+/* Zoom do visor */
+.foto-visor .visor-zoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(126px + var(--sb,0px));pointer-events:auto;display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border-radius:999px;background:rgba(40,26,12,.5);border:1px solid rgba(255,248,232,.35);backdrop-filter:blur(6px);width:min(340px,calc(100vw - 40px));box-sizing:border-box}
+.foto-visor .visor-zoom button{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;padding:0;border:0;background:rgba(255,248,232,.14);color:#fff8e8;cursor:pointer}
+.foto-visor .visor-zoom button:active{background:rgba(255,248,232,.3)}
+.foto-visor .visor-zoom svg{width:18px;height:18px}
+.foto-visor .visor-escala{flex:1;min-width:0;height:28px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;--p:0%}
+.foto-visor .visor-escala::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#fff8e8 var(--p),rgba(255,248,232,.28) var(--p))}
+.foto-visor .visor-escala::-moz-range-track{height:4px;border-radius:4px;background:rgba(255,248,232,.28)}
+.foto-visor .visor-escala::-moz-range-progress{height:4px;border-radius:4px;background:#fff8e8}
+.foto-visor .visor-escala::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:#fff8e8;border:0;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.foto-visor .visor-escala::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff8e8;border:0;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.foto-visor .visor-x{flex:none;min-width:40px;text-align:right;color:#fff8e8;font:700 14px "Trebuchet MS",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.foto-visor,.foto-visor.saindo{animation:none}}

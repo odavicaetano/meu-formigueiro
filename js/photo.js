@@ -160,8 +160,8 @@
   // ---------- Visor: a pessoa enquadra e decide quando fotografar ----------
   let visor = null;
   function geometriaVisor() {
-    const lado = Math.round(Math.max(180, Math.min(SW * .86, (SH - 230) * .9, 640)));
-    return { lado, x: Math.round((SW - lado) / 2), y: Math.round(Math.max(70, (SH - lado) / 2 - 34)) };
+    const lado = Math.round(Math.max(180, Math.min(SW * .86, SH - 330, 640)));
+    return { lado, x: Math.round((SW - lado) / 2), y: Math.round(Math.max(62, (SH - lado) / 2 - 60)) };
   }
   function posicionarJanela() {
     if (!visor) return; const G = geometriaVisor(), j = visor.el.querySelector('.visor-janela');
@@ -173,8 +173,24 @@
     S.eventFocus = null; S.follow = null; S.zoomTarget = 0;
     S.eventCamera = { x: q.x - (cxs - SW / 2) / sc, y: q.y - (cys - SH / 2) / sc, z };
   }
+  // Zoom do visor: escala logarítmica, ancorada no centro da janela.
+  function faixaZoom() { const a = camZMin(), b = Math.max(a * 1.01, 4); return { a, b }; }
+  function zoomVisor(z) {
+    if (!visor) return; const G = visor.G || geometriaVisor(), f = faixaZoom();
+    S.eventCamera = null; zoomTo(clamp(z, f.a, f.b), G.x + G.lado / 2, G.y + G.lado / 2);
+  }
+  function passoZoom(k) { const alvo = (S.zoomTarget || cam.z) * k; zoomVisor(alvo); try { sfx('click'); } catch (_) {} }
+  function sincronizarZoom() {
+    if (!visor) return;
+    const f = faixaZoom(), z = S.zoomTarget || cam.z, t = clamp(Math.log(z / f.a) / Math.log(f.b / f.a), 0, 1);
+    if (!visor.arrastandoZoom) visor.escala.value = String(Math.round(t * 1000));
+    visor.escala.style.setProperty('--p', (t * 100).toFixed(1) + '%');
+    const q = enquadramento(), G = visor.G || geometriaVisor(), base = (G.lado / q.lado) / baseScale(), x = cam.z / base;
+    visor.rotulo.textContent = (x < 9.95 ? x.toFixed(1).replace('.0', '') : Math.round(x)) .toString().replace('.', ',') + '×';
+    visor.raf = requestAnimationFrame(sincronizarZoom);
+  }
   function sairVisor(restaurar) {
-    if (!visor) return; const v = visor; visor = null;
+    if (!visor) return; const v = visor; visor = null; cancelAnimationFrame(v.raf);
     if (v.tool && S.tool === 'hand') S.tool = v.tool;
     document.body.classList.remove('foto-modo'); removeEventListener('keydown', teclasVisor, true); removeEventListener('resize', posicionarJanela);
     v.el.classList.add('saindo'); setTimeout(() => v.el.remove(), 240);
@@ -183,7 +199,9 @@
   function teclasVisor(e) {
     if (!visor) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sairVisor(true); try { sfx('menuWood'); } catch (_) {} }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); disparar(); }
+    else if (e.key === 'Enter' || e.key === ' ') { if (e.target && e.target.classList && e.target.classList.contains('visor-escala') && e.key === ' ') return; e.preventDefault(); e.stopPropagation(); disparar(); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); passoZoom(1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); passoZoom(.8); }
   }
   function disparar() {
     if (!visor) return;
@@ -199,7 +217,11 @@
     try { audioInit(); sfx('uiDrop'); } catch (e) {}
     const el = document.createElement('div'); el.className = 'foto-visor';
     el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
-      + '<p class="visor-dica">Arraste e use o zoom para enquadrar</p>'
+      + '<p class="visor-dica">Arraste para mover · pinça ou barra para dar zoom</p>'
+      + '<div class="visor-zoom"><button type="button" class="visor-menos" aria-label="Afastar" title="Afastar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>'
+      + '<input type="range" class="visor-escala" min="0" max="1000" step="1" aria-label="Zoom da câmera">'
+      + '<button type="button" class="visor-mais" aria-label="Aproximar" title="Aproximar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>'
+      + '<span class="visor-x">1×</span></div>'
       + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'
       + '<button type="button" class="visor-disparo" aria-label="Tirar a foto" title="Tirar a foto"><span></span></button>'
       + '<button type="button" class="visor-reenquadrar" aria-label="Enquadrar o formigueiro inteiro" title="Enquadrar tudo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>';
@@ -211,6 +233,14 @@
     el.querySelector('.visor-disparo').onclick = disparar;
     el.querySelector('.visor-cancelar').onclick = () => { sairVisor(true); try { sfx('menuWood'); } catch (_) {} };
     el.querySelector('.visor-reenquadrar').onclick = () => { enquadrarNinho(); try { sfx('click'); } catch (_) {} };
+    visor.escala = el.querySelector('.visor-escala'); visor.rotulo = el.querySelector('.visor-x');
+    el.querySelector('.visor-mais').onclick = () => passoZoom(1.25);
+    el.querySelector('.visor-menos').onclick = () => passoZoom(.8);
+    visor.escala.addEventListener('pointerdown', () => { visor.arrastandoZoom = true; });
+    visor.escala.addEventListener('input', () => { const f = faixaZoom(), t = +visor.escala.value / 1000; zoomVisor(f.a * Math.pow(f.b / f.a, t)); });
+    const solta = () => { if (visor) visor.arrastandoZoom = false; };
+    visor.escala.addEventListener('pointerup', solta); visor.escala.addEventListener('pointercancel', solta); visor.escala.addEventListener('change', solta);
+    visor.raf = requestAnimationFrame(sincronizarZoom);
     addEventListener('keydown', teclasVisor, true); addEventListener('resize', posicionarJanela);
     el.querySelector('.visor-disparo').focus({ preventScroll: true });
   }
