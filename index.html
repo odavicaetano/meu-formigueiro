@@ -165,32 +165,28 @@
   }
   function normalizarEntrada(t){return Array.from(String(t || '').normalize('NFC').replace(PERMITIDOS, '').toLocaleUpperCase('pt-BR')).slice(0,CFG.maxCaracteres).join('');}
   var TAU = Math.PI * 2;
-  function desenharFormiga(ctx, x, y, angulo, escala, fase, intensidade, cor, corPerna) {
-    var s = escala;
-    ctx.save(); ctx.translate(x,y); ctx.rotate(angulo);
-    ctx.strokeStyle = corPerna || cor; ctx.lineWidth = Math.max(0.35, 0.55*s); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    var bases = [-1.6,0,1.6];
-    ctx.beginPath();
-    for (var i=0;i<3;i++) for (var lado=-1;lado<=1;lado+=2) {
-      var grupo = i%2===0 ? lado : -lado;
-      var osc = Math.sin(fase+(grupo>0?0:Math.PI))*0.55*intensidade;
-      var bx = bases[i]*s*0.6, ang=(i-1)*0.55+osc;
-      var jx=bx+Math.sin(ang)*2.2*s, jy=lado*2*s;
-      ctx.moveTo(bx,lado*0.6*s); ctx.lineTo(jx,jy);
-      ctx.lineTo(jx+Math.sin(ang*1.3)*2*s,lado*3.6*s);
+  // Mesmo desenho da abertura do jogo: corpo, pernas em tripé e antenas geniculadas.
+  function formaFormiga(g,gait,amp,w,cor,corPerna){
+    var hips=[1.0,0.2,-0.6],feet=[[3.4,3.0],[0.4,3.9],[-3.2,3.3]];
+    g.lineCap='round';g.lineJoin='round';g.strokeStyle=corPerna||'#4a2615';g.fillStyle=cor||'#3a1b0d';g.lineWidth=0.76;
+    g.beginPath();
+    for(var i=0;i<3;i++)for(var sd=-1;sd<=1;sd+=2){
+      var sw=Math.sin(gait+((i+(sd>0?1:0))%2)*Math.PI)*amp,fx=feet[i][0]+sw,fy=feet[i][1]*sd;
+      g.moveTo(hips[i],0);g.lineTo((hips[i]+fx)/2+(i===0?.6:i===2?-.6:0),fy*.72+sd*.35);g.lineTo(fx,fy);
     }
-    ctx.stroke();
-    var ant=Math.sin(fase*0.7)*0.25*(0.5+intensidade);
-    ctx.lineWidth=Math.max(0.3,0.4*s); ctx.beginPath();
-    for(var l=-1;l<=1;l+=2){
-      ctx.moveTo(3.6*s,l*0.5*s);
-      ctx.quadraticCurveTo(5.2*s,l*(1.2+ant)*s,6.4*s,l*(2.2+ant)*s);
-    }
-    ctx.stroke(); ctx.fillStyle=cor;
-    [[-3.3,2.3,1.6],[0,1.6,0.95],[2.9,1.25,1.15]].forEach(function(p){
-      ctx.beginPath();ctx.ellipse(p[0]*s,0,p[1]*s,p[2]*s,0,0,TAU);ctx.fill();
-    });
-    ctx.restore();
+    g.moveTo(3.7,-.5);g.lineTo(4.9,-1.8);g.lineTo(6.4,-1.3+w);
+    g.moveTo(3.7,.5);g.lineTo(4.9,1.8);g.lineTo(6.4,1.3-w);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-.5,0);g.ellipse(-3.2,0,2.7,1.95,0,0,TAU);
+    g.moveTo(-.6,0);g.ellipse(-1.2,0,.6,.55,0,0,TAU);
+    g.moveTo(2.1,0);g.ellipse(.6,0,1.5,.95,0,0,TAU);
+    g.moveTo(4.2,0);g.ellipse(2.95,0,1.3,1.25,0,0,TAU);
+    g.fill();
+  }
+  function desenharFormiga(ctx,x,y,angulo,escala,fase,intensidade,cor,corPerna){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angulo);ctx.scale(escala,escala);
+    formaFormiga(ctx,fase,1.15*Math.max(.4,intensidade),Math.sin(fase)*.2,cor,corPerna);ctx.restore();
   }
   function fonte(g,tam){g.font=CFG.fonte.replace('{S}',tam);g.fontKerning='none';}
   // Letras levemente afastadas e várias linhas: cada traço recebe formigas suficientes para ser lido.
@@ -608,6 +604,7 @@
     if(d<.01){dx=1;dy=0;d=1;}
     return {x:W/2+dx/d*(W+H)/Math.min(zoom,zoomAlvo),y:H/2+dy/d*(W+H)/Math.min(zoom,zoomAlvo)};
   }
+  function escalaPasseio(){return Math.max(.62,Math.min(.95,Math.min(W,H)/700));}
   function passear(f){if(f.sobra)return;f.alvo={x:Math.random()*W,y:Math.random()*H};f.chegou=false;f.atraso=0;}
   function aplicarComposicao(comp){
     var area=areaComposicao(areaArte(layoutBox||{x:0,y:0,w:W,h:H}),comp.ratio);
@@ -644,14 +641,14 @@
           f.ang=Math.atan2(p.y-f.y,p.x-f.x)+(Math.random()-.5)*.4;
           formigas.push(f);
         }
-        usadas.add(f);f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
+        usadas.add(f);f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
         // Entradas em ondas suaves, sem teletransporte nem mudança instantânea de cor.
         f.atraso=nova?Math.random()*Math.min(3.4,.8+pts.length/480):Math.random()*.38;
       });
     });
     formigas.forEach(function(f){
       if(usadas.has(f)||f.sobra)return;
-      f.entrada=null;f.chegou=false;f.sobra=true;f.home=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
+      f.entrada=null;f.vaga=false;f.chegou=false;f.sobra=true;f.home=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
     });
     return true;
   }
@@ -725,10 +722,13 @@
     return {corpo:cor,perna:'rgb('+Math.round(r*k)+','+Math.round(g*k)+','+Math.round(b*k)+')'};
   }
   function criarQuadrosFormiga(cores){
-    var lista=[],ppu=8,w=16*ppu,h=12*ppu;
+    // 8 poses de caminhada + 8 paradas, como na folha de sprites da abertura.
+    var lista=[],ppu=8,w=Math.ceil(15.5*ppu),h=Math.ceil(11*ppu);
     for(var i=0;i<16;i++){
-      var c=document.createElement('canvas');c.width=w;c.height=h;
-      desenharFormiga(c.getContext('2d'),w/2,h/2,0,ppu,(i%8)/8*TAU,i<8?1:.65,cores.corpo,cores.perna);
+      var c=document.createElement('canvas');c.width=w;c.height=h;var g=c.getContext('2d');
+      g.setTransform(ppu,0,0,ppu,6.8*ppu,5.5*ppu);
+      if(i<8)formaFormiga(g,i/8*TAU,1.15,Math.sin(i)*.2,cores.corpo,cores.perna);
+      else formaFormiga(g,(i-8)/8*TAU,.9,Math.sin((i-8)/8*TAU)*.35,cores.corpo,cores.perna);
       lista.push(c);
     }
     return lista;
@@ -761,7 +761,20 @@
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
       f.atraso=Math.max(0,f.atraso-dt);
-      if(f.entrada){andando=passoEntrada(f,dt,now);}
+      if(f.vaga&&!f.home){
+        // Vagando como na abertura: pequenas curvas aleatórias, pausas e desvio suave das bordas.
+        if(f.pausa>0){f.pausa-=dt;f.fase+=dt*15.5;andando=false;}
+        else if(Math.random()<dt*.12){f.pausa=.3+Math.random()*1.1;f.fase+=dt*15.5;andando=false;}
+        else{
+          f.giro=Math.max(-2.4,Math.min(2.4,f.giro+(Math.random()*14-7)*dt));f.ang+=f.giro*dt;
+          var sx0=W/2+(f.x-W/2)*zoom,sy0=H/2+(f.y-H/2)*zoom,M=24;
+          if(sx0<M||sx0>W-M||sy0<M||sy0>H-M)f.ang+=angDif(Math.atan2(H/2-sy0,W/2-sx0),f.ang)*Math.min(1,dt*3);
+          var vp=f.vPasseio*Math.max(.7,Math.min(1.2,Math.min(W,H)/700))/zoom;
+          f.x+=Math.cos(f.ang)*vp*dt;f.y+=Math.sin(f.ang)*vp*dt;f.fase+=dt*19;andando=true;
+        }
+        f.alvo.x=f.x;f.alvo.y=f.y;
+      }
+      else if(f.entrada){andando=passoEntrada(f,dt,now);}
       else if(f.recoil){andando=passoDispersao(f,dt);}
       else if(f.atraso>0){
         f.fase+=dt*12;andando=false;
@@ -795,7 +808,7 @@
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
-      ctx.globalAlpha=alphaFormigas;ctx.drawImage(spr,-8*visual,-6*visual,16*visual,12*visual);
+      ctx.globalAlpha=alphaFormigas;ctx.drawImage(spr,-6.8*visual,-5.5*visual,15.5*visual,11*visual);
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
     if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);desenharPincel(ctx,now);
@@ -1232,7 +1245,13 @@
     if(!formigas.length&&!composicaoAtual&&W&&H){
       // Usa a população da abertura, que já é calculada conforme a resolução e o título.
       var quantidade=typeof title!=='undefined'&&title.ants&&title.ants.length?Math.max(200,title.ants.length):(W<700?550:850);
-      for(var i=0;i<quantidade;i++){var f=criarFormiga(Math.random()*W,Math.random()*H);passear(f);formigas.push(f);}
+      var sp=escalaPasseio();
+      for(var i=0;i<quantidade;i++){
+        var f=criarFormiga(Math.random()*W,Math.random()*H);
+        f.vaga=true;f.alvo={x:f.x,y:f.y};f.chegou=true;f.vPasseio=35+Math.random()*40;f.giro=0;f.pausa=0;
+        f.escalaVisual=f.escalaDestino=sp*(.9+Math.random()*.2)/(.75*CFG.tamanhoFormiga);f.s=.75*CFG.tamanhoFormiga;
+        formigas.push(f);
+      }
     }
     camada.querySelector('#fsn-fechar').focus({preventScroll:true});
     if(!raf)raf=requestAnimationFrame(passo);
