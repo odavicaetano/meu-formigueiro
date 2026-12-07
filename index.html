@@ -274,8 +274,8 @@
   }
   var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',zoom=1,zoomAlvo=1,zoomVel=0,layoutBox=null,nomeFormado=false,formatoAtual=innerWidth<700?'9:16':'16:9',imagemPronta=null,geracao=0,gerandoChave='',fundoCache=null,focoAnterior=null,observer=null,sprites=null,spriteKey='';
   // Texto e rastro são camadas independentes; a borracha nunca apaga o texto.
-  var tracos=[],tracoAtivo=null,ponteiro=null,modo='desenho',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=false,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',folhasSprite={},editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null,medidasTravadas=null,ultimoSomTraco=-Infinity,ultimoSomTexto=-Infinity,somConclusao=false;
-  var CORES_ARTE=[['#3a1b0d','Sem folha'],['#527b37','Verde'],['#9eac40','Verde claro'],['#e2a72f','Amarelo'],['#cf713b','Laranja'],['#b54b42','Vermelho'],['#b76b88','Rosa'],['#78649d','Roxo'],['#467c9e','Azul'],['#f7efda','Creme']];
+  var tracos=[],tracoAtivo=null,ponteiro=null,modo='desenho',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=false,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',spritesColoridos=new Map(),editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null,medidasTravadas=null,ultimoSomTraco=-Infinity,ultimoSomTexto=-Infinity,somConclusao=false;
+  var CORES_ARTE=[['#3a1b0d','Marrom natural'],['#527b37','Verde'],['#9eac40','Verde claro'],['#e2a72f','Amarelo'],['#cf713b','Laranja'],['#b54b42','Vermelho'],['#b76b88','Rosa'],['#78649d','Roxo'],['#467c9e','Azul'],['#f7efda','Creme']];
   function guardarHistorico(){historico.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});if(historico.length>35)historico.shift();futuro=[];}
   function restaurarHistorico(origem,destino){if(!origem.length)return;destino.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});var e=origem.pop();tracos=e.tracos;textos=e.textos;proporcao=e.ratio;textoSelecionado=null;inserirTexto=false;ultimoTextoEdit=0;sincronizarCampo();entrarEdicao();}
   function corDoPixel(r,g,b){var best=CORES_ARTE[0][0],dist=Infinity;CORES_ARTE.forEach(function(c){var n=parseInt(c[0].slice(1),16),d=(r-(n>>16))**2+(g-((n>>8)&255))**2+(b-(n&255))**2;if(d<dist){dist=d;best=c[0];}});return best;}
@@ -448,7 +448,7 @@
     var a=areaEditor();
     if(previaSuja||!previa){
       previa=mascaraComposicao({textos:textos.filter(function(t){return !editandoTextoInline||t.id!==textoSelecionado;}),tracos:tracos},a.w,a.h);
-      // A máscara já contém as cores escolhidas para as folhas.
+      // A máscara já contém as cores escolhidas para as formigas.
       previaSuja=false;
     }
     g.save();g.beginPath();g.rect(layoutBox.x,layoutBox.y,layoutBox.w,Math.max(1,layoutBox.h-32));g.clip();g.globalAlpha=.84;g.drawImage(previa,a.x,a.y+panArte,a.w,a.h);g.restore();
@@ -489,7 +489,7 @@
     g.drawImage(fundoCache.c,0,0,w,h);
   }
   function criarFormiga(x,y){
-    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),escalaVisual:1.35,atraso:0};
+    return {x:x,y:y,ang:Math.random()*TAU,fase:Math.random()*TAU,vel:70+Math.random()*95,alvo:null,chegou:false,ruido:Math.random()*1000,sobra:false,s:.75*CFG.tamanhoFormiga*(.94+Math.random()*.12),escalaVisual:1.35,escalaDestino:1.35,atraso:0};
   }
   function borda(){
     // Coordenadas do canvas inteiro em pixels CSS, nunca da composição central.
@@ -527,19 +527,19 @@
     nomeFormado=false;
     zoomAlvo=Math.max(.62,Math.min(.90,res.passo/(6.4*.75*CFG.tamanhoFormiga)));
     pts=pts.map(function(p){return {x:W/2+(p.x-W/2)/zoomAlvo,y:H/2+(p.y-H/2)/zoomAlvo,cor:p.cor};});
-    // Uma operária nunca muda de folha à vista do jogador.
-    // Reaproveita apenas operárias da mesma cor; as demais saem com a carga original.
-    function corCarga(c){return !c||c===CORES_ARTE[0][0]?null:c;}
+    // A cor de uma operária não muda à vista do jogador.
+    // Reaproveita apenas operárias da mesma cor; as demais saem pela borda.
+    function corGrupo(c){return !c||c===CORES_ARTE[0][0]?null:c;}
     var grupos=new Map(),destinos=new Map(),usadas=new Set();
     formigas=formigas.filter(function(f){
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
       return !f.sobra||(sx>=-18&&sx<=W+18&&sy>=-18&&sy<=H+18);
     });
-    formigas.forEach(function(f){var k=corCarga(f.cor);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(f);});
-    pts.forEach(function(p){var k=corCarga(p.cor);if(!destinos.has(k))destinos.set(k,[]);destinos.get(k).push(p);});
+    formigas.forEach(function(f){var k=corGrupo(f.cor);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(f);});
+    pts.forEach(function(p){var k=corGrupo(p.cor);if(!destinos.has(k))destinos.set(k,[]);destinos.get(k).push(p);});
     destinos.forEach(function(lista,cor){
       var disponiveis=grupos.get(cor)||[];
-      // Prioriza as operárias ativas; uma que estava saindo pode retornar com a mesma folha.
+      // Prioriza as operárias ativas; uma que estava saindo pode retornar com a mesma cor.
       disponiveis.sort(function(a,b){return Number(a.sobra)-Number(b.sobra)||a.x-b.x||a.y-b.y;});
       var reaproveitadas=disponiveis.slice(0,lista.length);
       reaproveitadas.sort(function(a,b){return a.x-b.x||a.y-b.y;});
@@ -550,12 +550,12 @@
       lista.forEach(function(p,i){
         var f=posicoes.get(i),nova=!f;
         if(nova){
-          var b=borda();f=criarFormiga(0,0);f.escalaVisual=1;f.entrada=b;posicionarEntrada(f);f.cor=cor;
+          var b=borda();f=criarFormiga(0,0);f.escalaVisual=1;f.escalaDestino=1;f.entrada=b;posicionarEntrada(f);f.cor=cor;
           f.ang=Math.atan2(p.y-f.y,p.x-f.x)+(Math.random()-.5)*.4;
           formigas.push(f);
         }
-        usadas.add(f);f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;
-        // Entradas em ondas suaves, sem teletransporte nem mudança instantânea da carga.
+        usadas.add(f);f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
+        // Entradas em ondas suaves, sem teletransporte nem mudança instantânea de cor.
         f.atraso=nova?Math.random()*Math.min(3.4,.8+pts.length/480):Math.random()*.38;
       });
     });
@@ -627,33 +627,32 @@
     f.ang+=angDif(dir,f.ang)*Math.min(1,dt*9);
     f.x+=Math.cos(dir)*step;f.y+=Math.sin(dir)*step;f.fase+=dt*(r.phase==='out'?22:16+speed*.045);return true;
   }
-  function desenharFolhaArte(g,cor,scale,sway){
-    if(!cor||cor===CORES_ARTE[0][0])return;
-    sway=Number(sway)||0;g.save();g.scale(scale,scale);g.translate(3.5,-1.3);g.rotate(-.40+sway*.24);
-    g.beginPath();g.moveTo(-1.2,1.5);g.bezierCurveTo(-4.5,-2.3,-2.6+sway*.45,-6.5,3.7+sway*.8,-7.6+sway*.28);g.bezierCurveTo(5.1+sway*.35,-2.4,2.9,.9,-1.2,1.5);g.fillStyle=cor;g.fill();g.strokeStyle='rgba(58,27,13,.45)';g.lineWidth=.48;g.stroke();
-    g.beginPath();g.moveTo(-1.2,1.5);g.quadraticCurveTo(1,-2,3.3+sway*.7,-6.5+sway*.23);g.strokeStyle='rgba(255,250,220,.65)';g.lineWidth=.45;g.stroke();g.restore();
+  function coresFormiga(cor){
+    if(!cor||cor===CORES_ARTE[0][0]||!/^#[0-9a-f]{6}$/i.test(cor))return {corpo:CFG.corFormiga,perna:CFG.corPerna};
+    var n=parseInt(cor.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255;
+    // Pernas e antenas ligeiramente mais escuras dão contraste sem adicionar elementos sobre a silhueta.
+    var k=(r*.2126+g*.7152+b*.0722)>175?.57:.72;
+    return {corpo:cor,perna:'rgb('+Math.round(r*k)+','+Math.round(g*k)+','+Math.round(b*k)+')'};
   }
-  function spriteFolha(cor,sway){
-    if(!cor||cor===CORES_ARTE[0][0])return null;
-    // Quadros em cache: as folhas balançam junto à mandíbula sem desenhar curvas para milhares de formigas a cada frame.
-    var frame=Math.max(0,Math.min(12,Math.round((sway+1)*6)));
-    var lista=folhasSprite[cor]||(folhasSprite[cor]=[]);
-    if(!lista[frame]){
-      var c=document.createElement('canvas');c.width=c.height=160;
-      var g=c.getContext('2d');g.translate(80,80);desenharFolhaArte(g,cor,8,(frame-6)/6);lista[frame]=c;
+  function criarQuadrosFormiga(cores){
+    var lista=[],ppu=8,w=16*ppu,h=12*ppu;
+    for(var i=0;i<16;i++){
+      var c=document.createElement('canvas');c.width=w;c.height=h;
+      desenharFormiga(c.getContext('2d'),w/2,h/2,0,ppu,(i%8)/8*TAU,i<8?1:.65,cores.corpo,cores.perna);
+      lista.push(c);
     }
-    return lista[frame];
+    return lista;
   }
   function prepararSprites(){
     var key=[CFG.corFormiga,CFG.corPerna].join('|');
     if(sprites&&spriteKey===key)return;
-    spriteKey=key;sprites=[];
-    var ppu=8,w=16*ppu,h=12*ppu;
-    for(var i=0;i<16;i++){
-      var c=document.createElement('canvas');c.width=w;c.height=h;
-      desenharFormiga(c.getContext('2d'),w/2,h/2,0,ppu,(i%8)/8*TAU,i<8?1:.65,CFG.corFormiga,CFG.corPerna);
-      sprites.push(c);
-    }
+    spriteKey=key;spritesColoridos.clear();sprites=criarQuadrosFormiga(coresFormiga(null));
+  }
+  function spriteFormiga(cor,frame){
+    if(!cor||cor===CORES_ARTE[0][0])return sprites[frame];
+    var quadros=spritesColoridos.get(cor);
+    if(!quadros){quadros=criarQuadrosFormiga(coresFormiga(cor));spritesColoridos.set(cor,quadros);}
+    return quadros[frame];
   }
   function passo(now){
     if(!rodando){raf=0;return;}
@@ -666,7 +665,7 @@
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,palco.width,palco.height);prepararSprites();
     // O rastro fica atrás das operárias: nenhuma ferramenta altera sua cor ou transparência.
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;pintarPrevia(ctx);
-    var faltam=0,escalaAlvo=editando?1.35:1;
+    var faltam=0;
     for(var i=formigas.length-1;i>=0;i--){
       var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
       f.atraso=Math.max(0,f.atraso-dt);
@@ -687,13 +686,13 @@
       if(!f.sobra&&!f.chegou)faltam++;
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
       if(f.sobra&&(f.chegou||(Math.abs(zoom-zoomAlvo)<.01&&(sx< -40||sy< -40||sx>W+40||sy>H+40)))){formigas.splice(i,1);continue;}
-      var frame=Math.floor(f.fase/TAU*8)%8+(andando?0:8),spr=sprites[frame];
-      f.escalaVisual+=(escalaAlvo-f.escalaVisual)*Math.min(1,dt*4);
+      var frame=Math.floor(f.fase/TAU*8)%8+(andando?0:8),spr=spriteFormiga(f.cor,frame);
+      f.escalaVisual+=(f.escalaDestino-f.escalaVisual)*Math.min(1,dt*4);
       var visual=f.s*f.escalaVisual,margem=16*visual*zoom+4;
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
-      ctx.globalAlpha=1;ctx.drawImage(spr,-8*visual,-6*visual,16*visual,12*visual);var sway=(andando?.76:.29)*Math.sin(f.fase*.86+f.ruido)+.18*Math.sin(now*.0024+f.ruido*.73);var leaf=spriteFolha(f.cor,sway);if(leaf)ctx.drawImage(leaf,-10*visual,-10*visual,20*visual,20*visual);
+      ctx.globalAlpha=1;ctx.drawImage(spr,-8*visual,-6*visual,16*visual,12*visual);
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
     if(layoutBox)marcaDagua(ctx,layoutBox.x,layoutBox.y,layoutBox.w,layoutBox.h);desenharPincel(ctx,now);
@@ -714,10 +713,18 @@
     var ow=W,oh=H;W=w;H=h;dpr=dp;layoutBox=area;
     var pw=Math.round(W*dpr),ph=Math.round(H*dpr);
     if(palco.width!==pw||palco.height!==ph){palco.width=pw;palco.height=ph;}
-    if(ow&&oh&&(ow!==W||oh!==H))formigas.forEach(function(f){if(f.entrada){f.entrada.x*=W/ow;f.entrada.y*=H/oh;posicionarEntrada(f);}else{f.x*=W/ow;f.y*=H/oh;}});
+    if(ow&&oh&&(ow!==W||oh!==H)){
+      var kx=W/ow,ky=H/oh;
+      function ajustarPonto(p){if(p){p.x*=kx;p.y*=ky;}}
+      formigas.forEach(function(f){
+        if(f.entrada){ajustarPonto(f.entrada);posicionarEntrada(f);}else ajustarPonto(f);
+        ajustarPonto(f.alvo);if(f.home!==f.alvo)ajustarPonto(f.home);
+        if(f.recoil){ajustarPonto(f.recoil);if(Number.isFinite(f.recoil.mx))f.recoil.mx*=kx;if(Number.isFinite(f.recoil.my))f.recoil.my*=ky;}
+      });
+    }
     previaSuja=true;atualizarCaixa();
-    if(composicaoAtual&&!editando)aplicarComposicao(composicaoAtual);
-    else formigas.forEach(passear);
+    // Alterar ferramentas ou digitar não redistribui nenhuma formiga.
+    if(composicaoAtual&&!editando&&mudou)aplicarComposicao(composicaoAtual);
   }
   function baixar(blob,nome){
     var url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -731,8 +738,7 @@
     var mx=ew*.05,my=eh*.05,area=areaComposicao({x:mx,y:my,w:ew-mx*2,h:eh-my*2-Math.min(ew,eh)*.04},comp.ratio),res=pontosComposicao(comp,area.w,area.h,6500);
     var esc=Math.max(.65,Math.min(4,res.passo/6.3))*CFG.tamanhoFormiga;
     res.pontos.forEach(function(p,i){
-      var ang=(i*2.399963)%TAU;desenharFormiga(g,p.x+area.x,p.y+area.y,ang,esc,(i*1.618)%TAU,.4,CFG.corFormiga,CFG.corPerna);
-      if(p.cor&&p.cor!==CORES_ARTE[0][0]){g.save();g.translate(p.x+area.x,p.y+area.y);g.rotate(ang);desenharFolhaArte(g,p.cor,esc,Math.sin(i*2.399963)*.28);g.restore();}
+      var ang=(i*2.399963)%TAU,cores=coresFormiga(p.cor);desenharFormiga(g,p.x+area.x,p.y+area.y,ang,esc,(i*1.618)%TAU,.4,cores.corpo,cores.perna);
     });
     marcaDagua(g,0,0,ew,eh);
     var slug=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase().slice(0,30)||'rastro';
@@ -937,10 +943,10 @@
     barra.innerHTML=tool('','Selecionar texto','<path d="m4 3 15 10-7 1-3 7-5-18Z"/>','data-art-tool="select"')+tool('','Inserir texto','<path fill="currentColor" stroke="none" d="M5.03 2.73 Q5.13 2.59 5.38 2.75 C6.08 3.06 7.53 3.09 9.55 3.09 H17.03 Q18.51 3.08 19.49 2.82 Q19.67 2.78 19.66 3.02 L19.6 5.93 Q19.58 6.25 19.38 6.05 C19.29 4.64 18.66 4.3 16.9 4.15 L13.17 4.08 V17.95 C13.17 20.59 13.36 20.84 15.41 20.97 Q15.69 21.05 15.47 21.21 Q15.39 21.33 14.99 21.29 L12.33 21.24 L9.53 21.3 Q9.19 21.28 9.3 21.08 C11.12 20.93 11.16 20.44 11.16 17.95 V4.08 L7.55 4.12 C5.67 4.13 5.28 4.49 4.55 5.85 Q4.3 6.09 4.4 5.65 Z"/>','data-art-tool="text"')+tool('','Lápis','<path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/>','data-art-tool="lapis"')+tool('','Borracha','<path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L10 21H7Zm3 0h11M8 9l7 7"/>','data-art-tool="borracha"')+'<i class="fsn-sep" aria-hidden="true"></i>'+tool('fsn-undo','Desfazer','<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>')+tool('fsn-redo','Refazer','<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>')+tool('fsn-clear','Limpar toda a criação','<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>')+'<button type="button" id="fsn-play" title="Soltar formigas" aria-label="Soltar formigas">'+iconeFormiga+'</button>';
     painel.prepend(barra);
     var linha=camada.querySelector('#fsn-linha');campo.remove();linha.remove();campo.placeholder='';campo.setAttribute('aria-label','Digite o texto da criação');campo.setAttribute('enterkeyhint','done');
-    var contexto=document.createElement('div');contexto.id='fsn-context';contexto.innerHTML='<div id="fsn-colors" role="group" aria-label="Cor das folhas"></div><div id="fsn-contextual"><div id="fsn-draw-tools"><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><span id="fsn-size-sample" aria-hidden="true"><i></i></span></div></div><p id="fsn-hint" role="status"></p>';
+    var contexto=document.createElement('div');contexto.id='fsn-context';contexto.innerHTML='<div id="fsn-colors" role="group" aria-label="Cor das formigas"></div><div id="fsn-contextual"><div id="fsn-draw-tools"><label id="fsn-size-wrap" for="fsn-size">Traço <input type="range" id="fsn-size" min="2" max="28" value="8" aria-label="Espessura do traço"></label><span id="fsn-size-sample" aria-hidden="true"><i></i></span></div></div><p id="fsn-hint" role="status"></p>';
     barra.after(contexto);
     var cores=contexto.querySelector('#fsn-colors');
-    CORES_ARTE.forEach(function(c,i){var btn=document.createElement('button');btn.type='button';btn.dataset.artColor=c[0];btn.title=c[1];btn.setAttribute('aria-label',c[1]);btn.style.setProperty('--swatch',c[0]);if(i===0)btn.innerHTML=ic('<path d="M5 5l14 14"/>');cores.appendChild(btn);btn.addEventListener('pointerdown',function(e){if(editandoTextoInline)e.preventDefault();});btn.addEventListener('click',function(){corAtiva=c[0];var t=selecionado();if(modo==='texto'&&t){guardarHistorico();t.cor=corAtiva;}entrarEdicao();});});
+    CORES_ARTE.forEach(function(c,i){var btn=document.createElement('button');btn.type='button';btn.dataset.artColor=c[0];btn.title=c[1];btn.setAttribute('aria-label',c[1]);btn.style.setProperty('--swatch',c[0]);cores.appendChild(btn);btn.addEventListener('pointerdown',function(e){if(editandoTextoInline)e.preventDefault();});btn.addEventListener('click',function(){corAtiva=c[0];var t=selecionado();if(modo==='texto'&&t){guardarHistorico();t.cor=corAtiva;}entrarEdicao();});});
     camada.querySelector('#fsn-share').setAttribute('aria-label','Compartilhar imagem');
     camada.querySelector('#fsn-download').setAttribute('aria-label','Baixar imagem');
     caixaTexto=document.createElement('div');caixaTexto.id='fsn-caixa-texto';caixaTexto.hidden=true;caixaTexto.tabIndex=0;caixaTexto.setAttribute('aria-label','Caixa de texto selecionada. Use as setas para mover.');
