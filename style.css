@@ -2033,7 +2033,7 @@ body:has(#modal:not([hidden]) .journey-spotlight) #hud #inspect{visibility:hidde
 #observationIndicator{position:fixed;left:calc(12px + var(--sl));top:calc(10px + var(--st));display:flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #bda98b;border-radius:999px;background:var(--paper-solid);color:var(--ink-soft);font-size:11px;font-weight:650;pointer-events:none;box-shadow:0 2px 8px #33231320}
 #observationIndicator[hidden]{display:none}
 #observationIndicator>span,.observe-dot{width:7px;height:7px;border-radius:50%;background:#83985e;flex:none}
-body.observation-active #hud .top-left,body.observation-active #hud .top-right>.seg,body.observation-active #hud .goals-wrap,body.observation-active #tools,body.observation-active #toolOpts,body.observation-active #hudStatPanel,body.observation-active #hud .event-edge,body.observation-active #btnRevoada{display:none!important}
+body.observation-active #hud .top-left,body.observation-active #hud .top-right>.seg,body.observation-active #hud .goals-wrap,body.observation-active #tools,body.observation-active #toolOpts,body.observation-active #hud .event-edge,body.observation-active #btnRevoada{display:none!important}
 body.observation-active #hud .top-right{width:auto;max-width:none;left:auto;right:calc(10px + var(--sr))}
 body.observation-active #hud .bottom-center{left:50%;bottom:calc(10px + var(--sb));width:min(460px,calc(100vw - 24px))}
 body.observation-active #inspect .inspect-plant-action,body.observation-active #inspect .inspect-action-row,body.observation-active #sheet [data-history-project],body.observation-active #quickMenu [data-q="pastimes"]{display:none!important}
@@ -2132,13 +2132,20 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 
 
 /* Nascimentos e baixas: totais reais do save, compactos nos dois HUDs. */
-.population-balance{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:9px;line-height:1.15;font-variant-numeric:tabular-nums}
-.population-balance .pop-born{color:#477c3e}
-.population-balance .pop-dead{color:#ab5044}
-.population-balance b{font-size:10px!important;color:inherit!important;font-weight:750}
-.pop-stat-copy{display:flex;flex-direction:column;gap:2px;line-height:1.1}
-#obsPop .population-balance{gap:5px}
 #observationIndicator>b{font-weight:inherit}
 #observationIndicator.is-paused>span{animation:none;background:#ad9578;box-shadow:none}
 #observationStats .observe-pill{min-height:40px}
 @media(max-width:849px){#observationStats .observe-pill{min-height:34px}}
+
+/* HUD contemplativo: cápsulas simples, ficha contextual compartilhada. */
+#observationStats .observe-pill{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+#observationStats .observe-pill:focus-visible{outline:2px solid #8e754f;outline-offset:2px}
+#observationStats .observe-pill[aria-expanded="true"]{border-color:#a8916c;background:#fff8e9}
+#hudStatPanel .stat-pop-balance{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+#hudStatPanel .stat-pop-balance[hidden]{display:none!important}
+#hudStatPanel .stat-pop-balance>div{display:flex;flex-direction:column;gap:3px;padding:7px 9px;border:1px solid var(--line);border-radius:8px}
+#hudStatPanel .stat-pop-balance small{font-size:11px;font-weight:600}
+#hudStatPanel .stat-pop-balance b{font-size:17px;font-variant-numeric:tabular-nums}
+#hudStatPanel .stat-births{color:#477c3e}
+#hudStatPanel .stat-losses{color:#ab5044}
+#hudStatPanel .stat-pop-period{grid-column:1/-1;color:var(--ink-soft);text-align:center;font-weight:400!important}

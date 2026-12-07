@@ -2131,7 +2131,7 @@ const ROOM_MENU_ICONS={
   4:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'
 };
 // ---------- HUD ----------
-const HUD_STAT_LABELS={day:'Dia da colônia',season:'Estação do ano',pop:'População',fungus:'Jardim de fungos',leaves:'Reserva de folhas',moist:'Umidade do ninho',brood:'Cria'};
+const HUD_STAT_LABELS={day:'Dia da colônia',season:'Estação do ano',weather:'Clima',pop:'População',fungus:'Jardim de fungos',leaves:'Reserva de folhas',moist:'Umidade do ninho',brood:'Cria'};
 function hudStatInfo(id){
   const gc=world.stats.gardenCells.length,f=fungusTotal(),pct=gc?Math.round(f/gc*100):0;
   const m=colony.moist,si=ECO.seasonInfo(),n=ants.length;
@@ -2139,8 +2139,11 @@ function hudStatInfo(id){
   switch(id){
     case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Mostra quantos dias se passaram desde a fundação da colônia. O ciclo de luz influencia o ambiente.','Observe o ritmo da colônia. Você pode acelerar ou pausar o tempo nos controles do jogo.');
     case 'season':{const remaining=Math.max(1,Math.ceil(si.daysLeft));return info('season',si.season.name,remaining===1?'Falta 1 dia para '+(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase():'Faltam '+remaining+' dias para '+(si.next.art==='da'?'a ':'o ')+si.next.name.toLowerCase(),'neutral',si.season.desc,'Observe a umidade, as chuvas e a disponibilidade de folhas durante cada estação.','Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');}
-    case 'pop':return info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','Número de formigas da colônia, incluindo rainha, operárias e soldados. Não existe uma quantidade ideal fixa.','Mantenha alimento disponível, câmaras acessíveis e proteja as formigas de predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias');
+    case 'weather':{const w=ECO.snapshot(),glyph=w.weather==='Noite calma'?'moon':'sun';return info(glyph,Math.round(w.temp)+' °C',w.weather,'neutral','Clima e temperatura atuais na superfície. As condições mudam com a hora do dia e a estação.','A chuva e o frio influenciam a coleta de folhas e as atividades externas.','Ninho: '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C · Dia '+(Math.floor(colony.time/DAY)+1));}
+    case 'pop':return {...info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','Número de formigas da colônia, incluindo rainha, operárias e soldados. Não existe uma quantidade ideal fixa.','Mantenha alimento disponível, câmaras acessíveis e proteja as formigas de predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias'),born:Math.max(0,Math.floor(Number(colony.born)||0)),losses:Math.max(0,Math.floor(Number(colony.deaths)||0))};
     case 'fungus':{
+      const reserve=Number(colony.reserve)||0;
+      if(isObservationMode()&&(!gc||(f<.01&&reserve>0)))return info('fungus',Math.round(reserve*10)/10+' un.',reserve>0?'Reserva nutritiva':'Sem reserva',reserve>0?'neutral':'care','Reserva nutritiva disponível para a colônia, especialmente durante a fundação.','As formigas administram a reserva e desenvolvem o jardim de fungos conforme a colônia cresce.');
       const hungry=colony.starveT>0,low=gc&&f<1.5;
       return info('fungus',gc?(f>0&&pct===0?'Menos de 1%':pct+'%'):'Sem jardim',hungry?'Falta de alimento':!gc?'Jardim necessário':low?'Reserva baixa':pct>=80?'Jardim bem abastecido':pct>=40?'Reserva moderada':'Jardim pouco preenchido',hungry||low?'warn':!gc||pct<40?'care':pct>=80?'good':'neutral','Percentual da capacidade dos jardins ocupado por fungo. O fungo é o alimento da colônia; 100% significa jardim cheio, não uma doença.',!gc?'Use Câmara para criar um jardim de fungos conectado aos túneis.':hungry||low||pct<40?'Ofereça folhas na superfície, mantenha o jardim acessível e cuide da umidade. Evite áreas alagadas.':'Continue oferecendo folhas e mantenha a umidade equilibrada. Amplie o jardim se faltar capacidade.',gc?f.toFixed(1).replace('.',',')+' de '+gc+' unidades de fungo · '+ants.filter(a=>a.job==='garden'&&!a.dead).length+' jardineiras':'Nenhum jardim escavado disponível.');
     }
@@ -2161,7 +2164,7 @@ function hudStatInfo(id){
 let hudStatId=null,hudStatAnchor=null,hudStatAnim=null,hudStatDetail=false,hudStatSignature='';
 function positionHudStat(){
   if(!hudStatAnchor)return false;
-  const p=$('hudStatPanel'),r=hudStatAnchor.getBoundingClientRect(),bar=document.querySelector('.stats').getBoundingClientRect();
+  const p=$('hudStatPanel'),r=hudStatAnchor.getBoundingClientRect(),bar=hudStatAnchor.closest('.stats,#observationStats').getBoundingClientRect();
   if(r.right<=bar.left||r.left>=bar.right||r.bottom<=0||r.top>=innerHeight)return false;
   const w=Math.min(330,innerWidth-20),left=clamp((r.left+r.right-w)/2,10,innerWidth-w-10);
   p.style.width=w+'px';p.style.left=left+'px';p.style.top=(Math.max(r.bottom,bar.bottom)+7)+'px';
@@ -2195,6 +2198,8 @@ function refreshHudStat(){
   p.querySelector('.stat-guide-value').className='stat-guide-value '+data.tone;
   p.querySelector('.stat-pop-number').textContent=data.value;
   p.querySelector('.stat-pop-status').textContent=data.status;
+  const balance=p.querySelector('.stat-pop-balance');balance.hidden=hudStatId!=='pop';
+  if(hudStatId==='pop'){balance.querySelector('[data-pop-born]').textContent='+'+data.born.toLocaleString('pt-BR');balance.querySelector('[data-pop-losses]').textContent='−'+data.losses.toLocaleString('pt-BR');}
   p.querySelector('.stat-pop-meaning').textContent=data.meaning;
   p.querySelector('.stat-pop-tip').innerHTML=esc(data.tip);
   p.querySelector('.stat-pop-tip-icon').innerHTML=tipIcon;
@@ -2202,12 +2207,12 @@ function refreshHudStat(){
 }
 function openHudStat(id){
   if(hudStatId===id){closeHudStat();return;}
-  const data=hudStatInfo(id),anchor=document.querySelector('.stats [data-stat="'+id+'"]');if(!data||!anchor)return;
+  const data=hudStatInfo(id),anchor=document.querySelector((isObservationMode()?'#observationStats':'.stats')+' [data-stat="'+id+'"]');if(!data||!anchor)return;
   closeHudStat(false);hudStatAnim?.cancel();hudStatAnim=null;
   closeQuickMenu();setGoalPanel('closed');resetHandTaps();audioInit();sfx('uiDrop');
   const p=$('hudStatPanel');hudStatId=id;hudStatAnchor=anchor;hudStatDetail=false;hudStatSignature='';
   p.hidden=false;p.inert=false;p.setAttribute('aria-hidden','false');anchor.setAttribute('aria-expanded','true');
-  p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> O que fazer?</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
+  p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><div class="stat-pop-balance" hidden><div class="stat-births"><small>Nascimentos</small><b data-pop-born></b></div><div class="stat-losses"><small>Baixas</small><b data-pop-losses></b></div><small class="stat-pop-period">Acumulados desde o início da colônia</small></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> O que fazer?</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
   const info=p.querySelector('.stat-pop-info'),details=p.querySelector('#statPopDetails');
   info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
   p.classList.remove('expanded');p.querySelector('.stat-pop-close').onclick=()=>closeHudStat();
@@ -2244,7 +2249,7 @@ function buildHUD() {
   const statIcons = ['sun', 'season', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statIcons[k] === 'season' ? '' : statSvg(statIcons[k]); });
   const statsBar = document.querySelector('.stats');
-  for(const el of statsBar.querySelectorAll('[data-stat]')){
+  for(const el of document.querySelectorAll('.stats [data-stat],#observationStats [data-stat]')){
     const id=el.dataset.stat;
     el.setAttribute('aria-controls','hudStatPanel');el.setAttribute('aria-expanded','false');
     el.setAttribute('aria-label',HUD_STAT_LABELS[id]+': ver explicação');
@@ -2594,7 +2599,7 @@ function previewGoals() {
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#quickMenu, #btnMenu')) closeQuickMenu();
   if (!e.target.closest('.goals-wrap')) setGoalPanel('closed');
-  if (!e.target.closest('#hudStatPanel,.stats [data-stat]')) closeHudStat();
+  if (!e.target.closest('#hudStatPanel,.stats [data-stat],#observationStats [data-stat]')) closeHudStat();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
 function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
@@ -2613,8 +2618,6 @@ function refreshObservationStats(force=false){
   const snapshot=ECO.snapshot();
   const x=observationValues(snapshot,ants.filter(a=>!a.dead).length,colony.moist,fungusTotal(),world.stats.gardenCells.length,Number(colony.reserve)||0);
   hudText('obsModeLabel',S.paused?'Observação pausada':'Modo Observação');$('observationIndicator').classList.toggle('is-paused',S.paused);
-  hudText('obsSeasonLabel','Dia '+(Math.floor(colony.time/DAY)+1)+' · '+Math.max(1,Math.ceil(snapshot.daysLeft))+'d restantes');
-  refreshPopulationBalance('obsBorn','obsDeaths');
   const icons={rain:'<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 15Zm2 3-1 3m5-3-1 3m5-3-1 3"/>',wind:'<path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3"/>'};
   const icon=(id,key,html)=>{const node=$(id).querySelector('i');if(node.dataset.icon!==key){node.dataset.icon=key;node.innerHTML=html;}};
   icon('obsSeason',x.seasonId,seasonSvg(x.seasonId));$('obsSeason').dataset.season=x.seasonId;
@@ -2623,13 +2626,8 @@ function refreshObservationStats(force=false){
   hudText('obsSeasonValue',x.season);hudText('obsWeatherLabel',x.weather);hudText('obsWeatherValue',x.temperature);hudText('obsPopValue',x.population.toLocaleString('pt-BR'));hudText('obsMoistValue',x.moisture);hudText('obsFoodLabel',x.foodLabel);hudText('obsFoodValue',x.food);
   $('obsFood').title=x.foodTitle;$('obsMoist').title='Umidade do ninho';$('obsWeather').title='Clima e temperatura na superfície';
 }
-function refreshPopulationBalance(birthId,deathId){
-  const born=Math.max(0,Math.floor(Number(colony.born)||0)),dead=Math.max(0,Math.floor(Number(colony.deaths)||0));
-  hudText(birthId,'+'+born.toLocaleString('pt-BR'));hudText(deathId,'−'+dead.toLocaleString('pt-BR'));
-}
 function updateHUD() {
   refreshObservationStats();
-  refreshPopulationBalance('vBorn','vDeaths');
   updateTaskBadge();
   const f = fungusTotal(), gc = world.stats.gardenCells.length;
   hudText('vDay',Math.floor(colony.time / DAY) + 1);
@@ -2654,9 +2652,9 @@ function updateHUD() {
   hudText('vBrood',brood.length);
   $('stFungus').classList.toggle('warn', (gc && f < 1.5) || colony.starveT > 0);
   $('stMoist').classList.toggle('warn', colony.moist < 22 || colony.moist > 95);
-  for(const el of document.querySelectorAll('.stats [data-stat]')){
+  for(const el of document.querySelectorAll('.stats [data-stat],#observationStats [data-stat]')){
     const value=el.querySelector('b')?.textContent||'';
-    const label=HUD_STAT_LABELS[el.dataset.stat]+': '+value+'. Ver explicação.';
+    const label=(el.id==='obsFood'?'Alimentação':HUD_STAT_LABELS[el.dataset.stat])+': '+value+'. Ver explicação.';
     if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
   }
   refreshHudStat();
