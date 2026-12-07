@@ -1035,9 +1035,23 @@
     css.textContent+=`
 /* Reflexo diagonal no atalho Crie seu rastro do menu principal. */
 #menu .menu-foot #fsn-menu-open{position:relative;isolation:isolate;overflow:hidden}
-#menu .menu-foot #fsn-menu-open::after{content:'';position:absolute;z-index:1;top:-20%;bottom:-20%;left:-60%;width:38%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,250,230,.24) 30%,rgba(255,255,255,.95) 50%,rgba(255,250,230,.24) 70%,rgba(255,255,255,0) 100%);transform:skewX(-22deg);animation:fsn-menu-glint 7s ease-in-out -5.3s infinite}
-@keyframes fsn-menu-glint{0%,82%{left:-60%}96%,100%{left:125%}}
-@media(prefers-reduced-motion:reduce){#menu .menu-foot #fsn-menu-open::after{animation:none;display:none}}
+#menu .menu-foot #fsn-menu-open::after{content:'';position:absolute;z-index:1;top:-25%;bottom:-25%;left:-70%;width:46%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,248,222,.35) 28%,rgba(255,255,255,.98) 50%,rgba(255,248,222,.35) 72%,rgba(255,255,255,0) 100%);mix-blend-mode:soft-light;transform:skewX(-22deg);animation:fsn-menu-glint 4.2s cubic-bezier(.45,.05,.3,1) 1.2s infinite}
+#menu .menu-foot #fsn-menu-open::before{content:'';position:absolute;z-index:0;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,transparent 30%,rgba(255,236,190,.55) 50%,transparent 70%);background-size:250% 100%;animation:fsn-menu-sheen 4.2s cubic-bezier(.45,.05,.3,1) 1.2s infinite}
+#menu .menu-foot #fsn-menu-open>*{position:relative;z-index:2}
+@keyframes fsn-menu-glint{0%,70%{left:-70%}92%,100%{left:130%}}
+@keyframes fsn-menu-sheen{0%,70%{background-position:150% 0}92%,100%{background-position:-50% 0}}
+/* Enquanto a ferramenta não foi aberta: halo morno, faísca e lápis que "escreve". */
+#menu .menu-foot #fsn-menu-open.fsn-novo{animation:fsn-menu-halo 2.8s ease-in-out infinite}
+#menu.menu-on .menu-foot #fsn-menu-open.fsn-novo{animation:fsn-menu-rise .54s cubic-bezier(.18,.8,.24,1.1) .07s backwards,fsn-menu-halo 2.8s ease-in-out .8s infinite}
+#menu .menu-foot #fsn-menu-open.fsn-novo .fsn-faisca{position:absolute;z-index:3;top:5px;right:7px;width:11px;height:11px;pointer-events:none;background:#e39a45;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);filter:drop-shadow(0 0 3px rgba(232,170,72,.9));animation:fsn-faisca 2.8s ease-in-out infinite}
+#menu .menu-foot #fsn-menu-open.fsn-novo svg{transform-origin:20% 85%;animation:fsn-lapis 4.2s ease-in-out 1.2s infinite}
+#menu .menu-foot #fsn-menu-open .fsn-faisca{display:none}
+#menu .menu-foot #fsn-menu-open.fsn-novo .fsn-faisca{display:block}
+@keyframes fsn-menu-halo{0%,100%{box-shadow:0 0 0 0 rgba(214,136,74,0),0 2px 6px rgba(105,62,39,.12)}50%{box-shadow:0 0 0 4px rgba(214,136,74,.16),0 0 16px 2px rgba(240,170,90,.38)}}
+@keyframes fsn-faisca{0%,100%{opacity:.25;transform:scale(.55) rotate(0)}45%{opacity:1;transform:scale(1.05) rotate(45deg)}60%{opacity:.9;transform:scale(.9) rotate(60deg)}}
+@keyframes fsn-lapis{0%,62%,100%{transform:rotate(0) translate(0,0)}68%{transform:rotate(-9deg) translate(-1px,0)}74%{transform:rotate(5deg) translate(1px,-1px)}80%{transform:rotate(-6deg) translate(0,0)}86%{transform:rotate(0)}}
+#menu .menu-foot #fsn-menu-open:hover::after,#menu .menu-foot #fsn-menu-open:focus-visible::after{animation-duration:1.1s;animation-delay:0s}
+@media(prefers-reduced-motion:reduce){#menu .menu-foot #fsn-menu-open::after,#menu .menu-foot #fsn-menu-open::before{animation:none;display:none}#menu .menu-foot #fsn-menu-open.fsn-novo,#menu .menu-foot #fsn-menu-open.fsn-novo svg,#menu .menu-foot #fsn-menu-open.fsn-novo .fsn-faisca{animation:none}#menu .menu-foot #fsn-menu-open.fsn-novo{box-shadow:0 0 0 3px rgba(214,136,74,.22)}}
 `;
     document.head.appendChild(css);
     var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Crie seu rastro';document.body.appendChild(abrir);
@@ -1161,7 +1175,10 @@
     campo.addEventListener('input',atualizarEntrada);
     campo.addEventListener('compositionend',atualizarEntrada);
     menuBtn=document.getElementById('fsn-menu-open');
-    if(menuBtn)menuBtn.addEventListener('click',function(){if(typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('menuName');}AntNome.abrir();});else abrir.style.display='block';
+    // Destaque extra até a primeira abertura; o reflexo continua depois, mais discreto.
+    var CHAVE_VISTO='mf-rastro-visto';
+    if(menuBtn){var visto=false;try{visto=localStorage.getItem(CHAVE_VISTO)==='1';}catch(e){}if(!visto){menuBtn.classList.add('fsn-novo');var fa=document.createElement('i');fa.className='fsn-faisca';fa.setAttribute('aria-hidden','true');menuBtn.appendChild(fa);}}
+    if(menuBtn)menuBtn.addEventListener('click',function(){menuBtn.classList.remove('fsn-novo');try{localStorage.setItem(CHAVE_VISTO,'1');}catch(e){}if(typeof audioInit==='function'&&typeof sfx==='function'){audioInit();sfx('menuName');}AntNome.abrir();});else abrir.style.display='block';
     abrir.addEventListener('click',AntNome.abrir);
     camada.querySelector('#fsn-fechar').addEventListener('click',AntNome.fechar);
     // Enter encerra a edição inline; não existe formulário inferior.
