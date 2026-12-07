@@ -180,23 +180,82 @@
     S.eventCamera = null; cam.x = alvo.x; cam.y = alvo.y; cam.z = alvo.z; clampCam();
   }
   // Zoom do visor: escala logarítmica, ancorada no centro da janela.
+  // Rodinha de zoom (estilo câmera de celular): arrasta de lado e o disco gira sob o marcador.
+  // u = log2(zoom relativo ao formigueiro inteiro); 1× = tudo enquadrado.
   function faixaZoom() { const a = camZMin(), b = Math.max(a * 1.01, 4); return { a, b }; }
-  function zoomVisor(z) {
-    if (!visor) return; const G = visor.G || geometriaVisor(), f = faixaZoom();
-    S.eventCamera = null; zoomTo(clamp(z, f.a, f.b), G.x + G.lado / 2, G.y + G.lado / 2);
+  function zEnquadra() { const q = enquadramento(), G = (visor && visor.G) || geometriaVisor(); return (G.lado / q.lado) / baseScale(); }
+  function zoomVisor(z, imediato) {
+    if (!visor) return; const G = visor.G || geometriaVisor(), f = faixaZoom(); z = clamp(z, f.a, f.b);
+    S.eventCamera = null; zoomTo(z, G.x + G.lado / 2, G.y + G.lado / 2);
+    if (imediato) { cam.z = lerp(cam.z, z, .55); }
   }
-  function passoZoom(k) { const alvo = (S.zoomTarget || cam.z) * k; zoomVisor(alvo); try { sfx('click'); } catch (_) {} }
-  function sincronizarZoom() {
+  function passoZoom(k) { zoomVisor((S.zoomTarget || cam.z) * k); tique(true); }
+  let ultimoTique = 0;
+  function tique(forte) {
+    const agora = performance.now(); if (agora - ultimoTique < 28) return; ultimoTique = agora;
+    try { navigator.vibrate && navigator.vibrate(forte ? 9 : 3); } catch (_) {}
+    try {
+      const c = SND.ctx, out = SND.master; if (!c || !out) return; const t = c.currentTime + .005;
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(forte ? 1500 : 2100, t);
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(forte ? .035 : .018, t + .002); g.gain.exponentialRampToValueAtTime(.0003, t + .02);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + .03);
+    } catch (_) {}
+  }
+  const PASSO_U = .1, PX_U = 150; // uma marquinha a cada 0,1 de log2; 150 px de dedo dobram o zoom
+  function desenharRoda() {
     if (!visor) return;
-    const f = faixaZoom(), z = S.zoomTarget || cam.z, t = clamp(Math.log(z / f.a) / Math.log(f.b / f.a), 0, 1);
-    if (!visor.arrastandoZoom) visor.escala.value = String(Math.round(t * 1000));
-    visor.escala.style.setProperty('--p', (t * 100).toFixed(1) + '%');
-    const q = enquadramento(), G = visor.G || geometriaVisor(), base = (G.lado / q.lado) / baseScale(), x = cam.z / base;
-    visor.rotulo.textContent = (x < 9.95 ? x.toFixed(1).replace('.0', '') : Math.round(x)) .toString().replace('.', ',') + '×';
-    visor.raf = requestAnimationFrame(sincronizarZoom);
+    const cv = visor.roda, dpr = Math.min(3, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const zf = zEnquadra(), f = faixaZoom(), uMin = Math.log2(f.a / zf), uMax = Math.log2(f.b / zf);
+    const u = visor.arrasto ? visor.u : Math.log2((S.zoomTarget || cam.z) / zf);
+    if (!visor.arrasto) visor.u = u;
+    // marquinha atravessada → tique
+    const idx = Math.round(u / PASSO_U); if (visor.idx !== undefined && idx !== visor.idx && visor.arrasto) tique(Math.abs(idx * PASSO_U - Math.round(idx * PASSO_U)) < 1e-6);
+    visor.idx = idx;
+    const cx = w / 2, R = w * .95, topo = 34;
+    const k0 = Math.ceil((u - w / PX_U) / PASSO_U), k1 = Math.floor((u + w / PX_U) / PASSO_U);
+    g.lineCap = 'round'; g.textAlign = 'center'; g.font = '700 11px "Trebuchet MS",system-ui,sans-serif';
+    for (let k = k0; k <= k1; k++) {
+      const uk = k * PASSO_U; if (uk < uMin - 1e-6 || uk > uMax + 1e-6) continue;
+      const ang = ((uk - u) * PX_U) / R; if (Math.abs(ang) > 1.25) continue;
+      const x = cx + R * Math.sin(ang), y = topo + R * (1 - Math.cos(ang));
+      const a = Math.max(0, Math.cos(ang * 1.25)) ** 1.6, inteiro = Math.abs(uk - Math.round(uk)) < 1e-6;
+      const meio = !inteiro && Math.abs(uk * 2 - Math.round(uk * 2)) < 1e-6, L = inteiro ? 15 : meio ? 10 : 6;
+      g.save(); g.translate(x, y); g.rotate(ang); g.strokeStyle = `rgba(255,248,232,${(inteiro ? .95 : .55) * a})`; g.lineWidth = inteiro ? 2.4 : 1.4;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, L); g.stroke();
+      if (inteiro) { g.fillStyle = `rgba(255,248,232,${.85 * a})`; g.fillText(Math.round(Math.pow(2, uk) * 10) / 10 + '×', 0, L + 13); }
+      g.restore();
+    }
+    // marcador fixo no centro
+    g.fillStyle = '#ffd36b'; g.beginPath(); g.moveTo(cx - 6, topo - 9); g.lineTo(cx + 6, topo - 9); g.lineTo(cx, topo - 2); g.closePath(); g.fill();
+    g.strokeStyle = '#ffd36b'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(cx, topo - 1); g.lineTo(cx, topo + 18); g.stroke();
+    const x = Math.pow(2, u);
+    visor.rotulo.textContent = (x < 9.95 ? (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, '') : Math.round(x)).toString().replace('.', ',') + '×';
+  }
+  function sincronizarZoom() { if (!visor) return; desenharRoda(); visor.raf = requestAnimationFrame(sincronizarZoom); }
+  function ligarRoda(cv) {
+    let px = 0, id = null, vel = 0, tAnt = 0;
+    const aplicar = () => { const zf = zEnquadra(), f = faixaZoom(); visor.u = clamp(visor.u, Math.log2(f.a / zf), Math.log2(f.b / zf)); zoomVisor(zf * Math.pow(2, visor.u), true); };
+    cv.addEventListener('pointerdown', e => {
+      if (!visor) return; e.preventDefault(); id = e.pointerId; cv.setPointerCapture(id); px = e.clientX; tAnt = performance.now(); vel = 0;
+      visor.arrasto = true; cancelAnimationFrame(visor.inercia);
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!visor || e.pointerId !== id) return; const dx = e.clientX - px, agora = performance.now(); px = e.clientX;
+      visor.u -= dx / PX_U; vel = -dx / PX_U / Math.max(8, agora - tAnt) * 16; tAnt = agora; aplicar();
+    });
+    const soltar = e => {
+      if (!visor || e.pointerId !== id) return; id = null;
+      const deslizar = () => { if (!visor) return; vel *= .9; if (Math.abs(vel) < .002) { visor.arrasto = false; return; } visor.u += vel; aplicar(); visor.inercia = requestAnimationFrame(deslizar); };
+      if (Math.abs(vel) > .01 && !matchMedia('(prefers-reduced-motion: reduce)').matches) deslizar(); else visor.arrasto = false;
+    };
+    cv.addEventListener('pointerup', soltar); cv.addEventListener('pointercancel', soltar);
+    cv.addEventListener('dblclick', () => { visor.arrasto = false; enquadrarNinho(true); tique(true); });
+    cv.addEventListener('wheel', e => { e.preventDefault(); passoZoom(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
   }
   function sairVisor(restaurar) {
-    if (!visor) return; const v = visor; visor = null; cancelAnimationFrame(v.raf); S.visorRect = null;
+    if (!visor) return; const v = visor; visor = null; cancelAnimationFrame(v.raf); cancelAnimationFrame(v.inercia); S.visorRect = null;
     if (v.tool && S.tool === 'hand') S.tool = v.tool;
     document.body.classList.remove('foto-modo'); removeEventListener('keydown', teclasVisor, true); removeEventListener('resize', posicionarJanela);
     v.el.classList.add('saindo'); setTimeout(() => v.el.remove(), 240);
@@ -205,7 +264,7 @@
   function teclasVisor(e) {
     if (!visor) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sairVisor(true); try { sfx('menuWood'); } catch (_) {} }
-    else if (e.key === 'Enter' || e.key === ' ') { if (e.target && e.target.classList && e.target.classList.contains('visor-escala') && e.key === ' ') return; e.preventDefault(); e.stopPropagation(); disparar(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); disparar(); }
     else if (e.key === '+' || e.key === '=') { e.preventDefault(); passoZoom(1.25); }
     else if (e.key === '-' || e.key === '_') { e.preventDefault(); passoZoom(.8); }
   }
@@ -223,11 +282,8 @@
     try { audioInit(); sfx('uiDrop'); } catch (e) {}
     const el = document.createElement('div'); el.className = 'foto-visor';
     el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
-      + '<p class="visor-dica">Arraste para mover · pinça ou barra para dar zoom</p>'
-      + '<div class="visor-zoom"><button type="button" class="visor-menos" aria-label="Afastar" title="Afastar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>'
-      + '<input type="range" class="visor-escala" min="0" max="1000" step="1" aria-label="Zoom da câmera">'
-      + '<button type="button" class="visor-mais" aria-label="Aproximar" title="Aproximar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>'
-      + '<span class="visor-x">1×</span></div>'
+      + '<p class="visor-dica">Arraste para mover · gire a rodinha para dar zoom</p>'
+      + '<div class="visor-zoom"><span class="visor-x" aria-live="polite">1×</span><canvas class="visor-roda" role="slider" aria-label="Rodinha de zoom: arraste para os lados" tabindex="-1"></canvas></div>'
       + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'
       + '<button type="button" class="visor-disparo" aria-label="Tirar a foto" title="Tirar a foto"><span></span></button>'
       + '<button type="button" class="visor-reenquadrar" aria-label="Enquadrar o formigueiro inteiro" title="Enquadrar tudo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>';
@@ -239,13 +295,7 @@
     el.querySelector('.visor-disparo').onclick = disparar;
     el.querySelector('.visor-cancelar').onclick = () => { sairVisor(true); try { sfx('menuWood'); } catch (_) {} };
     el.querySelector('.visor-reenquadrar').onclick = () => { enquadrarNinho(true); try { sfx('click'); } catch (_) {} };
-    visor.escala = el.querySelector('.visor-escala'); visor.rotulo = el.querySelector('.visor-x');
-    el.querySelector('.visor-mais').onclick = () => passoZoom(1.25);
-    el.querySelector('.visor-menos').onclick = () => passoZoom(.8);
-    visor.escala.addEventListener('pointerdown', () => { visor.arrastandoZoom = true; });
-    visor.escala.addEventListener('input', () => { const f = faixaZoom(), t = +visor.escala.value / 1000; zoomVisor(f.a * Math.pow(f.b / f.a, t)); });
-    const solta = () => { if (visor) visor.arrastandoZoom = false; };
-    visor.escala.addEventListener('pointerup', solta); visor.escala.addEventListener('pointercancel', solta); visor.escala.addEventListener('change', solta);
+    visor.roda = el.querySelector('.visor-roda'); visor.rotulo = el.querySelector('.visor-x'); ligarRoda(visor.roda);
     visor.raf = requestAnimationFrame(sincronizarZoom);
     addEventListener('keydown', teclasVisor, true); addEventListener('resize', posicionarJanela);
     el.querySelector('.visor-disparo').focus({ preventScroll: true });
