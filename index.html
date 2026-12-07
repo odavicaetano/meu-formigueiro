@@ -937,12 +937,11 @@
 @media(max-height:480px){#fsn-camada #fsn-toolbar>button,#fsn-camada #fsn-toolbar #fsn-play{height:30px}#fsn-camada #fsn-export{gap:4px}#fsn-camada #fsn-formatos button,#fsn-camada #fsn-acoes button{height:30px;min-height:30px}}
 `;
     css.textContent+=`
-/* Reflexo diagonal leve e espaçado, exclusivo da ferramenta de texto. */
-#fsn-camada #fsn-toolbar [data-art-tool="text"]{position:relative;isolation:isolate;overflow:hidden;background:#f1e3c7;border-color:#d3bb91}
-#fsn-camada #fsn-toolbar [data-art-tool="text"][aria-pressed="true"]{background:#e7e8cc;border-color:#a4af7c;color:#46522f}
-#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{content:'';position:absolute;z-index:1;top:-20%;bottom:-20%;left:-60%;width:38%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,250,230,.24) 30%,rgba(255,255,255,.95) 50%,rgba(255,250,230,.24) 70%,rgba(255,255,255,0) 100%);transform:skewX(-22deg);animation:fsn-text-glint 7s ease-in-out -5.3s infinite}
-@keyframes fsn-text-glint{0%,82%{left:-60%}96%,100%{left:125%}}
-@media(prefers-reduced-motion:reduce){#fsn-camada #fsn-toolbar [data-art-tool="text"]::after{animation:none;display:none}}
+/* Reflexo diagonal no atalho Crie seu rastro do menu principal. */
+#menu .menu-foot #fsn-menu-open{position:relative;isolation:isolate;overflow:hidden}
+#menu .menu-foot #fsn-menu-open::after{content:'';position:absolute;z-index:1;top:-20%;bottom:-20%;left:-60%;width:38%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,250,230,.24) 30%,rgba(255,255,255,.95) 50%,rgba(255,250,230,.24) 70%,rgba(255,255,255,0) 100%);transform:skewX(-22deg);animation:fsn-menu-glint 7s ease-in-out -5.3s infinite}
+@keyframes fsn-menu-glint{0%,82%{left:-60%}96%,100%{left:125%}}
+@media(prefers-reduced-motion:reduce){#menu .menu-foot #fsn-menu-open::after{animation:none;display:none}}
 `;
     document.head.appendChild(css);
     var abrir=document.createElement('button');abrir.id='fsn-abrir';abrir.type='button';abrir.textContent='Crie seu rastro';document.body.appendChild(abrir);
