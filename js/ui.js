@@ -348,6 +348,8 @@ function loadGame(str) {
   piles = (data.piles || []).map(([x,n,k,col,prepared,fragmented])=>({x:x+off,n,...(k===2?{kind:'semente'}:k===1?{kind:'fruta'}:k===3?{kind:'petala'}:{}),...(/^#[0-9a-f]{6}$/i.test(col||'')?{col}:{}),...(prepared===1?{prepared:true}:{}),...(fragmented===1?{fragmented:true,prepared:true}:{})}));
   carcasses = (data.carc || []).map(([x, kind, amount, max,palette,drop,seed,restAge,fade]) => ({ x: clamp(Math.round(x + off),1,GW-2), kind, amount, max, claims: 0, col: kind === 'gafanhoto' ? '#8c9550' : kind === 'grilo' ? '#6a5640' : kind==='spider'?(max>=10?'#8b7043':'#614638'):'#c99a5c', state: Number.isFinite(drop)&&drop>0?'falling':Number.isFinite(fade)?'fading':'rest', fade:Number.isFinite(fade)?clamp(fade,0,1):1, drop:clamp(Number(drop)||0,0,220), t:0, restAge:Math.max(0,Number(restAge)||0), palette:clamp(Math.floor(Number(palette)||0),0,BUTTERFLY_COLORS.length-1),seed:Number.isFinite(seed)?seed:Math.random()*10 }));
   if (!queen) recoverColony(0); // também recupera saves antigos sem rainha
+  // Saves com pilha de cria ao lado da rainha (postura exagerada de versões antigas): acomoda no berçário.
+  try{const n=settleRoyalBrood();if(n)console.info('Cria acomodada no berçário ao carregar:',n);}catch(e){console.warn('Acomodar cria',e);}
   ECO.ensureStats();
   if(data.raidState&&Number.isFinite(data.raidState.total)&&Number.isFinite(data.raidState.toSpawn)&&Number.isFinite(data.raidState.side)){
     const q=data.raidState;colony.raid={total:clamp(Math.floor(q.total),0,200),toSpawn:clamp(Math.floor(q.toSpawn),0,200),side:clamp(Math.floor(q.side)+off,1,GW-2),t:.35,killed:Math.max(0,Number(q.killed)||0),stolen:Math.max(0,Number(q.stolen)||0),losses:Math.max(0,Number(q.losses)||0)};

@@ -1269,6 +1269,9 @@ function royalCareStep(dt){
   if(colony.royalNutrition>=70)colony.royalFedTime+=dt;else colony.royalFedTime=0;
   if(colony.time<colony.royalCareAt)return;
   colony.royalCareAt=colony.time+2;
+  // Pilha que não diminui por um bom tempo (ninho com caminho ruim, por exemplo): acomoda direto.
+  if(royalPile()>24){colony.royalPileSince=colony.royalPileSince||colony.time;if(colony.time-colony.royalPileSince>DAY*.2){settleRoyalBrood(royalPile()-12);colony.royalPileSince=0;}}
+  else colony.royalPileSince=0;
   COLONY_CARE.royalOpportunityStep();
   const n=ants.length-1,limit=n<6?0:Math.min(6,Math.max(1,Math.floor(n*.08)));
   const active=ants.filter(a=>a.royalVisit&&royalEligible(a)&&a.royalVisit.until>colony.time);
@@ -2021,6 +2024,22 @@ function pertoDaRainha(ci){return !!queen&&!queen.dead&&Math.abs(cx(ci)-cx(queen
 // Mais cria acumulada ao lado da rainha = mais babás liberadas para tirá-la de lá (antes que vire pupa e nasça ali).
 let royalPileCache={t:-1,n:0};
 function royalPile(){if(royalPileCache.t===colony.time)return royalPileCache.n;let n=0;for(const b of brood)if(!b.dead&&!b.carried&&world.room[b.ci]!==ROOM_NURSERY&&(world.room[b.ci]===ROOM_ROYAL||pertoDaRainha(b.ci)))n++;royalPileCache={t:colony.time,n};return n;}
+// Válvula de segurança: cria parada ao lado da rainha vai direto para o berçário.
+// Usada ao carregar saves (pilhas de versões antigas) e se uma pilha ficar presa por muito tempo.
+function settleRoyalBrood(max=Infinity){
+  if(!queen||queen.dead||!brood.length)return 0;
+  let ok=world.stats.nurseryCells.filter(i=>world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.2);
+  try{const same=ok.filter(i=>sameWalkRegion(i,queen.ci));if(same.length)ok=same;}catch(e){}
+  if(!ok.length)return 0;
+  const ordem={pupa:0,larva:1,egg:2};
+  const pilha=brood.filter(b=>!b.dead&&!b.carried&&!b.claim&&!b.feedClaim&&world.room[b.ci]!==ROOM_NURSERY&&(world.room[b.ci]===ROOM_ROYAL||pertoDaRainha(b.ci))).sort((a,b)=>(ordem[a.type]??3)-(ordem[b.type]??3));
+  if(!pilha.length)return 0;
+  const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
+  let n=0;
+  for(const b of pilha){if(n>=max)break;let best=ok[0],bl=Infinity;for(let k=0;k<12;k++){const i=ok[(Math.random()*ok.length)|0],l=load.get(i)||0;if(l<bl){bl=l;best=i;}}
+    load.set(b.ci,(load.get(b.ci)||1)-1);load.set(best,(load.get(best)||0)+1);placeBrood(b,best);n++;}
+  royalPileCache.t=-1;return n;
+}
 function royalFetchCap(){return Math.min(20,4+Math.floor(ants.length/250)+Math.floor(royalPile()/3));}
 function nurseAI(a, dt) {
   const f1 = world.fields.r1, f2 = world.fields.r2, f3 = world.fields.r3;
