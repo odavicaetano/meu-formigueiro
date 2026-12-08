@@ -507,7 +507,7 @@
     if (paiAlbum && typeof pendingModalParent !== 'undefined') pendingModalParent = paiAlbum;
     openModal('<div class="achievement-heading"><span class="achievement-badge">' + svg('album') + '</span><div><h2>Álbum e diário</h2><p class="small-note">' + ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + (res ? ' · ◆ ' + res.tesouros + '/' + res.total + ' tesouros' : ' momentos') + '</p></div></div>'
       + abas + livro + '<div class="album-ms" aria-label="Momentos especiais">' + momentos + '</div><p class="album-m-dica small-note" aria-live="polite"></p>'
-      + '<div class="actions album-acoes3"><button type="button" id="albumFoto">' + ic('camera') + 'Tirar foto</button><button type="button" id="albumPdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M9.5 13h5M9.5 16.5h5"/></svg>PDF</button><button class="primary" id="mClose">Fechar</button></div>', () => {
+      + '<div class="actions album-acoes3"><button type="button" id="albumFoto">' + ic('camera') + 'Tirar foto</button>' + (window.MF_PDF ? MF_PDF.botao('albumPdf') : '') + '<button class="primary" id="mClose">Fechar</button></div>', () => {
       const sh = $('sheet'), stage = sh.querySelector('.hbook-stage');
       try { COLONY_HISTORY.openBook(paginas); } catch (e) { console.warn('Álbum', e); }
       sh.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { const k = +b.dataset.ir; if (k >= paginas.length) return; stage.irPara?.(k); });
@@ -533,7 +533,7 @@
         try { sfx('uiPaper'); } catch (_) {}
       });
       sh.querySelector('#albumFoto').onclick = () => { closeModal(); setTimeout(abrir, 360); };
-      sh.querySelector('#albumPdf').onclick = () => { try { sfx('uiDrop'); } catch (_) {} window.MF_PDF?.abrir('album', () => abrirAlbum()); };
+      const bPdf = sh.querySelector('#albumPdf'); if (bPdf) bPdf.onclick = () => { try { sfx('uiDrop'); } catch (_) {} window.MF_PDF?.abrir('album', () => abrirAlbum()); };
     });
   }
   function nomeArquivoDe(f) { return `meu-formigueiro-${String(f.nome || 'formigueiro').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-dia-${f.dia}.jpg`; }

@@ -476,6 +476,7 @@
   const PREF = 'mf-pdf-prefs';
   function lerPrefs() { try { return JSON.parse(localStorage.getItem(PREF) || '{}'); } catch (e) { return {}; } }
   function abrir(tipoInicial = 'album', voltar = null) {
+    try { localStorage.setItem('mf-pdf-visto', '1'); } catch (e) { }
     const pr = lerPrefs(), op = { tipo: tipoInicial, tema: pr.tema || 'terra', fotos: pr.fotos || 'polaroid', titulo: nomeColonia(), dedicatoria: colony.pdfDedicatoria || '', assinatura: pr.assinatura || (CLOUD?.loggedIn && CLOUD.user ? '@' + CLOUD.user : ''), secoes: {} };
     const ic = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
     const IPDF = '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M9.5 13h5M9.5 16.5h5"/>';
@@ -530,5 +531,11 @@
       };
     });
   }
-  window.MF_PDF = { abrir, gerar, previaCapa, TEMAS, TIPOS, _planejar: planejar, _pagina: desenharPagina };
+  // Botão especial (dourado, com brilho passando e estrelinhas). Mostra "novo" até o primeiro uso.
+  const LIVRO_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="m12 6.6 1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" fill="currentColor" stroke-width="1"/></svg>';
+  function botao(id) {
+    let novo = false; try { novo = !localStorage.getItem('mf-pdf-visto'); } catch (e) { }
+    return `<button type="button" id="${id}" class="pdf-especial" aria-label="Criar livro em PDF" title="Criar livro em PDF"><span class="pdf-esp-brilho" aria-hidden="true"></span><i class="pdf-esp-st s1" aria-hidden="true"></i><i class="pdf-esp-st s2" aria-hidden="true"></i><i class="pdf-esp-st s3" aria-hidden="true"></i>${LIVRO_IC}<span class="pdf-esp-txt">PDF</span>${novo ? '<b class="pdf-esp-novo">novo</b>' : ''}</button>`;
+  }
+  window.MF_PDF = { botao, abrir, gerar, previaCapa, TEMAS, TIPOS, _planejar: planejar, _pagina: desenharPagina };
 })();
