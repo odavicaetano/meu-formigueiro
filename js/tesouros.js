@@ -494,9 +494,14 @@
   function aquecerIcones() {
     if (aquecido) return; aquecido = true;
     const fila = ITENS.map(r => [r[0], 72]).concat(ITENS.map(r => [r[0], 64]), ['vagalume', 'louva', 'besouro', 'morfo'].map(k => [k, 64]));
-    const idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 120));
-    const passo = d => { let n = 0; while (fila.length && (d.timeRemaining() > 4 || n === 0) && n < 3) { const [id, px] = fila.shift(); icone(id, px); n++; } if (fila.length) idle(passo, { timeout: 2000 }); };
-    setTimeout(() => idle(passo, { timeout: 2000 }), 6000);
+    // Pré-aquecimento opcional: não força trabalho durante quadros ocupados nem em aba oculta.
+    if (typeof window.requestIdleCallback !== 'function') return;
+    const agendar = () => window.requestIdleCallback(passo);
+    const passo = d => {
+      if (!document.hidden && d.timeRemaining() > 8 && fila.length) { const [id, px] = fila.shift(); icone(id, px); }
+      if (fila.length) setTimeout(agendar, 200);
+    };
+    setTimeout(agendar, 6000);
   }
   function checar() {
     aquecerIcones();
