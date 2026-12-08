@@ -79,15 +79,18 @@ function prepareArtBuffers(){
   if(ART.waterImg)return;
   ART.soil = makeCanvas(WW, WH); ART.inter = makeCanvas(512, 512);
   ART.mask = makeCanvas(WW, WH); // composição final por blocos, sem canvas do mundo inteiro
-  ART.sg = ART.soil.getContext('2d'); ART.ig = ART.inter.getContext('2d');
-  ART.mg = ART.mask.getContext('2d');
+  // Buffers lidos por pixel (faixa da superfície) ficam na memória comum: ler deles não força
+  // o celular a esperar a placa de vídeo, o que causava engasgos no Modo Observação.
+  const cpu = { willReadFrequently: true };
+  ART.sg = ART.soil.getContext('2d', cpu); ART.ig = ART.inter.getContext('2d', cpu);
+  ART.mg = ART.mask.getContext('2d', cpu);
   ART.grassTop = (MOUND_LIMIT - 10) * CS;
   ART.grass = makeCanvas(1, (SURF + 6) * CS - ART.grassTop); // só guarda a altura; a pintura fica nos blocos 2x
   ART.roomC = makeCanvas(GW, GH); ART.rg = ART.roomC.getContext('2d');
   ART.planC = makeCanvas(GW, GH); ART.pg = ART.planC.getContext('2d');
   ART.waterC = makeCanvas(GW, GH); ART.wg = ART.waterC.getContext('2d');
   ART.waterImg = ART.wg.createImageData(GW, GH); resetWaterIndex();
-  ART.dirty = null;ART.dirtyBlocks=new Map();clearTerrainTiles();
+  ART.dirty = null;ART.dirtyBlocks=new Map();ART.surfPend=new Map();clearTerrainTiles();
 }
 function ensureGameArt(){
   prepareArtBuffers();
@@ -264,6 +267,7 @@ function blobPath(g, i, scale = 1) {
   }
   g.closePath();
 }
+let terrainRebuildBudget=1;
 const TERRAIN_BLOCK=256,TERRAIN_GUTTER=24,terrainLODCache=new Map(),terrainDetailCache=new Map();
 let surfacePaintCache=null;
 function dropTerrainTile(cache,key){const t=cache.get(key);if(t){cache.delete(key);t.c.width=1;t.c.height=1;}}
@@ -272,21 +276,25 @@ function invalidateTerrainLOD(r){
   // Invalida também o halo usado para calcular sombra e interpolação na borda.
   const pad=32;
   for(const cache of [terrainLODCache,terrainDetailCache])for(const [key,t] of cache){
-    if(t.x<r.x1+pad&&t.x+t.w>r.x0-pad&&t.y<r.y1+pad&&t.y+t.h>r.y0-pad)dropTerrainTile(cache,key);
+    // O bloco antigo continua na tela até ser refeito (no máximo um por quadro): sem picos.
+    if(t.x<r.x1+pad&&t.x+t.w>r.x0-pad&&t.y<r.y1+pad&&t.y+t.h>r.y0-pad)t.stale=true;
   }
   if(r.y0<(SURF+6)*CS+pad)surfacePaintCache=null;
 }
 function terrainTile(tx,ty,low){
   const cache=low?terrainLODCache:terrainDetailCache,key=tx+':'+ty;
   let t=cache.get(key);
-  if(t){cache.delete(key);cache.set(key,t);return t;}
+  if(t){
+    if(!t.stale||terrainRebuildBudget<=0){cache.delete(key);cache.set(key,t);return t;}
+    terrainRebuildBudget--;dropTerrainTile(cache,key);
+  }
   const w=Math.min(TERRAIN_BLOCK,WW-tx),h=Math.min(TERRAIN_BLOCK,WH-ty);
   if(w<=0||h<=0)return null;
   // Dois pixels além da borda mantêm as amostras de interpolação consistentes.
   const ox=Math.max(0,tx-TERRAIN_GUTTER),oy=Math.max(0,ty-TERRAIN_GUTTER);
   const x1=Math.min(WW,tx+w+TERRAIN_GUTTER),y1=Math.min(WH,ty+h+TERRAIN_GUTTER),pw=x1-ox,ph=y1-oy;
   let c=makeCanvas(pw,ph);
-  composeTerrainTile(c.getContext('2d'),ox,oy,x1,y1);
+  composeTerrainTile(c.getContext('2d',oy<(SURF+6)*CS?{willReadFrequently:true}:undefined),ox,oy,x1,y1);
   if(low){
     const small=makeCanvas(Math.ceil(pw/2),Math.ceil(ph/2)),q=small.getContext('2d');
     q.imageSmoothingEnabled=true;q.imageSmoothingQuality='medium';q.drawImage(c,0,0,pw,ph,0,0,small.width,small.height);
@@ -342,7 +350,7 @@ function carveVisual(i, bulk = false) {
   blobPath(sg, i); sg.fillStyle = '#000'; sg.fill();
   sg.globalCompositeOperation = 'source-over';
   mg.fillStyle = '#fff'; blobPath(mg, i, 1.02); mg.fill();
-  if (!bulk) { markDirty(i, cy(i) < (world.naturalTop[cx(i)] || SURF) ? MOUND_VIS_PAD : 16); ART.grassDirty = true; }
+  if (!bulk) { markDirty(i, cy(i) < (world.naturalTop[cx(i)] || SURF) ? MOUND_VIS_PAD : 16); markGrassDirty(i); }
 }
 function fillVisual(i) {
   const sg = ART.sg, mg = ART.mg;
@@ -359,7 +367,7 @@ function fillVisual(i) {
   for (const [dx, dy] of NB) {
     const j = i + dy * GW + dx; if (j >= 0 && j < NCELL && world.cell[j] === DUG) carveVisual(j, true);
   }
-  markDirty(i, above ? MOUND_VIS_PAD : 24); ART.grassDirty = true;
+  markDirty(i, above ? MOUND_VIS_PAD : 24); markGrassDirty(i);
 }
 function moundVisual(i, bulk = false) {
   const sg = ART.sg;
@@ -381,7 +389,7 @@ function moundVisual(i, bulk = false) {
       const j = idx(nx, ny);
       if (world.cell[j] === DUG) carveVisual(j, true);
     }
-    markDirty(i, MOUND_VIS_PAD); ART.grassDirty = true;
+    markDirty(i, MOUND_VIS_PAD); markGrassDirty(i);
   }
 }
 // composição: interior (só onde escavado) + solo com sombra interna
@@ -471,6 +479,21 @@ function repaintSurfaceStrip(g,x0,y0,x1,y1){
       const wa=(1-fx)*(1-fy),wb=fx*(1-fy),wk=(1-fx)*fy,wl=fx*fy;
       const sp=solid[a]*wa+solid[b]*wb+solid[k]*wk+solid[l]*wl;
       const dp=inside[a]*wa+inside[b]*wb+inside[k]*wk+inside[l]*wl;
+      // Caminho rápido: solo maciço ou céu aberto não precisam de ruído nem de borda.
+      if(dp===0&&(sp===1||sp===0)){
+        const off=((y-y0)*w+x-x0)*4,fade=clamp((limit-y)/(CS*2),0,1),oldA=d[off+3]/255;
+        if(sp===1){
+          const oa=fade+oldA*(1-fade);let base=null,grain=0;
+          if(src[off+3]<=220){base=y<naturalGroundSmooth(x)?MOUND_RGB:soilColorAt(y-SURF*CS);grain=(hash1(x*7349+y*1931)-.5)*12;}
+          for(let ch=0;ch<3;ch++){const soil=base?base[ch]+grain:src[off+ch];d[off+ch]=oa>0?(soil*fade+d[off+ch]*oldA*(1-fade))/oa:0;}
+          d[off+3]=oa*255;
+        }else{
+          const oa=oldA*(1-fade);
+          for(let ch=0;ch<3;ch++)d[off+ch]=oa>0?(d[off+ch]*oldA*(1-fade))/oa:0;
+          d[off+3]=oa*255;
+        }
+        continue;
+      }
       // Ruído contínuo de baixa amplitude: evita segmentos artificiais
       // alinhados à grade, sem alterar os centros das células.
       const organic=.065*Math.sin(x*.29+y*.19)+.045*Math.sin(x*.53-y*.37);
@@ -498,11 +521,23 @@ function repaintSurfaceStrip(g,x0,y0,x1,y1){
 }
 function flushArt() {
   if (ART.dirty) { invalidateTerrainLOD(ART.dirty); ART.dirty = null; }
-  if(ART.dirtyBlocks?.size){const blocks=[...ART.dirtyBlocks.values()];ART.dirtyBlocks.clear();for(const r of blocks)invalidateTerrainLOD(r);}
-  if (ART.grassDirty && (!ART.grassT || performance.now() - ART.grassT > 250)) { paintGrass(); ART.grassDirty = false; ART.grassT = performance.now(); }
+  if(ART.dirtyBlocks?.size){
+    // Mudanças na superfície (montinhos de terra, bocas de olheiro) refazem blocos caros:
+    // juntam-se e são aplicadas em lotes. As escavações no subsolo continuam imediatas.
+    const lim=(SURF+6)*CS,pend=ART.surfPend||(ART.surfPend=new Map());
+    for(const [k,r] of ART.dirtyBlocks){if(r.y0<lim){const d=pend.get(k);pend.set(k,d?{x0:Math.min(d.x0,r.x0),y0:Math.min(d.y0,r.y0),x1:Math.max(d.x1,r.x1),y1:Math.max(d.y1,r.y1)}:r);}else invalidateTerrainLOD(r);}
+    ART.dirtyBlocks.clear();
+  }
+  if(ART.surfPend?.size){const now=performance.now(),obs=colony.observationMode===true;if(!ART.surfT||now-ART.surfT>(obs?700:350)){for(const r of ART.surfPend.values())invalidateTerrainLOD(r);ART.surfPend.clear();ART.surfT=now;}}
+  // Grama: só os blocos onde a superfície mudou, e com intervalo maior (escavação automática
+  // do Modo Observação mexe na superfície o tempo todo).
+  const gap = ART.grassFull ? 250 : 700;
+  if (ART.grassDirty && (!ART.grassT || performance.now() - ART.grassT > gap)) {
+    paintGrass(ART.grassFull ? null : ART.grassRange); ART.grassDirty = false; ART.grassFull = false; ART.grassRange = null; ART.grassT = performance.now();
+  }
 }
 function fullRepaint() {
-  ART.dirtyBlocks?.clear();clearTerrainTiles();
+  ART.dirtyBlocks?.clear();ART.surfPend?.clear();clearTerrainTiles();
   ART.mg.clearRect(0, 0, WW, WH);
   paintSoil(); paintInterior();
   // Os blocos compostos serão criados apenas quando visíveis.
@@ -527,7 +562,15 @@ function grassBlade(g, px, gy, len, bend, w, col, tip) {
   g.quadraticCurveTo(px + bend * 0.45, gy - len * 0.68, px + bend, gy - len);
   g.quadraticCurveTo(px + w * 0.25 + bend * 0.4, gy - len * 0.6, px + w * 0.3 + bend * 0.1, gy - len * 0.25); g.closePath(); g.fill();
 }
-function paintGrass() {
+// Marca a grama para repintar só se a célula está na superfície (cavar no fundo não mexe na grama).
+function markGrassDirty(i) {
+  const x = cx(i), y = cy(i), top = Math.min(world.naturalTop[x] || SURF, world.top[x] || SURF);
+  if (y > Math.max(SURF, top) + 2) return;
+  const x0 = (x - 4) * CS, x1 = (x + 5) * CS, r = ART.grassRange;
+  ART.grassRange = r ? { x0: Math.min(r.x0, x0), x1: Math.max(r.x1, x1) } : { x0, x1 };
+  ART.grassDirty = true;
+}
+function paintGrass(range) {
   ensureGrassTiles();
   const oy = ART.grassTop, dry = typeof ECO_VIS !== 'undefined' ? ECO_VIS.dry : 0, bloom = typeof ECO_VIS !== 'undefined' ? ECO_VIS.bloom : 0, winterV = typeof ECO_VIS !== 'undefined' ? ECO_VIS.winter : 0;
   const back = ['#4f6e30', '#5b7a35', '#4a662c'], front = ['#6f8d3e', '#86a24a', '#7a9a42', '#93ad52'], tips = ['#a9c46a', '#b8cf78', '#9fbb5e'];
@@ -535,6 +578,7 @@ function paintGrass() {
   const autumn=ECO_VIS.autumn,orange=smooth(clamp(autumn,0,1)),frost=smooth(clamp(winterV,0,1));
   const bare = x => !validPlantGround(x);
   for (const T of ART.grassTiles) {
+    if (range && (T.x0 + GRASS_TILE < range.x0 || T.x0 > range.x1)) continue;
     const g = T.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T.c.width, T.c.height);
     g.setTransform(GRASS_RES, 0, 0, GRASS_RES, -T.x0 * GRASS_RES, 0);
     const c0 = Math.max(0, Math.floor(T.x0 / CS) - 3), c1 = Math.min(GW - 1, Math.ceil((T.x0 + GRASS_TILE) / CS) + 3);
@@ -806,5 +850,5 @@ function moundErodeVisual(i) {
   const sg = ART.sg; if (!sg) return;
   sg.globalCompositeOperation = 'destination-out'; blobPath(sg, i, 1.15); sg.fillStyle = '#000'; sg.fill(); sg.globalCompositeOperation = 'source-over';
   const below = i + GW; if (world.cell[below] === MOUND && typeof moundVisual === 'function') moundVisual(below, true);
-  markDirty(i, MOUND_VIS_PAD); ART.grassDirty = true;
+  markDirty(i, MOUND_VIS_PAD); markGrassDirty(i);
 }

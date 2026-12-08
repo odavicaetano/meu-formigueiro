@@ -503,6 +503,7 @@ function getRestZzzSprite(){
 }
 function render(dt) {
   antSpriteBudget = ANT_SPRITE_BUDGET; antQuickBudget = ANT_QUICK_BUDGET;
+  terrainRebuildBudget = colony.observationMode === true ? 1 : 2;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
   ECO.syncVisualSeason();
   drawEnvironmentalMarkers(t);

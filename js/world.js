@@ -133,7 +133,7 @@ function repairSurfaceTerrain(protectedCells=new Set()){
   const preserve=i=>protectedCells.has(i)||world.room[i]||world.fungus[i]||world.junk[i]||world.water[i]>.01||world.infect[i]||world.plan[i]||world.treasure.has(i)||world.block[i];
   const clear=i=>{
     world.cell[i]=AIR;world.prog[i]=0;changed++;
-    if(typeof ART!=='undefined'&&ART.sg&&typeof markDirty==='function'){markDirty(i,CS*12);ART.grassDirty=true;}
+    if(typeof ART!=='undefined'&&ART.sg&&typeof markDirty==='function'){markDirty(i,CS*12);ART.grassDirty=true;ART.grassFull=true;}
   };
   for(let i=0;i<n;i++)if(cy(i)<(world.naturalTop[cx(i)]||SURF)&&!seen[i]&&(world.cell[i]===MOUND||world.cell[i]===SOIL)&&!preserve(i))clear(i);
   const inside=surfaceVoidMap();

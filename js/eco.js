@@ -36,8 +36,8 @@ const ECO = (() => {
   function syncVisualSeason(info=seasonInfo()){
     ECO_VIS.autumn=info.mix('autumn');ECO_VIS.winter=info.mix('winter');ECO_VIS.bloom=info.mix('bloom');
     ECO_VIS.dry=clamp(ECO_VIS.autumn*.6+ECO_VIS.winter*.5+(droughtActive()?.3:0),0,1);
-    const key=[ECO_VIS.autumn,ECO_VIS.winter,ECO_VIS.bloom,ECO_VIS.dry].reduce((acc,v)=>acc*41+Math.round(v*40),0);
-    if(key!==ECO_VIS.tintKey){ECO_VIS.tintKey=key;ART.grassDirty=true;}
+    const key=[ECO_VIS.autumn,ECO_VIS.winter,ECO_VIS.bloom,ECO_VIS.dry].reduce((acc,v)=>acc*41+Math.round(v*24),0);
+    if(key!==ECO_VIS.tintKey){ECO_VIS.tintKey=key;ART.grassDirty=true;ART.grassFull=true;}
   }
   function climate() {
     const s = seasonInfo(), m = s.mix;
