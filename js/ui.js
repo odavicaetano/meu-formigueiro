@@ -4154,10 +4154,11 @@ function simulationBudget(dt,pop,speed){
   const quantum=speed===4?1/30:speed===2?(pop>=1000?1/30:1/40):pop>=1000?1/30:pop>=500?1/40:1/60;
   if(simOwner!==colony){simAccumulator=0;simOwner=colony;}
   simSpeed=speed;simQuantum=quantum;
-  simAccumulator=Math.min(2,simAccumulator+Math.max(0,Math.min(.5,dt))*speed);
+  // Limita a dívida acumulada: sob carga extrema, o relógio desacelera em vez de travar a interface.
+  simAccumulator=Math.min(.5*speed,simAccumulator+Math.max(0,Math.min(.5,dt))*speed);
   const maxSteps=speed===4?12:speed===2?10:pop>=1000?6:8;
   const steps=Math.min(maxSteps,Math.floor((simAccumulator+1e-9)/quantum));
-  simAccumulator=Math.max(0,simAccumulator-steps*quantum);
+  // O acumulador é debitado apenas pelos passos realmente executados.
   return {steps,dt:quantum};
 }
 // Ajuste de resolução somente quando a queda de quadros é sustentada.
@@ -4183,7 +4184,12 @@ function updateRenderBudget(dt,now){
 }
 let lastFrameErrorAt=-Infinity;
 const frameErrorCounts=new Map();
+// A abertura mantém todas as formigas; em telas de toque, evita redesenhá-las a 60/120 Hz.
+const menuTouchDisplay=matchMedia('(pointer: coarse)').matches;
+let menuSlowUntil=0;
 function frame(now){
+  if(S.mode==='menu'&&(menuTouchDisplay||now<menuSlowUntil)&&now-last<31){requestAnimationFrame(frame);return;}
+  const menuStart=S.mode==='menu'?performance.now():null;
   antSpriteBudget=ANT_SPRITE_BUDGET;antQuickBudget=ANT_QUICK_BUDGET;
   try{runFrame(now);}catch(error){
     const wasCare=typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning();
@@ -4195,7 +4201,10 @@ function frame(now){
       if(n===1||n%100===0){lastFrameErrorAt=now;console.error('[Meu Formigueiro] Quadro interrompido'+(n>1?' ('+n+'x)':'')+':',error);}
     }
     last=now;
-  }finally{requestAnimationFrame(frame);}
+  }finally{
+    if(menuStart!==null&&performance.now()-menuStart>12)menuSlowUntil=now+5000;
+    requestAnimationFrame(frame);
+  }
 }
 function runFrame(now) {
   const elapsed=Math.max(0,(now-last)/1000);
@@ -4211,8 +4220,13 @@ function runFrame(now) {
   } else {
     const simStart=performance.now();let measuredSteps=0;
     if (!S.paused&&!document.hidden&&!S.restoreBusy) {
-      const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;measuredSteps=steps;
+      const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
+      // Nunca tente recuperar toda a dívida de tempo em um único quadro pesado.
+      // Ao menos um passo é permitido; os restantes cedem tempo à pintura e aos toques.
+      const simDeadline=simStart+8;
       for (let k = 0; k < steps; k++) {
+        if(k>0&&performance.now()>=simDeadline)break;
+        simAccumulator=Math.max(0,simAccumulator-dtSim);measuredSteps++;
         if (queen && queen.state === 'landing') { updateLanding(dtSim); colony.time += dtSim; }
         else if (queen && queen.state === 'shed') {
           queen.t -= dtSim;
