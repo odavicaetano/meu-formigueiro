@@ -478,7 +478,11 @@
     zoom: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M11 8.5v5M8.5 11h5"/>',
   };
   const icA = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC_ACAO[k] + '</svg>';
+  let paiAlbum = null;
   async function abrirAlbum() {
+    // O álbum abre depois de ler as fotos (assíncrono): guarda o menu de origem para o botão Voltar.
+    if (typeof pendingModalParent !== 'undefined' && pendingModalParent) paiAlbum = pendingModalParent;
+    else if (!(typeof modalParent !== 'undefined' && modalParent && !$('modal').hidden)) paiAlbum = null;
     liberarUrls();
     const fotos = (await fotosDaColonia()).reverse(), porId = new Map(fotos.map(f => [f.id, f]));
     const feitos = new Map((colony.albumMomentos || []).map(m => [m[0], m[1]]));
@@ -500,6 +504,7 @@
     const abas = T ? '<div class="album-abas" role="tablist"><button type="button" data-ir="1">' + ic('camera') + '<span>Fotos e diário</span><small>' + linha.length + '</small></button><button type="button" data-ir="' + iColecao + '">' + T_IC + '<span>Coleção</span><small>' + res.tesouros + '/' + res.total + '</small></button></div>' : '';
     const momentos = MOMENTOS.map(m => '<button type="button" class="album-m' + (feitos.has(m[0]) ? ' feito' : '') + '" data-m="' + m[0] + '" aria-label="' + esc(m[1] + (feitos.has(m[0]) ? ': registrado' : ': ' + m[2])) + '">' + ic(m[4]) + '<small>' + esc(m[1]) + '</small></button>').join('');
     const livro = '<section class="hbook album-livro" aria-label="Álbum de fotos"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior">' + chev('M15 5l-7 7 7 7') + '</button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página">' + chev('M9 5l7 7-7 7') + '</button></div></section>';
+    if (paiAlbum && typeof pendingModalParent !== 'undefined') pendingModalParent = paiAlbum;
     openModal('<div class="achievement-heading"><span class="achievement-badge">' + svg('album') + '</span><div><h2>Álbum e diário</h2><p class="small-note">' + ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + (res ? ' · ◆ ' + res.tesouros + '/' + res.total + ' tesouros' : ' momentos') + '</p></div></div>'
       + abas + livro + '<div class="album-ms" aria-label="Momentos especiais">' + momentos + '</div><p class="album-m-dica small-note" aria-live="polite"></p>'
       + '<div class="actions"><button type="button" id="albumFoto">' + ic('camera') + 'Tirar foto</button><button class="primary" id="mClose">Fechar</button></div>', () => {
