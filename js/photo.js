@@ -482,7 +482,8 @@
     const fotos = (await fotosDaColonia()).reverse(), porId = new Map(fotos.map(f => [f.id, f]));
     const feitos = new Map((colony.albumMomentos || []).map(m => [m[0], m[1]]));
     const nM = MOMENTOS.filter(m => feitos.has(m[0])).length;
-    const capa = '<div class="hbook-cover"><span class="hbook-emblem">' + svg('album') + '</span><small>Álbum de</small><strong>' + esc(nomeColonia()) + '</strong><span>'
+    const capa = '<div class="hbook-cover album-capa"><span class="album-medalha"><img src="icon-512.png" alt="" draggable="false"></span><strong class="album-ouro">Álbum</strong><span class="album-nome album-ouro">' + esc(nomeColonia()) + '</span>'
+      + '<small class="album-capa-info">' + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui') + '</small>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
       + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui.') + '</span>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
     const paginas = [capa, ...fotos.map(f => {
       const ms = (f.momentos || []).map(id => MOMENTOS.find(m => m[0] === id)).filter(Boolean);

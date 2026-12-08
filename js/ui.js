@@ -39,6 +39,7 @@ const ICON = {
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
   album: '<rect x="3.5" y="4" width="17" height="16" rx="2.6"/><rect x="6.5" y="7" width="11" height="8" rx="1"/><path d="m6.5 13.5 3-2.6 2.4 2 2-1.6 3.6 3"/>',
+  games: '<rect x="3" y="7" width="18" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.8" r="1" fill="currentColor"/>',
   star: '<path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',
   camera: '<path d="M8.4 6.4 9.5 4.8c.3-.5.8-.8 1.4-.8h2.2c.6 0 1.1.3 1.4.8l1.1 1.6"/><rect x="3" y="6.4" width="18" height="13.4" rx="3.6"/><circle cx="12" cy="13.1" r="3.5"/><circle cx="17.4" cy="9.6" r=".55" fill="currentColor" stroke="none"/>',
   diary: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 3.5v17M12.5 3.5v7.5l2-1.5 2 1.5V3.5"/>',
@@ -2645,6 +2646,7 @@ function buildQuickMenu() {
     ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
     ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
     ['album', 'album', 'Álbum de fotos', '<small id="qmAlbum">Fotos e momentos especiais</small>'],
+    ['minijogos', 'games', 'Minijogos', '<small>Partidas curtinhas da colônia</small>'],
     ['acomp', 'star', 'Formigas acompanhadas', '<small id="qmAcomp">Marque formigas para ver a rotina</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
@@ -2661,7 +2663,7 @@ function buildQuickMenu() {
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    const child={album:()=>window.MF_FOTO?.abrirAlbum(),acomp:()=>window.MF_ACOMP?.abrirLista(),observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
+    const child={minijogos:()=>window.MF_MJ?.abrirLista(),album:()=>window.MF_FOTO?.abrirAlbum(),acomp:()=>window.MF_ACOMP?.abrirLista(),observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
     if(child)openSubmenu(child,returnToQuickMenu);else if(q==='photo'){if(window.MF_FOTO)setTimeout(()=>MF_FOTO.abrir(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:260);}else if(q==='home')goMenu();
   };
 }
@@ -3393,7 +3395,7 @@ function installModalClose(sheet){
   // Cabeçalho padrão: telas com só um título ganham o ícone correspondente, como as demais.
   const first=sheet.firstElementChild;
   if(first&&first.tagName==='H2'){
-    const t=first.textContent||'',ic=/Diário/.test(t)?'diary':/Configura/.test(t)?'gear':/acompanhadas/.test(t)?'star':/Álbum/.test(t)?'album':'antHead';
+    const t=first.textContent||'',ic=/Minijogos/.test(t)?'games':/Diário/.test(t)?'diary':/Configura/.test(t)?'gear':/acompanhadas/.test(t)?'star':/Álbum/.test(t)?'album':'antHead';
     const wrap=document.createElement('div');wrap.className='modal-heading';
     wrap.innerHTML='<span class="modal-heading-icon">'+svg(ic)+'</span><div></div>';
     first.before(wrap);wrap.lastElementChild.append(first);
@@ -3967,6 +3969,11 @@ try{if(mfHistoryScreen())history.replaceState(mfHistoryState(null),'');}catch(e)
 window.addEventListener('popstate',async ()=>{
   if(historyReturning)return;
   // Voltar com a câmera aberta só fecha a câmera; o jogo continua na tela.
+  if(S.mode==='play'&&window.MF_MJ?.ativo()){
+    historyReturning=true;
+    try{MF_MJ.fechar();mfHistoryEnter('play');}finally{historyReturning=false;}
+    return;
+  }
   if(S.mode==='play'&&window.MF_FOTO?.ativo()){
     historyReturning=true;
     try{MF_FOTO.voltar();mfHistoryEnter('play');}finally{historyReturning=false;}
@@ -3997,7 +4004,7 @@ function goMenu(){
   return menuReturnTask;
 }
 async function goMenuInternal() {
-  try{window.MF_FOTO?.encerrar();}catch(e){console.warn('Câmera:',e);}
+  try{window.MF_FOTO?.encerrar();window.MF_MJ?.fechar();}catch(e){console.warn('Câmera:',e);}
   COLONY_CARE.stopClean(false);
   closeHudStat(false);clearEventFocus();S.handPulse=null;resetHandTaps();
   if (S.mode === 'play') {

@@ -99,7 +99,7 @@
   }
 
   // ---------- marquinha sobre as formigas acompanhadas ----------
-  // Marca discreta: um pontinho dourado sobre as acompanhadas (some de longe, para não poluir).
+  // Marca discreta: uma estrelinha amarela pequena sobre as acompanhadas (some de longe).
   function desenhar() {
     estado(); if (!colony.marcadas.length || S.mode !== 'play') return;
     const sc = scale(); if (sc < .9) return;
@@ -107,9 +107,11 @@
     for (const nome of colony.marcadas) {
       const a = formigaPorNome(nome); if (!a) continue;
       const p = toScreen(a.x, a.y); if (p.x < -10 || p.x > SW + 10 || p.y < -20 || p.y > SH + 10) continue;
-      const r = Math.max(2.2, Math.min(3.6, 1.6 * sc)), y = p.y - Math.max(8, 6.5 * sc);
-      ctx.fillStyle = '#ffc93a'; ctx.strokeStyle = 'rgba(80,48,14,.7)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(p.x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const r = Math.max(4, Math.min(6.2, 2.8 * sc)), y = p.y - Math.max(9, 7 * sc);
+      ctx.fillStyle = S.follow === a ? '#ffc21f' : '#ffd451'; ctx.strokeStyle = 'rgba(92,56,14,.8)'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const ang = -Math.PI / 2 + k * Math.PI / 5, rr2 = k % 2 ? r * .46 : r; ctx.lineTo(p.x + Math.cos(ang) * rr2, y + Math.sin(ang) * rr2); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
   }
@@ -162,7 +164,7 @@
       b.onclick = () => { const f = ants.find(x => String(x.id) === el.dataset.id) || reproductives.find(x => String(x.id) === el.dataset.id) || a; if (alternar(f)) { b.classList.remove('pulso'); void b.offsetWidth; b.classList.add('pulso'); } botaoFicha(el, f); };
     }
     const on = marcado(a);
-    if (b.dataset.on !== String(on)) { b.innerHTML = estrelaSVG(on); b.dataset.on = String(on); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Deixar de acompanhar' : 'Acompanhar a rotina'); b.title = on ? 'Acompanhando · toque para deixar' : 'Acompanhar a rotina'; }
+    if (b.dataset.on !== String(on)) { b.innerHTML = '<span class="if-estrela">' + estrelaSVG(on) + '</span><span class="if-txt">' + (on ? 'Acompanhando' : 'Acompanhar') + '</span>'; b.dataset.on = String(on); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Deixar de acompanhar' : 'Acompanhar a rotina'); b.title = on ? 'Acompanhando · toque para deixar' : 'Acompanhar a rotina'; }
   }
 
   window.MF_ACOMP = { marcado, alternar, seguir, parar, abrirLista, desenhar, botaoFicha, atualizarMenu, tick };
