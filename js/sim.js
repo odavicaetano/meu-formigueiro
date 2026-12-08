@@ -669,7 +669,7 @@ function patrolNest(a,dt){
     for(const p of options){
       if(p.i===a.ci)continue;
       const d=Math.abs(cx(p.i)-x)+Math.abs(cy(p.i)-y);
-      const score=Math.min(d,65)*.30-Math.max(0,d-85)*.12+(world.room[p.i]===ROOM_NONE?12:world.room[p.i]===ROOM_NURSERY?-12:0)
+      const score=Math.min(d,65)*.30-Math.max(0,d-85)*.12+(world.room[p.i]===ROOM_NONE?12:world.room[p.i]===ROOM_NURSERY?-12:world.room[p.i]===ROOM_ROYAL?-40:0)
         -(load.get(p.sector)||0)*5-(p.sector===patrolSector(a.ci)?14:0)-(p.i===a.lastPatrolCell?25:0)+patrolMemoryScore(a,p)+Math.random()*9;
       if(score>bestScore){bestScore=score;best=p;}
     }
@@ -2006,6 +2006,13 @@ function thermalBroodMove(a){
     if(best.comfort-ECO.thermalComfort(b.ci)>=.07)return {b,dest:best.c};
   }return null;
 }
+let royalFetchCache={t:-1,n:0};
+function royalFetchers(){
+  if(royalFetchCache.t===colony.time)return royalFetchCache.n;
+  let n=0;for(const x of ants)if(!x.dead&&x.state==='fetch'&&x.task&&x.task.b&&world.room[x.task.b.ci]===ROOM_ROYAL)n++;
+  royalFetchCache={t:colony.time,n};return n;
+}
+function royalFetchCap(){return Math.min(8,4+Math.floor(ants.length/250));}
 function nurseAI(a, dt) {
   const f1 = world.fields.r1, f2 = world.fields.r2, f3 = world.fields.r3;
   const hasN = world.stats.nurseryCells.length > 0;
@@ -2024,7 +2031,8 @@ function nurseAI(a, dt) {
     // 2) ovos fora do berçário -> levar
     if (hasN && f3[a.ci] !== UNREACH) {
       const loose = broodCandidate(a,'loose');
-      if (loose) { loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
+      // A câmara real não vira corredor: só algumas babás buscam ovos ao lado da rainha por vez.
+      if (loose && (world.room[loose.ci]!==ROOM_ROYAL || royalFetchers()<royalFetchCap())) { if(world.room[loose.ci]===ROOM_ROYAL)royalFetchCache.n++; loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
       // equilibra: tira cria do berçário mais cheio e leva para o mais vazio
       const ns = chambersOf(ROOM_NURSERY, a);
       if (ns.length > 1 && Math.random() < 0.25) {
@@ -2041,7 +2049,12 @@ function nurseAI(a, dt) {
     // 3) alimentar larvas famintas
     const hungry = broodCandidate(a,'hungry');
     if (hungry && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { hungry.feedClaim = a.id; a.task = { b: hungry }; a.state = 'getFood'; return; }
+    // Sem tarefa: descansa no berçário, não ao lado da rainha.
+    if(hasN&&world.room[a.ci]===ROOM_ROYAL&&!a.royalVisit&&f3[a.ci]!==UNREACH){a.state='leaveRoyal';a.t=12;return;}
     a.state = 'rest'; a.t = rr(2.4, 5.2);
+  } else if (st === 'leaveRoyal') {
+    a.t-=dt;const r=follow(a,dt,f3);
+    if(r===1||r===2||a.t<=0||(world.room[a.ci]!==ROOM_ROYAL&&world.room[a.ci]!==ROOM_NONE)){a.state='rest';a.t=rr(2.4,5.2);}
   } else if (st === 'fetch') {
     const b = a.task && a.task.b;
     if (!b || b.dead||b.carried||b.claim!==a.id) { clearTask(a);a.state = 'decide'; return; }
@@ -2065,6 +2078,8 @@ function nurseAI(a, dt) {
         const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
         let spots = home&&[ROOM_NURSERY,ROOM_ROYAL].includes(home.type)?home.cells.filter(i=>world.cell[i]===DUG&&world.water[i]<.2):[];
         if(!spots.length){const fallback=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.2&&sameWalkRegion(a.ci,i));if(fallback.length)spots=fallback;else if(world.cell[b.ci]===DUG)spots=[b.ci];}
+        // Na câmara real, a cria fica fora do espaço da rainha.
+        if(home&&home.type===ROOM_ROYAL&&queen&&!queen.dead&&spots.length){const longe=spots.filter(i=>Math.abs(cx(i)-cx(queen.ci))+Math.abs(cy(i)-cy(queen.ci))>3);if(longe.length)spots=longe;}
         if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
         const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=b.ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);ci=pick(pool);}if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
@@ -2158,7 +2173,8 @@ function fieldToRoomOf(ci) {
 function driestRoomField(b) {
   for (const r of [3, 1, 2]) {
     const cells = r === 3 ? world.stats.nurseryCells : r === 1 ? world.stats.royalCells : world.stats.gardenCells;
-    if (cells.some(i => world.water[i] < 0.1)) return world.fields['r' + r];
+    // Berçário com qualquer canto seco já serve: a câmara real é só o último refúgio.
+    if (cells.some(i => world.water[i] < (r === 3 ? 0.2 : 0.1))) return world.fields['r' + r];
   }
   return world.fields.r1;
 }
@@ -2179,7 +2195,7 @@ function updateSoldierReserve(){
   });
   const active=new Set(ranked.slice(0,limit));
   const cells=[];for(const i of world.stats.dugCells){if(i<GW*(SURF+4)||i>=NCELL-GW||world.cell[i]!==DUG||world.room[i]||world.water[i]>.2||world.fields.out[i]===UNREACH||world.fungus[i]>.04||world.junk[i]||world.plan[i])continue;if(world.cell[i+GW]===DUG&&world.cell[i-GW]===DUG)continue;cells.push(i);}
-  if(cells.length<soldiers.length)for(const i of [...world.stats.royalCells,...world.stats.gardenCells,...world.stats.nurseryCells])if(world.walk[i]&&world.water[i]<.2&&world.fields.out[i]!==UNREACH)cells.push(i);
+  if(cells.length<soldiers.length){const qx=queen&&!queen.dead?cx(queen.ci):-99,qy=queen&&!queen.dead?cy(queen.ci):-99;for(const i of [...world.stats.gardenCells,...world.stats.nurseryCells,...world.stats.royalCells])if(world.walk[i]&&world.water[i]<.2&&world.fields.out[i]!==UNREACH&&Math.abs(cx(i)-qx)+Math.abs(cy(i)-qy)>4)cells.push(i);}
   // Cada soldado de reserva tem um posto fixo e só seu; o posto só muda se deixar de existir.
   const valid=new Set(cells),used=new Set();
   for(const a of soldiers)if(a.guardReserve&&valid.has(a.reserveCell))used.add(a.reserveCell);

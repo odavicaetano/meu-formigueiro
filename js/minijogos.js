@@ -34,27 +34,25 @@
   const ic = (k, sw, cheio) => `<svg viewBox="0 0 24 24" fill="${cheio ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${sw || 1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 
   // ---------- desenho compartilhado ----------
-  function formiga(g, x, y, ang, s, t, carga, cor) {
-    g.save(); g.translate(x, y); g.rotate(ang); g.scale(s, s);
-    const c = cor || '#6b2f17', perna = Math.sin(t * 14) * .5;
-    g.strokeStyle = c; g.lineWidth = 1.3; g.lineCap = 'round';
-    for (let i = -1; i <= 1; i++) for (const ld of [-1, 1]) {
-      const sw = (i % 2 ? perna : -perna) * ld;
-      g.beginPath(); g.moveTo(i * 2.2, 0); g.lineTo(i * 2.2 + 2 + sw * 2, ld * 4.6); g.lineTo(i * 2.2 + 3.2 + sw * 2.4, ld * 7.4); g.stroke();
-    }
-    g.beginPath(); g.moveTo(7, -1); g.quadraticCurveTo(10.5, -4, 12.5, -4.5); g.moveTo(7, 1); g.quadraticCurveTo(10.5, 4, 12.5, 4.5); g.stroke();
-    g.fillStyle = c;
-    g.beginPath(); g.ellipse(-6, 0, 4.6, 3.4, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(0, 0, 3, 2, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(5.6, 0, 3, 2.7, 0, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(255,230,200,.35)'; g.beginPath(); g.ellipse(-7, -1.2, 1.8, 1, 0, 0, TAU); g.fill();
-    if (carga) { g.fillStyle = carga; g.beginPath(); g.ellipse(9, -5, 6, 3.6, -.5, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = .8; g.stroke(); }
-    g.restore();
+  // Mesmos desenhos do formigueiro: drawAnt, textura de solo, fungo e crias do jogo.
+  const CARGA = { '#f2b84b': 'morsel', '#5fae4e': 'leaf' };
+  const TIPO = { '#1f1a15': 'army', '#7a2e14': 'soldier' };
+  function formiga(g, x, y, ang, s, t, carga, cor, perfil) {
+    if (typeof drawAnt !== 'function') return;
+    const tipo = TIPO[cor] || 'worker', c = carga ? (CARGA[carga] || 'leaf') : null;
+    try { drawAnt(g, x, y, ang, s * 2.7, t * 9, true, c, tipo, t, perfil ? undefined : { pitch: 1.25 }); } catch (e) {}
   }
+  let padraoTerra = null, padraoTunel = null;
   function fundoTerra(g, seed) {
-    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#a46a3e'); gr.addColorStop(1, '#7b4a2a'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#b8723f'); gr.addColorStop(1, '#9d5c33'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    try { if (!padraoTerra && typeof soilGrainPattern === 'function') padraoTerra = soilGrainPattern(g); } catch (e) {}
+    if (padraoTerra) { g.save(); g.scale(1.6, 1.6); g.fillStyle = padraoTerra; g.fillRect(0, 0, W, H); g.restore(); }
     let s = seed || 7; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${r() < .5 ? '60,34,18' : '200,150,100'},${.08 + r() * .1})`; g.beginPath(); g.arc(r() * W, r() * H, 1 + r() * 3, 0, TAU); g.fill(); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${r() < .6 ? '70,36,18' : '235,180,130'},${.08 + r() * .08})`; g.beginPath(); g.ellipse(r() * W, r() * H, 1.5 + r() * 3, 1 + r() * 2, r() * 3, 0, TAU); g.fill(); }
+  }
+  function tunel(g) {
+    try { if (!padraoTunel && typeof ART !== 'undefined' && ART.inter) padraoTunel = g.createPattern(ART.inter, 'repeat'); } catch (e) {}
+    return padraoTunel || '#5a3520';
   }
   function pedra(g, x, y, r) {
     g.fillStyle = '#8f8a80'; g.beginPath(); g.ellipse(x, y, r, r * .82, .3, 0, TAU); g.fill();
@@ -183,10 +181,11 @@
           api.fim(est, est === 3 ? 'Jardim impecável!' : 'Jardim cuidado!', `${Math.round(saude * 100)}% do fungo saudável · ${limpos} manchas limpas`, () => api.fungo(est)); }
       },
       draw(g, t) {
-        fundoTerra(g, 3); g.fillStyle = '#4a2b17'; g.beginPath(); g.ellipse(180, 240, 165, 150, 0, 0, TAU); g.fill();
+        fundoTerra(g, 3); g.fillStyle = tunel(g); g.beginPath(); g.ellipse(180, 240, 165, 150, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(40,20,8,.3)'; g.fill();
         for (const c of cel) {
-          g.fillStyle = '#eee6d3'; g.beginPath(); g.arc(c.x, c.y, c.r, 0, TAU); g.fill();
-          g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(c.x - c.r * .3, c.y - c.r * .3, c.r * .35, 0, TAU); g.fill();
+          const spr = typeof ART !== 'undefined' && ART.fungus && ART.fungus.length ? ART.fungus[(c.k || (c.k = 1 + (Math.random() * 97 | 0))) % ART.fungus.length] : null;
+          if (spr) g.drawImage(spr, c.x - c.r * 1.25, c.y - c.r * 1.4, c.r * 2.5, c.r * 2.5);
+          else { g.fillStyle = '#eee6d3'; g.beginPath(); g.arc(c.x, c.y, c.r, 0, TAU); g.fill(); }
           if (c.mofo > 0) { g.fillStyle = `rgba(70,110,60,${.35 + c.mofo * .55})`; g.beginPath(); g.arc(c.x, c.y, c.r * (.4 + c.mofo * .7), 0, TAU); g.fill(); g.fillStyle = `rgba(30,60,30,${c.mofo * .6})`; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(c.x + Math.cos(k * 1.7) * c.r * .4, c.y + Math.sin(k * 2.3) * c.r * .4, 2, 0, TAU); g.fill(); } }
           if (c.brilho) { g.strokeStyle = `rgba(255,230,140,${c.brilho})`; g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, c.r + 6 * (1 - c.brilho), 0, TAU); g.stroke(); }
         }
@@ -233,15 +232,15 @@
         fundoTerra(g, 5);
         for (let y = 0; y < L; y++) for (let x = 0; x < C; x++) {
           const v = grade[y][x], px = ox + x * T, py = oy + y * T;
-          if (v === 0) { g.fillStyle = '#3a2112'; g.fillRect(px, py, T, T); }
-          else if (v === 1) { g.fillStyle = (x + y) % 2 ? '#a86f42' : '#a26a3d'; g.fillRect(px + 1, py + 1, T - 2, T - 2); g.fillStyle = 'rgba(60,30,10,.18)'; g.beginPath(); g.arc(px + 12, py + 14, 3, 0, TAU); g.arc(px + 30, py + 28, 2.4, 0, TAU); g.fill(); if (vizinhoAberto(x, y) && !saiu) { g.strokeStyle = 'rgba(255,230,170,.55)'; g.lineWidth = 2; g.strokeRect(px + 3, py + 3, T - 6, T - 6); } }
+          if (v === 0) { g.fillStyle = tunel(g); g.fillRect(px, py, T, T); g.fillStyle = 'rgba(40,20,8,.25)'; g.fillRect(px, py, T, T); }
+          else if (v === 1) { g.fillStyle = (x + y) % 2 ? 'rgba(255,220,180,.07)' : 'rgba(60,30,10,.05)'; g.fillRect(px + 1, py + 1, T - 2, T - 2); g.strokeStyle = 'rgba(70,36,16,.18)'; g.lineWidth = 1; g.strokeRect(px + .5, py + .5, T - 1, T - 1); g.fillStyle = 'rgba(60,30,10,.18)'; g.beginPath(); g.arc(px + 12, py + 14, 3, 0, TAU); g.arc(px + 30, py + 28, 2.4, 0, TAU); g.fill(); if (vizinhoAberto(x, y) && !saiu) { g.strokeStyle = 'rgba(255,230,170,.55)'; g.lineWidth = 2; g.strokeRect(px + 3, py + 3, T - 6, T - 6); } }
           else pedra(g, px + T / 2, py + T / 2, T * .44);
         }
         g.fillStyle = '#86c56a'; g.fillRect(ox + C * T, oy, 6, L * T); texto(g, 'saída', ox + C * T - 2, oy - 10, 12, '#fff8ec', 'right');
         const n = 4; for (let k = 0; k < n; k++) {
           let x = ox + T * .5 + (k % 2) * 14, y = oy + T * 3.4 + (k >> 1) * 22, a = Math.sin(t * 3 + k) * .4;
           if (saiu) { x += saiu.t * 140 - k * 18; a = 0; }
-          formiga(g, Math.min(x, W + 30), y, a, 1.1, t * (saiu ? 1 : .3) + k);
+          formiga(g, Math.min(x, W + 30), y, a, 1.1, t * (saiu ? 1 : .3) + k, null, null, true);
         }
         poeira.forEach(q => { g.fillStyle = `rgba(200,150,100,${q.v})`; g.beginPath(); g.arc(q.x, q.y, 2.5, 0, TAU); g.fill(); });
         texto(g, `Cavadas: ${cavadas}`, 16, 40, 14, '#fff8ec', 'left');
@@ -272,6 +271,7 @@
         luzes.forEach(l => { g.fillStyle = `rgba(255,250,220,${.4 + .4 * Math.sin(t * 2 + l.x)})`; g.beginPath(); g.arc((l.x - t * 8) % W + (l.x - t * 8 < 0 ? W : 0), l.y, l.r, 0, TAU); g.fill(); });
         g.fillStyle = '#3e6b3a'; g.beginPath(); g.moveTo(0, 400); for (let x = 0; x <= W; x += 20) g.lineTo(x, 392 + Math.sin(x * .03 + t * .3) * 8); g.lineTo(W, H); g.lineTo(0, H); g.fill();
         for (const e of inim) {
+          if (typeof drawBird === 'function' && e.tipo !== 'morcego') { try { drawBird(g, { kind: e.f > 3 ? 'sabia' : 'bird', state: 'fly', x: e.x, y: e.y, dir: -1, t: 0 }, t + e.f); continue; } catch (er) {} }
           g.save(); g.translate(e.x, e.y); g.fillStyle = e.tipo === 'morcego' ? '#2b2235' : '#6a4b3a'; const b = Math.sin(t * 14 + e.f) * 6;
           g.beginPath(); g.ellipse(0, 0, 9, 6, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(-2, 0); g.lineTo(-10, -8 - b); g.lineTo(6, -2); g.lineTo(-10, 8 + b * (e.tipo === 'morcego' ? -1 : .3)); g.fill();
           if (e.tipo === 'passaro') { g.fillStyle = '#e8a33a'; g.beginPath(); g.moveTo(-9, 0); g.lineTo(-15, 2); g.lineTo(-9, 3); g.fill(); }
@@ -280,7 +280,7 @@
         if (!(inv && Math.floor(t * 10) % 2)) {
           g.save(); g.translate(voo.x, voo.y); g.fillStyle = 'rgba(230,240,255,.6)'; const b = Math.sin(t * 30) * .5;
           g.beginPath(); g.ellipse(-2, -8, 14, 5, -.4 + b * .3, 0, TAU); g.fill(); g.beginPath(); g.ellipse(-2, 7, 13, 4.5, .4 - b * .3, 0, TAU); g.fill(); g.restore();
-          formiga(g, voo.x, voo.y, 0, 1.4, t * .2, null, '#7a2e14');
+          formiga(g, voo.x, voo.y, 0, 1.4, t * .2, null, '#7a2e14', true);
         }
         for (let k = 0; k < 3; k++) { g.fillStyle = k < vidas ? '#ffcf4a' : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(20 + k * 18, 28, 6, 0, TAU); g.fill(); }
         texto(g, `${Math.max(0, Math.ceil(tempo))}s`, W - 16, 32, 15, '#fff8ec', 'right');
@@ -308,7 +308,7 @@
       },
       draw(g, t) {
         fundoTerra(g, 9); g.fillStyle = '#86c56a'; g.fillRect(0, 0, W, 24);
-        for (const x of raias) { g.fillStyle = '#3a2112'; g.fillRect(x - 22, 24, 44, 380); }
+        for (const x of raias) { g.fillStyle = tunel(g); g.fillRect(x - 22, 24, 44, 380); g.fillStyle = 'rgba(40,20,8,.22)'; g.fillRect(x - 22, 24, 44, 380); }
         g.fillStyle = '#2a170c'; g.beginPath(); g.ellipse(180, 430, 170, 40, 0, 0, TAU); g.fill(); texto(g, 'ninho', 180, 438, 13, '#e9c99a');
         for (const x of raias) formiga(g, x, 395, -Math.PI / 2, 1.3, t * .4, null, '#7a2e14');
         for (const e of inv) { g.globalAlpha = e.morto ? Math.max(0, e.morto / .6) : 1; formiga(g, e.x, e.y, Math.PI / 2, 1.2, t, null, '#1f1a15'); g.globalAlpha = 1; }
@@ -320,16 +320,13 @@
 
   // ================= 7. Ordem na câmara =================
   function ordem(api) {
-    const zonas = [{ id: 'ovo', nome: 'Ovos', x: 20, y: 300, w: 100, h: 130, cor: '#f6efe0' }, { id: 'larva', nome: 'Larvas', x: 130, y: 300, w: 100, h: 130, cor: '#f3e3c4' }, { id: 'pupa', nome: 'Pupas', x: 240, y: 300, w: 100, h: 130, cor: '#e9d3a9' }];
-    const itens = []; const tipos = ['ovo', 'ovo', 'ovo', 'larva', 'larva', 'larva', 'pupa', 'pupa', 'pupa', 'ovo', 'larva', 'pupa'];
+    const zonas = [{ id: 'egg', nome: 'Ovos', x: 20, y: 300, w: 100, h: 130, cor: '#f6efe0' }, { id: 'larva', nome: 'Larvas', x: 130, y: 300, w: 100, h: 130, cor: '#f3e3c4' }, { id: 'pupa', nome: 'Pupas', x: 240, y: 300, w: 100, h: 130, cor: '#e9d3a9' }];
+    const itens = []; const tipos = ['egg', 'egg', 'egg', 'larva', 'larva', 'larva', 'pupa', 'pupa', 'pupa', 'egg', 'larva', 'pupa'];
     tipos.sort(() => Math.random() - .5).forEach((tp, k) => itens.push({ tp, x: 40 + (k % 6) * 56 + rnd(-6, 6), y: 110 + Math.floor(k / 6) * 80 + rnd(-10, 10), a: rnd(-.5, .5) }));
     let pego = null, erros = 0, feitos = 0, aviso = 0;
     function desenhaItem(g, it) {
-      g.save(); g.translate(it.x, it.y); g.rotate(it.a);
-      if (it.tp === 'ovo') { g.fillStyle = '#fffdf5'; g.beginPath(); g.ellipse(0, 0, 7, 10, 0, 0, TAU); g.fill(); g.strokeStyle = 'rgba(0,0,0,.12)'; g.stroke(); }
-      else if (it.tp === 'larva') { g.fillStyle = '#fff3dc'; g.beginPath(); g.arc(0, 0, 11, Math.PI * .2, Math.PI * 1.75); g.lineWidth = 9; g.strokeStyle = '#fff3dc'; g.stroke(); g.fillStyle = '#c98b55'; g.beginPath(); g.arc(7, -7, 3, 0, TAU); g.fill(); }
-      else { g.fillStyle = '#f2dfb8'; g.beginPath(); g.ellipse(0, 0, 8, 14, 0, 0, TAU); g.fill(); g.strokeStyle = 'rgba(120,80,40,.4)'; g.lineWidth = 1; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(-7, k * 4); g.lineTo(7, k * 4); g.stroke(); } }
-      g.restore();
+      if (typeof drawBroodShape === 'function') { g.save(); g.translate(it.x, it.y); g.rotate(it.a); try { drawBroodShape(g, it.tp, 0, 0, it.tp === 'egg' ? 4.2 : it.tp === 'larva' ? 3.6 : 3.4, 0, false); } catch (e) {} g.restore(); return; }
+      g.fillStyle = '#fffdf5'; g.beginPath(); g.ellipse(it.x, it.y, 7, 10, it.a, 0, TAU); g.fill();
     }
     return {
       instr: 'Arraste cada ovo, larva e pupa para o seu cantinho da câmara',
@@ -345,7 +342,7 @@
       },
       tick(dt) { aviso -= dt; },
       draw(g, t) {
-        g.fillStyle = '#5a3420'; g.fillRect(0, 0, W, H); g.fillStyle = '#6d412a'; g.beginPath(); g.ellipse(180, 200, 190, 150, 0, 0, TAU); g.fill();
+        fundoTerra(g, 17); g.fillStyle = tunel(g); g.beginPath(); g.ellipse(180, 230, 178, 205, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(40,20,8,.25)'; g.fill();
         for (const z of zonas) { g.fillStyle = z.cor; g.globalAlpha = .22; rr(g, z.x, z.y, z.w, z.h, 16); g.fill(); g.globalAlpha = 1; g.strokeStyle = 'rgba(255,240,210,.5)'; g.setLineDash([5, 5]); g.lineWidth = 1.6; rr(g, z.x, z.y, z.w, z.h, 16); g.stroke(); g.setLineDash([]); texto(g, z.nome, z.x + z.w / 2, z.y + 20, 13, '#fff1d6'); }
         for (const it of itens) if (it !== pego) desenhaItem(g, it);
         if (pego) { g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 10; desenhaItem(g, pego); g.restore(); }
@@ -379,9 +376,9 @@
         fundoTerra(g, 21); g.fillStyle = '#86c56a'; g.fillRect(0, 0, W, 50);
         for (let y = 0; y < L; y++) for (let x = 0; x < C; x++) {
           const v = cav[y][x], px = ox + x * T, py = oy + y * T;
-          if (!v) { g.fillStyle = (x + y) % 2 ? '#a86f42' : '#a06a3e'; g.fillRect(px + 1, py + 1, T - 2, T - 2); if (Math.sin(t * 2 + x * 3 + y * 5) > .97) { g.fillStyle = 'rgba(255,240,200,.8)'; g.beginPath(); g.arc(px + 22, py + 22, 2, 0, TAU); g.fill(); } }
-          else if (v === 2) { g.fillStyle = '#3a2112'; g.fillRect(px, py, T, T); const a = ach.find(a => a.x === x && a.y === y); g.fillStyle = a.t[2]; g.beginPath(); g.arc(px + T / 2, py + T / 2, 11, 0, TAU); g.fill(); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.arc(px + T / 2 - 3, py + T / 2 - 3, 5, 3.6, 5); g.stroke(); }
-          else { const d = (v - 1) * 10, q = cl(1 - d / 6, 0, 1); g.fillStyle = '#3a2112'; g.fillRect(px, py, T, T); g.fillStyle = `rgba(${200 + 55 * q | 0},${120 + 60 * (1 - q) | 0},${60},${.25 + q * .5})`; g.beginPath(); g.arc(px + T / 2, py + T / 2, 8 + q * 8, 0, TAU); g.fill(); }
+          if (!v) { g.strokeStyle = 'rgba(70,36,16,.18)'; g.lineWidth = 1; g.strokeRect(px + .5, py + .5, T - 1, T - 1); if (Math.sin(t * 2 + x * 3 + y * 5) > .97) { g.fillStyle = 'rgba(255,240,200,.8)'; g.beginPath(); g.arc(px + 22, py + 22, 2, 0, TAU); g.fill(); } }
+          else if (v === 2) { g.fillStyle = tunel(g); g.fillRect(px, py, T, T); const a = ach.find(a => a.x === x && a.y === y); g.fillStyle = a.t[2]; g.beginPath(); g.arc(px + T / 2, py + T / 2, 11, 0, TAU); g.fill(); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.arc(px + T / 2 - 3, py + T / 2 - 3, 5, 3.6, 5); g.stroke(); }
+          else { const d = (v - 1) * 10, q = cl(1 - d / 6, 0, 1); g.fillStyle = tunel(g); g.fillRect(px, py, T, T); g.fillStyle = `rgba(${200 + 55 * q | 0},${120 + 60 * (1 - q) | 0},${60},${.25 + q * .5})`; g.beginPath(); g.arc(px + T / 2, py + T / 2, 8 + q * 8, 0, TAU); g.fill(); }
         }
         texto(g, `Pás: ${pas}`, 16, 32, 15, '#2f4a22', 'left'); texto(g, `${achados}/3`, W - 16, 32, 15, '#2f4a22', 'right');
         if (ultimo && ultimo.v > 0) bolha(g, 'Achou: ' + ultimo.a.t[1] + '!', 440);
@@ -411,12 +408,12 @@
       },
       draw(g, t) {
         const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#cfe6c2'); gr.addColorStop(.45, '#a8d08f'); gr.addColorStop(.46, '#a46a3e'); gr.addColorStop(1, '#7b4a2a'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-        g.fillStyle = '#3a2112'; g.fillRect(0, 250, W, 60);
+        g.fillStyle = tunel(g); g.fillRect(0, 250, W, 60); g.fillStyle = 'rgba(40,20,8,.25)'; g.fillRect(0, 250, W, 60);
         g.strokeStyle = '#fff8ec'; g.lineWidth = 3; g.beginPath(); g.arc(alvoX, 280, 22, 0, TAU); g.stroke();
         const pulso = 1 - ((rel % beat) / beat); g.strokeStyle = `rgba(255,248,236,${pulso * .5})`; g.beginPath(); g.arc(alvoX, 280, 22 + pulso * 8, 0, TAU); g.stroke();
         for (const n of notas) { const x = alvoX + (n.t - rel) * 150; if (x < -20 || x > W + 30) continue;
           g.globalAlpha = n.feito === -1 ? .3 : n.feito > 0 ? .0 : 1; g.save(); g.translate(x, 280); g.rotate(-.5); g.fillStyle = '#5fae4e'; g.beginPath(); g.ellipse(0, 0, 12, 7, 0, 0, TAU); g.fill(); g.restore(); g.globalAlpha = 1; }
-        for (let k = 0; k < 5; k++) formiga(g, alvoX - 30 - k * 28, 280 + Math.sin(rel * Math.PI * 2 / beat + k) * 2, Math.PI, 1.2, rel * 2.2 + k, '#5fae4e');
+        for (let k = 0; k < 5; k++) formiga(g, alvoX - 30 - k * 28, 284, 0, 1.2, rel * 2.2 + k, '#5fae4e', null, true);
         if (msg && msg.v > 0) texto(g, msg.s, alvoX, 232, 16, '#fff8ec');
         texto(g, `${acertos}/${total}`, W - 16, 30, 15, '#2f4a22', 'right');
       },
