@@ -1120,6 +1120,53 @@ function socialAI(a,dt){
   if(other){const err=angDiff(a.h,Math.atan2(other.y-a.y,other.x-a.x));a.h+=clamp(err,-dt*7,dt*7);}
   return true;
 }
+// ---------- Formiga presa cava a própria saída ----------
+// Se uma formiga fica num bolsão sem ligação com o ninho (desabamento, túnel fechado),
+// ela procura a terra mais fina até o túnel mais próximo e cava sozinha.
+function presa(a){
+  if(a.caste==='queen'||a.dead||a.webTrap||a.hopperGrip||a.hitchHost||a.restVisit?.manual)return false;
+  if(!world.walk[a.ci]||world.cell[a.ci]!==DUG)return false;
+  if(queen&&!queen.dead&&world.walk[queen.ci])return !sameWalkRegion(a.ci,queen.ci);
+  return !exteriorClosed()&&world.fields.out[a.ci]===UNREACH;
+}
+function rotaDeFuga(a){
+  const alvo=i=>world.walk[i]&&(queen&&!queen.dead&&world.walk[queen.ci]?sameWalkRegion(i,queen.ci):world.fields.out[i]!==UNREACH);
+  const x0=cx(a.ci),y0=cy(a.ci),R=34,dist=new Map(),prev=new Map(),dq=[a.ci];dist.set(a.ci,0);
+  while(dq.length){
+    const i=dq.shift(),d=dist.get(i);
+    if(i!==a.ci&&alvo(i)){const path=[];for(let k=i;k!==a.ci;k=prev.get(k))path.push(k);return path.reverse();}
+    const x=cx(i),y=cy(i);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx,ny=y+dy;if(nx<1||nx>=GW-1||ny<1||ny>=GH-1||Math.abs(nx-x0)>R||Math.abs(ny-y0)>R)continue;
+      const j=ny*GW+nx;const aberto=world.walk[j]&&world.cell[j]===DUG;if(!aberto&&!diggable(j))continue;
+      const nd=d+(aberto?0:1);if(nd<(dist.has(j)?dist.get(j):Infinity)){dist.set(j,nd);prev.set(j,i);if(aberto)dq.unshift(j);else dq.push(j);}
+    }
+  }
+  return null;
+}
+function fugaAI(a,dt){
+  const e=a.escape;if(!e)return false;
+  if(!presa(a)){a.escape=null;a.state='start';a.wp=false;a.chew=false;colony.selfEscapes=(colony.selfEscapes||0)+1;return false;}
+  if(e.k>=e.path.length){a.escape=null;a.escapeCheckAt=colony.time+3;return false;}
+  const t=e.path[e.k];
+  if(world.cell[t]===DUG&&world.walk[t]){
+    a.chew=false;
+    if(a.ci===t){e.k++;return true;}
+    if(!a.wp||a.nci!==t)setWp(a,t);
+    if(stepMove(a,dt,.9))onCellEnter(a);
+    else if(!a.wp){e.stuck=(e.stuck||0)+dt;if(e.stuck>3){a.escape=null;a.escapeCheckAt=colony.time+4;}}
+    return true;
+  }
+  if(!diggable(t)){a.escape=null;a.escapeCheckAt=colony.time+4;return false;}
+  // cava a próxima célula da rota, virada para ela
+  const tx=cx(t)*CS+CS/2,ty=cy(t)*CS+CS/2;a.moving=false;
+  a.h+=angDiff(a.h,Math.atan2(ty-a.y,tx-a.x))*Math.min(1,dt*8);a.chew=true;
+  world.prog[t]+=dt*digPower(a)*(colony.moist>30?1:.75);
+  if(Math.random()<dt*5)sfxAt('dig',a.x,a.y);
+  if(Math.random()<dt*8)addFx('dust',tx+rr(-3,3),ty+rr(-3,3));
+  if(world.prog[t]>=hardness(t)){digCell(t);a.chew=false;}
+  return true;
+}
 function updateAnt(a, dt) {
   // Não interrompe a entrega nem abandona a carga. A solicitação aguarda um momento seguro.
   if(a.sleepAfterWork&&!a.carry&&colony.time>=(a.sleepRetryAt||0)){a.sleepRetryAt=colony.time+3;if(requestAntSleep(a,true))saveSoon();}
@@ -1153,6 +1200,8 @@ function updateAnt(a, dt) {
   }
   if(a.socialActivity&&(!socialSafe(a)||colony.alarm>0||colony.starveT>0))finishSocial(a.socialActivity);
   if(a.webTrap){a.age+=dt;a.wp=false;a.moving=false;a.turning=false;a.tap=false;a.chew=false;a.lastStepAt=-Infinity;return;}
+  if(!a.escape&&colony.time>=(a.escapeCheckAt||0)){a.escapeCheckAt=colony.time+rr(2.5,4.5);if(presa(a)){const path=rotaDeFuga(a);if(path&&path.length){a.escape={path,k:0};releaseClaim(a);dropCarc(a);clearTask(a);a.wp=false;}else a.escapeCheckAt=colony.time+20;}}
+  if(a.escape&&!a.dead){a.age+=dt;if(fugaAI(a,dt))return;a.age-=dt;}
   if(a.hitchHost){
     const h=a.hitchHost;
     if(h.dead||h.carry!=='leaf'||h.state!=='home'||!onSurface(h)||colony.alarm>0||a.alarmT>0||a.playerCall||a.chore){detachHitch(a);}
