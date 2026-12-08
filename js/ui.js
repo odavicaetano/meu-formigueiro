@@ -4140,12 +4140,16 @@ function updateRenderBudget(dt,now){
   else if(dt<.022){renderFast+=dt;renderSlow=Math.max(0,renderSlow-dt*2);}
   else{renderSlow=Math.max(0,renderSlow-dt*.5);renderFast=0;}
   if(now<renderQualityAt)return;
-  // Em aparelhos lentos a resolução pode cair abaixo de 1 (imagem um pouco mais "pixelada"),
-  // mas nada deixa de ser desenhado.
-  if(renderSlow>2&&DPR>.6){
-    S.renderDprCap=Math.max(.6,+(DPR-(DPR>1?.25:.1)).toFixed(2));renderSlow=renderFast=0;renderQualityAt=now+6000;resize();
-  }else if(renderFast>15&&S.renderDprCap&&S.renderDprCap<Math.min(2,devicePixelRatio||1)){
-    S.renderDprCap=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
+  // Em aparelhos lentos a resolução pode cair um pouco abaixo de 1 (imagem levemente "pixelada"),
+  // sem tirar nada da tela. Cada troca de resolução refaz texturas (um soluço), então as trocas são
+  // raras e não oscilam: um nível que já se mostrou lento não volta nesta sessão.
+  if(renderSlow>4&&DPR>.75){
+    S.dprTooSlow=Math.min(S.dprTooSlow||9,DPR);
+    S.renderDprCap=Math.max(.75,+(DPR-(DPR>1?.25:.125)).toFixed(3));renderSlow=renderFast=0;renderQualityAt=now+15000;resize();
+  }else if(renderFast>30&&S.renderDprCap&&S.renderDprCap<Math.min(2,devicePixelRatio||1)){
+    const next=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);
+    if(S.dprTooSlow&&next>=S.dprTooSlow-.01){renderFast=0;renderQualityAt=now+30000;return;}
+    S.renderDprCap=next;renderSlow=renderFast=0;renderQualityAt=now+15000;resize();
   }
 }
 let lastFrameErrorAt=-Infinity;

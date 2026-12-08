@@ -1149,11 +1149,18 @@ function socialAI(a,dt){
 function presa(a){
   if(a.caste==='queen'||a.dead||a.webTrap||a.hopperGrip||a.hitchHost||a.restVisit?.manual)return false;
   if(!world.walk[a.ci]||world.cell[a.ci]!==DUG)return false;
-  if(queen&&!queen.dead&&world.walk[queen.ci])return !sameWalkRegion(a.ci,queen.ci);
-  return !exteriorClosed()&&world.fields.out[a.ci]===UNREACH;
+  return !ligadaAoNinho(a.ci);
+}
+// Usa os mapas de distância que o jogo já mantém (saída e câmara real): nada de rotular o mundo inteiro.
+function ligadaAoNinho(i){
+  const f=world.fields;if(!f)return true;
+  if(f.out&&f.out[i]!==UNREACH&&!exteriorClosed())return true;
+  if(f.r1&&f.r1[i]!==UNREACH)return true;
+  if(world.stats.royalCells.length)return false;
+  return !!(f.out&&f.out[i]!==UNREACH);
 }
 function rotaDeFuga(a){
-  const alvo=i=>world.walk[i]&&(queen&&!queen.dead&&world.walk[queen.ci]?sameWalkRegion(i,queen.ci):world.fields.out[i]!==UNREACH);
+  const alvo=i=>world.walk[i]&&ligadaAoNinho(i);
   const x0=cx(a.ci),y0=cy(a.ci),R=34,dist=new Map(),prev=new Map(),dq=[a.ci];dist.set(a.ci,0);
   while(dq.length){
     const i=dq.shift(),d=dist.get(i);
@@ -1471,7 +1478,8 @@ function queenAI(a, dt) {
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
     if(colony.founding&&colony.reserve<1.2&&food<=.25)break;
     // Os ovos ficam num cantinho da câmara, a 2–3 passos dela, não embaixo da rainha.
-    const ninhoOvos=world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,a.ci)&&(()=>{const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci));return d>=2&&d<=3;})());
+    const qx=cx(a.ci),qy=cy(a.ci),ninhoOvos=[];
+    for(const i of world.stats.royalCells){const d=Math.abs(cx(i)-qx)+Math.abs(cy(i)-qy);if(d>=2&&d<=3&&world.walk[i]&&world.water[i]<.25&&world.chamberAt[i]===world.chamberAt[a.ci])ninhoOvos.push(i);}
     const egg=newBrood('egg',ninhoOvos.length?pick(ninhoOvos):a.ci);brood.push(egg);
     a.royalActivity='Pondo ovos';a.royalActivityUntil=colony.time+3; a.tap=true;
     recordEcoAchievement('royalEggs');unlockFact('rainha_postura',false);
@@ -2084,7 +2092,7 @@ function evacuacaoCria(a){
   const info=ns.map(c=>({c,d:dist(c)}));
   const ameacado=info.filter(o=>o.d<14).sort((p,q)=>p.d-q.d)[0];if(!ameacado)return null;
   const seguro=info.filter(o=>o.c!==ameacado.c&&o.d>=24&&broodLoad(o.c)<.9).sort((p,q)=>q.d-p.d)[0];if(!seguro)return null;
-  const b=brood.find(b=>!b.dead&&!b.carried&&!b.claim&&!b.feedClaim&&world.chamberAt[b.ci]===ameacado.c.id&&sameWalkRegion(a.ci,b.ci));
+  const b=brood.find(b=>!b.dead&&!b.carried&&!b.claim&&!b.feedClaim&&world.chamberAt[b.ci]===ameacado.c.id);
   return b?{b,dest:seguro.c}:null;
 }
 function thermalBroodMove(a){
