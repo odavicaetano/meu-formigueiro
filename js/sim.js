@@ -1380,13 +1380,15 @@ function queenAI(a, dt) {
     if(room<.5)colony.layT/=Math.max(.08,room*2);
     if(ECO.winterActive())colony.layT*=1.7;
     // A reposição não deve ser bloqueada pelo teto de crescimento; exige alimento e espaço.
-    if(healthy&&cap>brood.length&&colony.observationMode===true){
-      const replacementRate=Math.max(1,pop/180);
-      colony.layT=Math.min(colony.layT,Math.max(2,8/replacementRate)*(ECO.winterActive()?1.25:1));
+    // Só repõe o que se perde: cerca de uma formiga por dia para cada ~20 da colônia
+    // (vida média de ~22 dias), com a cria em andamento limitada a ~12% da população.
+    if(healthy&&cap>brood.length&&colony.observationMode===true&&brood.length<pop*.12+12){
+      const porDia=Math.max(2,pop/22*1.15);
+      colony.layT=Math.min(colony.layT,DAY/porDia*(ECO.winterActive()?1.25:1));
     }
   }
   const naturalBatch=Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
-  const batch=colony.founding||!healthy?1:colony.observationMode===true?Math.max(naturalBatch,Math.min(3,Math.ceil(pop/300))):naturalBatch;
+  const batch=colony.founding||!healthy?1:naturalBatch;
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
   const count=Math.min(batch,foundingCap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
