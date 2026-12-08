@@ -482,7 +482,7 @@
     const fotos = (await fotosDaColonia()).reverse(), porId = new Map(fotos.map(f => [f.id, f]));
     const feitos = new Map((colony.albumMomentos || []).map(m => [m[0], m[1]]));
     const nM = MOMENTOS.filter(m => feitos.has(m[0])).length;
-    const capa = '<div class="hbook-cover album-capa"><span class="album-medalha"><img src="icon-512.png" alt="" draggable="false"></span><strong class="album-ouro">Álbum</strong><span class="album-nome album-ouro">' + esc(nomeColonia()) + '</span>'
+    const capa = '<div class="hbook-cover album-capa"><span class="album-medalha"><img src="assets/album-medalha.webp" alt="" width="132" height="132" decoding="async" draggable="false"></span><strong class="album-ouro">Álbum</strong><span class="album-nome album-ouro">' + esc(nomeColonia()) + '</span>'
       + '<small class="album-capa-info">' + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui') + '</small>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
       + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui.') + '</span>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
     const paginas = [capa, ...fotos.map(f => {
@@ -552,5 +552,7 @@
   }
   // Botão voltar: primeiro sai da tela cheia, depois fecha a câmera.
   function voltar() { if (ampliada) reduzir(); else encerrar(); }
+  // A capa do álbum usa uma versão leve do ícone (≈20 KB em vez de 1 MB), pré-carregada com o jogo ocioso.
+  (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => { const i = new Image(); i.decoding = 'async'; i.src = 'assets/album-medalha.webp'; });
   window.MF_FOTO = { abrirAlbum, momentosAgora, abrir, fechar, disparar, montarPolaroid, fotografar, ativo, encerrar, voltar };
 })();
