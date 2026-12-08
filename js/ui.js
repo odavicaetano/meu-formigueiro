@@ -104,9 +104,10 @@ const TOOLS = [
 ];
 
 // ---------- inicialização ----------
-const QUALITY_CAP={auto:2,eco:1.25,balanced:1.5,high:2};
+const QUALITY_CAP={auto:2,eco:1,balanced:1.5,high:2};
 function qualityMode(){return Object.hasOwn(QUALITY_CAP,S.quality)?S.quality:'auto';}
-function graphicsLOD(sc=scale()){const px=sc*DPR;return px<.85?0:px<1.65?1:2;}
+function graphicsLOD(sc=scale()){const px=sc*Math.max(1,DPR); // resolução reduzida não tira detalhes do desenho
+return px<.85?0:px<1.65?1:2;}
 function spritePPU(px){const cap=qualityMode()==='eco'?8:16;const need=Math.max(1,px);return Math.min(cap,need<=1?1:need<=2?2:need<=3?3:need<=4?4:need<=6?6:need<=8?8:need<=12?12:16);}
 function resize() {
   SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'?(S.renderDprCap||2):2);
@@ -1193,7 +1194,7 @@ const ANT_PITCH_LEVELS=[0,.5,1,1.45];
 function antPoseFrame(pose,phase,lvl){return lvl>0?200+(lvl-1)*81+pose*9+phase:pose===0&&phase<9?phase:16+pose*9+phase;}
 // Orçamento de sprites novos por quadro: acima dele a formiga é pintada direto em vetor (mesmo desenho),
 // sem criar canvas. Evita a avalanche de alocações (e travadas de memória) ao aproximar a câmera.
-const ANT_SPRITE_BUDGET=14;let antSpriteBudget=ANT_SPRITE_BUDGET;
+const ANT_SPRITE_BUDGET=24;let antSpriteBudget=ANT_SPRITE_BUDGET;
 const ANT_DIRECT={direct:true,type:'',frame:0,carry:null,leafCol:null,morselPart:null,sleeping:false,fragmented:false};
 function antFrameDraw(g,type,frame,carry,leafCol,morselPart,sleeping,fragmented){
   const moving = frame < 8;
@@ -1203,16 +1204,25 @@ function antFrameDraw(g,type,frame,carry,leafCol,morselPart,sleeping,fragmented)
 }
 // Desenha o resultado de antSprite com a transformação já aplicada em ctx (unidades de sprite).
 function blitAnt(spr,ppu){
-  if(!spr.direct){ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu);return;}
+  // Tamanho de destino explícito: um sprite de resolução menor (reaproveitado) é ampliado no lugar certo.
+  if(!spr.direct){ctx.drawImage(spr,-SPR_X*ppu,-SPR_Y*ppu,SPR_W*ppu,SPR_H*ppu);return;}
   const m=ctx.getTransform();ctx.setTransform(m.a*ppu,m.b*ppu,m.c*ppu,m.d*ppu,m.e,m.f);
   antFrameDraw(ctx,spr.type,spr.frame,spr.carry,spr.leafCol,spr.morselPart,spr.sleeping,spr.fragmented);
 }
+const SPR_PPU_LEVELS=[1,2,3,4,6,8,12,16];
+function antSpriteKey(type,frame,carry,leafCol,ppu,morselPart,sleeping,fragmented){return type + '|' + frame + (sleeping?'|sleep':'') + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'')+(fragmented?'|fragment':'');}
 function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=false,fragmented=false) {
-  const key = type + '|' + frame + (sleeping?'|sleep':'') + '|' + (carry || '') + '|' + (leafCol || '') + '|' + ppu+'|'+(carry==='morsel'?(morselPart||'body'):'');
-  const cacheKey=key+(fragmented?'|fragment':'');
+  let cacheKey=antSpriteKey(type,frame,carry,leafCol,ppu,morselPart,sleeping,fragmented);
   let c = antCache.get(cacheKey);
   if (c) {antCache.delete(cacheKey);antCache.set(cacheKey,c);return c;}
-  if(antSpriteBudget<=0){const d=ANT_DIRECT;d.type=type;d.frame=frame;d.carry=carry;d.leafCol=leafCol;d.morselPart=morselPart;d.sleeping=sleeping;d.fragmented=fragmented;return d;}
+  // Sob pressão de memória, os sprites novos saem um nível mais leves (um pouco mais "pixelados"),
+  // em vez de expulsar o cache inteiro a cada quadro.
+  const li=SPR_PPU_LEVELS.indexOf(ppu);
+  if(li>1&&antCacheBytes>antCacheLimit()*.72){const low=SPR_PPU_LEVELS[li-1],k2=antSpriteKey(type,frame,carry,leafCol,low,morselPart,sleeping,fragmented),c2=antCache.get(k2);if(c2)return c2;ppu=low;cacheKey=k2;}
+  if(antSpriteBudget<=0){
+    // Sem orçamento neste quadro: reaproveita a mesma pose numa resolução menor já pronta.
+    for(let k=SPR_PPU_LEVELS.indexOf(ppu)-1;k>=0;k--){const c3=antCache.get(antSpriteKey(type,frame,carry,leafCol,SPR_PPU_LEVELS[k],morselPart,sleeping,fragmented));if(c3)return c3;}
+    const d=ANT_DIRECT;d.type=type;d.frame=frame;d.carry=carry;d.leafCol=leafCol;d.morselPart=morselPart;d.sleeping=sleeping;d.fragmented=fragmented;return d;}
   antSpriteBudget--;
   const bytes=SPR_W*SPR_H*ppu*ppu*4;
   while(antCache.size&&(antCache.size>=600||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);old.width=0;old.height=0;}
@@ -1362,7 +1372,7 @@ function antPitchLevel(a,travel,wall,distant){
 }
 function drawAntFast(a,type,sc,leafCol,bodyScale){
   const px=DPR*sc*(bodyScale??antDrawScale(a,type)),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
-  const distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&px<2.3)||(px<2.3&&ants.length>700);
+  const pxL=px*Math.max(1,DPR)/DPR,distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&pxL<2.3)||(pxL<2.3&&ants.length>700);
   const phase=active?Math.floor(gait/TAU*(distant?4:8))*(distant?2:1)%8:8;
   let wall=antWallPose(a,type);
   // Parte das operárias sobe pela parede de trás (vista dorsal), o que distribui o trânsito no poço.
@@ -4119,8 +4129,10 @@ function updateRenderBudget(dt,now){
   else if(dt<.022){renderFast+=dt;renderSlow=Math.max(0,renderSlow-dt*2);}
   else{renderSlow=Math.max(0,renderSlow-dt*.5);renderFast=0;}
   if(now<renderQualityAt)return;
-  if(renderSlow>2.5&&DPR>1){
-    S.renderDprCap=Math.max(1,DPR-.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
+  // Em aparelhos lentos a resolução pode cair abaixo de 1 (imagem um pouco mais "pixelada"),
+  // mas nada deixa de ser desenhado.
+  if(renderSlow>2&&DPR>.6){
+    S.renderDprCap=Math.max(.6,+(DPR-(DPR>1?.25:.1)).toFixed(2));renderSlow=renderFast=0;renderQualityAt=now+6000;resize();
   }else if(renderFast>15&&S.renderDprCap&&S.renderDprCap<Math.min(2,devicePixelRatio||1)){
     S.renderDprCap=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);renderSlow=renderFast=0;renderQualityAt=now+8000;resize();
   }
