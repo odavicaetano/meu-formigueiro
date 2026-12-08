@@ -593,7 +593,7 @@ const ECO = (() => {
     // Grilo e gafanhoto: modelo 2,5D. Parado, vira a cabeça de leve para os lados (frente/costas) de vez em quando.
     const q=(h.live?cricketYaw(h,t):(h.dir<0?Math.PI:0))+(h.live&&!h.air&&!h.perch&&!h.deadPose?.42*Math.sin(t*.37+(h.x||0)*.05)*Math.max(0,Math.sin(t*.13+(h.x||0)*.11)):0);
     const front=smooth(clamp((.70-Math.abs(Math.cos(q)))/.43,0,1));
-    g.save();g.globalAlpha*=(1-clamp((h.exitFade||0)/1.2,0,1))*clamp((h.t||0)/.8,0,1);g.translate(h.x,h.y-2.5*size);g.scale(size,size);
+    g.save();g.globalAlpha*=(1-clamp((h.exitFade||0)/1.2,0,1))*clamp((h.t||0)/.8,0,1);{const m=h.perch?.mode==='eat'&&h.food?.p&&plants.includes(h.food.p)?plantLeafMotion(h.food.p,h.food.L,h.x,h.y):null;g.translate(h.x+(m?m.dx:0),h.y+(m?m.dy:0)-2.5*size);}g.scale(size,size);
     if(!h.deadPose&&!h.air&&!h.perch)faunaOval(g,'rgba(30,15,5,.12)',0,2.4,lerp(7,3.5,front),1);
     g.translate(0,crouch*.65);g.rotate(tilt+(h.feeding?Math.sin(t*16)*.045:0));
     {
@@ -1050,10 +1050,10 @@ const ECO = (() => {
     if(quiet&&b.purpose!=='shelter')butterflyDestination(b,true);
     if(!quiet&&b.purpose==='shelter')butterflyDestination(b);
     b.tripT=(b.tripT||0)+dt;
-    if(b.target){const q=leafWorld(b.target.p,b.target.p.leaves[b.target.i]);b.tx=q.x;b.ty=q.y-3;}
+    if(b.target){const L=b.target.p.leaves[b.target.i],q=leafWorld(b.target.p,L),m=plantLeafMotion(b.target.p,L,q.x,q.y-3);b.tx=q.x+m.dx;b.ty=q.y-3+m.dy;}
     const dx=b.tx-b.x,dy=b.ty-b.y,d=Math.hypot(dx,dy);
     if(d<4){
-      if(b.land){b.state='rest';b.restT=rr(3.5,7.5);b.perchT=0;b.perchAction=false;b.laidHere=false;b.x=b.tx;b.y=b.ty;b.vx=b.vy=0;return;}
+      if(b.land){b.state='rest';b.restT=rr(3.5,7.5);b.perchT=0;b.perchAction=false;b.laidHere=false;if(b.target){const q=leafWorld(b.target.p,b.target.p.leaves[b.target.i]);b.x=q.x;b.y=q.y-3;}else{b.x=b.tx;b.y=b.ty;}b.vx=b.vy=0;return;}
       butterflyDestination(b,quiet);return;
     }
     if(b.tripT>18){butterflyDestination(b,quiet);return;}
@@ -1077,7 +1077,7 @@ const ECO = (() => {
     let v=butterflyViews.get(b);if(!v){v={q:qT,p:pT,t};butterflyViews.set(b,v);}
     const dt=clamp(t-v.t,0,.1);v.t=t;
     if(typeof S==='undefined'||!S.paused){v.q+=clamp(qT-v.q,-dt*Math.PI/.35,dt*Math.PI/.35);v.p+=clamp(pT-v.p,-dt*2,dt*2);}
-    g.save();if(b.state==='fly'&&!b.fromBrood)g.globalAlpha*=clamp((b.t||0)/1,0,1);g.translate(b.x+(b.state==='rest'&&b.target?.p?plantSwayDX(b.target.p,b.y):0),b.y);
+    g.save();if(b.state==='fly'&&!b.fromBrood)g.globalAlpha*=clamp((b.t||0)/1,0,1);{const m=b.state==='rest'&&b.target?.p?plantLeafMotion(b.target.p,b.target.p.leaves[b.target.i],b.x,b.y):null;g.translate(b.x+(m?m.dx:0),b.y+(m?m.dy:0));}
     if(fly)g.rotate(clamp((b.vy||0)/160,-.35,.35)*dir);
     const scale=FAUNA_VISUAL.borboleta*b.scale*1.12;g.scale(scale,scale);
     if(!fly)g.translate(0,-1.8);
@@ -1135,7 +1135,7 @@ const ECO = (() => {
     saveSoon();
   }
   function drawButterflyBrood(g,e){
-    g.save();g.translate(e.x+(e.p&&plants.includes(e.p)?plantSwayDX(e.p,e.y):0),e.y);
+    g.save();{const m=e.p&&plants.includes(e.p)?plantLeafMotion(e.p,e.p.leaves[e.i],e.x,e.y):null;g.translate(e.x+(m?m.dx:0),e.y+(m?m.dy:0));}
     if(e.stage==='egg'){
       faunaOval(g,'#b9ad6a',0,.15,1.65,2.05);faunaOval(g,'#ece2a8',-.1,0,1.45,1.85);
       g.strokeStyle='rgba(160,146,84,.6)';g.lineWidth=.16;g.beginPath();for(const x of [-.8,-.3,.2,.7]){g.moveTo(x,-1.6);g.quadraticCurveTo(x*1.15,0,x,1.7);}g.stroke();
@@ -1370,7 +1370,7 @@ const ECO = (() => {
   }
   function drawAphids(g,p,t){
     for(let i=0;i<p.leaves.length;i++)for(let k=0;k<(p.aphids?.[i]||0);k++){
-      const q=aphidPoint(p,i,k);g.save();g.translate(q.x+plantSwayDX(p,q.y),q.y);g.rotate(p.leaves[i].a+.4*k);
+      const q=aphidPoint(p,i,k),m=plantLeafMotion(p,p.leaves[i],q.x,q.y);g.save();g.translate(q.x+m.dx,q.y+m.dy);g.rotate(p.leaves[i].a+.4*k);
       g.strokeStyle='#455634';g.lineWidth=.25;g.beginPath();
       for(const sign of [-1,1]){for(let j=0;j<3;j++){g.moveTo(-.5+j*.5,sign*.2);g.lineTo(-.8+j*.5,sign*(1.1+.08*Math.sin(t*5+j)));}g.moveTo(1,sign*.3);g.lineTo(1.75,sign*(.75+.12*Math.sin(t*4+k)));}g.stroke();
       faunaOval(g,'#607849',-.45,0,1.25,.85);faunaOval(g,'#94ac62',-.65,-.2,.72,.43);faunaOval(g,'#465b34',.75,0,.57,.53);g.restore();
@@ -1474,7 +1474,7 @@ const ECO = (() => {
   }
   function drawLadybug(g,l,t){
     const size=FAUNA_VISUAL.ladybug,flying=l.state==='fly'||l.state==='leave';
-    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);g.translate(l.x+(!flying&&l.p?plantSwayDX(l.p,l.y):0),l.y);g.scale(size,size);
+    g.save();if(l.state==='leave')g.globalAlpha*=clamp((4.5-(l.leaveT||0))/2,0,1);{const m=!flying&&l.p?plantLeafMotion(l.p,l.p.leaves[l.li],l.x,l.y):null;g.translate(l.x+(m?m.dx:0),l.y+(m?m.dy:0));}g.scale(size,size);
     const u=l.state==='fly'?clamp(l.flight/l.flightDur,0,1):l.state==='leave'?clamp((l.leaveT||0)/.3,0,1):0;
     const open=l.state==='leave'?u:flying?Math.min(1,u/.14,(1-u)/.14):0;
     const pose=ladyPose(l,t,flying);

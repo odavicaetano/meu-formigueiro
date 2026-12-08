@@ -1673,6 +1673,9 @@ function forageAI(a, dt) {
     }
   } else if (st === 'cut') {
     a.t -= dt; a.chew = true;
+    // Cortando, a formiga continua presa à folha: acompanha o balanço do vento.
+    if(a.plant&&a.leaf&&plants.includes(a.plant)){const route=plantClimbRoute(a.plant,a.leaf),q=plantClimbPoint(a.plant,route,1),side=a.surfaceSide||1;
+      a.x=q.x-Math.sin(q.h)*side*1.4;a.y=q.y+Math.cos(q.h)*side*1.4;a.h+=angDiff(a.h,q.h)*Math.min(1,dt*14);a.supportTangent=q.h;}
     if (Math.random() < dt * 4) sfxAt('cut',a.x,a.y);
     if (a.t <= 0) {
       const L = a.leaf;

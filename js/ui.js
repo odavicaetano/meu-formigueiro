@@ -883,6 +883,20 @@ function plantSwayDX(p,y){
   if(!p)return 0;const b=plantBase(p),sw=Math.sin(S.t*1.3+(p.sway||0))*(1.5+(S.plantWind||0)*4);
   return -sw*(y-b.y)/80;
 }
+// Movimento real de um ponto preso a uma folha: além do balanço do caule, a folha gira
+// com o vento (no desenho detalhado). Bichos e formigas pousados usam o mesmo cálculo
+// do desenho, para não ficarem parados enquanto a folha se mexe.
+const plantWobbleOn=new WeakMap();
+const PLANT_MOTION={dx:0,dy:0};
+function plantLeafMotion(p,L,x,y){
+  const o=PLANT_MOTION;o.dx=0;o.dy=0;if(!p)return o;
+  const b=plantBase(p),wind=S.plantWind||0,sw=Math.sin(S.t*1.3+(p.sway||0))*(1.5+wind*4);
+  if(!L||p.kind==='capim'){o.dx=-sw*(y-b.y)/80;return o;}
+  const g=p.grow,ax=b.x+L.x*g,ay=b.y+L.y*g,vivo=plantWobbleOn.get(p);
+  const w=vivo?Math.sin(S.t*2+L.x)*.05*(1+wind*3):Math.sin(-2*(p.sway||0)/1.3+L.x)*.05;
+  const c=Math.cos(w),s=Math.sin(w),rx=x-ax,ry=y-ay,nx=ax+rx*c-ry*s,ny=ay+rx*s+ry*c;
+  o.dx=nx-x-sw*((vivo?ay:ny)-b.y)/80;o.dy=ny-y;return o;
+}
 function plantSignature(p){
   let s=(p.grow*60|0)*7+((p.wetT||0)>0?3:0)+((p.bloomT||0)>0?5:0)+(ECO_VIS.tintKey|0)*11+(ECO_VIS.bloom>.3?13:0)+(ECO_VIS.winter>.6?29:0)+(ECO_VIS.autumn>.45?37:0)+(p.flowers?.length||0)*17+p.leaves.length*19;
   for(const L of p.leaves)s=(s*31+(L.hp*8|0)+(L.petal?1:0)+(ECO.leafOccupancy(p,L)?4:0))|0;
@@ -890,6 +904,7 @@ function plantSignature(p){
 }
 function drawPlantFast(g,p,t,wind,sc){
   const ppu=Math.pow(2,Math.ceil(Math.log2(Math.max(1,DPR*sc))));
+  plantWobbleOn.set(p,ppu>2);
   if(ppu>2)return drawPlant(g,p,t,wind);
   const sig=plantSignature(p);let c=plantCache.get(p);
   if(!c||c.sig!==sig||c.ppu!==ppu){

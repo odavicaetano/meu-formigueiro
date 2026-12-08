@@ -419,12 +419,19 @@ function plantClimbRoute(p,L){
   }
   points.push({x:L.x+Math.cos(L.a)*L.len*.55,y:L.y+Math.sin(L.a)*L.len*.55});
   let length=0;for(let j=1;j<points.length;j++){length+=Math.hypot(points[j].x-points[j-1].x,points[j].y-points[j-1].y);points[j].d=length;}points[0].d=0;
-  route={points,total:Math.max(1,length),length:Math.max(1,length*p.grow),grow:p.grow};map.set(L,route);return route;
+  route={points,total:Math.max(1,length),length:Math.max(1,length*p.grow),grow:p.grow,L};map.set(L,route);return route;
 }
 function plantClimbPoint(p,r,u){
   const d=u*r.total,pts=r.points;let i=1;while(i<pts.length-1&&pts[i].d<d)i++;
   const a=pts[i-1],b=pts[i],v=clamp((d-a.d)/Math.max(.001,b.d-a.d),0,1),base=plantBase(p),sw=Math.sin(S.t*1.3+p.sway)*(1.5+(.3+(colony.rain||0)*.8+(colony.windPow||0)*2.2)*4);
   const x=lerp(a.x,b.x,v),y=lerp(a.y,b.y,v);
+  // No trecho da folha, a formiga gira junto com a folha ao vento (mesmo cálculo do desenho).
+  if(i===pts.length-1&&r.L&&typeof plantLeafMotion==='function'){
+    const wx=base.x+x*p.grow,wy=base.y+y*p.grow,m=plantLeafMotion(p,r.L,wx,wy),dx=m.dx,dy=m.dy;
+    const ex=base.x+b.x*p.grow,ey=base.y+b.y*p.grow;let me=plantLeafMotion(p,r.L,ex,ey);const edx=me.dx,edy=me.dy;
+    const sx=base.x+a.x*p.grow,sy=base.y+a.y*p.grow;me=plantLeafMotion(p,r.L,sx,sy);
+    return{x:wx+dx,y:wy+dy,h:Math.atan2(ey+edy-sy-me.dy,ex+edx-sx-me.dx)};
+  }
   return{x:base.x+(x+sw*y/-80)*p.grow,y:base.y+y*p.grow,h:Math.atan2(b.y-a.y,b.x-a.x+sw*(b.y-a.y)/-80)};
 }
 const AUTUMN_LEAVES=['#c88036','#c46a32','#dca047','#b66b36','#bd8c40'];
