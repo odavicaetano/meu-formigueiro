@@ -72,7 +72,7 @@ function openReport() {
   openModal(`<div class="report">
     <header class="rp-head">
       <div><h2>Relatório da colônia</h2><p>${esc(SLOTS.nameOf())} · dia ${day} · ${snap.year}º ano</p></div>
-      <button class="mini" id="mClose" aria-label="Fechar">${mi('close')}</button>
+      <div class="rp-head-acts"><button class="mini rp-pdf" id="rpPdf" aria-label="Exportar em PDF" title="Exportar em PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M9.5 13h5M9.5 16.5h5"/></svg><span>PDF</span></button><button class="mini" id="mClose" aria-label="Fechar">${mi('close')}</button></div>
     </header>
     <section class="rp-season s-${s.id}">
       <span class="rp-sic">${seasonSvg(s.id)}</span>
@@ -111,5 +111,5 @@ function openReport() {
     <h3>Acontecimentos recentes</h3>
     <section class="rp-card">${logRows ? `<ul class="rp-log">${logRows}</ul>` : '<p class="rp-empty">Os próximos acontecimentos aparecem aqui.</p>'}</section>
     ${st.since > 1 ? `<p class="small-note">Os números de história detalhada são registrados desde o dia ${st.since}; nascimentos, mortes e revoadas vêm desde a fundação.</p>` : ''}
-  </div>`, () => { $('sheet').classList.add('rp-sheet'); $('mClose').onclick = closeModal; });
+  </div>`, () => { $('sheet').classList.add('rp-sheet'); $('mClose').onclick = closeModal; $('rpPdf').onclick = () => { sfx('uiDrop'); window.MF_PDF?.abrir('relatorio', openReport); }; });
 }

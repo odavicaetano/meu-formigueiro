@@ -179,6 +179,7 @@ const COLONY_HISTORY=(()=>{
   }
   function openBook(pages){
     const stage=$('sheet').querySelector('.hbook-stage');if(!stage)return;
+    try{carregarSomArquivo('assets/sons/pagina.mp3');}catch(_){}
     const count=$('sheet').querySelector('.hbook-count'),btns=[...$('sheet').querySelectorAll('.hbook-btn')];
     const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
     let idx=0,busy=false,cur=null;
@@ -188,7 +189,7 @@ const COLONY_HISTORY=(()=>{
     cur=build(0);stage.append(cur);sync();
     function go(dir){
       const k=idx+dir;if(busy||k<0||k>=pages.length)return;
-      const next=build(k);idx=k;sync();audioInit();sfx('uiPaper');
+      const next=build(k);idx=k;sync();audioInit();somPagina();
       if(calm){cur.replaceWith(next);cur=next;return;}
       busy=true;btns.forEach(b=>b.disabled=true);
       const turning=dir>0?cur:next;
@@ -217,7 +218,7 @@ const COLONY_HISTORY=(()=>{
     }
     for(const b of btns)b.onclick=()=>go(+b.dataset.dir);
     // Salto direto para uma página (abas do álbum).
-    stage.irPara=k=>{if(busy||k===idx||k<0||k>=pages.length)return;const next=build(k);cur.replaceWith(next);cur=next;idx=k;sync();audioInit();sfx('uiPaper');};
+    stage.irPara=k=>{if(busy||k===idx||k<0||k>=pages.length)return;const next=build(k);cur.replaceWith(next);cur=next;idx=k;sync();audioInit();somPagina();};
     stage.onkeydown=e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault();}else if(e.key==='ArrowLeft'){go(-1);e.preventDefault();}};
     let sx=null,sy=0;
     stage.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;};

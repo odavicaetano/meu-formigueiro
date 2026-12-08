@@ -7,6 +7,7 @@
 
   const AMENO = .24;          // volume do menu: baixinho, ameno
   const FADE_OUT = 2.6, FADE_IN = 2.2; // segundos
+  let amostraAte = 0;
   let el = null, vol = 0, ultimo = performance.now(), tocando = false, liberado = false;
 
   function criar() {
@@ -21,6 +22,8 @@
     if (typeof S === 'undefined') return 0;
     const visivel = typeof audioForeground === 'function' ? audioForeground() : !document.hidden;
     if (!visivel) return 0;
+    // Amostra pedida nas Configurações: toca alguns segundos no volume escolhido (ou num nível ameno).
+    if (performance.now() < amostraAte) return Math.max(.05, Math.min(1, (Number.isFinite(S.musicaJogo) && S.musicaJogo > 0 ? S.musicaJogo : AMENO) * mestre()));
     const nivel = S.mode === 'play' ? (Number.isFinite(S.musicaJogo) ? S.musicaJogo : 0) : (S.musicaMenu === false ? 0 : AMENO);
     return Math.max(0, Math.min(1, nivel * mestre()));
   }
@@ -44,5 +47,6 @@
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, gesto, { passive: true, capture: true }));
   document.addEventListener('visibilitychange', passo);
 
-  window.MF_MUSICA = { AMENO, atualizar: passo, estado: () => ({ tocando: !!el && !el.paused, volume: +vol.toFixed(3), alvo: +alvo().toFixed(3) }) };
+  function amostra(seg = 6) { amostraAte = performance.now() + seg * 1000; vol = Math.max(vol, .02); tentarTocar(); passo(); }
+  window.MF_MUSICA = { AMENO, amostra, atualizar: passo, estado: () => ({ tocando: !!el && !el.paused, volume: +vol.toFixed(3), alvo: +alvo().toFixed(3) }) };
 })();

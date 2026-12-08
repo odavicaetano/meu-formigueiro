@@ -629,5 +629,7 @@
 
   // Para testes: força um visitante específico.
   function visitaTeste(k) { for (let n = 0; n < 40; n++) { vis = null; if (tentarVisita() && vis.k === k) return true; } vis = null; return false; }
-  window.MF_TESOUROS = { desenhar, paginasDiario, paginasColecao, dica, resumo, anotar, icone, ITENS, colocar, checar: () => checar(), visitaTeste, visitaAtual: () => vis };
+  // Para o PDF: desenha um item/visitante direto num canvas (caixa ~ -10..10).
+  function desenharItem(g, id) { try { (D[id] || D.pedrinha)(g); } catch (e) { } }
+  window.MF_TESOUROS = { desenharItem, RAR, CAT, FAUNA, TXT_VIS, IC_NOTA, desenhar, paginasDiario, paginasColecao, dica, resumo, anotar, icone, ITENS, colocar, checar: () => checar(), visitaTeste, visitaAtual: () => vis };
 })();

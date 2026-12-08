@@ -2700,13 +2700,13 @@ function buildQuickMenu() {
     ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
     ['album', 'album', 'Álbum e diário', '<small id="qmAlbum">Fotos, notas e tesouros achados</small>'],
     ['acomp', 'star', 'Formigas acompanhadas', '<small id="qmAcomp">Marque formigas para ver a rotina</small>'],
-    ['achievements', 'achievement', 'Conquistas', ''],
+    ['achievements', 'achievement', 'Conquistas', '<small>Metas e medalhas da colônia</small>'],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
-    ['report', 'chart', 'Relatório da colônia', ''],
+    ['report', 'chart', 'Relatório da colônia', '<small>Números, gráficos e PDF</small>'],
     ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
-    ['how', 'howto', 'Como jogar', ''],
-    ['cfg', 'gear', 'Configurações', ''],
-    ['saves', 'saves', 'Importar e exportar saves', ''],
+    ['how', 'howto', 'Como jogar', '<small>Guia rápido e dicas</small>'],
+    ['cfg', 'gear', 'Configurações', '<small>Som, música e desempenho</small>'],
+    ['saves', 'saves', 'Importar e exportar saves', '<small>Cópia de segurança do formigueiro</small>'],
     ['sep'],
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
@@ -3510,6 +3510,8 @@ function openModal(html, onReady) {
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
   sheet.classList.remove('wide','rp-sheet');
   modalParent=pendingModalParent;pendingModalParent=null;
+  // Qualquer janela aberta durante o jogo pausa a simulação; ao fechar, ela continua.
+  if(S.mode==='play'&&!S.paused){S.paused=true;S.modalPaused=true;}
   sheet.innerHTML=html;installModalClose(sheet);installModalBack(sheet);installPasswordEyes(sheet);modal.hidden=false;
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
@@ -3775,11 +3777,22 @@ const SETTINGS_ICONS={
 };
 function settingsIcon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+SETTINGS_ICONS[k]+'</svg>';}
 const SETTINGS_AUDIO=[['sVol','master','Volume geral','volume','uiDrop'],['sMusica','musicaJogo','Música no jogo','music',null],['sAmbient','ambient','Ambiente','ambient',null],['sCare','care','Minigames','care','careMatch'],['sReward','reward','Conclusões','reward','careReward']];
+// "Ouvir exemplo": uma sequência curtinha e agradável de cada tipo de som, no volume escolhido.
+let exemploTimers=[];
+function exemploAudio(key){
+  audioInit();for(const t of exemploTimers)clearTimeout(t);exemploTimers=[];
+  const seq=(lista)=>{for(const [ms,k] of lista)exemploTimers.push(setTimeout(()=>{try{sfx(k);}catch(_){}},ms));};
+  if(key==='master')seq([[0,'dig'],[260,'soilDrop'],[560,'cut'],[900,'leaf'],[1250,'find'],[1750,'achievement']]);
+  else if(key==='musicaJogo')window.MF_MUSICA?.amostra(6);
+  else if(key==='ambient')audioAmostraAmbiente();
+  else if(key==='care')seq([[0,'careBrush'],[220,'careBrush'],[480,'careCrumb'],[760,'careDrop'],[1080,'careMatch'],[1450,'careCombo']]);
+  else if(key==='reward')seq([[0,'careReward'],[900,'journeyClose']]);
+}
 function settingsAudioValue(key){if(key==='musicaJogo')return audioUnit(S.musicaJogo,0);return audioUnit(key==='master'?S.volume:S.audioMix?.[key],key==='master'?.5:1);}
 function settingsVolumeIcon(value){return value===0?'mute':value<=.5?'low':'volume';}
 function settingsAudioRow([id,key,title,icon,preview]){
   const value=Math.round(settingsAudioValue(key)*100);
-  return `<div class="settings-audio-row ${key==='master'?'settings-master':''}"><div class="settings-audio-title">${key==='master'?'':settingsIcon(icon)}<label for="${id}">${title}</label><output id="${id}Value" for="${id}">${value}%</output></div><div class="settings-slider-row"><button type="button" id="${id}Mute" class="settings-audio-icon" aria-label="${value?'Silenciar':'Restaurar'} ${title.toLowerCase()}" aria-pressed="${value===0}">${settingsIcon(settingsVolumeIcon(value/100))}</button><input type="range" id="${id}" min="0" max="100" step="1" value="${value}" style="--level:${value}%" aria-valuetext="${value}%"><span class="settings-range-end">${settingsIcon('volume')}</span></div></div>`;
+  return `<div class="settings-audio-row ${key==='master'?'settings-master':''}"><div class="settings-audio-title">${key==='master'?'':settingsIcon(icon)}<label for="${id}">${title}</label><output id="${id}Value" for="${id}">${value}%</output></div><div class="settings-slider-row"><button type="button" id="${id}Mute" class="settings-audio-icon" aria-label="${value?'Silenciar':'Restaurar'} ${title.toLowerCase()}" aria-pressed="${value===0}">${settingsIcon(settingsVolumeIcon(value/100))}</button><input type="range" id="${id}" min="0" max="100" step="1" value="${value}" style="--level:${value}%" aria-valuetext="${value}%"><button type="button" class="settings-audio-ex" id="${id}Ex" aria-label="Ouvir exemplo: ${title.toLowerCase()}" title="Ouvir exemplo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></button></div></div>`;
 }
 function settingsToggle(id,title,desc,icon,checked){return `<label class="settings-option" for="${id}"><span class="settings-option-icon">${settingsIcon(icon)}</span><span class="settings-option-copy"><b>${title}</b><small>${desc}</small></span><input type="checkbox" class="settings-switch" id="${id}" ${checked?'checked':''}></label>`;}
 function openSettings() {
@@ -3800,6 +3813,7 @@ function openSettings() {
     const applyAudio=(key,value)=>{if(key==='musicaJogo'){S.musicaJogo=value;window.MF_MUSICA?.atualizar();}else if(key==='master'){S.volume=value;audioVolume(value);}else{S.audioMix[key]=value;audioMixVolume(S.audioMix);}};
     const refresh=([id,key,title])=>{const input=$(id),value=Math.round(settingsAudioValue(key)*100),muted=value===0,button=$(id+'Mute');input.value=value;input.style.setProperty('--level',value+'%');input.setAttribute('aria-valuetext',value+'%');$(id+'Value').textContent=value+'%';button.innerHTML=settingsIcon(settingsVolumeIcon(value/100));button.setAttribute('aria-label',(muted?'Restaurar ':'Silenciar ')+title.toLowerCase());button.setAttribute('aria-pressed',String(muted));};
     const last=Object.fromEntries(SETTINGS_AUDIO.map(([,key])=>[key,settingsAudioValue(key)||(key==='master'?.5:key==='musicaJogo'?.35:1)]));
+    for(const row of SETTINGS_AUDIO){const b=$(row[0]+'Ex');if(b)b.onclick=()=>{b.classList.remove('tocando');void b.offsetWidth;b.classList.add('tocando');exemploAudio(row[1]);};}
     for(const row of SETTINGS_AUDIO){const [id,key,, ,preview]=row,input=$(id);
       const change=(value)=>{audioInit();applyAudio(key,audioUnit(value));if(value>0)last[key]=value;refresh(row);};
       input.oninput=()=>change(Number(input.value)/100);

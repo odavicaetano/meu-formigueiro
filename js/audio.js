@@ -335,3 +335,47 @@ function cricket(ambient=true) {
     if(!ambient)tone(f*.5,.025,'triangle',.008,0,at,false);
   }
 }
+
+// Sons gravados (arquivos .mp3), decodificados uma vez e tocados pelo volume geral.
+const SND_ARQ = new Map();
+function carregarSomArquivo(url) {
+  try { audioInit(); } catch (_) {}
+  if (!SND.ctx) return null;
+  let p = SND_ARQ.get(url);
+  if (!p) {
+    p = fetch(url).then(r => r.arrayBuffer()).then(b => new Promise((ok, err) => SND.ctx.decodeAudioData(b, ok, err))).catch(e => { SND_ARQ.delete(url); console.warn('Som', url, e); return null; });
+    SND_ARQ.set(url, p);
+  }
+  return p;
+}
+function somArquivo(url, ganho = 1, varia = 0) {
+  try {
+    if (!audioForeground()) return;
+    const p = carregarSomArquivo(url), c = SND.ctx, out = SND.master; if (!p || !c || !out) return;
+    if (c.state === 'suspended') c.resume();
+    p.then(buf => {
+      if (!buf) { sfx('uiPaper'); return; }
+      const s = c.createBufferSource(), g = c.createGain(); s.buffer = buf;
+      if (varia) s.playbackRate.value = 1 + (Math.random() * 2 - 1) * varia;
+      g.gain.value = ganho; s.connect(g); g.connect(out); s.start();
+    });
+  } catch (e) { try { sfx('uiPaper'); } catch (_) {} }
+}
+function somPagina() { somArquivo('assets/sons/pagina.mp3', 1.15, .07); }
+
+// Amostra do som ambiente para o botão "Ouvir exemplo": um amanhecer curtinho
+// (brisa nas folhas, passarinhos e um grilo), no volume escolhido para o ambiente.
+function audioAmostraAmbiente() {
+  try {
+    audioInit(); const c = SND.ctx; if (!c) return; if (c.state === 'suspended') c.resume();
+    const g = c.createGain(); g.gain.value = AUDIO_MIX.ambient * (SND.mix?.ambient ?? 1) * 1.4; g.connect(SND.master);
+    const prior = SND.effectBus; SND.effectBus = g;
+    for (let k = 0; k < 6; k++) noiseBurst(.55, rr(500, 900), .05, 'lowpass', k * .42);
+    noiseBurst(1.6, 1700, .018, 'bandpass', .1);
+    const ave = (d, f) => { tone(f, .09, 'sine', .07, 900, d); tone(f * .85, .12, 'sine', .065, -500, d + .12); };
+    ave(.35, 3100); ave(.9, 2700); ave(1.15, 3300); ave(1.9, 2900);
+    for (let k = 0; k < 4; k++) { tone(4300, .045, 'sine', .03, 0, 2.3 + k * .09); tone(4300, .045, 'sine', .03, 0, 2.75 + k * .09); }
+    SND.effectBus = prior;
+    setTimeout(() => { try { g.disconnect(); } catch (_) {} }, 4200);
+  } catch (e) { }
+}
