@@ -2018,7 +2018,10 @@ function royalFetchers(){
 }
 // Cria a poucos passos da rainha (dentro ou na borda da câmara real).
 function pertoDaRainha(ci){return !!queen&&!queen.dead&&Math.abs(cx(ci)-cx(queen.ci))+Math.abs(cy(ci)-cy(queen.ci))<=5;}
-function royalFetchCap(){return Math.min(8,4+Math.floor(ants.length/250));}
+// Mais cria acumulada ao lado da rainha = mais babás liberadas para tirá-la de lá (antes que vire pupa e nasça ali).
+let royalPileCache={t:-1,n:0};
+function royalPile(){if(royalPileCache.t===colony.time)return royalPileCache.n;let n=0;for(const b of brood)if(!b.dead&&!b.carried&&world.room[b.ci]!==ROOM_NURSERY&&(world.room[b.ci]===ROOM_ROYAL||pertoDaRainha(b.ci)))n++;royalPileCache={t:colony.time,n};return n;}
+function royalFetchCap(){return Math.min(20,4+Math.floor(ants.length/250)+Math.floor(royalPile()/3));}
 function nurseAI(a, dt) {
   const f1 = world.fields.r1, f2 = world.fields.r2, f3 = world.fields.r3;
   const hasN = world.stats.nurseryCells.length > 0;
