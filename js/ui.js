@@ -502,7 +502,7 @@ function getRestZzzSprite(){
   restZzzSprite=c;return c;
 }
 function render(dt) {
-  antSpriteBudget = ANT_SPRITE_BUDGET;
+  antSpriteBudget = ANT_SPRITE_BUDGET; antQuickBudget = ANT_QUICK_BUDGET;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
   ECO.syncVisualSeason();
   drawEnvironmentalMarkers(t);
@@ -1154,7 +1154,7 @@ function screenOverlay() {
 }
 // formigas do jogo: cada pose é desenhada uma vez e depois só carimbada
 const antCache = new Map();let antCacheBytes=0;
-function antCacheLimit(){return (qualityMode()==='eco'?10:qualityMode()==='high'?32:20)*1048576;}
+function antCacheLimit(){return (qualityMode()==='eco'?12:qualityMode()==='high'?40:28)*1048576;}
 // Cria em sprites: poucas variações (tipo, fome, 6 quadros de respiração) por nível de zoom.
 const broodCache = new Map();
 function drawBroodFast(b, t, sc) {
@@ -1212,6 +1212,11 @@ function antPoseFrame(pose,phase,lvl){return lvl>0?200+(lvl-1)*81+pose*9+phase:p
 // Orçamento de sprites novos por quadro: acima dele a formiga é pintada direto em vetor (mesmo desenho),
 // sem criar canvas. Evita a avalanche de alocações (e travadas de memória) ao aproximar a câmera.
 const ANT_SPRITE_BUDGET=24;let antSpriteBudget=ANT_SPRITE_BUDGET;
+// Esboços rápidos: quando o orçamento acaba (ex.: logo ao abrir o jogo), em vez de desenhar cada
+// formiga em vetor a cada quadro, gera uma versão menor em cache, trocada pela nítida logo depois.
+let antTightUntil=0;
+function antCacheTight(){const now=performance.now();if(antCacheBytes>antCacheLimit()*.9)antTightUntil=now+6000;return now<antTightUntil;}
+const ANT_QUICK_BUDGET=64;let antQuickBudget=ANT_QUICK_BUDGET;
 const ANT_DIRECT={direct:true,type:'',frame:0,carry:null,leafCol:null,morselPart:null,sleeping:false,fragmented:false};
 function antFrameDraw(g,type,frame,carry,leafCol,morselPart,sleeping,fragmented){
   const moving = frame < 8;
@@ -1239,10 +1244,15 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
   if(antSpriteBudget<=0){
     // Sem orçamento neste quadro: reaproveita a mesma pose numa resolução menor já pronta.
     for(let k=SPR_PPU_LEVELS.indexOf(ppu)-1;k>=0;k--){const c3=antCache.get(antSpriteKey(type,frame,carry,leafCol,SPR_PPU_LEVELS[k],morselPart,sleeping,fragmented));if(c3)return c3;}
+    const lq=SPR_PPU_LEVELS.indexOf(ppu);
+    if(antQuickBudget>0&&lq>0){
+      antQuickBudget--;const q=SPR_PPU_LEVELS[Math.max(0,lq-2)],kq=antSpriteKey(type,frame,carry,leafCol,q,morselPart,sleeping,fragmented),bq=SPR_W*SPR_H*q*q*4;
+      if(antCacheBytes+bq<=antCacheLimit()&&antCache.size<1800){const cq=makeCanvas(SPR_W*q,SPR_H*q),gq=cq.getContext('2d');gq.setTransform(q,0,0,q,SPR_X*q,SPR_Y*q);antFrameDraw(gq,type,frame,carry,leafCol,morselPart,sleeping,fragmented);antCache.set(kq,cq);antCacheBytes+=cq.width*cq.height*4;return cq;}
+    }
     const d=ANT_DIRECT;d.type=type;d.frame=frame;d.carry=carry;d.leafCol=leafCol;d.morselPart=morselPart;d.sleeping=sleeping;d.fragmented=fragmented;return d;}
   antSpriteBudget--;
   const bytes=SPR_W*SPR_H*ppu*ppu*4;
-  while(antCache.size&&(antCache.size>=600||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);old.width=0;old.height=0;}
+  while(antCache.size&&(antCache.size>=1800||antCacheBytes+bytes>antCacheLimit())){const key=antCache.keys().next().value,old=antCache.get(key);antCacheBytes-=old.width*old.height*4;antCache.delete(key);old.width=0;old.height=0;}
   c = makeCanvas(SPR_W * ppu, SPR_H * ppu);
   const g = c.getContext('2d');
   g.setTransform(ppu, 0, 0, ppu, SPR_X * ppu, SPR_Y * ppu);
@@ -1390,20 +1400,23 @@ function antPitchLevel(a,travel,wall,distant){
 function drawAntFast(a,type,sc,leafCol,bodyScale){
   const px=DPR*sc*(bodyScale??antDrawScale(a,type)),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
   const pxL=px*Math.max(1,DPR)/DPR,distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&pxL<2.3)||(pxL<2.3&&ants.length>700);
-  const phase=active?Math.floor(gait/TAU*(distant?4:8))*(distant?2:1)%8:8;
+  // Cache de sprites lotado (muitas formigas em poses variadas): poses e passos ficam um pouco
+  // mais espaçados, para o cache parar de refazer sprites a cada quadro.
+  const tight=antCacheTight(),coarse=distant||tight;
+  const phase=active?Math.floor(gait/TAU*(coarse?4:8))*(coarse?2:1)%8:8;
   let wall=antWallPose(a,type);
   // Parte das operárias sobe pela parede de trás (vista dorsal), o que distribui o trânsito no poço.
   if(wall&&((a.id|0)%3===0)&&!a.carry)wall=null;
   const travel=antTravelPose(a,type,wall);
   if(travel){
     const lvl=antPitchLevel(a,travel,wall,distant);
-    const pose=Math.round(travel.yaw/Math.PI*8),frame=antPoseFrame(pose,phase,lvl);
+    const pose=tight?Math.round(travel.yaw/Math.PI*4)*2:Math.round(travel.yaw/Math.PI*8),frame=antPoseFrame(pose,phase,lvl);
     const spr=antSprite(type,frame,a.carry,TINT_CARGO.has(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
     const k=px/ppu,co=Math.cos(travel.angle)*k,si=Math.sin(travel.angle)*k;
     ctx.setTransform(co,si,-si,co,DPR*(SW/2+(travel.x-cam.x)*sc),DPR*(SH/2+(travel.y-cam.y)*sc));
     blitAnt(spr,ppu);return;
   }
-  const {axis,yaw}=antSupport(a),pose=Math.round(yaw/Math.PI*8);
+  const {axis,yaw}=antSupport(a),pose=tight?Math.round(yaw/Math.PI*4)*2:Math.round(yaw/Math.PI*8);
   const frame=pose===0?(sleeping?8:phase):16+pose*9+(sleeping?8:phase);
   const spr=antSprite(type,frame,a.carry,TINT_CARGO_SUPPORT.has(a.carry)?leafCol:null,ppu,a.carry==='morsel'?a.morselPart:null,sleeping,a.cargoAmount===.8);
   const k=px/ppu,co=Math.cos(axis)*k,si=Math.sin(axis)*k,drift=careAntOffset(a);
@@ -4171,7 +4184,7 @@ function updateRenderBudget(dt,now){
 let lastFrameErrorAt=-Infinity;
 const frameErrorCounts=new Map();
 function frame(now){
-  antSpriteBudget=ANT_SPRITE_BUDGET;
+  antSpriteBudget=ANT_SPRITE_BUDGET;antQuickBudget=ANT_QUICK_BUDGET;
   try{runFrame(now);}catch(error){
     const wasCare=typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning();
     if(wasCare){COLONY_CARE.recoverCare(error);try{if(typeof ctx.reset==='function')ctx.reset();else{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}}catch{}}

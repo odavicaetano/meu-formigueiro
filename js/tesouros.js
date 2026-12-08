@@ -489,7 +489,17 @@
     if (!colony.tesouros.length && !Number.isFinite(colony.tesProx)) colocar(6);
     vis = null; proxVisita = -1; prox.clear();
   }
+  // Prepara os ícones aos poucos, quando o aparelho está ocioso: o álbum abre sem engasgar.
+  let aquecido = false;
+  function aquecerIcones() {
+    if (aquecido) return; aquecido = true;
+    const fila = ITENS.map(r => [r[0], 72]).concat(ITENS.map(r => [r[0], 64]), ['vagalume', 'louva', 'besouro', 'morfo'].map(k => [k, 64]));
+    const idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 120));
+    const passo = d => { let n = 0; while (fila.length && (d.timeRemaining() > 4 || n === 0) && n < 3) { const [id, px] = fila.shift(); icone(id, px); n++; } if (fila.length) idle(passo, { timeout: 2000 }); };
+    setTimeout(() => idle(passo, { timeout: 2000 }), 6000);
+  }
   function checar() {
+    aquecerIcones();
     if (ultimaColonia !== colony || colony.tesMundo !== world.seed) { ultimaColonia = colony; iniciarMundo(); }
     for (const t of colony.tesouros.slice()) { if (exposto(t[1])) descobrir(t); }
     for (const t of colony.tesouros) prox.set(t[1], proximidade(t[1]));
