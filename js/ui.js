@@ -389,8 +389,8 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
-function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k])]));audioVolume(S.volume);audioMixVolume(S.audioMix); }
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
+function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.musicaJogo=audioUnit(S.musicaJogo,0);S.musicaMenu=S.musicaMenu!==false;S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k])]));audioVolume(S.volume);audioMixVolume(S.audioMix); }
 
 // ---------- renderização ----------
 const rainDrops = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), v: rr(0.8, 1.3) }));
@@ -3709,6 +3709,7 @@ function openDiary(focusId=null) {
 }
 // "Como jogar" fica em howto.js (carrossel ilustrado).
 const SETTINGS_ICONS={
+  music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   volume:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
   low:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6"/>',
   mute:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 10 5 5m0-5-5 5"/>',
@@ -3722,8 +3723,8 @@ const SETTINGS_ICONS={
   reset:'<path d="M3 12a9 9 0 1 1 3 6M3 4v8h8"/>'
 };
 function settingsIcon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+SETTINGS_ICONS[k]+'</svg>';}
-const SETTINGS_AUDIO=[['sVol','master','Volume geral','volume','uiDrop'],['sAmbient','ambient','Ambiente','ambient',null],['sCare','care','Minigames','care','careMatch'],['sReward','reward','Conclusões','reward','careReward']];
-function settingsAudioValue(key){return audioUnit(key==='master'?S.volume:S.audioMix?.[key],key==='master'?.5:1);}
+const SETTINGS_AUDIO=[['sVol','master','Volume geral','volume','uiDrop'],['sMusica','musicaJogo','Música no jogo','music',null],['sAmbient','ambient','Ambiente','ambient',null],['sCare','care','Minigames','care','careMatch'],['sReward','reward','Conclusões','reward','careReward']];
+function settingsAudioValue(key){if(key==='musicaJogo')return audioUnit(S.musicaJogo,0);return audioUnit(key==='master'?S.volume:S.audioMix?.[key],key==='master'?.5:1);}
 function settingsVolumeIcon(value){return value===0?'mute':value<=.5?'low':'volume';}
 function settingsAudioRow([id,key,title,icon,preview]){
   const value=Math.round(settingsAudioValue(key)*100);
@@ -3734,7 +3735,8 @@ function openSettings() {
   openModal(`<h2>Configurações</h2><div class="settings-panel">
   <section class="settings-section" aria-labelledby="settingsAudioTitle"><div class="settings-section-head"><h3 id="settingsAudioTitle">${settingsIcon('volume')} Áudio</h3><button type="button" class="settings-reset" id="sResetAudio">${settingsIcon('reset')} Restaurar</button></div>
   ${SETTINGS_AUDIO.map(settingsAudioRow).join('')}
-  <p class="settings-note">O volume geral controla todos os sons. Ajuste cada tipo de áudio separadamente. O ambiente fica mais suave durante os minigames.</p></section>
+  ${settingsToggle('sMusicaMenu','Música no menu','Toca baixinho na tela inicial e some ao entrar no formigueiro.','music',S.musicaMenu!==false)}
+  <p class="settings-note">Para ouvir a música enquanto joga, aumente “Música no jogo”. O volume geral controla todos os sons. Ajuste cada tipo de áudio separadamente. O ambiente fica mais suave durante os minigames.</p></section>
   <section class="settings-section" aria-labelledby="settingsDisplayTitle"><h3 id="settingsDisplayTitle">${settingsIcon('display')} Visual e desempenho</h3>
   <label class="settings-option settings-quality" for="sQuality"><span class="settings-option-icon">${settingsIcon('display')}</span><span class="settings-option-copy"><b>Qualidade gráfica</b><small>Resolução e desempenho</small></span><select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
   ${settingsToggle('sTrail','Trilhas de feromônios','Destacar os caminhos das formigas.','trail',S.showTrail)}
@@ -3743,9 +3745,9 @@ function openSettings() {
   <section class="settings-section" aria-labelledby="settingsPlayTitle"><h3 id="settingsPlayTitle">${settingsIcon('shield')} Simulação</h3>${settingsToggle('sOfflineCombat','Ataques durante ausência','Permitir consequências de ataques enquanto você estiver fora.','shield',S.offlineCombat!==false)}</section>
   <p class="settings-save-note">As preferências e o progresso são salvos automaticamente neste navegador.</p>
   </div>`, () => {
-    const applyAudio=(key,value)=>{if(key==='master'){S.volume=value;audioVolume(value);}else{S.audioMix[key]=value;audioMixVolume(S.audioMix);}};
+    const applyAudio=(key,value)=>{if(key==='musicaJogo'){S.musicaJogo=value;window.MF_MUSICA?.atualizar();}else if(key==='master'){S.volume=value;audioVolume(value);}else{S.audioMix[key]=value;audioMixVolume(S.audioMix);}};
     const refresh=([id,key,title])=>{const input=$(id),value=Math.round(settingsAudioValue(key)*100),muted=value===0,button=$(id+'Mute');input.value=value;input.style.setProperty('--level',value+'%');input.setAttribute('aria-valuetext',value+'%');$(id+'Value').textContent=value+'%';button.innerHTML=settingsIcon(settingsVolumeIcon(value/100));button.setAttribute('aria-label',(muted?'Restaurar ':'Silenciar ')+title.toLowerCase());button.setAttribute('aria-pressed',String(muted));};
-    const last=Object.fromEntries(SETTINGS_AUDIO.map(([,key])=>[key,settingsAudioValue(key)||(key==='master'?.5:1)]));
+    const last=Object.fromEntries(SETTINGS_AUDIO.map(([,key])=>[key,settingsAudioValue(key)||(key==='master'?.5:key==='musicaJogo'?.35:1)]));
     for(const row of SETTINGS_AUDIO){const [id,key,, ,preview]=row,input=$(id);
       const change=(value)=>{audioInit();applyAudio(key,audioUnit(value));if(value>0)last[key]=value;refresh(row);};
       input.oninput=()=>change(Number(input.value)/100);
@@ -3753,7 +3755,8 @@ function openSettings() {
       $(id+'Mute').onclick=()=>{change(settingsAudioValue(key)>0?0:last[key]);savePrefs();if(preview&&settingsAudioValue(key)>0)sfx(preview);};
       refresh(row);
     }
-    $('sResetAudio').onclick=()=>{audioInit();for(const row of SETTINGS_AUDIO){const key=row[1],value=key==='master'?.5:1;last[key]=value;applyAudio(key,value);refresh(row);}savePrefs();sfx('uiDrop');};
+    $('sMusicaMenu').onchange=e=>{S.musicaMenu=e.target.checked;savePrefs();window.MF_MUSICA?.atualizar();};
+    $('sResetAudio').onclick=()=>{audioInit();S.musicaMenu=true;$('sMusicaMenu').checked=true;for(const row of SETTINGS_AUDIO){const key=row[1],value=key==='master'?.5:key==='musicaJogo'?0:1;last[key]=value;applyAudio(key,value);refresh(row);}savePrefs();sfx('uiDrop');};
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sQuality').onchange=e=>{S.quality=e.target.value;S.renderDprCap=null;resize();savePrefs();};
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
