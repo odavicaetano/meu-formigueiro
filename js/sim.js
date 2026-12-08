@@ -1386,14 +1386,16 @@ function queenAI(a, dt) {
     }
   }
   const naturalBatch=Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
-  const batch=colony.founding||!healthy?1:colony.observationMode===true?Math.max(naturalBatch,Math.min(5,Math.ceil(pop/220))):naturalBatch;
+  const batch=colony.founding||!healthy?1:colony.observationMode===true?Math.max(naturalBatch,Math.min(3,Math.ceil(pop/300))):naturalBatch;
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
   const count=Math.min(batch,foundingCap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
   if(pop>=MAX_ANTS&&brood.length>=replacement)return;
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
     if(colony.founding&&colony.reserve<1.2&&food<=.25)break;
-    const egg=newBrood('egg',a.ci);brood.push(egg);
+    // Os ovos ficam num cantinho da câmara, a 2–3 passos dela, não embaixo da rainha.
+    const ninhoOvos=world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,a.ci)&&(()=>{const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci));return d>=2&&d<=3;})());
+    const egg=newBrood('egg',ninhoOvos.length?pick(ninhoOvos):a.ci);brood.push(egg);
     a.royalActivity='Pondo ovos';a.royalActivityUntil=colony.time+3; a.tap=true;
     recordEcoAchievement('royalEggs');unlockFact('rainha_postura',false);
     if(colony.reserve>0)colony.reserve=Math.max(0,colony.reserve-(colony.founding?.5:1));
@@ -2009,9 +2011,11 @@ function thermalBroodMove(a){
 let royalFetchCache={t:-1,n:0};
 function royalFetchers(){
   if(royalFetchCache.t===colony.time)return royalFetchCache.n;
-  let n=0;for(const x of ants)if(!x.dead&&x.state==='fetch'&&x.task&&x.task.b&&world.room[x.task.b.ci]===ROOM_ROYAL)n++;
+  let n=0;for(const x of ants)if(!x.dead&&x.state==='fetch'&&x.task&&x.task.b&&(world.room[x.task.b.ci]===ROOM_ROYAL||pertoDaRainha(x.task.b.ci)))n++;
   royalFetchCache={t:colony.time,n};return n;
 }
+// Cria a poucos passos da rainha (dentro ou na borda da câmara real).
+function pertoDaRainha(ci){return !!queen&&!queen.dead&&Math.abs(cx(ci)-cx(queen.ci))+Math.abs(cy(ci)-cy(queen.ci))<=5;}
 function royalFetchCap(){return Math.min(8,4+Math.floor(ants.length/250));}
 function nurseAI(a, dt) {
   const f1 = world.fields.r1, f2 = world.fields.r2, f3 = world.fields.r3;
@@ -2032,7 +2036,8 @@ function nurseAI(a, dt) {
     if (hasN && f3[a.ci] !== UNREACH) {
       const loose = broodCandidate(a,'loose');
       // A câmara real não vira corredor: só algumas babás buscam ovos ao lado da rainha por vez.
-      if (loose && (world.room[loose.ci]!==ROOM_ROYAL || royalFetchers()<royalFetchCap())) { if(world.room[loose.ci]===ROOM_ROYAL)royalFetchCache.n++; loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
+      const lotado = loose && (world.room[loose.ci]===ROOM_ROYAL||pertoDaRainha(loose.ci));
+      if (loose && (!lotado || royalFetchers()<royalFetchCap())) { if(lotado)royalFetchCache.n++; loose.claim = a.id; a.task = { b: loose }; a.state = 'fetch'; return; }
       // equilibra: tira cria do berçário mais cheio e leva para o mais vazio
       const ns = chambersOf(ROOM_NURSERY, a);
       if (ns.length > 1 && Math.random() < 0.25) {
@@ -2062,6 +2067,11 @@ function nurseAI(a, dt) {
     if (r === 1 || near(a, b.x, b.y, 10)) {
       a.task.fromUnassigned=world.room[b.ci]===ROOM_NONE;
       b.carried = true; a.carry = b.type; a.state = 'bring';
+      // Como as cortadeiras de verdade, a babá leva um pacotinho de ovos de uma vez (menos idas até a rainha).
+      if(b.type==='egg'&&!a.task.rescue&&!a.task.thermal){
+        const extra=[];for(const o of brood){if(extra.length>=4)break;if(o===b||o.dead||o.carried||o.claim||o.feedClaim||o.type!=='egg')continue;if(Math.abs(cx(o.ci)-cx(b.ci))+Math.abs(cy(o.ci)-cy(b.ci))<=2){o.carried=true;o.claim=a.id;extra.push(o);}}
+        if(extra.length)a.task.extra=extra;
+      }
       if (!a.task.rescue && !validChamber(a.task.dest)) a.task.dest = bestChamber(ROOM_NURSERY, a, broodLoad);
     } else if (r === 2) { b.claim = 0; a.state = 'decide'; }
   } else if (st === 'bring') {
@@ -2084,6 +2094,7 @@ function nurseAI(a, dt) {
         const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=b.ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);ci=pick(pool);}if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         placeBrood(b,ci);b.carried = false; b.claim = 0;
+        if(a.task.extra){for(const o of a.task.extra){if(o.dead)continue;let cj=ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);cj=pick(pool);}load.set(cj,(load.get(cj)||0)+1);placeBrood(o,cj);o.carried=false;o.claim=0;}a.task.extra=null;}
         if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
         if(a.task.fromUnassigned&&world.room[ci]===ROOM_NURSERY){toast('As formigas transferiram crias preservadas para o berçário!','good',5);saveSoon();}
       }
@@ -2291,7 +2302,7 @@ function simulationIntegrity(){
     if(b.dead)continue;
     const carrier=owners.get(b.claim);
     if(!b.carried&&world.cell[b.ci]!==DUG){const opts=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.3);if(opts.length){let j=opts[0];for(const i of opts)if(Math.abs(cx(i)-cx(b.ci))+Math.abs(cy(i)-cy(b.ci))<Math.abs(cx(j)-cx(b.ci))+Math.abs(cy(j)-cy(b.ci)))j=i;b.ci=j;b.x=cx(j)*CS+CS/2+(b.ox||0);b.y=antFloorY(j)+(b.oy||0);b.claim=0;b.feedClaim=0;}}
-    if(b.carried&&(!carrier||carrier.task?.b!==b||carrier.carry!==b.type)){
+    if(b.carried&&(!carrier||(carrier.task?.b!==b&&!carrier.task?.extra?.includes(b))||carrier.carry!==b.type)){
       if(carrier?.task?.b===b){carrier.carry=null;carrier.task=null;carrier.wp=false;}
       b.carried=false;b.claim=0;integrityCount('integrityClaims');
     }else if(b.claim&&!carrier){b.claim=0;integrityCount('integrityClaims');}
@@ -2982,7 +2993,7 @@ function simStep(dt) {
     if(a.socialActivity)finishSocial(a.socialActivity);rememberBody(a);
     colony.deaths++; ECO.onDeath(a);if(a.cause==='aranha'){colony.spiderLossNotice=(colony.spiderLossNotice||0)+1;}if(a.cause==='correicao'&&colony.raid)colony.raid.losses=(colony.raid.losses||0)+1;
     if (a.carry && a.carry !== 'soil' && a.carry !== 'leaf' && a.carry !== 'petal' && a.carry !== 'fungus' && a.carry !== 'waste') {
-      const b = brood.find(b => b.carried && b.claim === a.id); if (b) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
+      for (const b of brood) if (b.carried && b.claim === a.id) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
     }
     if (a.leaf) releaseClaim(a);
     if(a.hitchHost)detachHitch(a);if(a.hitchRider)detachHitch(a.hitchRider);
