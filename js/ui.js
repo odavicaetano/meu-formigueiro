@@ -577,8 +577,9 @@ function render(dt) {
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isEmerging(a)))continue;
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
-    else if(['climb','down','cut'].includes(a.state)&&!antSleeping(a))drawAntFast(a,type,sc,a.leafCol);
-    else if(a.socialActivity&&!['body','debris'].includes(a.socialActivity.kind)&&!a.wp&&!antWallPose(a,type)){
+    else if(ANT_PLANT_STATES.has(a.state)&&!antSleeping(a))drawAntFast(a,type,sc,a.leafCol);
+    // Contato social de perto usa o desenho animado; de longe (formiga pequenina na tela) o sprite pronto basta.
+    else if(a.socialActivity&&a.socialActivity.kind!=='body'&&a.socialActivity.kind!=='debris'&&!a.wp&&DPR*sc*antDrawScale(a,type)>=5&&!antWallPose(a,type)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const h=Math.cos(a.h)<0?Math.PI:0;
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),t*4,true,a.carry,type,t+a.id,{tap:true,chew:a.chew,headOffset:Math.sin(t*5)*.15,leafCol:a.leafCol});
@@ -1439,6 +1440,13 @@ function gardenSubstrateLayout(fresh=false){
   // Fixed ordering by persistent seed rather than mutable array index.
   items.sort((a,b)=>a.i-b.i||a.seed-b.seed);substrateCache={ver:world.fieldsVer,batches,count:batches.length,stock,until:now+150,items};return items;
 }
+// Folhas e pétalas no jardim viram imagens prontas (mesmo desenho), em vez de vetor a cada quadro.
+const substrateSprites=new Map();
+function substrateSprite(key,ppu,draw){
+  const k=key+'|'+ppu;let c=substrateSprites.get(k);if(c)return c;
+  if(substrateSprites.size>260){const first=substrateSprites.keys().next().value;substrateSprites.delete(first);}
+  c=makeCanvas(28*ppu,20*ppu);const g=c.getContext('2d');g.setTransform(ppu,0,0,ppu,14*ppu,10*ppu);draw(g);substrateSprites.set(k,c);return c;
+}
 function drawRoomStuff(t,V) {
   // Substrato verde visível sobre o fungo, no ponto real de entrega.
   const drawSubstrate=({i,seed,amount,ready,art,kind:entryKind,ref})=>{
@@ -1453,12 +1461,15 @@ function drawRoomStuff(t,V) {
     ctx.save();ctx.globalAlpha=1;ctx.translate(x,y);ctx.rotate((seed-.5)*1.6);ctx.scale(size,size);
     // Um depósito, uma carga: mesmo contorno, cor e escala da folha na mandíbula.
     if(kind==='leaf'||kind==='petal'){
+      const ppuS=spritePPU(DPR*scale()*size);
       if(cut){
         // Fragmentos visuais do mesmo lote; não criam novas unidades de alimento.
-        for(let k=0;k<3;k++){ctx.save();ctx.translate(-4.4+k*3.6,(k===1?-1.8:.8));ctx.rotate((k-1)*.35);ctx.scale(.66,.66);drawCutLeafPiece(ctx,col,k,kind==='petal');ctx.restore();}
+        const spr=substrateSprite('cut|'+kind+'|'+col,ppuS,g=>{for(let k=0;k<3;k++){g.save();g.translate(-4.4+k*3.6,(k===1?-1.8:.8));g.rotate((k-1)*.35);g.scale(.66,.66);drawCutLeafPiece(g,col,k,kind==='petal');g.restore();}});
+        ctx.drawImage(spr,-14,-10,28,20);
         ctx.restore();return;
       }
-      ctx.translate(-5.25,0);if(kind==='petal')drawPetalFragment(ctx,col);else drawLeafFragment(ctx,col);
+      {const spr=substrateSprite('frag|'+kind+'|'+col,ppuS,g=>{g.translate(-5.25,0);if(kind==='petal')drawPetalFragment(g,col);else drawLeafFragment(g,col);});ctx.drawImage(spr,-14,-10,28,20);}
+      ctx.translate(-5.25,0);
       if(ready&&remain<.85){ctx.save();ctx.globalAlpha=.45*(1-remain);ctx.fillStyle='#c7bfa1';for(let j=0;j<4;j++){ellipse(ctx,2+j*2,(hash1(j+Math.floor(seed*1e8))-.5)*2,1.1,.7);ctx.fill();}ctx.restore();}
     }else if(['fruit','seed'].includes(kind)&&cut){for(let k=0;k<3;k++){ctx.save();ctx.translate((k-1)*3.2,k===1?-1.3:.6);ctx.rotate((k-1)*.35);ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-1.5,1.2);ctx.quadraticCurveTo(-2,-2.5,.8,-2.4);ctx.lineTo(2,1);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(255,235,185,.45)';ctx.lineWidth=.4;ctx.stroke();ctx.restore();}}else{ctx.translate(-2,0);drawCargo(ctx,kind,0,0,0,{leafCol:col,morselPart:art?.[4]});}
     ctx.restore();

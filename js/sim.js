@@ -100,7 +100,7 @@ function chooseLocalSlot(a,j,spread){
 function localSeparation(a,dt){
   if(a.socialActivity||a.dead||a.webTrap||a.reserveHidden||a.caste==='queen'||a.hitchHost||a.royalVisit||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time||a.alarmT>0||a.playerCall||a.chore||a.state==='dig'||a.state==='fetch'||a.state==='feed'||a.wings)return;
   const ci=cellAt(a.x,a.y);
-  if(ci<0||ci>=NCELL||!world.walk[ci]||!['climb','down','cut'].every(st=>a.state!==st))return;
+  if(ci<0||ci>=NCELL||!world.walk[ci]||a.state==='climb'||a.state==='down'||a.state==='cut')return;
   // Amostra nove subcélulas; nunca compara toda a população entre si.
   if(colony.time>=(a.sepAt||0)){
     a.sepAt=colony.time+.10+(a.id%5)*.012;
@@ -432,7 +432,9 @@ function observationTaskPlan(){
 }
 function observationForagePriority(){return observationTaskPlan().forage;}
 function effectiveTaskWeights(){return colony.observationMode===true?observationTaskPlan():colony.weights;}
-function exteriorClosed(){return colony.observationMode===true?observationForagePriority()===0:Number(colony.weights?.forage)===0;}
+// Consultada por formiga e por passo: guarda o resultado enquanto o tempo da colônia não muda.
+let extClosedCache={t:-1,obs:null,w:null,v:false};
+function exteriorClosed(){const obs=colony.observationMode===true,w=colony.weights?.forage,c=extClosedCache;if(c.t===colony.time&&c.obs===obs&&c.w===w&&c.col===colony)return c.v;const v=obs?observationForagePriority()===0:Number(w)===0;extClosedCache={t:colony.time,obs,w,v,col:colony};return v;}
 function exteriorEdgeAllowed(a,j){
   return !exteriorClosed()||a.caste==='army'||a.caste==='queen'||a.attackRouting===true||world.cell[a.ci]!==DUG||world.cell[j]===DUG;
 }
@@ -465,7 +467,7 @@ function canAntStep(i,j){const dx=cx(j)-cx(i),dy=cy(j)-cy(i);return i===j||Math.
 function stepMove(a, dt, mul = 1) {
   if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)||!canAntStep(a.ci,a.nci)){a.wp=false;a.moving=false;return false;}
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
-  let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * (['min','med'].includes(a.caste)&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
+  let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * ((a.caste==='min'||a.caste==='med')&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
   a.moving = d>.01;if(!a.moving)a.headOffset=0;
   if(d>.01){
     const want=Math.atan2(dy,dx),err=angDiff(a.h,want);
