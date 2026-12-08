@@ -216,6 +216,8 @@ const COLONY_HISTORY=(()=>{
       frame(started);
     }
     for(const b of btns)b.onclick=()=>go(+b.dataset.dir);
+    // Salto direto para uma página (abas do álbum).
+    stage.irPara=k=>{if(busy||k===idx||k<0||k>=pages.length)return;const next=build(k);cur.replaceWith(next);cur=next;idx=k;sync();audioInit();sfx('uiPaper');};
     stage.onkeydown=e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault();}else if(e.key==='ArrowLeft'){go(-1);e.preventDefault();}};
     let sx=null,sy=0;
     stage.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;};

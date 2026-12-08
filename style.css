@@ -2479,3 +2479,52 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .smc-txt{flex:1 1 150px}
 .smc-txt b{white-space:normal;overflow:visible}
 .smc-suno{margin-left:auto}
+
+/* ===== Diário pregado e coleção de tesouros (álbum) ===== */
+.album-m-dica{display:block;line-height:1.4}
+.album-m-dica svg{vertical-align:-3px;margin-right:4px}
+.album-abas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
+.album-abas button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 10px;border-radius:999px;border:1px solid rgba(140,100,50,.3);background:#fff8ea;color:#5b3c1c;font-weight:700;font-size:13px;cursor:pointer}
+.album-abas button svg{width:17px;height:17px;flex:none}
+.album-abas button small{font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:#ecdcb9;color:#6b4a2b}
+.album-abas button:active{transform:scale(.97)}
+.diario-folha,.tz-folha{position:relative;display:flex;flex-direction:column;gap:12px;padding:14px 14px 36px 20px;min-height:100%;box-sizing:border-box;
+  background:repeating-linear-gradient(180deg,transparent 0 25px,rgba(120,150,190,.16) 25px 26px)}
+.diario-cab,.tz-cab{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8a6a43}
+.diario-cab svg,.tz-cab svg{width:16px;height:16px}
+.tz-cab b{margin-left:auto;font-size:12px;letter-spacing:0;padding:2px 9px;border-radius:999px;background:#5b3c1c;color:#fbe9c6}
+.dn{position:relative;display:flex;gap:10px;align-items:flex-start;padding:12px 12px 11px 10px;border-radius:4px;background:#fffdf6;
+  box-shadow:0 1px 0 rgba(0,0,0,.04),0 6px 12px rgba(80,55,25,.16);transform:rotate(var(--rot,0deg));border-left:4px solid #d8c39b}
+.dn-fita{position:absolute;top:-8px;left:50%;width:58px;height:16px;transform:translateX(-50%) rotate(calc(var(--rot,0deg) * -2.4));
+  background:repeating-linear-gradient(45deg,rgba(240,205,120,.75) 0 6px,rgba(250,225,160,.75) 6px 12px);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.dn-ic{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#f1e5cb;color:#6b4a2b}
+.dn-ic img{width:40px;height:40px}
+.dn-ic svg{width:24px;height:24px}
+.dn-txt{min-width:0}
+.dn-txt small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#a08560}
+.dn-txt b{display:block;font-size:14.5px;line-height:1.25;color:#4a3420;margin:1px 0 2px}
+.dn-txt p{margin:0;font-size:12.5px;line-height:1.4;color:#5d4a35}
+.dn-tesouro{border-left-color:#b98b5a}
+.dn-incomum{border-left-color:#4f9e5c}.dn-incomum .dn-ic{background:#e2f1e0}
+.dn-raro{border-left-color:#3f7fd6}.dn-raro .dn-ic{background:#e1ecfb}
+.dn-lendario{border-left-color:#e0a21c;background:linear-gradient(135deg,#fffdf3,#fff3cf)}.dn-lendario .dn-ic{background:#fde9b0;box-shadow:0 0 0 2px rgba(224,162,28,.45)}
+.dn-visita{border-left-color:#7aa84a}
+.dn-marco{border-left-color:#c2672e}.dn-marco .dn-ic{color:#c2672e}
+.dn-evento .dn-ic{color:#4b6e93;background:#e6edf4}
+.tz-sec{display:flex;align-items:baseline;gap:6px;margin:2px 0 -4px;font-size:13.5px;color:#4a3420}
+.tz-sec small{font-size:11px;font-weight:700;color:#a08560}
+.tz-grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.tz-grade.tz-fauna{grid-template-columns:repeat(6,minmax(0,1fr))}
+.tz-slot{position:relative;aspect-ratio:1;min-height:0;padding:0;display:grid;place-items:center;border-radius:12px;border:1.5px solid rgba(185,139,90,.55);background:#fffaf0;color:#5b3c1c;cursor:pointer}
+.tz-slot img{width:78%;height:78%;object-fit:contain;pointer-events:none}
+.tz-slot svg{width:58%;height:58%;pointer-events:none}
+.tz-slot i{position:absolute;right:2px;bottom:1px;font-style:normal;font-size:9.5px;font-weight:800;color:#8a6a43}
+.tz-incomum{border-color:rgba(79,158,92,.6);background:#f3faf1}
+.tz-raro{border-color:rgba(63,127,214,.6);background:#f0f5fd}
+.tz-lendario{border-color:rgba(224,162,28,.8);background:linear-gradient(135deg,#fffaf0,#fff0c4)}
+.tz-oculto{border-style:dashed;background:rgba(120,90,50,.05)}
+.tz-oculto img,.tz-oculto svg{filter:brightness(0);opacity:.16}
+.tz-oculto::after{content:"?";position:absolute;top:2px;right:5px;font-weight:900;font-size:11px;color:rgba(110,80,45,.6)}
+.tz-oculto img,.tz-oculto svg{opacity:.22!important}
+.tz-slot.sel{box-shadow:0 0 0 3px rgba(242,201,138,.9)}
+.tz-slot:active{transform:scale(.94)}

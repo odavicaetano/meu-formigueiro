@@ -681,6 +681,7 @@ function render(dt) {
   drawThreatReticle();
   drawEventFocus(performance.now());
   window.MF_ACOMP?.desenhar();
+  window.MF_TESOUROS?.desenhar();
   if(typeof COLONY_JOURNEY!=='undefined')COLONY_JOURNEY.drawAttention(performance.now());
   drawImportantGardenAlert(performance.now());
   drawToolCursor(t);
@@ -2683,7 +2684,7 @@ function buildQuickMenu() {
   const items = [
     ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
     ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
-    ['album', 'album', 'Álbum de fotos', '<small id="qmAlbum">Fotos e momentos especiais</small>'],
+    ['album', 'album', 'Álbum e diário', '<small id="qmAlbum">Fotos, notas e tesouros achados</small>'],
     ['acomp', 'star', 'Formigas acompanhadas', '<small id="qmAcomp">Marque formigas para ver a rotina</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],

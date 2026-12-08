@@ -2928,7 +2928,8 @@ function updateEvents(dt) {
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
         ECO.ensureStats(); colony.stats.sprouts++;
-        if (s.src === 'vento') { toast('Uma semente trazida pelo vento germinou: nasceu uma muda espontânea!', 'good',0,plants[plants.length-1]); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
+        if (s.src === 'tesouro') { toast('A semente encontrada no subsolo germinou: nasceu uma muda!', 'good',0,plants[plants.length-1]); ECO.log('uma semente do subsolo germinou'); }
+        else if (s.src === 'vento') { toast('Uma semente trazida pelo vento germinou: nasceu uma muda espontânea!', 'good',0,plants[plants.length-1]); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
         else { toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good',0,plants[plants.length-1]); unlockFact('ornitocoria'); ECO.log('a sementinha do sabiá germinou'); }
       }
     }

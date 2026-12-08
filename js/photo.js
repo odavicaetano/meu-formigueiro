@@ -419,6 +419,7 @@
     asas: '<path d="M12 9c-2-4-7-5.5-9-4 0 4 3.5 7 9 7M12 9c2-4 7-5.5 9-4 0 4-3.5 7-9 7"/><path d="M12 8v11"/>',
     bolo: '<path d="M4 20h16v-7H4z"/><path d="M4 15.5c2 1.5 4 1.5 5.3 0 1.4 1.5 4 1.5 5.4 0 1.3 1.5 3.3 1.5 5.3 0M12 13V9"/><path d="M12 6.8c-.9-.9-.6-2.2 0-3 .6.8.9 2.1 0 3z"/>',
   };
+  const T_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l3 6-9 12L3 9Z"/><path d="M3 9h18M9 3l3 6 3-6M12 21 9 9m3 12 3-12"/></svg>';
   const ic = (k, sw) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
   const MOMENTOS = [
     ['primeira', 'Primeira foto', 'Tire a primeira foto', () => true, 'camera'],
@@ -482,22 +483,37 @@
     const fotos = (await fotosDaColonia()).reverse(), porId = new Map(fotos.map(f => [f.id, f]));
     const feitos = new Map((colony.albumMomentos || []).map(m => [m[0], m[1]]));
     const nM = MOMENTOS.filter(m => feitos.has(m[0])).length;
+    const T = window.MF_TESOUROS, res = T ? T.resumo() : null, temAlgo = fotos.length || (res && (res.notas || res.tesouros));
     const capa = '<div class="hbook-cover album-capa"><span class="album-medalha"><img src="assets/album-medalha.webp" alt="" width="132" height="132" decoding="async" draggable="false"></span><strong class="album-ouro">Álbum</strong><span class="album-nome album-ouro">' + esc(nomeColonia()) + '</span>'
-      + '<small class="album-capa-info">' + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui') + '</small>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
-      + (fotos.length ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length : 'As fotos aparecem aqui.') + '</span>' + (fotos.length ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
-    const paginas = [capa, ...fotos.map(f => {
+      + '<small class="album-capa-info">' + (temAlgo ? ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + (res ? ' · ◆ ' + res.tesouros + '/' + res.total : '') : 'Fotos, diário e tesouros aparecem aqui') + '</small>' + (temAlgo ? '<em>Deslize ou toque para abrir</em>' : '') + '</div>';
+    const paginasFoto = fotos.map(f => ({ dia: f.dia || 0, foto: 1, html: (() => {
       const ms = (f.momentos || []).map(id => MOMENTOS.find(m => m[0] === id)).filter(Boolean);
       return '<article class="album-folha" data-foto="' + f.id + '"><img alt="Foto do dia ' + f.dia + '" src="' + url(f.mini || f.blob) + '">'
         + '<div class="album-legenda"><b>Dia ' + f.dia + '</b><span>' + ic('formiga') + (f.pop || 0).toLocaleString('pt-BR') + '</span>' + ms.map(m => '<i class="album-chip" title="' + esc(m[1]) + '">' + ic(m[4], 2) + '</i>').join('') + '</div>'
         + '<div class="album-folha-acoes"><button type="button" data-pa="zoom" aria-label="Ver em tela cheia" title="Ver">' + icA('zoom') + '</button><button type="button" data-pa="share" aria-label="Compartilhar" title="Compartilhar">' + icA('share') + '</button><button type="button" data-pa="save" aria-label="Baixar" title="Baixar">' + icA('save') + '</button><button type="button" data-pa="del" aria-label="Excluir" title="Excluir">' + icA('del') + '</button></div></article>';
-    })];
+    })() }));
+    // Fotos e notas do diário em ordem: da mais recente para a mais antiga.
+    const linha = paginasFoto.concat(T ? T.paginasDiario() : []).sort((a, b) => (b.dia - a.dia) || ((b.foto || 0) - (a.foto || 0)));
+    const colecao = T ? T.paginasColecao() : [];
+    const paginas = [capa, ...linha.map(p => p.html), ...colecao];
+    const iColecao = 1 + linha.length;
+    const abas = T ? '<div class="album-abas" role="tablist"><button type="button" data-ir="1">' + ic('camera') + '<span>Fotos e diário</span><small>' + linha.length + '</small></button><button type="button" data-ir="' + iColecao + '">' + T_IC + '<span>Coleção</span><small>' + res.tesouros + '/' + res.total + '</small></button></div>' : '';
     const momentos = MOMENTOS.map(m => '<button type="button" class="album-m' + (feitos.has(m[0]) ? ' feito' : '') + '" data-m="' + m[0] + '" aria-label="' + esc(m[1] + (feitos.has(m[0]) ? ': registrado' : ': ' + m[2])) + '">' + ic(m[4]) + '<small>' + esc(m[1]) + '</small></button>').join('');
     const livro = '<section class="hbook album-livro" aria-label="Álbum de fotos"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior">' + chev('M15 5l-7 7 7 7') + '</button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página">' + chev('M9 5l7 7-7 7') + '</button></div></section>';
-    openModal('<div class="achievement-heading"><span class="achievement-badge">' + svg('album') + '</span><div><h2>Álbum de fotos</h2><p class="small-note">' + ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + ' momentos</p></div></div>'
-      + livro + '<div class="album-ms" aria-label="Momentos especiais">' + momentos + '</div><p class="album-m-dica small-note" aria-live="polite"></p>'
+    openModal('<div class="achievement-heading"><span class="achievement-badge">' + svg('album') + '</span><div><h2>Álbum e diário</h2><p class="small-note">' + ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + (res ? ' · ◆ ' + res.tesouros + '/' + res.total + ' tesouros' : ' momentos') + '</p></div></div>'
+      + abas + livro + '<div class="album-ms" aria-label="Momentos especiais">' + momentos + '</div><p class="album-m-dica small-note" aria-live="polite"></p>'
       + '<div class="actions"><button type="button" id="albumFoto">' + ic('camera') + 'Tirar foto</button><button class="primary" id="mClose">Fechar</button></div>', () => {
       const sh = $('sheet'), stage = sh.querySelector('.hbook-stage');
       try { COLONY_HISTORY.openBook(paginas); } catch (e) { console.warn('Álbum', e); }
+      sh.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { const k = +b.dataset.ir; if (k >= paginas.length) return; stage.irPara?.(k); });
+      // Toque num tesouro ou visitante da coleção mostra a ficha abaixo do livro.
+      stage.addEventListener('pointerdown', e => { if (e.target.closest('[data-tz],[data-fa]')) e.stopPropagation(); }, true);
+      stage.addEventListener('pointerup', e => { if (e.target.closest('[data-tz],[data-fa]')) e.stopPropagation(); }, true);
+      stage.addEventListener('click', e => {
+        const b = e.target.closest('[data-tz],[data-fa]'); if (!b || !T) return; e.stopPropagation();
+        const d = sh.querySelector('.album-m-dica'); stage.querySelectorAll('.tz-slot.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+        d.innerHTML = T.dica(b); try { sfx('uiPaper'); } catch (_) {}
+      });
       // Botões dentro da folha não viram a página.
       stage.addEventListener('pointerdown', e => { if (e.target.closest('[data-pa]')) e.stopPropagation(); }, true);
       stage.addEventListener('click', e => {
