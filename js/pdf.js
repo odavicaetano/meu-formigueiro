@@ -17,10 +17,10 @@
   };
   const TIPOS = {
     album: { nome: 'Álbum', kicker: 'ÁLBUM DO FORMIGUEIRO', secoes: ['capa', 'dedicatoria', 'sumario', 'ficha', 'fotos', 'diario', 'colecao', 'visitantes', 'acompanhadas', 'contracapa'] },
-    relatorio: { nome: 'Relatório', kicker: 'RELATÓRIO DA COLÔNIA', secoes: ['capa', 'sumario', 'ficha', 'populacao', 'historico', 'linha', 'colecao', 'contracapa'] },
+    relatorio: { nome: 'Relatório', kicker: 'RELATÓRIO DA COLÔNIA', secoes: ['capa', 'sumario', 'ficha', 'populacao', 'historico', 'acompanhadas', 'linha', 'colecao', 'contracapa'] },
     livro: { nome: 'Livro completo', kicker: 'O LIVRO DA COLÔNIA', secoes: ['capa', 'dedicatoria', 'sumario', 'ficha', 'populacao', 'historico', 'fotos', 'diario', 'linha', 'colecao', 'visitantes', 'acompanhadas', 'contracapa'] }
   };
-  const NOMES_SEC = { capa: 'Capa', dedicatoria: 'Dedicatória', sumario: 'Sumário', ficha: 'A colônia em números', populacao: 'População', historico: 'Conquistas e perigos', fotos: 'Fotografias', diario: 'Diário', linha: 'Linha do tempo', colecao: 'Coleção do subsolo', visitantes: 'Visitantes', acompanhadas: 'Formigas acompanhadas', contracapa: 'Contracapa' };
+  const NOMES_SEC = { capa: 'Capa', dedicatoria: 'Dedicatória', sumario: 'Sumário', ficha: 'A colônia em números', populacao: 'População', historico: 'Conquistas e perigos', fotos: 'Fotografias', diario: 'Diário', linha: 'Linha do tempo', colecao: 'Coleção do subsolo', visitantes: 'Visitantes', acompanhadas: 'Formigas de destaque', contracapa: 'Contracapa' };
   const nf = n => Math.round(n || 0).toLocaleString('pt-BR');
   const dia = () => Math.floor((colony.time || 0) / DAY) + 1;
 
@@ -391,21 +391,36 @@
       if (f[3]) { g.fillStyle = T.ouro; g.font = '700 16px ' + SANS; espaco(g, 'RARO', x + 20, y + 34, 3); }
     }
   };
-  P.acompanhadas = async (g, T, ctx) => {
-    cromo(g, T, ctx, 'Formigas acompanhadas', 'Retratos');
-    const rot = (colony.rotinas || []).filter(r => (colony.marcadas || []).includes(r[0]) || r[2]).slice(0, 6);
-    let y = 410;
-    if (!rot.length) { g.fillStyle = T.tinta2; g.font = 'italic 32px ' + SERIF; texto(g, 'Nenhuma formiga marcada ainda. Toque numa formiga e escolha “Acompanhar” para ela aparecer aqui.', M, y + 40, W - 2 * M, 44); return; }
-    for (const [nome, lista, morta] of rot) {
-      const a = ants.find(q => q.name === nome), hh = 170;
-      rr(g, M, y, W - 2 * M, hh, 26); g.fillStyle = '#fffaf0'; g.fill(); g.strokeStyle = morta ? T.tinta2 : T.ouro; g.lineWidth = 3; g.stroke();
-      g.beginPath(); g.arc(M + 90, y + hh / 2, 62, 0, 6.3); g.fillStyle = T.papel; g.fill();
-      formiga(g, M + 90, y + hh / 2 + 6, 0, 3.4, !!a?.carry, a?.caste || 'min', 1);
-      g.fillStyle = T.tinta; g.font = 'bold 38px ' + SERIF; g.fillText(nome + (morta ? ' ✝' : ''), M + 180, y + 58);
-      g.fillStyle = morta ? T.tinta2 : T.destaque; g.font = '700 20px ' + SANS; espaco(g, (morta ? 'EM MEMÓRIA' : (a ? ({ min: 'OPERÁRIA', med: 'OPERÁRIA MÉDIA', sol: 'SOLDADO' }[a.caste] || 'FORMIGA') : 'FORMIGA')), M + 180, y + 92, 3);
-      g.fillStyle = T.tinta2; g.font = 'italic 24px ' + SERIF; const ult = (lista || []).slice(-2).map(r => r[1]).join(' · ');
-      texto(g, ult || 'Rotina ainda sendo registrada.', M + 180, y + 132, W - 2 * M - 210, 28, 1);
-      y += hh + 26; if (y > H - 300) break;
+  const TITULOS = { pioneer: 'Pioneira', forage: 'Grande coletora', dig: 'Escavadeira experiente', garden: 'Jardineira veterana', nurse: 'Guardiã do berçário', guard: 'Sentinela veterana', winter: 'Veterana do inverno', acompanhada: 'Acompanhada' };
+  function estrela(g, x, y, r, cor, borda) {
+    g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr2 = k % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } g.closePath();
+    g.fillStyle = cor; g.fill(); if (borda) { g.strokeStyle = borda; g.lineWidth = 2; g.stroke(); }
+  }
+  function destaques() {
+    const grupo = new Map();
+    for (const r of (colony.historyAnts || [])) { if (!grupo.has(r[0])) grupo.set(r[0], { tipos: [], dia: r[2] }); grupo.get(r[0]).tipos.push(r[1]); }
+    for (const n of new Set([...(colony.marcadas || []), ...(colony.rotinas || []).map(r => r[0])])) { if (!grupo.has(n)) grupo.set(n, { tipos: [] }); grupo.get(n).tipos.push('acompanhada'); }
+    for (const r of (colony.historyMemorial || [])) if (grupo.has(r[0])) { grupo.get(r[0]).morta = r[1]; grupo.get(r[0]).casta = r[3]; }
+    return [...grupo];
+  }
+  P.acompanhadas = async (g, T, ctx, parte) => {
+    cromo(g, T, ctx, parte.k ? '' : 'Formigas de destaque', 'Retratos');
+    let y = parte.k ? 220 : 400;
+    for (const [nome, d] of parte.itens) {
+      const a = ants.find(q => q.name === nome && !q.dead), rot = (colony.rotinas || []).find(r => r[0] === nome), hh = 210;
+      g.save(); g.shadowColor = 'rgba(60,35,15,.14)'; g.shadowBlur = 14; g.shadowOffsetY = 5; rr(g, M, y, W - 2 * M, hh, 28); g.fillStyle = d.morta ? '#fff6e0' : '#fffaf0'; g.fill(); g.restore();
+      rr(g, M, y, W - 2 * M, hh, 28); g.strokeStyle = d.morta ? T.ouro : T.papel2; g.lineWidth = d.morta ? 4 : 2; g.stroke();
+      const px = M + 105, py = y + hh / 2; const q = g.createRadialGradient(px, py - 20, 6, px, py, 80); q.addColorStop(0, '#fff6dd'); q.addColorStop(1, '#e8cf9e'); g.beginPath(); g.arc(px, py, 76, 0, 6.3); g.fillStyle = q; g.fill(); g.strokeStyle = T.ouro; g.lineWidth = 4; g.stroke();
+      formiga(g, px, py + 8, 0, 5.6, !!a?.carry, a?.caste || d.casta || 'min', 1);
+      if (d.morta) estrela(g, px + 58, py - 58, 28, T.ouro, '#fff');
+      const tx = M + 215;
+      g.fillStyle = d.morta ? T.ouro : T.destaque; g.font = '700 19px ' + SANS; espaco(g, d.morta ? 'EM MEMÓRIA · PARTIU NO DIA ' + d.morta : a ? 'NA COLÔNIA' : 'MEMÓRIA PRESERVADA', tx, y + 50, 3);
+      g.fillStyle = T.tinta; g.font = 'bold 42px ' + SERIF; g.fillText(nome, tx, y + 98);
+      let lx = tx; g.font = '700 20px ' + SANS;
+      for (const t of d.tipos) { const txt = TITULOS[t] || 'Destaque', w = g.measureText(txt).width + 58; if (lx + w > W - M - 20) break; rr(g, lx, y + 116, w, 38, 19); g.fillStyle = t === 'acompanhada' ? '#ffcf4a' : '#fff1cf'; g.fill(); g.strokeStyle = 'rgba(160,112,40,.5)'; g.lineWidth = 1.5; g.stroke(); estrela(g, lx + 21, y + 135, 10, t === 'acompanhada' ? '#fff' : T.ouro, t === 'acompanhada' ? '#c79424' : null); g.fillStyle = '#5a3a10'; g.fillText(txt, lx + 38, y + 142); lx += w + 10; }
+      const ult = rot ? (rot[1] || []).slice(-2).map(r => r[1]).join(' · ') : '';
+      if (ult) { g.fillStyle = T.tinta2; g.font = 'italic 22px ' + SERIF; texto(g, ult, tx, y + 186, W - M - tx - 30, 26, 1); }
+      y += hh + 24;
     }
   };
   P.contracapa = async (g, T, ctx) => {
@@ -432,7 +447,7 @@
       if (s === 'fotos') { if (!fotos.length) continue; const por = fotos.length <= 10 ? 1 : 2; for (let k = 0; k < fotos.length; k += por) paginas.push({ sec: s, k: k / por, itens: fotos.slice(k, k + por) }); }
       else if (s === 'diario') { const d = (colony.diario || []).slice(); if (!d.length) continue; for (let k = 0; k < Math.min(d.length, 120); k += 4) paginas.push({ sec: s, k: k / 4, itens: d.slice(k, k + 4) }); }
       else if (s === 'linha') { const l = (colony.log || []).slice(-60); if (!l.length) continue; for (let k = 0; k < l.length; k += 16) paginas.push({ sec: s, k: k / 16, itens: l.slice(k, k + 16) }); }
-      else if (s === 'acompanhadas' && !(colony.rotinas || []).length) continue;
+      else if (s === 'acompanhadas') { const d = destaques(); if (!d.length) continue; for (let k = 0; k < d.length; k += 5) paginas.push({ sec: s, k: k / 5, itens: d.slice(k, k + 5) }); }
       else paginas.push({ sec: s, k: 0 });
     }
     const indice = []; paginas.forEach((p, i) => { if (!p.k) indice.push({ sec: p.sec, nome: NOMES_SEC[p.sec], pagina: i + 1 }); });
@@ -449,7 +464,7 @@
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.clearRect(0, 0, W, H);
     ctx.pagina = i + 1; await P[p.sec](g, T, ctx, p);
   }
-  async function gerar(op, progresso) {
+  async function gerar(op, progresso, cancelado) {
     await recursos(); const JS = await carregarJsPDF();
     const T = TEMAS[op.tema] || TEMAS.terra, { paginas, ctx } = await planejar(op);
     const doc = new JS({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
@@ -458,6 +473,7 @@
     for (let i = 0; i < paginas.length; i++) {
       progresso?.(i, paginas.length, NOMES_SEC[paginas[i].sec]);
       await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+      if (cancelado?.()) throw new Error('cancelado');
       await desenharPagina(c, paginas[i], T, ctx, i);
       if (i) doc.addPage('a4', 'portrait');
       doc.addImage(c.toDataURL('image/jpeg', .9), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
@@ -482,6 +498,7 @@
     const temas = Object.entries(TEMAS).map(([k, t]) => `<button type="button" class="pdf-tema${k === op.tema ? ' on' : ''}" data-tema="${k}" style="--a:${t.capaA};--b:${t.capaB};--c:${t.ouro}"><i></i><span>${t.nome}</span></button>`).join('');
     const tipos = Object.entries(TIPOS).map(([k, t]) => `<button type="button" class="pdf-tipo${k === op.tipo ? ' on' : ''}" data-tipo="${k}">${t.nome}</button>`).join('');
     if (voltar && typeof pendingModalParent !== 'undefined') pendingModalParent = voltar;
+    let podeCompartilhar = false; try { podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] })); } catch (e) { }
     openModal(`<div class="achievement-heading"><span class="achievement-badge">${ic(IPDF)}</span><div><h2>Exportar em PDF</h2><p class="small-note">Um livrinho com capa, ilustrações e a história da sua colônia.</p></div></div>
       <div class="pdf-box">
         <canvas class="pdf-previa" width="248" height="351" aria-label="Prévia da capa"></canvas>
@@ -495,39 +512,42 @@
       <label class="pdf-lbl" for="pdfDed">Dedicatória <small>(opcional, ganha uma página)</small></label><textarea id="pdfDed" maxlength="260" rows="2" placeholder="Para quem você quer dedicar esta história?">${esc(op.dedicatoria)}</textarea>
       <label class="pdf-lbl">Páginas</label><div class="pdf-secoes" id="pdfSecoes"></div>
       <label class="pdf-lbl">Fotos</label><div class="pdf-tipos" id="pdfFotos"><button type="button" data-f="polaroid" class="pdf-tipo${op.fotos !== 'reta' ? ' on' : ''}">Polaroid com fita</button><button type="button" data-f="reta" class="pdf-tipo${op.fotos === 'reta' ? ' on' : ''}">Moldura dourada</button></div>
-      <div class="pdf-progresso" id="pdfProg" hidden><div><i></i></div><span>Preparando…</span></div>
-      <div class="actions pdf-acoes"><button class="primary" id="pdfGerar">${ic(IPDF)} Gerar PDF</button></div>`, () => {
-      const sh = $('sheet'), prev = sh.querySelector('.pdf-previa');
-      let tPrev = 0; const atualizarPrevia = () => { clearTimeout(tPrev); tPrev = setTimeout(() => previaCapa(prev, op).catch(e => console.warn('PDF prévia', e)), 180); };
+      <div class="pdf-saida" id="pdfSaida">
+        <div class="pdf-progresso" id="pdfProg"><div><i></i></div><span>Preparando o PDF…</span></div>
+        <div class="pdf-acoes"><button type="button" class="pdf-especial" id="pdfBaixar" disabled><span class="pdf-esp-brilho" aria-hidden="true"></span><i class="pdf-esp-st s1" aria-hidden="true"></i><i class="pdf-esp-st s2" aria-hidden="true"></i>${ic('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')}<span class="pdf-esp-txt">Baixar PDF</span></button>${podeCompartilhar ? `<button type="button" class="pdf-share" id="pdfShare" disabled aria-label="Compartilhar">${ic('<circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="m8.2 10.9 7.6-3.8M8.2 13.1l7.6 3.8"/>')}</button>` : ''}</div>
+      </div>`, () => {
+      const sh = $('sheet'), prev = sh.querySelector('.pdf-previa'), saida = $('pdfSaida'), prog = $('pdfProg'), bBaixar = $('pdfBaixar'), bShare = $('pdfShare');
+      // O PDF se refaz sozinho a cada mudança: os botões sempre entregam o que está na tela.
+      let token = 0, atual = null, tGerar = 0, tPrev = 0;
+      const status = (t, frac) => { prog.querySelector('span').textContent = t; if (frac != null) prog.querySelector('i').style.width = Math.round(frac * 100) + '%'; };
+      const pronto = ok => { bBaixar.disabled = !ok; if (bShare) bShare.disabled = !ok; saida.classList.toggle('ok', !!ok); };
+      const salvarPrefs = () => { try { localStorage.setItem(PREF, JSON.stringify({ tema: op.tema, fotos: op.fotos, assinatura: op.assinatura })); } catch (e) { } colony.pdfDedicatoria = op.dedicatoria.slice(0, 260); try { saveSoon(); } catch (e) { } };
+      const gerarAgora = async () => {
+        const meu = ++token; pronto(false); salvarPrefs();
+        if (atual) { URL.revokeObjectURL(atual.url); atual = null; }
+        try {
+          const r = await gerar(op, (i, n, nome) => { if (meu === token) status(i < n ? `Montando página ${i + 1} de ${n} · ${nome}` : 'Finalizando…', i / Math.max(1, n)); }, () => meu !== token || !document.body.contains(saida));
+          if (meu !== token) return;
+          atual = { ...r, url: URL.createObjectURL(r.blob), arq: new File([r.blob], r.nome, { type: 'application/pdf' }) };
+          status(`Pronto · ${r.paginas} páginas · ${(r.blob.size / 1048576).toFixed(1).replace('.', ',')} MB`, 1); pronto(true); sfx('goal');
+        } catch (e) { if (meu === token && e.message !== 'cancelado') { console.warn('PDF', e); status('Não deu para montar o PDF. Verifique a conexão e mude qualquer opção para tentar de novo.', 0); } }
+      };
+      const agendar = (ms = 700) => { token++; pronto(false); status('Atualizando o PDF…', 0); clearTimeout(tGerar); tGerar = setTimeout(gerarAgora, ms); };
+      const atualizarPrevia = () => { clearTimeout(tPrev); tPrev = setTimeout(() => previaCapa(prev, op).catch(e => console.warn('PDF prévia', e)), 180); };
+      const mudou = (ms) => { atualizarPrevia(); agendar(ms); };
       const secoesUI = () => {
         const box = $('pdfSecoes'); box.innerHTML = TIPOS[op.tipo].secoes.filter(s => s !== 'capa').map(s => `<label class="pdf-chk"><input type="checkbox" data-s="${s}" ${op.secoes[s] === false ? '' : 'checked'}><span>${NOMES_SEC[s]}</span></label>`).join('');
-        box.querySelectorAll('input').forEach(i => i.onchange = () => { op.secoes[i.dataset.s] = i.checked; sfx('click'); });
+        box.querySelectorAll('input').forEach(i => i.onchange = () => { op.secoes[i.dataset.s] = i.checked; sfx('click'); agendar(); });
       };
-      secoesUI(); atualizarPrevia();
-      sh.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => { op.tema = b.dataset.tema; sh.querySelectorAll('[data-tema]').forEach(x => x.classList.toggle('on', x === b)); sfx('uiPaper'); atualizarPrevia(); });
-      sh.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => { op.tipo = b.dataset.tipo; sh.querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('on', x === b)); sfx('uiPaper'); secoesUI(); atualizarPrevia(); });
-      sh.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { op.fotos = b.dataset.f; sh.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); sfx('click'); });
-      $('pdfTitulo').oninput = e => { op.titulo = e.target.value.trim() || nomeColonia(); atualizarPrevia(); };
-      $('pdfAss').oninput = e => { op.assinatura = e.target.value.trim(); atualizarPrevia(); };
-      $('pdfDed').oninput = e => { op.dedicatoria = e.target.value; };
-      $('pdfGerar').onclick = async () => {
-        const btn = $('pdfGerar'), prog = $('pdfProg'); btn.disabled = true; prog.hidden = false; audioInit(); sfx('uiDrop');
-        try { localStorage.setItem(PREF, JSON.stringify({ tema: op.tema, fotos: op.fotos, assinatura: op.assinatura })); } catch (e) { }
-        colony.pdfDedicatoria = op.dedicatoria.slice(0, 260); try { saveSoon(); } catch (e) { }
-        try {
-          const r = await gerar(op, (i, n, nome) => { prog.querySelector('i').style.width = Math.round(i / Math.max(1, n) * 100) + '%'; prog.querySelector('span').textContent = i < n ? `Desenhando página ${i + 1} de ${n} · ${nome}` : 'PDF pronto!'; });
-          const url = URL.createObjectURL(r.blob), arq = new File([r.blob], r.nome, { type: 'application/pdf' });
-          sfx('achievement');
-          sh.querySelector('.pdf-acoes').innerHTML = `${navigator.canShare && navigator.canShare({ files: [arq] }) ? `<button class="primary" id="pdfShare">${ic('<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>')} Compartilhar</button>` : ''}<a class="pdf-baixar" id="pdfBaixar" href="${url}" download="${esc(r.nome)}">${ic('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')} Baixar PDF</a><button id="pdfDeNovo">Ajustar</button>`;
-          prog.querySelector('span').textContent = `PDF pronto! ${r.paginas} páginas.`;
-          sh.querySelector('.pdf-acoes').scrollIntoView({ block: 'end', behavior: 'smooth' });
-          if ($('pdfShare')) $('pdfShare').onclick = () => navigator.share({ files: [arq], title: r.nome }).catch(() => { });
-          $('pdfBaixar').onclick = () => sfx('click');
-          $('pdfDeNovo').onclick = () => { URL.revokeObjectURL(url); abrir(op.tipo, voltar); };
-        } catch (e) {
-          console.warn('PDF', e); prog.querySelector('span').textContent = 'Não foi possível gerar o PDF. Verifique a conexão e tente de novo.'; btn.disabled = false;
-        }
-      };
+      secoesUI(); atualizarPrevia(); agendar(350);
+      sh.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => { op.tema = b.dataset.tema; sh.querySelectorAll('[data-tema]').forEach(x => x.classList.toggle('on', x === b)); sfx('uiPaper'); mudou(); });
+      sh.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => { op.tipo = b.dataset.tipo; sh.querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('on', x === b)); sfx('uiPaper'); secoesUI(); mudou(); });
+      sh.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { op.fotos = b.dataset.f; sh.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); sfx('click'); agendar(); });
+      $('pdfTitulo').oninput = e => { op.titulo = e.target.value.trim() || nomeColonia(); mudou(1200); };
+      $('pdfAss').oninput = e => { op.assinatura = e.target.value.trim(); mudou(1200); };
+      $('pdfDed').oninput = e => { op.dedicatoria = e.target.value; agendar(1400); };
+      bBaixar.onclick = () => { if (!atual) return; sfx('achievement'); const a = document.createElement('a'); a.href = atual.url; a.download = atual.nome; document.body.append(a); a.click(); a.remove(); };
+      if (bShare) bShare.onclick = () => { if (atual) navigator.share({ files: [atual.arq], title: atual.nome }).catch(() => { }); };
     });
   }
   // Botão especial (dourado, com brilho passando e estrelinhas).

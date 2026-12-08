@@ -23,6 +23,9 @@ const COLONY_HISTORY=(()=>{
     phase3:['Expansão','A população alcançou 60 formigas.','antHead'],
     phase4:['Maturidade','A população alcançou 120 formigas.','achievement']
   };
+  const EPITAFIO={pioneer:'A primeira de todas. Tudo começou com ela.',forage:'Trouxe incontáveis folhas para o jardim.',dig:'Abriu túneis que ainda guiam a colônia.',garden:'Cuidou do jardim de fungos com paciência.',nurse:'Protegeu ovos, larvas e pupas como ninguém.',guard:'Defendeu o ninho nos dias difíceis.',winter:'Atravessou o inverno ao lado das irmãs.',acompanhada:'Você acompanhou cada passo da rotina dela.'};
+  const ESTRELA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor"/></svg>';
+  const castaViva=new Map();
   const titles={pioneer:'Pioneira',forage:'Grande coletora',dig:'Escavadeira experiente',garden:'Jardineira veterana',nurse:'Guardiã do berçário',guard:'Sentinela veterana',winter:'Veterana do inverno'};
   const projects=[
     {id:'nursery',title:'Ampliar o berçário',hint:'Mais espaço para cuidar de ovos, larvas e pupas.',room:ROOM_NURSERY,icon:'egg',min:12,measure:()=>reachable(world.stats.nurseryCells),need:(n,v)=>v<Math.max(8,n*.4),gain:8},
@@ -113,7 +116,44 @@ const COLONY_HISTORY=(()=>{
         r[1]=1;changed=true;
       }
     }
+    changed=registrarMemoriais()||changed;
     if(changed){refreshMenuNotices();saveSoon();}
+  }
+  // Formigas de destaque (títulos) e acompanhadas ganham uma página no livro quando partem.
+  function registrarMemoriais(){
+    if(!Array.isArray(colony.historyMemorial))colony.historyMemorial=[];
+    const vivas=new Map();for(const a of ants)if(!a.dead&&a.name)vivas.set(a.name,a);
+    if(typeof reproductives!=='undefined')for(const a of reproductives)if(!a.dead&&a.name)vivas.set(a.name,a);
+    const alvo=new Map();
+    for(const r of colony.historyAnts){if(!alvo.has(r[0]))alvo.set(r[0],[]);alvo.get(r[0]).push(r[1]);}
+    for(const n of [...(colony.marcadas||[]),...(colony.rotinas||[]).map(r=>r[0])]){if(!alvo.has(n))alvo.set(n,[]);if(!alvo.get(n).includes('acompanhada'))alvo.get(n).push('acompanhada');}
+    let mudou=false;
+    for(const [nome,tipos] of alvo){
+      const a=vivas.get(nome);
+      if(a){castaViva.set(nome,a.caste||'min');continue;}
+      const m=colony.historyMemorial.find(r=>r[0]===nome);
+      if(m){for(const t of tipos)if(!m[2].includes(t)){m[2].push(t);mudou=true;}continue;}
+      colony.historyMemorial.push([String(nome).slice(0,160),day(),tipos.slice(),castaViva.get(nome)||'min',castaViva.has(nome)?0:1]);colony.historyUnread++;mudou=true;
+    }
+    if(colony.historyMemorial.length>60)colony.historyMemorial.splice(0,colony.historyMemorial.length-60);
+    return mudou;
+  }
+  function pilulas(tipos){
+    return tipos.map(t=>'<span class="memorial-pilula'+(t==='acompanhada'?' acomp':'')+'">'+ESTRELA+(t==='acompanhada'?'Acompanhada':esc(titles[t]||'Destaque'))+'</span>').join('');
+  }
+  function paginaMemorial(r){
+    const [nome,dia,tipos,casta,retro]=r,rot=(colony.rotinas||[]).find(x=>x[0]===nome),ult=rot?(rot[1]||[]).slice(-2).map(x=>x[1]).filter(Boolean):[];
+    const epi=tipos.map(t=>EPITAFIO[t]).filter(Boolean).slice(0,2).join(' ');
+    return '<article class="history-page memorial-page"><div class="memorial-retrato"><canvas data-memorial="'+esc(casta||'min')+'" aria-hidden="true"></canvas><span class="memorial-estrela">'+ESTRELA+'</span></div><span class="history-stamp" aria-label="Dia '+dia+'"><small>Dia</small>'+dia+'</span><div class="history-page-copy"><small class="memorial-kicker">Em memória</small><b>'+esc(nome)+'</b><span class="memorial-pilulas">'+pilulas(tipos)+'</span><span>'+esc(epi)+'</span>'+(ult.length?'<small class="memorial-rotina">Últimos registros: '+esc(ult.join(' · '))+'</small>':'')+(retro?'<small>Memória preservada</small>':'')+'</div></article>';
+  }
+  // Retrato da formiga para a página de memória: perfil com folhas em volta, como uma medalha.
+  function pintarRetrato(c,casta){
+    const dpr=Math.min(2,devicePixelRatio||1),w=c.clientWidth||132,h=c.clientHeight||132;c.width=w*dpr;c.height=h*dpr;
+    const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+    const q=g.createRadialGradient(w/2,h*.42,4,w/2,h/2,w*.62);q.addColorStop(0,'#fff6dd');q.addColorStop(1,'#e8cf9e');g.fillStyle=q;g.beginPath();g.arc(w/2,h/2,w/2-3,0,6.3);g.fill();
+    g.strokeStyle='#c99a2e';g.lineWidth=3;g.stroke();
+    for(let k=0;k<14;k++){const a=Math.PI*.15+k/13*Math.PI*.7;for(const sx of [-1,1]){g.save();g.translate(w/2+Math.cos(a+Math.PI/2)*sx*(w/2-12)*-1,h/2+Math.sin(a+Math.PI/2)*(h/2-12));g.rotate((a+Math.PI/2)*sx*-1+(sx<0?Math.PI:0));g.fillStyle=k%2?'#7f9a4c':'#9bb65f';g.beginPath();g.ellipse(0,0,6,2.6,0,0,6.3);g.fill();g.restore();}}
+    try{drawAnt(g,w/2,h*.55,0,casta==='sol'?4.2:casta==='med'?4.6:5.2,1.2,false,null,casta||'min',0,{pitch:1.25});}catch(e){}
   }
   function openProject(id){
     if(isObservationMode())return;
@@ -135,19 +175,31 @@ const COLONY_HISTORY=(()=>{
       if(!m)return '';
       // Cada memória é uma página ilustrada: vinheta com os modelos do jogo, papel e carimbo do dia.
       return '<article class="history-page"><canvas class="history-vignette" data-vignette="'+esc(r[0])+'" data-seed="'+(Number(r[1])||1)+'" aria-hidden="true"></canvas><span class="history-stamp" aria-label="Dia '+r[1]+'"><small>Dia</small>'+r[1]+'</span><div class="history-page-copy"><b><span class="history-page-icon">'+svg(m[2])+'</span>'+esc(m[0])+'</b><span>'+esc(m[1])+'</span>'+(r[2]?'<small>Já presente ao abrir o álbum</small>':'')+'</div></article>';
-    }).filter(Boolean);
+    });
+    {
+      // Páginas "Em memória" entram na ordem dos dias, junto das outras memórias.
+      const mem=(colony.historyMemorial||[]).slice().sort((a,b)=>a[1]-b[1]),dias=colony.historyMemories.map(r=>r[1]),saida=[];let j=0;
+      bookPages.forEach((p,i)=>{while(j<mem.length&&mem[j][1]<(dias[i]??Infinity))saida.push(paginaMemorial(mem[j++]));saida.push(p);});
+      while(j<mem.length)saida.push(paginaMemorial(mem[j++]));
+      bookPages.length=0;bookPages.push(...saida.filter(Boolean));
+    }
     let colonyName='sua colônia';try{colonyName=SLOTS.nameOf()||colonyName;}catch{}
     const cover='<div class="hbook-cover"><span class="hbook-emblem">'+svg('diary')+'</span><small>Memórias de</small><strong>'+esc(colonyName)+'</strong><span>'+(bookPages.length?bookPages.length+(bookPages.length>1?' memórias':' memória')+' · '+esc(phases[phase])+', dia '+day():'As primeiras memórias aparecerão aqui.')+'</span>'+(bookPages.length?'<em>Deslize ou toque para abrir</em>':'')+'</div>';
     bookPages.unshift(cover);
     const chevron=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
     const book='<section class="hbook" aria-label="Livro de memórias da colônia"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior">'+chevron('M15 5l-7 7 7 7')+'</button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página">'+chevron('M9 5l7 7-7 7')+'</button></div></section>';
     const alive=new Set(ants.filter(a=>!a.dead).map(a=>a.name));
-    const antCards=colony.historyAnts.map(r=>'<div class="achievement-entry unlocked"><span class="achievement-badge">'+svg('antHead')+'</span><div class="achievement-copy"><small>Dia '+r[2]+(alive.has(r[0])?' · Na colônia':' · Memória preservada')+'</small><b>'+esc(r[0])+' · '+esc(titles[r[1]])+'</b></div></div>').join('');
+    // Destaques (títulos) e acompanhadas juntos; quem já partiu ganha a estrelinha no ícone.
+    const grupo=new Map();
+    for(const r of colony.historyAnts){if(!grupo.has(r[0]))grupo.set(r[0],{dia:r[2],tipos:[]});grupo.get(r[0]).tipos.push(r[1]);}
+    for(const n of new Set([...(colony.marcadas||[]),...(colony.rotinas||[]).map(r=>r[0])])){if(!grupo.has(n))grupo.set(n,{dia:null,tipos:[]});grupo.get(n).tipos.push('acompanhada');}
+    for(const r of (colony.historyMemorial||[]))if(grupo.has(r[0]))grupo.get(r[0]).morta=r[1];
+    const antCards=[...grupo].map(([nome,g])=>'<div class="achievement-entry unlocked memorial-card'+(g.morta?' partiu':'')+'"><span class="achievement-badge">'+svg('antHead')+(g.morta?'<i class="memorial-badge-estrela">'+ESTRELA+'</i>':'')+'</span><div class="achievement-copy"><small>'+(g.morta?'Em memória · partiu no dia '+g.morta:alive.has(nome)?'Na colônia'+(g.dia?' · destaque desde o dia '+g.dia:''):'Memória preservada')+'</small><b>'+esc(nome)+'</b><span class="memorial-pilulas">'+pilulas(g.tipos)+'</span></div></div>').join('');
     const projectCards=colony.historyProjects.map(r=>{
       const p=projects.find(p=>p.id===r[0]),v=r[1]===2?r[3]:p.measure(), total=Math.max(1,r[3]-r[2]), done=Math.max(0,Math.min(total,v-r[2]));
       return '<div class="achievement-entry '+(r[1]===2?'unlocked':'')+'"><span class="achievement-badge">'+svg(p.icon)+'</span><div class="achievement-copy"><small>'+['Sugestão da colônia','Em andamento','Concluído'][r[1]]+'</small><b>'+esc(p.title)+'</b><span>'+esc(p.hint)+'</span>'+(r[1]===2?'':'<progress class="achievement-progress" aria-label="Progresso do projeto" value="'+done+'" max="'+total+'"></progress><small>'+done+'/'+total+(p.id==='exit'?' novas saídas':' novas células acessíveis')+'</small><div class="actions"><button data-history-project="'+p.id+'">'+(r[1]===0?'Iniciar projeto':'Continuar projeto')+'</button></div>')+'</div></div>';
     }).join('');
-    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p>'+(visit?'<p class="small-note history-last-visit">Última saída: '+esc(visitDate(visit[0]))+'</p>':'')+'<div class="achievement-gallery">'+book+'<h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas memoráveis</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos simbólicos com sua experiência.</p>')+'</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
+    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p>'+(visit?'<p class="small-note history-last-visit">Última saída: '+esc(visitDate(visit[0]))+'</p>':'')+'<div class="achievement-gallery">'+book+'<h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas de destaque</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos com sua experiência. Marque formigas com a estrelinha para acompanhá-las.</p>')+'</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
       $('mClose').onclick=closeModal;
       openBook(bookPages);
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
@@ -184,7 +236,7 @@ const COLONY_HISTORY=(()=>{
     const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
     let idx=0,busy=false,cur=null;
     const build=k=>{const d=document.createElement('div');d.className='hbook-sheet'+(k===0?' is-cover':'');d.innerHTML=pages[k];
-      for(const c of d.querySelectorAll('canvas[data-vignette]'))if(typeof COLONY_VIGNETTE!=='undefined')COLONY_VIGNETTE.paint(c,c.dataset.vignette,+c.dataset.seed||1);if(k>0)d.insertAdjacentHTML('beforeend','<span class="hbook-folio" aria-hidden="true">— '+k+' —</span>');return d;};
+      for(const c of d.querySelectorAll('canvas[data-vignette]'))if(typeof COLONY_VIGNETTE!=='undefined')COLONY_VIGNETTE.paint(c,c.dataset.vignette,+c.dataset.seed||1);for(const c of d.querySelectorAll('canvas[data-memorial]'))requestAnimationFrame(()=>pintarRetrato(c,c.dataset.memorial));if(k>0)d.insertAdjacentHTML('beforeend','<span class="hbook-folio" aria-hidden="true">— '+k+' —</span>');return d;};
     const sync=()=>{count.textContent=idx===0?'Capa':idx+' / '+(pages.length-1);btns[0].disabled=idx===0;btns[1].disabled=idx>=pages.length-1;};
     cur=build(0);stage.append(cur);sync();
     function go(dir){
