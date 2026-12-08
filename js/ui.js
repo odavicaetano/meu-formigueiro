@@ -2646,7 +2646,6 @@ function buildQuickMenu() {
     ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
     ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
     ['album', 'album', 'Álbum de fotos', '<small id="qmAlbum">Fotos e momentos especiais</small>'],
-    ['minijogos', 'games', 'Minijogos', '<small>Partidas curtinhas da colônia</small>'],
     ['acomp', 'star', 'Formigas acompanhadas', '<small id="qmAcomp">Marque formigas para ver a rotina</small>'],
     ['achievements', 'achievement', 'Conquistas', ''],
     ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
@@ -2663,7 +2662,7 @@ function buildQuickMenu() {
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    const child={minijogos:()=>window.MF_MJ?.abrirLista(),album:()=>window.MF_FOTO?.abrirAlbum(),acomp:()=>window.MF_ACOMP?.abrirLista(),observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
+    const child={album:()=>window.MF_FOTO?.abrirAlbum(),acomp:()=>window.MF_ACOMP?.abrirLista(),observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
     if(child)openSubmenu(child,returnToQuickMenu);else if(q==='photo'){if(window.MF_FOTO)setTimeout(()=>MF_FOTO.abrir(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:260);}else if(q==='home')goMenu();
   };
 }
