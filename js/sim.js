@@ -507,6 +507,16 @@ function follow(a, dt, field, mul = 1) {
     if(score<best){best=score;pickJ=j;}
   }
   if (pickJ < 0) return 2;
+  // Trânsito: se o próximo passo está lotado, a formiga troca de "faixa" para uma célula vizinha
+  // à mesma distância e mais livre (túneis largos), em vez de empurrar a fila. Com pausa entre trocas.
+  if(world.cell[pickJ]===DUG&&(nestTraffic[pickJ]||0)>=4&&a.caste!=='army'&&!a.alarmT&&colony.time>=(a.laneAt||0)){
+    let lane=-1,laneT=nestTraffic[pickJ]-1;
+    for(let k=0;k<8;k++){const dx=NB[k][0],dy=NB[k][1],nx=x+dx;if(nx<0||nx>=GW)continue;const j=i+dy*GW+dx;
+      if(j<0||j>=NCELL||!walk[j]||world.cell[j]!==DUG||field[j]!==here||!exteriorEdgeAllowed(a,j))continue;
+      if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
+      const tj=nestTraffic[j]||0;if(tj<laneT){laneT=tj;lane=j;}}
+    if(lane>=0){a.laneAt=colony.time+rr(1.2,2.2);pickJ=lane;}
+  }
   setWp(a,pickJ);if(stepMove(a,dt*.2,mul)){onCellEnter(a);return field[a.ci]===0?1:0;}
   return 0;
 }
@@ -730,6 +740,17 @@ function fieldFor(name) { return world.fields[name]; }
 function jobDemand() {
   const st = world.stats;
   const nest = st.dug > 0;
+  const d = jobDemandBase(st, nest);
+  // Sinais da própria colônia: pouca comida por formiga puxa coleta e jardinagem; folhas
+  // acumuladas sem processar puxam jardineiras (e seguram a coleta); resíduos chamam limpeza.
+  const pop=Math.max(1,ants.length),porFormiga=fungusTotal()/pop,estoque=colony.leaves||0;
+  if(porFormiga<.02&&colony.rain<=.3){d.forage*=1.3;d.garden*=1.2;}
+  else if(porFormiga>.09){d.forage*=.85;}
+  if(st.gardenCells.length&&estoque>Math.max(8,pop*.05)){d.garden*=1.3;d.forage*=.8;}
+  if((colony.waste||0)>3&&st.gardenCells.length)d.garden+=.35;
+  return d;
+}
+function jobDemandBase(st, nest) {
   return {
     forage: colony.rain > 0.3 ? .12 : (1+Math.min(1.1,plants.length/35)+(colony.leaves<3?.6:0))*(ECO.winterActive()&&fungusTotal()>Math.max(.8,ants.length*.035)?.55:1)*autumnReserveDrive(),
     // Escavação (que leva terra para fora) pausa enquanto o frio fere quem sai.
@@ -1806,6 +1827,9 @@ function investigateSurface(x,target=null){
   candidates.sort((a,b)=>f[a.ci]-f[b.ci]);const a=candidates[0];
   a.tx=tx;a.state='explore';a.wp=false;a.exitCol=null;a.investigateTarget=target;a.investigateLookUntil=0;a.investigateUntil=colony.time+Math.max(60,f[a.ci]*CS/12+20);return true;
 }
+// Memória coletiva de perigo: onde uma formiga caiu numa teia ou armadilha, as outras evitam por um tempo.
+function lembrarPerigo(x){if(!Number.isFinite(x))return;if(!Array.isArray(colony.perigos))colony.perigos=[];colony.perigos=colony.perigos.filter(p=>p[1]>colony.time&&Math.abs(p[0]-x)>3);colony.perigos.push([Math.round(x),colony.time+DAY*.6]);if(colony.perigos.length>12)colony.perigos.shift();}
+function perigoLembrado(x){const l=colony.perigos;if(!Array.isArray(l)||!l.length)return false;for(const p of l)if(p[1]>colony.time&&Math.abs(p[0]-x)<7)return true;return false;}
 function chooseForage(a,only=null) {
   const x=a.ci%GW,role=forageRole(a),candidates=[],preferred=activePriorityFood();
   // Reservas calculadas apenas na escolha, sem contadores órfãos em montes de folhas.
@@ -1821,7 +1845,7 @@ function chooseForage(a,only=null) {
     const exploration=role==='scout'?(0.55+Math.min(dist,110)/50):role==='alternate'?(1.6/(1+tr*.16)):1+tr*.12;
     const brain=brainOf(a),remembered=brain.foodUntil>colony.time&&Math.abs(item.x-brain.food)<=3;
     const continuity=(item===a.lastFood&&role==='collect'?1.1:1)*(remembered?(brain.foodOwn?1.65:1.35):1)*(remembered?1+jobExperience(a,'forage')*.004:1);
-    const danger=brain.danger>=0&&brain.dangerUntil>colony.time&&cy(brain.danger)<=SURF+3&&Math.abs(cx(brain.danger)-item.x)<7;
+    const danger=(brain.danger>=0&&brain.dangerUntil>colony.time&&cy(brain.danger)<=SURF+3&&Math.abs(cx(brain.danger)-item.x)<7)||perigoLembrado(item.x);
     const caution=(danger?1-brain.caution*.65:1)/(1+Math.max(0,colony.coldOut||0)*dist/100*brain.caution);
     const w=(Math.sqrt(amount)+bonus)*exploration*continuity*penalty*caution/distance/(1+n*.9)*rr(.8,1.2)*(item===preferred?18:1)*(typeof COLONY_FIELDWORK!=='undefined'?COLONY_FIELDWORK.bias(item.x):1);
     candidates.push({item,kind,w});
@@ -2052,6 +2076,17 @@ function broodCandidate(a,kind){
   }
   return null;
 }
+function evacuacaoCria(a){
+  if(!(invaders.length||ecoFoes.length)||!colony.alarm)return null;
+  const inv=world.fields.inv;if(!inv)return null;
+  const ns=chambersOf(ROOM_NURSERY,a);if(ns.length<2)return null;
+  const dist=c=>{let m=UNREACH;for(let k=0;k<c.cells.length;k+=3){const v=inv[c.cells[k]];if(v<m)m=v;}return m;};
+  const info=ns.map(c=>({c,d:dist(c)}));
+  const ameacado=info.filter(o=>o.d<14).sort((p,q)=>p.d-q.d)[0];if(!ameacado)return null;
+  const seguro=info.filter(o=>o.c!==ameacado.c&&o.d>=24&&broodLoad(o.c)<.9).sort((p,q)=>q.d-p.d)[0];if(!seguro)return null;
+  const b=brood.find(b=>!b.dead&&!b.carried&&!b.claim&&!b.feedClaim&&world.chamberAt[b.ci]===ameacado.c.id&&sameWalkRegion(a.ci,b.ci));
+  return b?{b,dest:seguro.c}:null;
+}
 function thermalBroodMove(a){
   if(!ECO.winterActive())return null;
   const ns=chambersOf(ROOM_NURSERY,a).filter(c=>broodLoad(c)<.85);
@@ -2102,6 +2137,8 @@ function nurseAI(a, dt) {
     // 1) alimentar larvas com fome
     const starving = broodCandidate(a,'starving');
     if (starving && f2[a.ci] !== UNREACH && fungusTotal() > 0.2) { starving.feedClaim = a.id; a.task = { b: starving }; a.state = 'getFood'; return; }
+    // Invasão perto do berçário: leva a cria para o berçário mais longe das invasoras.
+    if(hasN&&colony.time>=(a.evacCheckAt||0)){a.evacCheckAt=colony.time+rr(2.5,4.5);const ev=evacuacaoCria(a);if(ev){ev.b.claim=a.id;a.task={b:ev.b,dest:ev.dest,thermal:true,evac:true};a.state='fetch';return;}}
     // Resgate térmico: somente crias estabelecidas, destinos secos e alcançáveis.
     if(hasN&&!earlyBroodCare()&&colony.time>=(a.thermalCheckAt||0)){
       a.thermalCheckAt=colony.time+rr(12,20);

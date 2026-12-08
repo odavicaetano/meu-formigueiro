@@ -632,7 +632,7 @@ const ECO = (() => {
     if(s.savedTraps){
       for(const row of s.savedTraps){const a=ants.find(a=>!a.dead&&a.name===row[0]&&a.caste!=='queen'&&!a.reserveHidden&&!a.webTrap);
         if(!a||!onSurface(a))continue;
-        a.webTrap=s;a.wp=false;
+        a.webTrap=s;a.wp=false;if(typeof lembrarPerigo==="function")lembrarPerigo(cx(a.ci));
         s.traps.push({ant:a,left:clamp(Number(row[1])||1,1,s.large?13:10),rescue:clamp(Number(row[2])||0,0,6)});
       }s.savedTraps=null;
     }
@@ -657,7 +657,7 @@ const ECO = (() => {
     const a=pick(prey),prob=(s.large?.38:.23)*(a.caste==='sol'?.55:1);
     if(Math.random()>=prob)return;
     if(a.hitchRider)detachHitch(a.hitchRider);
-    a.webTrap=s;a.wp=false;a.moving=false;a.turning=false;a.lastStepAt=-Infinity;
+    a.webTrap=s;a.wp=false;if(typeof lembrarPerigo==="function")lembrarPerigo(cx(a.ci));a.moving=false;a.turning=false;a.lastStepAt=-Infinity;
     s.traps.push({ant:a,left:s.large?13:10,rescue:0});
     addFx('alarm',a.x,a.y);toast('Uma formiga ficou presa na teia! Toque na aranha para chamar as defensoras.','alert',5,s);
   }
