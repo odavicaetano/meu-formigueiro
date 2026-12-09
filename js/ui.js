@@ -341,6 +341,7 @@ function loadGame(str) {
   loadReproductives(data.reproductives,mapI,off);
   for(const [type,ci,t,fed,hunger,hp,ox,oy,manualCare,timing,careAt,careStage] of data.brood){const b=newBrood(type,mapI(ci));b.timing=[1,2].includes(timing)?timing:0;b.t=t;b.fed=fed;b.manualCare=Number.isInteger(manualCare)?manualCare&7:0;b.careAt=Number.isFinite(careAt)?careAt:0;b.careStage=['egg','larva','pupa'].includes(careStage)?careStage:null;b.hunger=Number.isFinite(hunger)?clamp(hunger,0,2):type==='larva'?.6:0;b.hp=Number.isFinite(hp)?clamp(hp,.01,1):1;if(Number.isFinite(ox))b.ox=clamp(ox,-3.3,3.3);if(Number.isFinite(oy))b.oy=clamp(oy,-2.7,2.1);b.x=cx(b.ci)*CS+CS/2+b.ox;b.y=antFloorY(b.ci)+b.oy;brood.push(b);}
   if(!colony.broodOrganicV1){for(const b of brood)placeBrood(b,b.ci);colony.broodOrganicV1=1;}
+  repairReproductiveLayout();
   plants = data.plants.map(([x, kind, seed, grow, hp, planted]) => {
     const p = makePlant(x + off, planted ? 'muda' : kind, seed); p.grow = grow; p.leaves.forEach((L, k) => { L.hp = hp[k] ?? 1; if (L.hp <= 0) L.regrow = rr(10, 60); }); return p;
   });
@@ -605,8 +606,8 @@ function render(dt) {
     ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
     ctx.save();if(flying)ctx.globalAlpha=clamp((6-a.flightT)/1.5,0,1);
     const h=flying?a.h:Math.cos(a.h)<0?Math.PI:0;
-    if(a.state==='pupa')drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);
-    else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;drawBroodShape(ctx,'pupa',a.x,a.y,a.s*1.1,t+a.id,false);ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
+    if(a.state==='pupa'){ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.h);drawBroodShape(ctx,'pupa',0,0,a.s*1.1,t+a.id,false);ctx.restore();}
+    else if(a.state==='emerging'){const u=clamp((colony.time-a.emergeAt)/3,0,1);ctx.globalAlpha=1-u;ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.h);drawBroodShape(ctx,'pupa',0,0,a.s*1.1,t+a.id,false);ctx.restore();ctx.globalAlpha=u;drawAnt(ctx,a.x,a.y,h,a.s*(.72+.28*u),0,false,null,type,t+a.id,{wingGrowth:u});}
     else if(!flying&&antSleeping(a)){drawAnt(ctx,a.x,a.y,h,a.s,0,false,null,type,t+a.id,{sleep:true,wings:true});}
     else if(!flying){
       // Içás e bitus andando usam o mesmo sistema das operárias: inclinação nas paredes e rampas,

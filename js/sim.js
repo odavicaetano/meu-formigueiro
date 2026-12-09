@@ -128,30 +128,60 @@ function localSeparation(a,dt){
   if(x>cx0+.5&&x<cx0+CS-.5)a.x=x;
   if(y>cy0+.5&&y<cy0+CS-.5)a.y=y;
 }
+function interiorScore(i,type=null){
+  if(i<0||i>=NCELL||world.cell[i]!==DUG||!world.walk[i])return 0;
+  const x=cx(i),y=cy(i);if(x<1||x>=GW-1||y<1||y>=GH-1)return 0;
+  let n=0;
+  for(const d of [-1,1,-GW,GW])if(world.cell[i+d]===DUG&&world.walk[i+d]&&(type===null||world.room[i+d]===type))n++;
+  return n;
+}
+let roomWorkCache=null;
+function roomWorkTargets(c){
+  if(!roomWorkCache||roomWorkCache.owner!==colony||roomWorkCache.ver!==world.fieldsVer)roomWorkCache={owner:colony,ver:world.fieldsVer,rooms:new WeakMap()};
+  if(roomWorkCache.rooms.has(c))return roomWorkCache.rooms.get(c);
+  const sectors=new Map();
+  for(const i of c.cells){
+    if(world.cell[i]!==DUG||!world.walk[i]||world.water[i]>.25)continue;
+    const depth=interiorScore(i,c.type);if(depth<3)continue;
+    const x=cx(i),y=cy(i),key=Math.floor(x/5)+GW*Math.floor(y/5);
+    const score=depth*10-Math.abs(x%5-2)-Math.abs(y%5-2);
+    const old=sectors.get(key);if(!old||score>old.score)sectors.set(key,{i,score});
+  }
+  const all=[...sectors.values()].map(p=>p.i);
+  const targets=all.length<=20?all:Array.from({length:20},(_,k)=>all[Math.round(k*(all.length-1)/19)]);
+  roomWorkCache.rooms.set(c,targets);return targets;
+}
 function spreadRoomWork(a,dt,type){
-  const i=a.ci;if(world.cell[i]!==DUG||world.room[i]!==type){a.workSpread=null;return true;}
+  const i=a.ci,c=world.chambers[world.chamberAt[i]];
+  if(world.cell[i]!==DUG||world.room[i]!==type||!c){a.workSpread=null;return true;}
   const key=a.job+':'+a.state+':'+type;
-  let w=a.workSpread;if(!w||w.key!==key)w=a.workSpread={key,until:colony.time+1.8,hops:0,wait:0};
-  if(colony.time>=w.until||w.hops>=3){a.workSpread=null;return true;}
-  if(w.wait>colony.time){a.moving=false;return false;}
-  const count=nestTraffic[i]||0;
-  if(count<=1&&w.hops){a.workSpread=null;return true;}
-  const x=cx(i),y=cy(i);let best=-1,bestScore=Infinity;
-  const wallsAt=j=>{let n=0;for(const d of [-1,1,-GW,GW])if(world.room[j+d]!==type||world.cell[j+d]!==DUG)n++;return n;};
-  for(const [dx,dy] of NB){
-    const nx=x+dx,ny=y+dy,j=i+dy*GW+dx;
-    if(nx<0||nx>=GW||ny<0||ny>=GH||world.cell[j]!==DUG||world.room[j]!==type||world.chamberAt[j]!==world.chamberAt[i]||!world.walk[j]||world.water[j]>.25)continue;
-    if(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]))continue;
-    const q=2*cy(j)*SLOT_W+2*cx(j);
-    const reserved=slotReserved[q]+slotReserved[q+1]+slotReserved[q+SLOT_W]+slotReserved[q+SLOT_W+1];
-    const score=(nestTraffic[j]||0)*3+Math.min(5,reserved)*1.1+wallsAt(j)*.9+(j===w.prev?8:0)+Math.random()*.8;
+  let w=a.workSpread;
+  if(w&&w.key===key&&w.chamber===c&&w.until>colony.time&&world.walk[w.target]&&world.water[w.target]<=.25&&world.chamberAt[w.target]===c.id){
+    if(i===w.target){a.workSpread=null;return true;}
+    const f=travelField(w.target),r=f?follow(a,dt,f,.88):2;
+    if(r===0)return false;
+    a.workSpread=null;return true;
+  }
+  // Expired routes fall back to productive work instead of endlessly relocating.
+  if(w&&w.key===key){a.workSpread=null;return true;}
+  a.workSpread=null;
+  const count=nestTraffic[i]||0,depth=interiorScore(i,type);
+  if(depth===4&&count<=1)return true;
+  const load=populationIndex().workLoad;
+  let best=-1,bestScore=Infinity;
+  for(const j of roomWorkTargets(c)){
+    if(j===i||!world.walk[j]||world.water[j]>.25)continue;
+    const d=Math.abs(cx(j)-cx(i))+Math.abs(cy(j)-cy(i));if(d>24)continue;
+    const k=2*cy(j)*SLOT_W+2*cx(j);
+    const reserved=slotReserved[k]+slotReserved[k+1]+slotReserved[k+SLOT_W]+slotReserved[k+SLOT_W+1];
+    const score=(nestTraffic[j]||0)*4+(load.get(j)||0)*3+Math.min(8,reserved)*.6+d*.19+(4-interiorScore(j,type))*2+Math.random()*1.5;
     if(score<bestScore){bestScore=score;best=j;}
   }
-  if(best>=0&&(nestTraffic[best]<count||(!w.hops&&bestScore<count*3+wallsAt(i)*.9-.5))){
-    w.prev=i;w.hops++;setWp(a,best);stepMove(a,dt*.2,.85);return false;
-  }
-  if(count>3){w.wait=colony.time+rr(.12,.32);a.moving=false;return false;}
-  a.workSpread=null;return true;
+  if(best<0||bestScore>count*4+(4-depth)*3+2)return true;
+  const f=travelField(best);if(!f||f[i]===UNREACH||f[i]>32)return true;
+  load.set(best,(load.get(best)||0)+1);
+  a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(12,f[i]*CS/Math.max(5,a.spd)*2+5)};
+  a.wp=false;a.pause=0;const r=follow(a,dt,f,.88);if(r!==0){a.workSpread=null;return true;}return false;
 }
 // Vagas por recurso, com liberação automática quando o alvo muda ou a coleta termina.
 function foodSlot(a,item,limit){
@@ -332,15 +362,52 @@ function reproductiveAt(sex,i,name=null){
   a.feedAt=colony.time+rr(5,15);a.h=rr(-Math.PI,Math.PI);a.wings=true;
   reproductives.push(a);return a;
 }
+function reproductiveHomes(){
+  const safe=i=>world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH;
+  const cells=(world.stats.nurseryCells||[]).filter(safe);
+  return cells.length?cells:(world.stats.royalCells||[]).filter(safe);
+}
+function reproductiveSpot(home,placed){
+  if(!home.length)return null;
+  let best=null,bestScore=-Infinity;
+  // Full scan only for small chambers, randomized bounded sample otherwise.
+  const sample=home.length<=128?home:Array.from({length:128},()=>home[Math.floor(Math.random()*home.length)]);
+  for(const i of sample){
+    const depth=interiorScore(i,world.room[i]),x=cx(i)*CS+CS/2,y=cy(i)*CS+CS/2;
+    let near=36;
+    for(const a of placed)near=Math.min(near,Math.hypot(a.x-x,a.y-y));
+    let ordinary=0;for(const b of brood){if(!b.dead&&!b.carried&&b.ci===i){ordinary++;if(ordinary>=3)break;}}
+    const score=Math.min(near,27)*2.5+depth*4-ordinary*7-(nestTraffic[i]||0)*.4+Math.random()*9;
+    if(score>bestScore){bestScore=score;best=i;}
+  }
+  return best;
+}
+function placeReproductivePupa(a,i){
+  a.ci=i;a.x=cx(i)*CS+CS/2+rr(-1.8,1.8);a.y=cy(i)*CS+CS/2+rr(-1.8,1.8);a.wp=false;
+  a.h=rr(-Math.PI,Math.PI);
+}
+function repairReproductiveLayout(){
+  if(colony.reproOrganicV1)return;
+  const home=reproductiveHomes();
+  if(!home.length)return;
+  const pupae=reproductives.filter(a=>a.state==='pupa');
+  const placed=reproductives.filter(a=>a.state!=='pupa'&&a.state!=='flying');
+  for(const a of pupae){
+    const local=home.filter(i=>sameWalkRegion(a.ci,i));
+    const i=reproductiveSpot(local,placed);
+    if(i!==null)placeReproductivePupa(a,i);
+    placed.push(a);
+  }
+  colony.reproOrganicV1=1;
+}
 function reproductiveReady(){return reproductives.length>0&&!colony.reproFlight&&reproductives.every(a=>a.state==='ready')&&reproductives.some(a=>a.sex==='M')&&reproductives.some(a=>a.sex==='F')&&exitOptions().length>0&&reproductives.every(a=>world.fields.out[a.ci]!==UNREACH);}
 function reproductiveStep(dt){
   if(!colony.reproFlight&&!colony.founding&&ants.length>=120&&colony.goalsDone.includes('pop120')&&colony.time>=(colony.revoadaT||0)&&colony.time>=(colony.reproNext||0)&&!reproductives.length&&exitOptions().length){
-    const cells=world.stats.nurseryCells?.filter(i=>world.walk[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH)||[];
-    const home=cells.length?cells:world.stats.royalCells.filter(i=>world.walk[i]&&world.water[i]<.3&&world.fields.out[i]!==UNREACH);
+    const home=reproductiveHomes();
     if(home.length&&fungusTotal()>2&&colony.starveT<=0){
       const n=Math.min(18,Math.max(4,Math.floor(ants.length/100)));
-      for(let i=0;i<n;i++){const a=reproductiveAt(i%3===0?'F':'M',home[i%home.length]);a.state='pupa';a.pupaAt=colony.time;a.hatchAt=colony.time+rr(20,35)+i*3;a.readyAt=a.hatchAt+rr(DAY*.22,DAY*.42);a.wings=false;}
-      colony.reproNext=colony.time+DAY;ECO.log('Uma geração de içás e bitus começou a se preparar para a revoada.');
+      for(let i=0;i<n;i++){const spot=reproductiveSpot(home,reproductives);const a=reproductiveAt(i%3===0?'F':'M',spot);placeReproductivePupa(a,spot);a.state='pupa';a.pupaAt=colony.time;a.hatchAt=colony.time+rr(20,35)+i*3;a.readyAt=a.hatchAt+rr(DAY*.22,DAY*.42);a.wings=false;}
+      colony.reproOrganicV1=1;colony.reproNext=colony.time+DAY;ECO.log('Uma geração de içás e bitus começou a se preparar para a revoada.');
       toast('Içás e bitus estão se preparando para a próxima revoada.','good',5);saveSoon();
     }else colony.reproNext=colony.time+20;
   }
@@ -401,6 +468,7 @@ function loadReproductives(rows,mapI,off){
     a.age=clamp(Number(row[3])||0,0,DAY*8);a.readyAt=Number.isFinite(row[4])?row[4]:colony.time+DAY*.25;
     a.state=['pupa','emerging','maturing','ready','departing','flying'].includes(row[5])?row[5]:'maturing';a.hatchAt=Number.isFinite(row[11])?row[11]:colony.time+25;a.emergeAt=Number.isFinite(row[12])?row[12]:colony.time;a.pupaAt=Number.isFinite(row[13])?row[13]:Math.min(colony.time,a.hatchAt-35);a.careAt=Number.isFinite(row[14])?row[14]:0;a.manualPupaCare=row[15]===1;a.wings=a.state!=='pupa';if(Number.isFinite(row[6]))a.h=row[6];restoreBrain(a,row[7],off,mapI);
     if(a.state==='flying'){a.x=clamp((Number(row[8])||a.x)+off*CS,0,WW);a.y=clamp(Number(row[9])||a.y,-600,WH);a.flightT=clamp(Number(row[10])||0,0,6);}
+    else if(['pupa','emerging'].includes(a.state)&&Number.isFinite(row[8])&&Number.isFinite(row[9])){const px=row[8]+off*CS,py=row[9];if(cellAt(px,py)===a.ci){a.x=px;a.y=py;}}
   }
   colony.reproFlight=reproductives.some(a=>a.state==='departing'||a.state==='flying');
 }
@@ -595,17 +663,18 @@ function forageRole(a){const b=brainOf(a);return b.curiosity>.78&&b.energy>.3?'s
 let popIndex=null;
 function populationIndex(){
   if(popIndex&&popIndex.time===colony.time)return popIndex;
-  const exits=new Map(),food=new Map(),crias=new Map(),patrolLoad=new Map();let sol=0,mins=0,workers=0;
+  const exits=new Map(),food=new Map(),crias=new Map(),patrolLoad=new Map(),workLoad=new Map();let sol=0,mins=0,workers=0;
   for(const a of ants)if(!a.dead){
     if(world.cell[a.ci]===DUG){const key=patrolSector(a.ci);patrolLoad.set(key,(patrolLoad.get(key)||0)+1);}
     if(a.patrolCell!=null&&a.patrolUntil>colony.time&&world.walk[a.patrolCell]&&patrolSector(a.ci)!==patrolSector(a.patrolCell)){const key=patrolSector(a.patrolCell);patrolLoad.set(key,(patrolLoad.get(key)||0)+1);}
+    if(a.workSpread?.until>colony.time&&Number.isInteger(a.workSpread.target)&&a.workSpread.target!==a.ci){const j=a.workSpread.target;workLoad.set(j,(workLoad.get(j)||0)+1);}
     if(a.caste!=='queen')workers++;if(a.caste==='sol')sol++;if(a.caste==='min')mins++;
     if(a.exitCol!=null&&['out','start','go','watch'].includes(a.state))exits.set(a.exitCol,(exits.get(a.exitCol)||0)+1);
     const item=a.pile||a.carc||a.plant;
     if(item&&a.job==='forage'&&['walk','climb','cut','nibble','carcShelter'].includes(a.state))food.set(item,(food.get(item)||0)+1);
   }
   for(const b of brood)if(!b.dead){const id=world.chamberAt[b.ci];crias.set(id,(crias.get(id)||0)+1);}
-  return popIndex={time:colony.time,exits,food,crias,patrolLoad,sol,mins,workers};
+  return popIndex={time:colony.time,exits,food,crias,patrolLoad,workLoad,sol,mins,workers};
 }
 function pickExit(a){
   const role=forageRole(a), exits=exitOptions();
@@ -657,20 +726,33 @@ function patrolTargets(a){
       if(world.cell[i]!==DUG||!world.walk[i]||world.water[i]>=.25)continue;
       const region=walkRegion[i];if(!region)continue;
       const sector=patrolSector(i),key=region+':'+sector;
-      const score=(world.room[i]===ROOM_NONE?0:world.room[i]===ROOM_NURSERY?20:9)+Math.abs(cx(i)%12-6)+Math.abs(cy(i)%9-4);
-      const prev=sectors.get(key);
-      if(!prev||score<prev.score)sectors.set(key,{i,score,region,sector});
+      let p=sectors.get(key);if(!p){p={region,sector,capacity:0,guard:null,room:null};sectors.set(key,p);}
+      const room=world.room[i],depth=interiorScore(i);
+      const dist=Math.abs(cx(i)%12-6)+Math.abs(cy(i)%9-4);
+      const guardScore=(room===ROOM_NONE?0:room===ROOM_NURSERY?20:9)+dist;
+      if(!p.guard||guardScore<p.guard.score)p.guard={i,score:guardScore,region,sector};
+      if(depth>=3&&room!==ROOM_ROYAL&&room!==ROOM_TRASH&&!world.plan[i]){
+        p.capacity+=depth===4?1:.5;
+        const roomScore=(4-depth)*12+(room===ROOM_NONE?0:room===ROOM_GARDEN?5:12)+dist+(world.fungus[i]>.6?4:0);
+        if(!p.room||roomScore<p.room.score)p.room={i,score:roomScore,region,sector};
+      }
     }
-    const groups=new Map();
-    for(const p of sectors.values()){if(!groups.has(p.region))groups.set(p.region,[]);groups.get(p.region).push(p);}
-    for(const [k,arr] of groups)if(arr.length>36)groups.set(k,Array.from({length:36},(_,j)=>arr[Math.round(j*(arr.length-1)/35)]));
-    patrolCache={version:world.fieldsVer,groups};
+    const groups=new Map(),rooms=new Map();
+    for(const p of sectors.values()){
+      if(!groups.has(p.region))groups.set(p.region,[]);groups.get(p.region).push(p.guard);
+      if(p.room){p.room.capacity=Math.max(1,p.capacity);if(!rooms.has(p.region))rooms.set(p.region,[]);rooms.get(p.region).push(p.room);}
+    }
+    for(const m of [groups,rooms])for(const [k,arr] of m)if(arr.length>36)m.set(k,Array.from({length:36},(_,j)=>arr[Math.round(j*(arr.length-1)/35)]));
+    patrolCache={version:world.fieldsVer,groups,rooms};
   }
-  return patrolCache.groups.get(walkRegion[a.ci])||[];
+  const region=walkRegion[a.ci],wide=patrolCache.rooms.get(region);
+  return a.caste!=='sol'&&['idle','nurse'].includes(a.job)&&wide?.length?wide:(patrolCache.groups.get(region)||[]);
 }
 function patrolNest(a,dt){
-  if(a.patrolPauseUntil>colony.time){a.moving=false;return;}
+  if(a.patrolPauseUntil>colony.time&&(nestTraffic[a.ci]||0)<3){a.moving=false;return;}
   let dest=a.patrolCell;
+  const roomy=a.caste!=='sol'&&['idle','nurse'].includes(a.job);
+  if(dest!=null&&roomy&&interiorScore(dest)<3){const options=patrolTargets(a);if(options.some(p=>p.capacity)){dest=null;a.patrolCell=null;a.wp=false;}}
   if(dest==null||world.cell[dest]!==DUG||!world.walk[dest]||world.water[dest]>=.25||!sameWalkRegion(a.ci,dest)||a.patrolUntil<=colony.time){
     if(!decisionReady(a,'patrol',.30)){wander(a,dt);return;}
     const options=patrolTargets(a);
@@ -681,8 +763,8 @@ function patrolNest(a,dt){
     for(const p of options){
       if(p.i===a.ci)continue;
       const d=Math.abs(cx(p.i)-x)+Math.abs(cy(p.i)-y);
-      const score=Math.min(d,65)*.30-Math.max(0,d-85)*.12+(world.room[p.i]===ROOM_NONE?12:world.room[p.i]===ROOM_NURSERY?-12:world.room[p.i]===ROOM_ROYAL?-40:0)
-        -(load.get(p.sector)||0)*5-(p.sector===patrolSector(a.ci)?14:0)-(p.i===a.lastPatrolCell?25:0)+patrolMemoryScore(a,p)+Math.random()*9;
+      const score=roomy&&p.capacity?18-Math.max(0,d-8)*.24-Math.min(36,(load.get(p.sector)||0)/p.capacity*12)-(nestTraffic[p.i]||0)*2+(world.room[p.i]===ROOM_NONE?8:world.room[p.i]===ROOM_GARDEN?3:-4)-(p.i===a.lastPatrolCell?7:0)+Math.random()*7:
+        Math.min(d,65)*.30-Math.max(0,d-85)*.12+(world.room[p.i]===ROOM_NONE?12:world.room[p.i]===ROOM_NURSERY?-12:world.room[p.i]===ROOM_ROYAL?-40:0)-(load.get(p.sector)||0)*5-(p.sector===patrolSector(a.ci)?14:0)-(p.i===a.lastPatrolCell?25:0)+patrolMemoryScore(a,p)+Math.random()*9;
       if(score>bestScore){bestScore=score;best=p;}
     }
     if(!best){wander(a,dt);return;}
@@ -698,7 +780,7 @@ function patrolNest(a,dt){
 function wander(a, dt, roomId) {
   if (a.wp) { if (stepMove(a, dt, 0.45)) onCellEnter(a); return; }
   if (a.pause > 0) { a.pause -= dt; a.moving = false; return; }
-  if (Math.random() < 0.14 && (nestTraffic[a.ci]||0) < 3) { a.pause = rr(0.3, 1.1); return; }
+  if (Math.random() < 0.14 && (nestTraffic[a.ci]||0) < 3 && (world.cell[a.ci]!==DUG||interiorScore(a.ci)>=3)) { a.pause = rr(0.3, 1.1); return; }
   const i = a.ci, x = i % GW, opts = [];
   for (let k = 0; k < 8; k++) {
     const nx = x + NB[k][0]; if (nx < 1 || nx >= GW - 1) continue;
@@ -711,7 +793,7 @@ function wander(a, dt, roomId) {
   }
   if(opts.length){
     let best=-Infinity,dest=opts[0];
-    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=Math.random()*1.8-Math.abs(angDiff(a.h,angle))*.36-Math.min(6,nestTraffic[j])*.85-(j===a.wanderPrev?1.8:0);if(score>best){best=score;dest=j;}}
+    for(const j of opts){const angle=Math.atan2(cy(j)-cy(i),cx(j)-cx(i));const score=Math.random()*1.8-Math.abs(angDiff(a.h,angle))*.36-Math.min(6,nestTraffic[j])*.85-(j===a.wanderPrev?1.8:0)+(world.cell[j]===DUG&&(roomId||a.job==='idle')?interiorScore(j,roomId||null)*.42:0);if(score>best){best=score;dest=j;}}
     a.wanderPrev=i;setWp(a,dest);
   }
 }
@@ -948,7 +1030,7 @@ function updateRestVisits(){
     const origin=free[Math.floor(Math.random()*free.length)];
     for(let y=2;y<GH-2;y++)for(let x=2;x<GW-2;x++){
       const i=y*GW+x;if(!usable(i)||!sameWalkRegion(i,origin.ci))continue;
-      const d=Math.abs(x-cx(origin.ci))+Math.abs(y-cy(origin.ci))+(winter?(1-ECO.thermalComfort(i))*40:0);
+      const d=Math.abs(x-cx(origin.ci))+Math.abs(y-cy(origin.ci))+(nestTraffic[i]||0)*8+(winter?(1-ECO.thermalComfort(i))*40:0);
       if(d<best){best=d;center=i;}
     }
   }
@@ -2219,14 +2301,14 @@ function nurseAI(a, dt) {
       if (b&&!b.dead) {
         // espalha a cria pelas células secas da câmara de destino
         const home = world.chamberAt[a.ci] >= 0 ? world.chambers[world.chamberAt[a.ci]] : null;
-        let spots = home&&[ROOM_NURSERY,ROOM_ROYAL].includes(home.type)?home.cells.filter(i=>world.cell[i]===DUG&&world.water[i]<.2):[];
+        let spots = home&&[ROOM_NURSERY,ROOM_ROYAL].includes(home.type)?home.cells.filter(i=>world.cell[i]===DUG&&world.walk[i]&&world.water[i]<.2&&sameWalkRegion(a.ci,i)):[];
         if(!spots.length){const fallback=[...world.stats.nurseryCells,...world.stats.royalCells].filter(i=>world.cell[i]===DUG&&world.water[i]<.2&&sameWalkRegion(a.ci,i));if(fallback.length)spots=fallback;else if(world.cell[b.ci]===DUG)spots=[b.ci];}
         // Na câmara real, a cria fica fora do espaço da rainha.
         if(home&&home.type===ROOM_ROYAL&&queen&&!queen.dead&&spots.length){const longe=spots.filter(i=>Math.abs(cx(i)-cx(queen.ci))+Math.abs(cy(i)-cy(queen.ci))>3);if(longe.length)spots=longe;}
         if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
         const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=b.ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);ci=pick(pool);}if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
-        placeBrood(b,ci);b.carried = false; b.claim = 0;
+        placeBrood(b,ci);load.set(ci,(load.get(ci)||0)+1);b.carried = false; b.claim = 0;
         if(a.task.extra){for(const o of a.task.extra){if(o.dead)continue;let cj=ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);cj=pick(pool);}load.set(cj,(load.get(cj)||0)+1);placeBrood(o,cj);o.carried=false;o.claim=0;}a.task.extra=null;}
         if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
         if(a.task.fromUnassigned&&world.room[ci]===ROOM_NURSERY){toast('As formigas transferiram crias preservadas para o berçário!','good',5);saveSoon();}
