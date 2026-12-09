@@ -52,7 +52,7 @@
       SW = css; SH = altPx / dpr; DPR = dpr; canvas.width = SAIDA; canvas.height = altPx; S.vignette = null;
       S.eventCamera = null; S.zoomTarget = 0;
       cam.x = q.x; cam.y = q.y; cam.z = (css / q.w) / baseScale();
-      render(0);
+      render(0,true); // mesma extensão visual do visor, sem mudar o mundo
       foto = makeCanvas(SAIDA, altPx); foto.getContext('2d').drawImage(canvas, 0, 0);
     } catch (e) { console.warn('Foto do formigueiro', e); }
     finally {
