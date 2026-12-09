@@ -167,6 +167,8 @@ function paintSoil() {
     }
     g.lineWidth = w; g.stroke();
   }
+  // Guarda apenas tiras da terra intacta, antes de pintar rochas, tesouros e túneis.
+  rememberPhotoSoil();
   // pedras (células ROCK) pintadas
   paintRocks(g);
   // tesouros visíveis no solo
@@ -334,6 +336,58 @@ function drawTerrainEdge(g,left,x,w,y,h,low){
     if(b>a)drawTerrainSlice(g,t,sx,a,1,b-a,x,a,w,b-a);
   }
 }
+// Extensão exclusivamente visual do visor: textura original sem galerias, formigas ou rochas de contenção.
+const PHOTO_SOIL_WIDTH=192,PHOTO_SOIL_BOTTOM=128;
+let photoSoilTiles=null,photoSoilPatterns=null;
+function rememberPhotoSoil(){
+  // A textura vem do solo original, antes de qualquer escavação. Duas tiras pequenas
+  // bastam para toda a largura de tela, inclusive no zoom mais afastado.
+  const w=Math.min(PHOTO_SOIL_WIDTH,WW-2*CS),h=WH-2*CS;
+  const build=(sx,right)=>{
+    const c=makeCanvas(w*2,h),q=c.getContext('2d');
+    // Preenche a transparência acima das ondulações naturais; o visor recorta pela superfície real.
+    const base=q.createLinearGradient(0,0,0,h);
+    base.addColorStop(0,rgb(soilColorAt(0)));
+    for(const [d,col] of STRATA){const y=SURF*CS+d;if(y>0&&y<h)base.addColorStop(y/h,rgb(col));}
+    base.addColorStop(1,rgb(soilColorAt(h-SURF*CS)));
+    q.fillStyle=base;q.fillRect(0,0,c.width,h);
+    q.drawImage(ART.soil,sx,0,w,h,right?w:0,0,w,h);
+    q.save();q.translate(right?w:2*w,0);q.scale(-1,1);
+    q.drawImage(ART.soil,sx,0,w,h,0,0,w,h);q.restore();
+    return c;
+  };
+  const left=build(CS,false),right=build(WW-CS-w,true);
+  // Abaixo da última camada: repete só o saprólito original, em espelho vertical.
+  const bh=Math.min(PHOTO_SOIL_BOTTOM,h),bottom=makeCanvas(left.width,bh*2),b=bottom.getContext('2d');
+  b.drawImage(left,0,h-bh,left.width,bh,0,bh,left.width,bh);
+  b.save();b.translate(0,bh);b.scale(1,-1);b.drawImage(left,0,h-bh,left.width,bh,0,0,left.width,bh);b.restore();
+  photoSoilTiles={left,right,bottom};photoSoilPatterns=null;
+}
+function drawPhotoTerrainExtension(g,V){
+  const l=CS,r=WW-CS,b=WH-2*CS;
+  if(V.x0>=l&&V.x1<=r&&V.y1<=b)return;
+  if(!photoSoilTiles)return;
+  if(!photoSoilPatterns||photoSoilPatterns.ctx!==g){
+    photoSoilPatterns={ctx:g,left:g.createPattern(photoSoilTiles.left,'repeat-x'),
+      right:g.createPattern(photoSoilTiles.right,'repeat-x'),bottom:g.createPattern(photoSoilTiles.bottom,'repeat')};
+  }
+  const p=photoSoilPatterns;
+  const side=(edge,x0,x1,top,pattern)=>{
+    const y0=Math.max(V.y0,top),y1=Math.min(V.y1,b);
+    if(!pattern||x1<=x0||y1<=y0)return;
+    g.save();g.translate(edge,0);g.fillStyle=pattern;
+    g.fillRect(x0-edge,y0,x1-x0,y1-y0);g.restore();
+  };
+  g.save();
+  if(V.x0<l)side(l,V.x0,Math.min(V.x1,l+.5),groundSmooth(l),p.left);
+  if(V.x1>r)side(r,Math.max(V.x0,r-.5),V.x1,groundSmooth(r),p.right);
+  if(V.y1>b&&p.bottom){
+    const y=Math.max(V.y0,b-.5);
+    g.translate(l,b);g.fillStyle=p.bottom;g.fillRect(V.x0-l,y-b,V.x1-V.x0,V.y1-y);
+  }
+  g.restore();
+}
+
 function markDirty(i, pad = 16) {
   const x = cx(i) * CS, y = cy(i) * CS;
   // Uma mudança no pé do funil também pode mudar a sua boca.
