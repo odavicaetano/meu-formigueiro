@@ -363,7 +363,7 @@ function rememberPhotoSoil(){
   b.save();b.translate(0,bh);b.scale(1,-1);b.drawImage(left,0,h-bh,left.width,bh,0,0,left.width,bh);b.restore();
   photoSoilTiles={left,right,bottom};photoSoilPatterns=null;
 }
-function drawPhotoTerrainExtension(g,V){
+function drawPhotoTerrainExtension(g,V,feather=false){
   const l=CS,r=WW-CS,b=WH-2*CS;
   if(V.x0>=l&&V.x1<=r&&V.y1<=b)return;
   if(!photoSoilTiles)return;
@@ -372,18 +372,36 @@ function drawPhotoTerrainExtension(g,V){
       right:g.createPattern(photoSoilTiles.right,'repeat-x'),bottom:g.createPattern(photoSoilTiles.bottom,'repeat')};
   }
   const p=photoSoilPatterns;
+  // Em zoom distante, meio pixel do mundo não cobre sequer um pixel da tela.
+  // Sobreposição em pixels físicos elimina a fresta causada pelo recorte arredondado dos blocos.
+  const m=g.getTransform(),px=1/Math.max(.001,Math.abs(m.a)),pad=Math.min(20,3*px);
   const side=(edge,x0,x1,top,pattern)=>{
     const y0=Math.max(V.y0,top),y1=Math.min(V.y1,b);
     if(!pattern||x1<=x0||y1<=y0)return;
     g.save();g.translate(edge,0);g.fillStyle=pattern;
     g.fillRect(x0-edge,y0,x1-x0,y1-y0);g.restore();
   };
+  const bottom=(x0,x1,y0,y1)=>{
+    if(!p.bottom||x1<=x0||y1<=y0)return;
+    g.save();g.translate(l,b);g.fillStyle=p.bottom;g.fillRect(x0-l,y0-b,x1-x0,y1-y0);g.restore();
+  };
   g.save();
-  if(V.x0<l)side(l,V.x0,Math.min(V.x1,l+.5),groundSmooth(l),p.left);
-  if(V.x1>r)side(r,Math.max(V.x0,r-.5),V.x1,groundSmooth(r),p.right);
-  if(V.y1>b&&p.bottom){
-    const y=Math.max(V.y0,b-.5);
-    g.translate(l,b);g.fillStyle=p.bottom;g.fillRect(V.x0-l,y-b,V.x1-V.x0,V.y1-y);
+  if(!feather){
+    // Primeiro o fundo, depois as laterais: as duas texturas se encontram sem mostrar o céu.
+    if(V.y1>b)bottom(V.x0,V.x1,Math.max(V.y0,b-pad),V.y1);
+    if(V.x0<l)side(l,V.x0,Math.min(V.x1,l+pad),groundSmooth(l),p.left);
+    if(V.x1>r)side(r,Math.max(V.x0,r-pad),V.x1,groundSmooth(r),p.right);
+  }else{
+    // Disfarça somente a linha de contenção, cuja sombra ainda pode aparecer
+    // por dentro do recorte. Faixa mínima, com transição suave para o terreno real.
+    const width=Math.min(10,2.5*px);
+    for(let k=3;k>=0;k--){
+      const d0=width*k/4,d1=width*(k+1)/4;
+      g.globalAlpha=(1-k/4)*.95;
+      if(V.x0<l)side(l,l+d0-px*.25,l+d1,groundSmooth(l),p.left);
+      if(V.x1>r)side(r,r-d1,r-d0+px*.25,groundSmooth(r),p.right);
+      if(V.y1>b)bottom(Math.max(V.x0,l),Math.min(V.x1,r),b-d1,b-d0+px*.25);
+    }
   }
   g.restore();
 }
