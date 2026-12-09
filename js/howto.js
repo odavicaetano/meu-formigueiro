@@ -67,88 +67,43 @@ function hwAnt(g, x, y, h, size, gait, moving, carry, type, t, opts) {
   // No modelo a fase positiva leva as patas apoiadas para a frente; inverta a fase no guia.
   drawAnt(g, x, y, h, size, moving ? -gait : gait, moving, carry, type, t, opts);
 }
-// Gesto de pinça: mão estilizada com palma, articulações e dedos recolhidos.
-function hwPinca(g, x, y, t) {
-  g.save(); g.translate(x, y);
-  const linha = '#49301f', pele = '#986343', sombra = '#825136', luz = '#ad7854', papel = '#fffaf0';
-  const p = matchMedia('(prefers-reduced-motion: reduce)').matches ? .5 : .5 - .5 * Math.cos(t * Math.PI);
-  g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 2;
-  g.fillStyle = 'rgba(60,35,15,.12)'; g.beginPath(); g.roundRect(-37,-53,65,116,10); g.fill();
-  g.fillStyle = papel; g.strokeStyle = linha; g.beginPath(); g.roundRect(-40,-57,65,116,10); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(-16,-50); g.lineTo(0,-50); g.moveTo(-40,47); g.lineTo(25,47); g.stroke();
-
-  // A palma e os três dedos recolhidos formam uma silhueta contínua.
-  // Indicador e polegar giram sobre suas articulações, sem esticar.
-  const rot = (cx,cy,a) => (u,v) => [cx+(u-cx)*Math.cos(a)-(v-cy)*Math.sin(a),cy+(u-cx)*Math.sin(a)+(v-cy)*Math.cos(a)];
-  const I = rot(25,0,-.20*p), T = rot(12,34,.22*p);
-  const C = (f,a,b,c,d,e,h) => g.bezierCurveTo(...f(a,b),...f(c,d),...f(e,h));
-  const contour = () => {
-    g.beginPath(); g.moveTo(59,66);
-    g.bezierCurveTo(54,55,60,48,61,37);
-    // Três nós arredondados, em alturas diferentes, dos dedos flexionados.
-    g.bezierCurveTo(63,28,60,22,55,22);
-    g.bezierCurveTo(57,15,53,9,47,10);
-    g.bezierCurveTo(47,2,41,-3,34,1);
-    g.bezierCurveTo(31,-3,28,-4,25,0);
-    // Indicador: junta proximal larga, dobra suave na junta média e ponta curta.
-    C(I,20,-8,17,-15,10,-20);
-    C(I,5,-23,1,-23,-4,-29);
-    C(I,-8,-34,-15,-34,-16,-28);
-    C(I,-17,-24,-13,-20,-9,-17);
-    C(I,-5,-14,-1,-13,2,-9);
-    C(I,7,-3,8,5,15,11);
-    // Espaço entre polegar e indicador; arco da primeira comissura.
-    g.bezierCurveTo(22,19,20,28,12,34);
-    // Polegar com base carnuda e uma dobra próxima à ponta.
-    C(T,5,32,2,27,-4,25);
-    C(T,-9,23,-16,23,-21,24);
-    C(T,-28,25,-29,31,-24,35);
-    C(T,-19,39,-11,38,-6,40);
-    C(T,2,45,9,48,16,49);
-    g.bezierCurveTo(25,53,27,60,26,66);
-    g.lineTo(59,66); g.closePath();
-  };
-  g.fillStyle=pele; g.strokeStyle=linha; g.lineWidth=2;
-  contour(); g.fill(); g.stroke();
-
-  // Volume discreto da palma, sem um contorno extra artificial.
-  g.fillStyle=sombra; g.beginPath();
-  g.moveTo(51,29); g.bezierCurveTo(59,37,49,49,48,63);
-  g.lineTo(56,64); g.bezierCurveTo(52,53,58,46,59,37);
-  g.bezierCurveTo(59,33,56,30,51,29); g.fill();
-  g.fillStyle=luz; g.beginPath();
-  g.moveTo(17,37); g.bezierCurveTo(25,29,32,31,34,40);
-  g.bezierCurveTo(37,49,30,53,23,49); g.bezierCurveTo(19,47,17,42,17,37); g.fill();
-
-  // Dobras dos três dedos recolhidos: arcos separados, não tubos paralelos.
-  g.strokeStyle=linha; g.lineWidth=1.35; g.beginPath();
-  g.moveTo(34,2); g.bezierCurveTo(39,7,42,13,39,17); g.bezierCurveTo(36,21,30,19,28,15);
-  g.moveTo(47,10); g.bezierCurveTo(50,15,50,21,46,24); g.bezierCurveTo(43,27,39,24,38,22);
-  g.moveTo(55,22); g.bezierCurveTo(57,27,55,32,51,34); g.bezierCurveTo(48,35,45,33,44,31);
-  g.moveTo(25,39); g.quadraticCurveTo(34,45,30,53);
-  g.moveTo(31,59); g.quadraticCurveTo(41,56,50,59);
-  g.stroke();
-
-  // Vincos das articulações e unhas acompanham cada dedo em rotação rígida.
-  g.lineWidth=1.2; g.beginPath();
-  g.moveTo(...I(5,-17)); g.quadraticCurveTo(...I(3,-13),...I(0,-13));
-  g.moveTo(...I(17,-5)); g.quadraticCurveTo(...I(14,-1),...I(11,0));
-  g.moveTo(...T(-7,27)); g.quadraticCurveTo(...T(-9,31),...T(-8,35));
-  g.stroke();
-  g.fillStyle=luz;
-  g.beginPath(); g.moveTo(...I(-13,-28));
-  C(I,-10,-30,-7,-27,-5,-24); C(I,-7,-21,-10,-22,-12,-24);
-  g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(...T(-23,27));
-  C(T,-20,25,-17,26,-15,29); C(T,-17,32,-21,32,-23,30);
-  g.closePath(); g.fill();
-
-  // Seta de pinça permanece no espaço livre do visor.
-  const [ix,iy]=I(-16,-27), [tx,ty]=T(-26,29);
-  const ax0=tx-7,ay0=ty-8,ax1=ix-8,ay1=iy+9,ang=Math.atan2(ay1-ay0,ax1-ax0);
-  g.strokeStyle='#b5532c';g.lineWidth=1.9;g.beginPath();g.moveTo(ax0,ay0);g.lineTo(ax1,ay1);g.stroke();
-  for(const [px,py,d] of [[ax1,ay1,ang],[ax0,ay0,ang+Math.PI]]) {
-    g.beginPath();g.moveTo(px-Math.cos(d-.6)*5,py-Math.sin(d-.6)*5);g.lineTo(px,py);g.lineTo(px-Math.cos(d+.6)*5,py-Math.sin(d+.6)*5);g.stroke();
+// Gesto de pinça: ícone minimalista com silhueta única.
+function hwPinca(g,x,y,t){
+  g.save();g.translate(x,y);
+  const linha='#49301f',pele='#986343',papel='#fffaf0';
+  const p=matchMedia('(prefers-reduced-motion: reduce)').matches?.5:.5-.5*Math.cos(t*Math.PI);
+  g.lineCap='round';g.lineJoin='round';g.lineWidth=2;
+  g.fillStyle='rgba(60,35,15,.12)';g.beginPath();g.roundRect(-37,-53,65,116,10);g.fill();
+  g.fillStyle=papel;g.strokeStyle=linha;g.beginPath();g.roundRect(-40,-57,65,116,10);g.fill();g.stroke();
+  g.beginPath();g.moveTo(-16,-50);g.lineTo(0,-50);g.moveTo(-40,47);g.lineTo(25,47);g.stroke();
+  // Silhueta plana: uma palma, dois dedos em pinça e os demais sugeridos pelo contorno.
+  const rot=(cx,cy,a)=>(u,v)=>[cx+(u-cx)*Math.cos(a)-(v-cy)*Math.sin(a),cy+(u-cx)*Math.sin(a)+(v-cy)*Math.cos(a)];
+  const I=rot(24,0,-.18*p),T=rot(13,32,.22*p);
+  const C=(f,a,b,c,d,e,h)=>g.bezierCurveTo(...f(a,b),...f(c,d),...f(e,h));
+  g.beginPath();g.moveTo(57,62);
+  g.bezierCurveTo(51,51,59,43,58,33);
+  g.bezierCurveTo(58,25,55,21,51,20);
+  g.bezierCurveTo(52,12,46,7,41,9);
+  g.bezierCurveTo(40,1,32,-3,24,0);
+  C(I,18,-8,12,-14,5,-19);
+  C(I,0,-23,-5,-28,-11,-28);
+  C(I,-18,-28,-20,-21,-14,-17);
+  C(I,-8,-12,-3,-10,2,-5);
+  C(I,7,0,10,7,15,12);
+  g.bezierCurveTo(20,18,20,26,13,32);
+  C(T,6,28,-5,22,-14,23);
+  C(T,-24,23,-27,29,-21,34);
+  C(T,-15,38,-7,37,-1,41);
+  C(T,8,47,16,48,23,54);
+  g.quadraticCurveTo(28,58,27,62);
+  g.closePath();g.fillStyle=pele;g.strokeStyle=linha;g.lineWidth=2;g.fill();g.stroke();
+  // Um único traço curto indica os dedos recolhidos, sem unhas, rugas ou sombras.
+  g.lineWidth=1.5;g.beginPath();g.moveTo(41,9);g.quadraticCurveTo(45,14,42,20);g.stroke();
+  const [ix,iy]=I(-17,-23),[tx,ty]=T(-24,28);
+  const ax0=tx-8,ay0=ty-8,ax1=ix-8,ay1=iy+9,ang=Math.atan2(ay1-ay0,ax1-ax0);
+  g.strokeStyle='#b5532c';g.lineWidth=1.8;g.beginPath();g.moveTo(ax0,ay0);g.lineTo(ax1,ay1);g.stroke();
+  for(const [px,py,d] of [[ax1,ay1,ang],[ax0,ay0,ang+Math.PI]]){
+    g.beginPath();g.moveTo(px-Math.cos(d-.6)*4.5,py-Math.sin(d-.6)*4.5);g.lineTo(px,py);g.lineTo(px-Math.cos(d+.6)*4.5,py-Math.sin(d+.6)*4.5);g.stroke();
   }
   g.restore();
 }
