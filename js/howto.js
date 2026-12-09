@@ -59,6 +59,7 @@ function hwAnt(g, x, y, h, ...resto) {
 }
 // Celular com uma mão fazendo pinça: polegar e indicador abrem e fecham, a formiga na tela cresce junto.
 function hwPinca(g, x, y, t) {
+  g_ = g;
   const k = (Math.sin(t * 1.8) + 1) / 2, sp = k * k * (3 - 2 * k), abrindo = Math.cos(t * 1.8) > 0;
   g.save(); g.translate(x, y);
   // aparelho
@@ -70,27 +71,43 @@ function hwPinca(g, x, y, t) {
     hwAnt(g, -4, 2, 0, 1.15, t * 20, true, null, 'worker', t, {});
   g.restore();
   g.strokeStyle = '#5a4330'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, -54.5); g.lineTo(8, -54.5); g.stroke();
-  const ix = 2 + sp * 14, iy = -16 - sp * 16, tx = -16 - sp * 6, ty = 20 + sp * 8;
+  // dedos: indicador e polegar giram e esticam a partir da palma
+  const ia = 3.45 + sp * .8, ta = 3.7 - sp * .42;
+  const I = hwDedo(30, 18, ia, 36 + sp * 16, 13, 10, .12), T = hwDedo(30, 46, ta, 38 + sp * 6, 15, 11.5, -.1);
+  const ix = I.tx, iy = I.ty, tx = T.tx, ty = T.ty;
   // risquinhos de toque nas pontas enquanto abre
   if (abrindo) { g.strokeStyle = 'rgba(90,67,48,.8)'; g.lineWidth = 1.4;
     for (const [px, py, base] of [[ix + 4, iy - 6, -1.9], [tx - 6, ty + 2, 1.6]]) for (let n = -1; n <= 1; n++) { const d = base + n * .55; g.beginPath(); g.moveTo(px + Math.cos(d) * 5, py + Math.sin(d) * 5); g.lineTo(px + Math.cos(d) * 9, py + Math.sin(d) * 9); g.stroke(); } }
-  // mão: contorno grosso primeiro, pele por cima, assim as partes se fundem numa forma só
-  const partes = [[ix, iy, 32, 8, 11], [tx, ty, 24, 36, 12.5], [40, 26, 50, 48, 26]];
-  const passa = (cor, extra) => { g.strokeStyle = cor; g.lineCap = 'round'; for (const [x0, y0, x1, y1, w] of partes) { g.lineWidth = w + extra; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } };
-  passa('#5a4330', 4.4); passa('#f1d2b0', 0);
-  g.fillStyle = '#e4bb93'; g.beginPath(); g.ellipse(43, 32, 9, 12, -.5, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#a77a55'; g.lineWidth = 1.3; g.beginPath(); g.arc(29, 15, 5, .9, 2.4); g.stroke(); g.beginPath(); g.arc(21, 33, 4.5, -1.2, .2); g.stroke();
-  // unhas
-  g.fillStyle = '#fbe9da'; g.strokeStyle = '#b98d6a'; g.lineWidth = 1;
-  for (const [px, py, a2] of [[ix + 2.2, iy - 1.2, Math.atan2(iy - 8, ix - 32)], [tx - 1.6, ty + 1.8, Math.atan2(ty - 36, tx - 24)]]) { g.save(); g.translate(px, py); g.rotate(a2); g.beginPath(); g.ellipse(0, 0, 3.2, 2.4, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); }
-  // pontas dos dedos e seta dupla
+  // mão marrom: contorno de tudo junto e depois a pele, assim palma, indicador e polegar viram uma forma só
+  const pele = '#8a5a3c', sombra = '#6b4229', luz = '#a8744d', linha = '#3b2414';
+  const palma = () => { g.beginPath(); g.moveTo(58, 100); g.quadraticCurveTo(30, 72, 24, 50); g.quadraticCurveTo(20, 26, 30, 12); g.quadraticCurveTo(42, 0, 60, 6); g.quadraticCurveTo(72, 14, 76, 32); g.quadraticCurveTo(82, 60, 86, 100); g.closePath(); };
+  g.lineJoin = 'round'; g.strokeStyle = linha; g.lineWidth = 4.4;
+  for (const f of [palma, I.path, T.path]) { f(); g.stroke(); }
+  g.fillStyle = pele; for (const f of [palma, I.path, T.path]) { f(); g.fill(); }
+  // dedos dobrados entre o indicador e o polegar
+  for (const [kx, ky] of [[23, 37], [21, 28]]) { g.beginPath(); g.ellipse(kx, ky, 9, 5.6, -.25, 0, Math.PI * 2); g.fillStyle = sombra; g.fill(); g.strokeStyle = linha; g.lineWidth = 2; g.stroke(); g.strokeStyle = 'rgba(255,215,180,.3)'; g.lineWidth = 1.3; g.beginPath(); g.ellipse(kx - 1, ky - 1, 6, 3, -.25, Math.PI * 1.05, Math.PI * 1.7); g.stroke(); }
+  g.lineCap = 'round'; g.strokeStyle = sombra; g.lineWidth = 1.5;
+  for (const [D, a2, w] of [[I, ia, 5], [T, ta, 5.5]]) { g.beginPath(); g.moveTo(D.jx - Math.sin(a2) * w, D.jy + Math.cos(a2) * w); g.quadraticCurveTo(D.jx - Math.cos(a2) * 1.5, D.jy - Math.sin(a2) * 1.5, D.jx + Math.sin(a2) * w, D.jy - Math.cos(a2) * w); g.stroke(); }
+  g.strokeStyle = luz; g.lineWidth = 2.4; g.beginPath(); g.moveTo(50, 9); g.quadraticCurveTo(64, 12, 70, 30); g.stroke();
+  g.strokeStyle = sombra; g.lineWidth = 1.6; g.beginPath(); g.moveTo(34, 58); g.quadraticCurveTo(42, 70, 50, 78); g.stroke();
+  for (const D of [I, T]) { g.save(); g.translate(D.tx - Math.cos(D.ang) * 3.6, D.ty - Math.sin(D.ang) * 3.6); g.rotate(D.ang); g.fillStyle = '#c9997a'; g.strokeStyle = linha; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, 3.8, 3, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); }
   const ax0 = tx + 9, ay0 = ty - 11, ax1 = ix - 9, ay1 = iy + 11, an = Math.atan2(ay1 - ay0, ax1 - ax0);
-  if (Math.hypot(ax1 - ax0, ay1 - ay0) > 14) {
+  if (Math.hypot(ax1 - ax0, ay1 - ay0) > 26) {
   g.strokeStyle = '#fffaf0'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(ax0, ay0); g.lineTo(ax1, ay1); g.stroke();
   g.strokeStyle = '#b5532c'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax0, ay0); g.lineTo(ax1, ay1); g.stroke();
   for (const [px, py, d] of [[ax1, ay1, an], [ax0, ay0, an + Math.PI]]) { g.beginPath(); g.moveTo(px - Math.cos(d - .5) * 6, py - Math.sin(d - .5) * 6); g.lineTo(px, py); g.lineTo(px - Math.cos(d + .5) * 6, py - Math.sin(d + .5) * 6); g.stroke(); } }
   g.restore();
 }
+
+// Dedo afinando até a ponta, com uma leve curva (bend); devolve o caminho, a ponta e a junta do meio.
+function hwDedo(bx, by, ang, len, w0, w1, bend) {
+  const pts = [];
+  for (let i = 0; i <= 8; i++) { const u = i / 8, a = ang + bend * (u - .5); pts.push([bx + Math.cos(ang) * len * u + Math.cos(ang + Math.PI / 2) * Math.sin(u * Math.PI) * bend * len * .35, by + Math.sin(ang) * len * u + Math.sin(ang + Math.PI / 2) * Math.sin(u * Math.PI) * bend * len * .35, (w0 + (w1 - w0) * u) / 2]); }
+  const fim = pts[8], pen = pts[7], dir = Math.atan2(fim[1] - pen[1], fim[0] - pen[0]);
+  const path = () => { g_.beginPath(); pts.forEach(([x, y, r], i) => { const n = i < 8 ? Math.atan2(pts[i + 1][1] - y, pts[i + 1][0] - x) : dir; const px = x + Math.cos(n - Math.PI / 2) * r, py = y + Math.sin(n - Math.PI / 2) * r; i ? g_.lineTo(px, py) : g_.moveTo(px, py); }); g_.arc(fim[0], fim[1], fim[2], dir - Math.PI / 2, dir + Math.PI / 2); for (let i = 7; i >= 0; i--) { const [x, y, r] = pts[i]; const n = Math.atan2(pts[i + 1][1] - y, pts[i + 1][0] - x); g_.lineTo(x + Math.cos(n + Math.PI / 2) * r, y + Math.sin(n + Math.PI / 2) * r); } g_.closePath(); };
+  return { path, tx: fim[0] + Math.cos(dir) * fim[2] * .3, ty: fim[1] + Math.sin(dir) * fim[2] * .3, ang: dir, jx: pts[5][0], jy: pts[5][1] };
+}
+let g_ = null;
 
 // Ampulheta com tampas de madeira, vidro e areia caindo (p = quanto já escorreu).
 function hwAmpulheta(g, x, y, s, p) {
