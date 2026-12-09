@@ -437,24 +437,33 @@
     g.font = '28px ' + SANS; g.globalAlpha = .85; g.fillText('Gerado no dia ' + ctx.dia + ' da colônia · ' + new Date().toLocaleDateString('pt-BR'), W / 2, 1210); g.globalAlpha = 1;
     solo(g, T, 1380, ['rgba(40,25,12,.55)', 'rgba(30,18,8,.65)', 'rgba(20,12,5,.75)', 'rgba(12,8,3,.85)']);
     trilha(g, 100, 1376, W - 100, 1372, 11, 2.6, 6);
-    g.fillStyle = '#fbf2d8'; g.font = '700 26px ' + SANS; espaco(g, 'MEU FORMIGUEIRO', W / 2, 1500, 8, 'center');
-    g.font = '24px ' + SANS; g.globalAlpha = .8; g.fillText('odavicaetano.github.io/meu-formigueiro', W / 2, 1546); g.globalAlpha = 1; g.textAlign = 'left';
-    ctx.credito = creditos(g, T, 1676, true);
+    g.fillStyle = '#fbf2d8'; g.font = '700 26px ' + SANS; espaco(g, 'MEU FORMIGUEIRO', W / 2, 1478, 8, 'center');
+    g.font = '24px ' + SANS; g.globalAlpha = .8; g.fillText('odavicaetano.github.io/meu-formigueiro', W / 2, 1522); g.globalAlpha = 1; g.textAlign = 'left';
+    g.save(); g.strokeStyle = 'rgba(251,242,216,.28)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(W / 2 - 60, 1590); g.lineTo(W / 2 + 60, 1590); g.stroke(); g.restore();
+    ctx.credito = creditos(g, T, 1652, true, true);
   };
 
   // Créditos do criador, iguais aos do menu: nome, agradecimento e o LinkedIn para sugestões.
   const CREDITO = { nome: 'Davi Caetano', url: 'https://www.linkedin.com/in/davicaetanosilva/', curto: 'linkedin.com/in/davicaetanosilva' };
-  // Uma linha discreta, no tom do próprio PDF: marquinha "in", crédito e endereço, sem cartão nem cor de marca.
-  function creditos(g, T, y, escuro) {
+  // Crédito discreto, no tom do próprio PDF. 'duas' = duas linhas com folga (contracapa); senão uma linha miúda.
+  function creditos(g, T, y, escuro, duas) {
     g.save();
-    const cor = escuro ? '#fbf2d8' : T.tinta2, a1 = 'Criado por ', a2 = CREDITO.nome, a3 = ' · sugestões e comentários: ' + CREDITO.curto;
-    g.font = '21px ' + SANS; const w1 = g.measureText(a1).width, w3 = g.measureText(a3).width; g.font = '700 21px ' + SANS; const w2 = g.measureText(a2).width;
-    const ic = 24, gap = 12, total = ic + gap + w1 + w2 + w3; let x = (W - total) / 2;
-    g.globalAlpha = escuro ? .62 : .72; g.strokeStyle = cor; g.lineWidth = 1.6; rr(g, x, y - 19, ic, ic, 5); g.stroke();
-    g.fillStyle = cor; g.font = '700 15px ' + SANS; g.textAlign = 'center'; g.fillText('in', x + ic / 2, y - 2); g.textAlign = 'left';
-    x += ic + gap; g.font = '21px ' + SANS; g.fillText(a1, x, y); g.font = '700 21px ' + SANS; g.fillText(a2, x + w1, y); g.font = '21px ' + SANS; g.fillText(a3, x + w1 + w2, y);
+    const cor = escuro ? '#fbf2d8' : T.tinta2, fs = duas ? 22 : 17, ic = duas ? 26 : 20, gap = duas ? 12 : 9;
+    const a1 = 'Criado por ', a2 = CREDITO.nome, a3 = duas ? '' : '  ·  sugestões e comentários: ' + CREDITO.curto;
+    g.font = fs + 'px ' + SANS; const w1 = g.measureText(a1).width, w3 = g.measureText(a3).width; g.font = '700 ' + fs + 'px ' + SANS; const w2 = g.measureText(a2).width;
+    const total = ic + gap + w1 + w2 + w3; let x = (W - total) / 2;
+    g.globalAlpha = escuro ? .7 : .6; g.strokeStyle = cor; g.fillStyle = cor; g.lineWidth = 1.5;
+    rr(g, x, y - ic * .78, ic, ic, ic * .22); g.stroke();
+    g.font = '700 ' + Math.round(ic * .6) + 'px ' + SANS; g.textAlign = 'center'; g.fillText('in', x + ic / 2, y - ic * .08); g.textAlign = 'left';
+    x += ic + gap; g.font = fs + 'px ' + SANS; g.fillText(a1, x, y); g.font = '700 ' + fs + 'px ' + SANS; g.fillText(a2, x + w1, y); g.font = fs + 'px ' + SANS; g.fillText(a3, x + w1 + w2, y);
+    let caixa = { x: (W - total) / 2 - 10, y: y - ic - 6, w: total + 20, h: ic + 16 };
+    if (duas) {
+      g.globalAlpha = escuro ? .5 : .5; g.font = '19px ' + SANS; g.textAlign = 'center';
+      const l2 = 'Sugestões e comentários  ·  ' + CREDITO.curto; g.fillText(l2, W / 2, y + 42); g.textAlign = 'left';
+      const w = Math.max(total, g.measureText(l2).width); caixa = { x: (W - w) / 2 - 12, y: y - ic - 8, w: w + 24, h: ic + 66 };
+    }
     g.restore();
-    return { x: (W - total) / 2 - 10, y: y - 30, w: total + 20, h: 44 };
+    return caixa;
   }
 
   // ---------------- montagem ----------------
@@ -497,7 +506,7 @@
       ctx.credito = null;
       await desenharPagina(c, paginas[i], T, ctx, i);
       // Na última página vai o crédito no rodapé (a contracapa já desenha o dela).
-      if (i === paginas.length - 1 && !ctx.credito) { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; ctx.credito = creditos(g, T, H - 134, false); }
+      if (i === paginas.length - 1 && !ctx.credito) { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; ctx.credito = creditos(g, T, H - 18, false); }
       if (i) doc.addPage('a4', 'portrait');
       doc.addImage(c.toDataURL('image/jpeg', .9), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
       if (i === paginas.length - 1 && ctx.credito) { const k = 210 / W, r = ctx.credito; doc.link(r.x * k, r.y * k, r.w * k, r.h * k, { url: CREDITO.url }); }
