@@ -8,7 +8,7 @@ let SW = innerWidth, SH = innerHeight, DPR = 1;
 const cam = { x: WW / 2, y: SURF * CS, z: 1, tx: null, ty: null, tz: null };
 const S = { // estado da interface
   mode: 'menu', paused: false, speed: 1, tool: 'hand', roomType: ROOM_GARDEN, brush: 1,
-  follow: null, inspectT: 0, hudT: 0, saveT: 0, showTrail: false, lowFx: false, volume: 0.5, audioMix:{ambient:1,care:1,reward:1},
+  follow: null, inspectT: 0, hudT: 0, saveT: 0, showTrail: false, lowFx: false, volume: 0.5, audioMix:{ambient:.7,care:1,reward:1},
   pointer: null, hover: null, introDone: false, lastPaint: null, t: 0,
 };
 const SAVE_KEY = 'meu-formigueiro-v4';
@@ -393,8 +393,10 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
-function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.musicaJogo=audioUnit(S.musicaJogo,0);S.musicaMenu=S.musicaMenu!==false;S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k])]));audioVolume(S.volume);audioMixVolume(S.audioMix); }
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, ambDef2:true, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
+function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.musicaJogo=audioUnit(S.musicaJogo,0);S.musicaMenu=S.musicaMenu!==false;S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k],k==='ambient'?.7:1)]));
+  // Som ambiente: o padrão passou a 70%. Quem nunca mexeu (estava no padrão antigo, 100%) recebe o novo padrão uma vez.
+  if(!S.ambDef2){if(S.audioMix.ambient===1)S.audioMix.ambient=.7;S.ambDef2=true;}audioVolume(S.volume);audioMixVolume(S.audioMix); }
 
 // ---------- renderização ----------
 const rainDrops = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), v: rr(0.8, 1.3) }));
@@ -3879,7 +3881,7 @@ function exemploAudio(key){
   else if(key==='care')seq([[0,'careBrush'],[220,'careBrush'],[480,'careCrumb'],[760,'careDrop'],[1080,'careMatch'],[1450,'careCombo']]);
   else if(key==='reward')seq([[0,'careReward'],[900,'journeyClose']]);
 }
-function settingsAudioValue(key){if(key==='musicaJogo')return audioUnit(S.musicaJogo,0);return audioUnit(key==='master'?S.volume:S.audioMix?.[key],key==='master'?.5:1);}
+function settingsAudioValue(key){if(key==='musicaJogo')return audioUnit(S.musicaJogo,0);return audioUnit(key==='master'?S.volume:S.audioMix?.[key],key==='master'?.5:key==='ambient'?.7:1);}
 function settingsVolumeIcon(value){return value===0?'mute':value<=.5?'low':'volume';}
 function settingsAudioRow([id,key,title,icon,preview]){
   const value=Math.round(settingsAudioValue(key)*100);
