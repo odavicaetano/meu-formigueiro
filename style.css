@@ -2693,3 +2693,32 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 @keyframes ausVira{0%,80%{transform:rotate(0)}100%{transform:rotate(180deg)}}
 .ausencia.fim .ausencia-ic svg,.ausencia.fim .aus-areia-cima,.ausencia.fim .aus-areia-baixo,.ausencia.fim .aus-fio{animation:none}
 @media (prefers-reduced-motion: reduce){.aus-areia-cima,.aus-areia-baixo,.aus-fio{animation:none}}
+
+
+/* Guia: a capa e todas as lições ocupam o mesmo quadro, inclusive durante a virada. */
+#sheet:has(.howto-livro){
+  box-sizing:border-box;width:min(580px,100%);height:min(700px,88dvh);
+  max-height:88dvh;display:flex;flex-direction:column;overflow:hidden;
+}
+#sheet:has(.howto-livro)>.cozy-modal-head,#sheet:has(.howto-livro)>.achievement-heading{flex:none}
+#sheet .howto-livro{box-sizing:border-box;flex:1 1 0;min-height:0;min-width:0;margin:6px 0 4px;display:flex;flex-direction:column}
+#sheet .howto-livro .hbook-stage{flex:1 1 0;min-height:0;min-width:0;width:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#sheet .howto-livro .hbook-sheet{width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box}
+#sheet .howto-livro .hbook-cover{height:calc(100% - 20px);min-height:0;box-sizing:border-box;overflow:auto}
+#sheet .howto-livro .howto-folha{height:100%;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;box-sizing:border-box}
+#sheet .howto-livro .howto-folha>*{flex-shrink:0}
+#sheet .howto-livro .hbook-nav{flex:none}
+#sheet .howto-livro .hbook-folio{pointer-events:none;background:linear-gradient(transparent,#f6ead2 25%);bottom:0;padding:12px 0 7px}
+@media (orientation:landscape) and (max-height:600px){
+  #sheet:has(.howto-livro){width:min(820px,100%);height:min(540px,94dvh);max-height:94dvh;padding:10px 16px}
+  #sheet:has(.howto-livro)>.cozy-modal-head{margin-bottom:4px}
+  #sheet .howto-livro{margin:2px 0 0;padding-top:8px;padding-bottom:6px}
+  #sheet .howto-livro .hbook-nav{margin-top:7px}
+  #sheet .howto-livro .howto-folha{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-auto-rows:max-content;align-content:start;align-items:start;column-gap:14px;padding:10px 12px 36px}
+  #sheet .howto-livro .howto-folha-arte{grid-column:1;grid-row:1/span 5;margin:0;align-self:start}
+  #sheet .howto-livro .howto-step,#sheet .howto-livro .howto-title,#sheet .howto-livro .howto-lead,#sheet .howto-livro .howto-tips,#sheet .howto-livro .howto-fim{grid-column:2}
+  #sheet .howto-livro .howto-title{font-size:18px!important}
+  #sheet .howto-livro .hbook-cover{padding:6px 12px;gap:3px}
+  #sheet .howto-livro .album-medalha{max-height:clamp(40px,18dvh,100px);max-width:clamp(40px,18dvh,100px);flex-shrink:1}
+  #sheet .howto-livro .album-medalha img{max-height:100%;max-width:100%;object-fit:contain}
+}
