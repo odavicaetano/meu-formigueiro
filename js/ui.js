@@ -3323,11 +3323,28 @@ function eventToastIcon(kind,iconKey){
   const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
   return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
 }
+// Janela, minijogo ou modo especial aberto: avisos do jogo (eventos, alertas, conquistas) esperam na fila
+// e voltam quando a pessoa fecha, para nada cobrir o que ela está fazendo. Respostas da própria janela aparecem.
+function telaOcupada(){
+  try{return !$('modal').hidden||!!document.querySelector('#pastimes:not([hidden]),.foto-visor')||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive();}catch(e){return false;}
+}
+function toastSegura(q){return !!(q&&(q.target||q.iconKey||q.taskHint||q.summaryOf||['achievement','discovery','alert','water-care'].includes(q.kind)));}
+let toastOcupadaAntes=false;
+setInterval(()=>{
+  const oc=telaOcupada();
+  if(oc&&!toastOcupadaAntes){
+    const box=$('toast');
+    for(const m of [...box.children])if(!m.classList.contains('out')&&m._q&&toastSegura(m._q)){toastQ.unshift(m._q);m.remove();}
+  }
+  if(!oc&&toastOcupadaAntes)pumpToasts();
+  toastOcupadaAntes=oc;
+},300);
 function pumpToasts() {
   const box = $('toast');
+  const segurar=telaOcupada();
   while (box.querySelectorAll('.msg:not(.out)').length < 2 && toastQ.length) {
     // Mostra no máximo uma conquista por vez, sem competir com alertas.
-    const k=toastQ.findIndex(q=>q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)'));
+    const k=toastQ.findIndex(q=>(!segurar||!toastSegura(q))&&(q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)')));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
     // Aviso que esperou demais (fora conquistas e descobertas) perdeu o momento: descarta.
@@ -3337,7 +3354,7 @@ function pumpToasts() {
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
     let expireTimer=0,activateEvent=null;
-    const m = document.createElement('div'); m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
+    const m = document.createElement('div'); m._q = q; m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
     if(q.iconKey==='tasks'&&q.taskHint){m._taskHint=q.taskHint;m._taskOwner=q.owner;}
     if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
     // Eventos com alvo: um botão que faz a ação (em vez de "toque nele...") e um × para dispensar.
@@ -3771,7 +3788,7 @@ function openDiary(focusId=null) {
   const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
   openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo. A sequência biológica é preservada; os tempos e algumas interações são adaptações lúdicas.</p>
     <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
-    ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary>${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</details>`; }).join('')}
+    ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary><div class="diary-facts">${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</div></details>`; }).join('')}
     <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Fundação e nutrição: <a href="https://www.scielo.br/j/bjb/a/JJRhMnGxwpPvQ5qTMkgJyFH/" target="_blank" rel="noopener">estudo de postura em Atta sexdens</a>, <a href="https://doi.org/10.3390/agriculture15060642" target="_blank" rel="noopener">revisão de biologia das cortadeiras</a>. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
     <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { 
       $('mClose').onclick = closeModal;
