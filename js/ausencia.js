@@ -10,9 +10,9 @@ const MF_AUSENCIA = (() => {
   const CAP = DAY * 3;        // no máximo 3 dias de jogo por volta
   const MIN = 45;             // ausências curtas não precisam de timelapse
   const PASSO = 0.1;          // mesmo passo usado nos testes longos da simulação
-  const ORCAMENTO = 18;       // ms de simulação por quadro: a tela continua fluida
+  const ORCAMENTO = 10;       // ms por quadro, compartilhando a CPU com a renderização
   const LIMITE_MS = 45000;    // tempo real máximo do timelapse
-  let pendente = 0, alvo = 0, feito = 0, inicio = 0, escondidoEm = 0, ativo = false, el = null, antes = null, terminado = false;
+  let pendente = 0, alvo = 0, alvoOriginal = 0, feito = 0, inicio = 0, ultimaUI = 0, escondidoEm = 0, ativo = false, el = null, antes = null, terminado = false;
 
   const nf = n => Math.round(n || 0).toLocaleString('pt-BR');
   function diasTxt(s){const d=s/DAY;if(d<.95){const h=Math.max(1,Math.round(d*24));return h+(h===1?' hora':' horas');}const n=Math.round(d*10)/10;return n.toLocaleString('pt-BR')+(n===1?' dia':' dias');}
@@ -65,7 +65,7 @@ const MF_AUSENCIA = (() => {
   }
   function fechar() { if (!el) return; el.classList.remove('on'); const e = el; el = null; setTimeout(() => e.remove(), 350); terminado = false; }
   function comecar() {
-    alvo = pendente; pendente = 0; feito = 0; inicio = performance.now(); ativo = true; terminado = false; antes = retrato();
+    alvo = pendente; alvoOriginal = alvo; pendente = 0; feito = 0; inicio = performance.now(); ultimaUI = inicio; ativo = true; terminado = false; antes = retrato();
     S.timelapse = true; S.eventCamera = null; montarUI(); atualizarUI();
   }
   function atualizarUI() {
@@ -102,13 +102,14 @@ const MF_AUSENCIA = (() => {
     if (!obs()) { terminar(true); return; }
     if (S.paused || document.hidden || S.restoreBusy) return;
     const t0 = performance.now();
-    while (feito < alvo && performance.now() - t0 < ORCAMENTO) {
+    const budget = ants.length >= 1000 ? 6 : ORCAMENTO;
+    while (feito < alvo && performance.now() - t0 < budget) {
       if (queen && (queen.state === 'landing' || queen.state === 'shed')) { feito = alvo; break; }
       simStep(PASSO); feito += PASSO;
     }
-    atualizarUI();
+    if (performance.now() - ultimaUI >= 250) { ultimaUI = performance.now(); atualizarUI(); }
     // Uma invasão em andamento termina dentro do resumo (até meio dia a mais), para não chegar outro aviso depois contando outra história.
-    if (feito >= alvo && colony.raid && feito < alvo + DAY * .5 && performance.now() - inicio < LIMITE_MS) { alvo = Math.min(feito + 5, alvo + DAY * .5); return; }
+    if (feito >= alvo && colony.raid && feito < alvoOriginal + DAY * .5 && performance.now() - inicio < LIMITE_MS) { alvo = Math.min(feito + 5, alvoOriginal + DAY * .5); return; }
     if (feito >= alvo || performance.now() - inicio > LIMITE_MS) terminar(false);
   }
   return { pedir, escondeu, voltou, quadro, ativo: () => ativo, CAP };
