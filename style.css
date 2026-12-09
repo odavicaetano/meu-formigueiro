@@ -2849,3 +2849,13 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 #sheet .aviso-item .aviso-txt small{color:inherit;opacity:.7}
 #sheet .aviso-item .aviso-acao{background:rgba(255,255,255,.6);border:1px solid currentColor;color:inherit;box-shadow:none;font-size:12.5px}
 #sheet .aviso-item .aviso-x{color:inherit}
+/* História da colônia no PC: janela parada, só a coluna da direita rola. */
+@media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px){
+  #sheet:has(.hist-lado){display:flex;flex-direction:column;overflow:hidden;height:min(88dvh,900px)}
+  #sheet:has(.hist-lado)>*{flex:none}
+  #sheet:has(.hist-lado)>.achievement-gallery{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  #sheet .achievement-gallery>.hbook{grid-row:1;position:relative;top:auto;align-self:start}
+  #sheet .hist-lado{grid-column:2;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin}
+  #sheet .hist-lado>h3:first-child{margin-top:0}
+  #sheet .hist-lado>.achievement-entry{margin:6px 0}
+}
