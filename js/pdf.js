@@ -84,7 +84,11 @@
     g.strokeStyle = nervura || 'rgba(255,255,255,.45)'; g.lineWidth = .7; g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.stroke(); g.restore();
   }
   function formiga(g, x, y, ang, s, carga, tipo = 'min', t = 0) {
-    try { drawAnt(g, x, y, ang, s, t * 9 + x * .05, true, carga ? 'leaf' : null, tipo, t, { pitch: 1.25 }); } catch (e) { }
+    // De perfil a formiga olha para a direita; indo para a esquerda, espelha (não anda de ré).
+    try {
+      if (Math.cos(ang) >= 0) drawAnt(g, x, y, ang, s, t * 9 + x * .05, true, carga ? 'leaf' : null, tipo, t, { pitch: 1.25 });
+      else { g.save(); g.translate(x, y); g.scale(-1, 1); drawAnt(g, 0, 0, Math.PI - ang, s, t * 9 + x * .05, true, carga ? 'leaf' : null, tipo, t, { pitch: 1.25 }); g.restore(); }
+    } catch (e) { }
   }
   // Trilha de formigas carregando folhas ao longo de uma linha.
   function trilha(g, x0, y0, x1, y1, n, s, ondula = 8) {

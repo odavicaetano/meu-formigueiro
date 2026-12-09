@@ -52,6 +52,11 @@ function hwArrow(g, x0, x1, y, t) {
   g.fillStyle = 'rgba(181,83,44,.85)'; g.beginPath(); g.moveTo(x1, y); g.lineTo(x1 - 7, y - 4); g.lineTo(x1 - 7, y + 4); g.closePath(); g.fill();
 }
 function hwFungus(g, x, y, s) { if (ART.fungus) g.drawImage(ART.fungus[0], x - s / 2, y - s * 0.6, s, s); }
+// drawAnt desenha de perfil olhando para a direita: para andar à esquerda, espelha.
+function hwAnt(g, x, y, h, ...resto) {
+  if (Math.cos(h) >= 0) return drawAnt(g, x, y, h, ...resto);
+  g.save(); g.translate(x, y); g.scale(-1, 1); drawAnt(g, 0, 0, Math.PI - h, ...resto); g.restore();
+}
 const walkX = (t, x0, x1, speed) => { const L = x1 - x0, p = (t * speed) % (2 * L); return p < L ? [x0 + p, 0] : [x1 - (p - L), Math.PI]; };
 
 // ---------- páginas ----------
@@ -65,9 +70,9 @@ const HOW_PAGES = [
       hwTunnel(g, [[210, gy], [205, 95], [160, 118], [120, 122]], 14); hwTunnel(g, [[205, 95], [280, 112]], 12);
       hwRoom(g, 110, 124, 34, 15); hwRoom(g, 300, 116, 34, 15, 'rgba(236,236,214,.15)');
       for (let k = 0; k < 6; k++) hwFungus(g, 280 + k * 8, 121, 16);
-      drawAnt(g, 112, 124, 0, 2.4, 0, false, null, 'queen', t, {});
+      hwAnt(g, 112, 124, 0, 2.4, 0, false, null, 'queen', t, {});
       for (let k = 0; k < 4; k++) drawBroodShape(g, 'egg', 132 + k * 6, 128, 1.1, t);
-      const [x, a] = walkX(t, 30, 390, 28); drawAnt(g, x, gy - 4, a, 2.1, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
+      const [x, a] = walkX(t, 30, 390, 28); hwAnt(g, x, gy - 4, a, 2.1, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
       hwLabel(g, 110, 100, 'rainha'); hwLabel(g, 300, 92, 'jardim de fungo');
     },
   },
@@ -79,10 +84,10 @@ const HOW_PAGES = [
       g.fillStyle = '#f3e6c4'; g.fillRect(0, 0, W, H);
       const y = 78, xs = [40, 125, 210, 295, 380];
       g.save(); g.translate(xs[0], y); g.rotate(-0.4 + Math.sin(t * 2) * 0.1); g.fillStyle = '#6f9a3c'; leafShape(g, 30, 13, 0); g.fill(); g.restore();
-      drawAnt(g, xs[1] - 6, y + 12, 0, 2.8, t * 12, true, 'leaf', 'worker', t, { leafCol: '#83a947' });
+      hwAnt(g, xs[1] - 6, y + 12, 0, 2.8, t * 12, true, 'leaf', 'worker', t, { leafCol: '#83a947' });
       for (let k = 0; k < 5; k++) hwFungus(g, xs[2] - 18 + k * 9, y + 14 - (k % 2) * 6, 32 + (k % 2) * 8);
       drawBroodShape(g, 'larva', xs[3], y + 4, 4.2, t, false);
-      drawAnt(g, xs[4] - 4, y + 12, 0, 2.6, t * 10, true, null, 'worker', t, {});
+      hwAnt(g, xs[4] - 4, y + 12, 0, 2.6, t * 10, true, null, 'worker', t, {});
       for (let k = 0; k < 4; k++) hwArrow(g, xs[k] + 24, xs[k + 1] - 22, y, t);
       ['folha', 'cortadeira', 'fungo', 'larva', 'formiga nova'].forEach((s, k) => hwLabel(g, xs[k], y + 46, s));
     },
@@ -100,7 +105,7 @@ const HOW_PAGES = [
       const prog = (t * 0.25) % 1;
       g.fillStyle = 'rgba(255,240,200,.75)'; for (let k = 0; k < 14; k++) { const x = 300 + k * 7, y = 118 + k * 1.8; if (k / 14 > prog) { ellipse(g, x, y, 1.6, 1.6); g.fill(); } }
       hwTunnel(g, [[300, 116], [300 + 98 * prog, 116 + 25 * prog]], 11);
-      drawAnt(g, 300 + 98 * prog, 116 + 25 * prog, 0.25, 1.5, t * 16, true, 'soil', 'worker', t, { chew: true });
+      hwAnt(g, 300 + 98 * prog, 116 + 25 * prog, 0.25, 1.5, t * 16, true, 'soil', 'worker', t, { chew: true });
       for (let k = 0; k < 3; k++) drawBroodShape(g, 'larva', 88 + k * 12, 112, 1.3, t);
       hwLabel(g, 100, 84, 'berçário'); hwLabel(g, 300, 82, 'jardim'); hwLabel(g, 366, 150, 'túnel planejado');
     },
@@ -133,9 +138,9 @@ const HOW_PAGES = [
       hwTunnel(g, [[70, gy], [70, 130]], 13); g.fillStyle = 'rgba(80,140,190,.75)'; g.fillRect(64, 130 - 12 - Math.sin(t) * 3, 12, 18);
       g.strokeStyle = 'rgba(90,150,210,.8)'; g.lineWidth = 1.3; for (let k = 0; k < 10; k++) { const ph = (t * 1.7 + hash1(k)) % 1, x = 40 + hash1(k * 5) * 60, y = 6 + ph * (gy - 10); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1, y + 5); g.stroke(); }
       const [ax] = walkX(t, 150, 250, 22);
-      drawAnt(g, ax, gy - 3, 0, 1.5, t * 15, true, null, 'army', t, {});
+      hwAnt(g, ax, gy - 3, 0, 1.5, t * 15, true, null, 'army', t, {});
       g.strokeStyle = 'rgba(220,40,30,.9)'; g.lineWidth = 1.6; g.beginPath(); g.arc(ax, gy - 5, 12 + Math.sin(t * 8) * 2, 0, TAU); g.stroke();
-      drawAnt(g, ax - 34, gy - 3, 0, 2.1, t * 18, true, null, 'soldier', t, {});
+      hwAnt(g, ax - 34, gy - 3, 0, 2.1, t * 18, true, null, 'soldier', t, {});
       g.fillStyle = '#d6332a'; g.font = 'bold 14px Georgia, serif'; g.textAlign = 'center'; g.fillText('!', ax - 34, gy - 22);
       drawBird(g, { x: 345, y: gy, dir: -1, state: 'peck', t: t }, t);
       hwLabel(g, 70, 150, 'chuva'); hwLabel(g, 200, 150, 'correição'); hwLabel(g, 345, 150, 'bem-te-vi');
@@ -156,7 +161,7 @@ const HOW_PAGES = [
       hwSoil(g, W, H, gy);
       const names = ['primavera', 'verão', 'outono', 'inverno'], cols = ['#8fbf62', '#e0b04a', '#c9773d', '#9fb8c8'];
       names.forEach((n, i) => { const x = W * (.14 + i * .24), on = Math.floor(t * .4) % 4 === i; g.fillStyle = on ? cols[i] : 'rgba(255,250,240,.55)'; g.beginPath(); g.roundRect(x - 38, H - 34, 76, 22, 11); g.fill(); g.fillStyle = on ? '#2f2416' : '#6e5640'; g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(n, x, H - 19); });
-      const [x, a] = walkX(t, 40, 380, 24); drawAnt(g, x, gy - 4, a, 2, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
+      const [x, a] = walkX(t, 40, 380, 24); hwAnt(g, x, gy - 4, a, 2, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
       hwLabel(g, W / 2, gy + 16, '1 dia ≈ 3 min (1×)');
     },
   },
@@ -189,50 +194,42 @@ const HOW_PAGES = [
 ];
 
 let howPage = 0, howRAF = 0;
+// Como jogar em formato de livrinho: capa de couro, uma lição por página e a virada com som de papel.
 function openHow(start) {
-  howPage = Number.isInteger(start) ? start : 0;
-  if (S.mode === 'play' && !S.paused) { S.paused = true; S.modalPaused = true; }
-  openModal(`<div class="howto">
-    <div class="howto-art"><canvas width="840" height="320" aria-hidden="true"></canvas></div>
-    <div class="howto-body"><span class="howto-step"></span><h2 class="howto-title"></h2><p class="howto-lead"></p><ul class="howto-tips"></ul></div>
-    <div class="howto-nav"><button id="hPrev" aria-label="Anterior">←</button><div class="howto-dots"></div><button class="primary" id="hNext">Próximo →</button></div>
-    <button class="mini howto-close" id="mClose" aria-label="Fechar">${mi('close')}</button></div>`, () => {
-    $('mClose').onclick = closeHow;
-    $('hPrev').onclick = () => showHowPage(howPage - 1);
-    $('hNext').onclick = () => howPage >= HOW_PAGES.length - 1 ? closeHow() : showHowPage(howPage + 1);
-    $('sheet').classList.add('wide');
-    const dots = $('sheet').querySelector('.howto-dots');
-    dots.innerHTML = HOW_PAGES.map((_, i) => `<button data-p="${i}" aria-label="Página ${i + 1}"></button>`).join('');
-    for (const d of dots.children) d.onclick = () => showHowPage(+d.dataset.p);
-    showHowPage(howPage);
+  const n = HOW_PAGES.length;
+  const capa = `<div class="hbook-cover album-capa howto-capa"><span class="album-medalha"><img src="assets/album-medalha.webp" alt="" width="132" height="132" decoding="async" draggable="false"></span><strong class="album-ouro">Como jogar</strong><span class="album-nome album-ouro">Guia do formigueiro</span><small class="album-capa-info">${hsvg('cycle')} ${n} lições ilustradas</small><em>Deslize ou toque para abrir</em></div>`;
+  const paginas = [capa, ...HOW_PAGES.map((p, i) => `<article class="howto-folha"><div class="howto-folha-arte"><canvas data-how="${i}" aria-hidden="true"></canvas></div>
+    <span class="howto-step">Lição ${i + 1} de ${n}</span><h3 class="howto-title">${p.title}</h3><p class="howto-lead">${p.lead}</p>
+    <ul class="howto-tips">${p.tips.map(([ic, txt]) => `<li><i class="howto-ic">${hsvg(ic)}</i><span>${txt}</span></li>`).join('')}</ul>
+    ${i === n - 1 ? '<button type="button" class="primary howto-fim" data-how-fim>Vamos jogar!</button>' : ''}</article>`)];
+  const livro = `<section class="hbook howto-livro" aria-label="Como jogar"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div></section>`;
+  openModal(`<div class="achievement-heading"><span class="achievement-badge">${hsvg('howto') || svg('howto')}</span><div><h2>Como jogar</h2><p class="small-note">Um guia rápido, uma lição por página.</p></div></div>${livro}`, () => {
+    const sh = $('sheet'), stage = sh.querySelector('.hbook-stage');
+    try { COLONY_HISTORY.openBook(paginas); } catch (e) { console.warn('Como jogar', e); }
+    if (start > 0) setTimeout(() => stage.irPara?.(Math.min(n, start + 1)), 60);
+    stage.addEventListener('click', e => { if (e.target.closest('[data-how-fim]')) { e.stopPropagation(); closeHow(); } });
+    stage.addEventListener('pointerdown', e => { if (e.target.closest('[data-how-fim]')) e.stopPropagation(); }, true);
+    stage.addEventListener('pointerup', e => { if (e.target.closest('[data-how-fim]')) e.stopPropagation(); }, true);
+    // Anima as cenas das páginas visíveis (inclusive a que está virando).
     cancelAnimationFrame(howRAF);
     const loop = () => {
-      const cv = $('sheet').querySelector('.howto-art canvas');
-      if (!cv || $('modal').hidden) return;
-      const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 420, 160);
-      g.save(); HOW_PAGES[howPage].draw(g, 420, 160, performance.now() / 1000); g.restore();
+      if (!stage.isConnected || $('modal').hidden) return;
+      const t = performance.now() / 1000;
+      for (const cv of stage.querySelectorAll('canvas[data-how]')) {
+        const w = cv.clientWidth; if (!w) continue;
+        const dpr = Math.min(2, devicePixelRatio || 1), px = Math.round(w * dpr), py = Math.round(w * 160 / 420 * dpr);
+        if (cv.width !== px || cv.height !== py) { cv.width = px; cv.height = py; }
+        const g = cv.getContext('2d'); const k = px / 420; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 420, 160);
+        g.save(); try { HOW_PAGES[+cv.dataset.how].draw(g, 420, 160, t); } catch (_) { } g.restore();
+      }
       howRAF = requestAnimationFrame(loop);
     };
     howRAF = requestAnimationFrame(loop);
   });
 }
-function showHowPage(i) {
-  const next=clamp(i,0,HOW_PAGES.length-1);
-  if(next!==howPage){audioInit();sfx('uiPaper');}
-  howPage=next;
-  const p = HOW_PAGES[howPage], sh = $('sheet');
-  sh.querySelector('.howto-step').textContent = `${howPage + 1} de ${HOW_PAGES.length}`;
-  sh.querySelector('.howto-title').textContent = p.title;
-  sh.querySelector('.howto-lead').textContent = p.lead;
-  sh.querySelector('.howto-tips').innerHTML = p.tips.map(([ic, txt]) => `<li><i class="howto-ic">${hsvg(ic)}</i><span>${txt}</span></li>`).join('');
-  [...sh.querySelectorAll('.howto-dots button')].forEach((d, k) => d.classList.toggle('on', k === howPage));
-  $('hPrev').disabled = howPage === 0;
-  $('hNext').textContent = howPage === HOW_PAGES.length - 1 ? 'Vamos jogar!' : 'Próximo →';
-  const body = sh.querySelector('.howto-body'); body.classList.remove('in'); void body.offsetWidth; body.classList.add('in');
-}
 function closeHow() { cancelAnimationFrame(howRAF); closeModal(); }
 addEventListener('keydown', e => {
-  if ($('modal').hidden || !$('sheet').querySelector('.howto')) return;
-  if (e.key === 'ArrowRight') showHowPage(howPage + 1);
-  if (e.key === 'ArrowLeft') showHowPage(howPage - 1);
+  if ($('modal').hidden || !$('sheet').querySelector('.howto-livro')) return;
+  const b = $('sheet').querySelector('.hbook-btn[data-dir="' + (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) + '"]');
+  if (b && !b.disabled) b.click();
 });
