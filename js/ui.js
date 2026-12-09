@@ -110,7 +110,7 @@ function graphicsLOD(sc=scale()){const px=sc*Math.max(1,DPR); // resolução red
 return px<.85?0:px<1.65?1:2;}
 function spritePPU(px){const cap=qualityMode()==='eco'?8:16;const need=Math.max(1,px);return Math.min(cap,need<=1?1:need<=2?2:need<=3?3:need<=4?4:need<=6?6:need<=8?8:need<=12?12:16);}
 function resize() {
-  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'?(S.renderDprCap||2):2);
+  SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'||qualityMode()==='eco'?(S.renderDprCap||2):2);
   canvas.width = Math.round(SW * DPR); canvas.height = Math.round(SH * DPR);
   ctx.imageSmoothingQuality = qualityMode()==='high'?'high':'medium';
   S.vignette = null;
@@ -4273,7 +4273,7 @@ function updateRenderBudget(dt,now){
   if(document.hidden||S.mode!=='play'||S.restoreBusy||dt<=0){renderSlow=0;renderFast=0;return;}
   // Quadros muito lentos também são pressão real; limitar o peso de um único pico, não ignorá-lo.
   dt=Math.min(dt,.15);
-  if(qualityMode()!=='auto'){renderSlow=renderFast=0;return;}
+  if(qualityMode()!=='auto'&&qualityMode()!=='eco'){renderSlow=renderFast=0;return;}
   if(dt>.032){renderSlow+=dt;renderFast=0;}
   else if(dt<.022){renderFast+=dt;renderSlow=Math.max(0,renderSlow-dt*2);}
   else{renderSlow=Math.max(0,renderSlow-dt*.5);renderFast=0;}
@@ -4281,9 +4281,11 @@ function updateRenderBudget(dt,now){
   // Em aparelhos lentos a resolução pode cair um pouco abaixo de 1 (imagem levemente "pixelada"),
   // sem tirar nada da tela. Cada troca de resolução refaz texturas (um soluço), então as trocas são
   // raras e não oscilam: um nível que já se mostrou lento não volta nesta sessão.
-  if(renderSlow>4&&DPR>.75){
+  // Piso de 0,5: a imagem fica mais suave (levemente borrada, ampliada com filtro), mas todos os
+  // elementos continuam lá, porque o nível de detalhe do desenho não depende desta resolução.
+  if(renderSlow>4&&DPR>.5){
     S.dprTooSlow=Math.min(S.dprTooSlow||9,DPR);
-    S.renderDprCap=Math.max(.75,+(DPR-(DPR>1?.25:.125)).toFixed(3));renderSlow=renderFast=0;renderQualityAt=now+15000;resize();
+    S.renderDprCap=Math.max(.5,+(DPR-(DPR>1?.25:.125)).toFixed(3));renderSlow=renderFast=0;renderQualityAt=now+15000;resize();
   }else if(renderFast>30&&S.renderDprCap&&S.renderDprCap<Math.min(2,devicePixelRatio||1)){
     const next=Math.min(2,devicePixelRatio||1,S.renderDprCap+.25);
     if(S.dprTooSlow&&next>=S.dprTooSlow-.01){renderFast=0;renderQualityAt=now+30000;return;}
