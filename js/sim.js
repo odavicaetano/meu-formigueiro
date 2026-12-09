@@ -2517,7 +2517,7 @@ function updateRaid(dt) {
   if (R.toSpawn <= 0 && invaders.length === 0) {
     colony.raid = null;
     if(R.losses){ECO.log(`${R.losses} formigas morreram defendendo a colônia das correições`);toast(`${R.losses} formigas morreram durante a invasão.`,'alert',6);}
-    ECO.ensureStats(); colony.stats.raids++;
+    ECO.ensureStats(); colony.stats.raids++; colony.stats.raidLosses = (colony.stats.raidLosses || 0) + (R.losses || 0);
     ECO.log(R.killed >= R.total * 0.5 ? 'a colônia resistiu a uma invasão' : 'as correições levaram parte da cria');
     if (R.killed >= R.total * 0.5) { colony.raidsWon++; toast(`A colônia resistiu ao ataque! ${R.killed} invasoras derrotadas.`, 'good', 5); }
     else toast(`As correições foram embora levando ${R.stolen} crias.`, 'alert', 5);

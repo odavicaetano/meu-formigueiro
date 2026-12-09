@@ -81,8 +81,9 @@ function hwPinca(g, x, y, t) {
   const I = rot(25,-2,-.20*p), T = rot(12,32,.22*p);
   const curve = (f,...v) => g.bezierCurveTo(...f(v[0],v[1]),...f(v[2],v[3]),...f(v[4],v[5]));
   const contour = () => {
-    g.beginPath(); g.moveTo(49,59);
-    g.bezierCurveTo(45,46,51,31,48,15);
+    // punho largo descendo até a borda da cena, sem afinar perto da base
+    g.beginPath(); g.moveTo(66,96);
+    g.bezierCurveTo(56,66,51,34,48,15);
     g.bezierCurveTo(47,7,43,3,37,4);
     g.bezierCurveTo(35,-2,30,-4,25,-2);
     curve(I,23,-12,13,-24,2,-33);
@@ -93,10 +94,10 @@ function hwPinca(g, x, y, t) {
     curve(T,4,31,-9,19,-20,20);
     curve(T,-28,21,-30,28,-22,33);
     curve(T,-12,39,0,44,14,50);
-    g.bezierCurveTo(22,55,27,58,30,64);
+    g.bezierCurveTo(22,56,26,70,24,96);
   };
   g.fillStyle=pele; g.strokeStyle=linha; g.lineWidth=2.2;
-  contour(); g.lineTo(49,64); g.closePath(); g.fill();
+  contour(); g.lineTo(66,96); g.closePath(); g.fill();
   contour(); g.stroke();
   g.lineWidth=1.5; g.beginPath(); g.moveTo(25,-2);g.quadraticCurveTo(29,2,30,8);g.moveTo(37,4);g.quadraticCurveTo(40,7,41,12);g.stroke();
   // Seta e marcas seguem as pontas sem sobrepor a silhueta.
