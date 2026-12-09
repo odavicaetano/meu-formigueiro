@@ -4,6 +4,17 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
+**Versão atual:** 5.16.243 (9 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+
+## Versão 5.16: colônia que vive sozinha
+
+- **Modo Observação.** A colônia cresce, cava e passa pelas estações sozinha, inclusive com o jogo fechado: ao voltar, o tempo fora é recuperado em modo acelerado e um resumo mostra o que aconteceu.
+- **Equilíbrio da colônia.** Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.
+- **Cuidados, exploração e trilhas.** Faxina, água, alimento das larvas, expedições em tabuleiro e trilhas de feromônio desenháveis.
+- **Memória da colônia.** Álbum e diário com fotos, tesouros e visitantes raros; História da colônia com memorial das formigas de destaque; PDFs personalizados do álbum, do relatório e do livro.
+- **Crie seu rastro.** As formigas formam o desenho ou o texto que você fizer.
+- **Interface.** Janelas na horizontal no PC, cabeçalhos fixos, sino de avisos perdidos e Como jogar em formato de livro.
+
 ## Versão 3.0: formigueiro vivo
 
 - **Abertura com formigas.** A tela amarela fica cheia de formiguinhas andando, sem botões. Ao tocar na tela, elas formam as palavras "Meu, Formigueiro" (numa linha só, também no celular). Depois o amarelo some e aparece o formigueiro salvo no navegador ou um formigueiro novo. Novas colônias são criadas pelo menu de pausa.
@@ -42,22 +53,47 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 ## Estrutura
 
 ```
-index.html      marcação do menu, HUD e modais
-style.css       visual da interface
-js/util.js      utilitários e gerador com semente
-js/world.js     grade de solo, campos de distância (BFS), água
-js/paint.js     texturas pintadas, composição do solo, céu e grama
-js/ant-art.js   desenho de formigas, cria, plantas e pássaro
-js/audio.js     sons procedurais (WebAudio)
-js/sim.js       IA das formigas, cria, fungo, eventos
-js/eco.js       estações, diretor de eventos, criaturas, obstáculos e estatísticas
-js/content.js   curiosidades e objetivos
-js/intro.js     tela de abertura: formigas que formam o título
-js/cloud.js     contas e acesso ao Supabase (sem bibliotecas)
-js/slots.js     os 3 espaços de formigueiro (aparelho + nuvem)
-js/menu.js      menu principal estilo videogame
-js/ui.js        render, câmera, entrada, intro, HUD e salvamento
-js/report.js    relatório da colônia
+index.html        marcação do menu, HUD e modais
+style.css         visual da interface
+sw.js             service worker (cache do PWA; o nome do cache leva a versão)
+manifest.json     instalação como aplicativo
+CHANGELOG.md      histórico de versões
+
+js/util.js        utilitários e gerador com semente
+js/world.js       grade de solo, campos de distância (BFS), água
+js/paint.js       texturas pintadas, composição do solo, céu e grama
+js/ant-art.js     desenho de formigas, cria, plantas e pássaro
+js/audio.js       sons procedurais (WebAudio)
+js/musica.js      música de fundo
+js/sim.js         IA das formigas, cria, fungo, economia e eventos
+js/eco.js         estações, diretor de eventos, criaturas, obstáculos e estatísticas
+js/content.js     curiosidades e objetivos
+js/intro.js       tela de abertura: formigas que formam o título
+js/ui.js          render, câmera, entrada, HUD, avisos e salvamento
+js/menu.js        menu principal estilo videogame
+js/slots.js       os 3 espaços de formigueiro (aparelho + nuvem)
+js/cloud.js       contas e acesso ao Supabase (sem bibliotecas)
+js/cloud-config.js  URL e chave pública do projeto
+
+js/report.js      relatório da colônia
+js/history.js     História da colônia, projetos e memorial
+js/photo.js       câmera, fotos e Álbum e diário
+js/tesouros.js    tesouros na terra, visitantes raros e diário
+js/pdf.js         exportação em PDF (álbum, relatório e livro)
+js/ausencia.js    Modo Observação: tempo fora e resumo da volta
+js/acompanhar.js  formigas acompanhadas e rotina
+js/howto.js       Como jogar (livro ilustrado)
+
+js/care.js        cuidados: faxina, água, alimento das larvas, jardim
+js/journey.js     exploração em tabuleiro
+js/fieldwork.js   trilhas de feromônio e resgates
+js/pastimes.js    passatempos
+js/minijogos.js   minijogos (guardados, fora do menu por enquanto)
+js/nestsigns.js   sinais do ninho: a colônia sugere obras quando precisa
+js/vignettes.js   vinhetas desenhadas do livro da história
+
+assets/           fonte, sons, arte do PDF e jsPDF (sem CDN)
+supabase/         banco (migrations) e Edge Functions
 ```
 
 A versão anterior (2.0.1) continua no histórico do git.

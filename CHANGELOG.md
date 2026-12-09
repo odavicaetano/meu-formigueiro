@@ -1,0 +1,120 @@
+# Histórico de versões
+
+Registro do que mudou no **Meu, Formigueiro**, da versão mais nova para a mais antiga.
+
+O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`) e no nome do cache do `sw.js`. Ele muda a cada publicação, e assim o navegador baixa os arquivos novos.
+
+- **5.16.x**: a série atual. O último número sobe a cada ajuste publicado.
+- **5.x**: as grandes rodadas de jogabilidade.
+- **3.0 e 4.3**: as primeiras versões documentadas no README.
+
+---
+
+## 5.16.243 · 9 de dezembro de 2026 (atual)
+
+### Equilíbrio da colônia
+- **Jardins:** um jardim novo só é cavado quando falta espaço de verdade, ou seja, quando os jardins estão cheios, há folhas esperando e mesmo assim a reserva de fungo não chega a uns 2 dias de consumo. Antes, jardim cheio era lido como falta de espaço e a colônia cavava jardins sem parar.
+- **Fungo:** só nasce das folhas trazidas pelas formigas. Cuidar do jardim sem folha nova não cria mais fungo do nada. Ficou só um pequeno respiro quando a reserva está quase no fim.
+- **Saciedade:**
+  - a coleta diminui quando o estoque de folhas passa do que as jardineiras conseguem processar antes de apodrecer;
+  - jardim farto também segura a coleta;
+  - o reforço de coleta antes do inverno continua.
+- **Trabalho real:** cada jardim ocupa só as jardineiras que têm o que fazer. O excedente fica livre e circula pelo ninho.
+- **Consumo em colônias grandes:** o consumo por formiga cai um pouco nas colônias grandes, e assim os jardins crescem mais devagar que a população.
+- **Câmaras menores e perto de onde são usadas:**
+  - jardim perto dos jardins e da entrada;
+  - berçário perto da rainha;
+  - lixeira longe das crias.
+- **Resultado (simulação de 73 dias no Modo Observação):** os jardins caíram de cerca de 2.000 para 324 células, as jardineiras de 76% para cerca de 40% das formigas, e o fungo passou a subir e descer com as estações.
+
+### Animações
+- **Rainha:** gira de forma contínua em profundidade, parada ou andando, sem os saltos das poses prontas.
+- **Abertura:** as formigas têm o mesmo tamanho do começo ao fim (não encolhem ao formar o título), são maiores no celular e andam numa velocidade proporcional ao tamanho. A formação ficou mais calma.
+- **Título:** o "e" de "Meu" e de "Formigueiro" ganhou olho e abertura maiores, para continuar legível com as formigas por cima.
+- **Resolução dinâmica:** desce até a metade quando o aparelho está lento. A imagem fica mais suave, mas todos os elementos continuam na tela. Vale para os modos Automática e Econômica.
+
+### Interface no PC e no celular
+- **Janelas na horizontal no PC (tela larga):**
+  - álbum, com o livro no formato original;
+  - história da colônia, em que só a coluna da direita rola;
+  - relatório, configurações, exportar PDF, conquistas e diário;
+  - exploração, com a galeria à esquerda e o tabuleiro à direita.
+- **Cabeçalho fixo de ponta a ponta em todas as janelas:** título, voltar e X sempre visíveis, com respiro embaixo.
+- **Menu rápido:** só a lista do meio rola. O cabeçalho e o "Menu principal" ficam parados. Funciona com a rodinha do mouse.
+- **Logo da tela inicial** um pouco mais abaixo.
+
+### Avisos
+- **Sino de avisos perdidos:** guarda os eventos, alertas, dicas e descobertas que saíram da tela sem você ver. Cada aviso mantém a cor e o botão de ação que tinha (Ver, Ajudar, Explorar, Ler, Ver tarefas). Os que deixam de valer somem sozinhos.
+- **Avisos com janela aberta:** com uma janela, o menu, a exploração ou um passatempo aberto, os avisos do jogo esperam e aparecem quando você fecha.
+- **"Enquanto você esteve fora":**
+  - o card fica embaixo e já mostra saldo, nascimentos, despedidas e invasões, com números que batem entre si;
+  - uma invasão em andamento termina dentro do resumo;
+  - clicar fora fecha o card.
+
+### Exportar PDF
+- **Créditos discretos na última página:** "Criado por Davi Caetano" e o LinkedIn para sugestões, com link clicável. Ficam no rodapé da contracapa ou, sem ela, no pé da última folha.
+
+### Como jogar
+- **Livro com capa:** o guia virou um livro, com o som de virar página.
+- **Lição nova:** o Modo Observação.
+- **Ampulheta:** redesenhada com vidro, madeira e areia caindo.
+- **Gesto de zoom:** ilustrado com uma mão fazendo pinça no celular.
+
+### Som
+- **Som ambiente:** começa em 70%. Quem nunca mexeu no ajuste recebe o novo padrão uma vez.
+
+---
+
+## 5.16.200 a 5.16.215 · 8 de dezembro de 2026
+- **Modo Observação para sempre:**
+  - teto de população medido pelo desempenho do aparelho, para a colônia amadurecer;
+  - obras travadas são desfeitas sozinhas;
+  - o jardim nunca passa fome com folha no estoque;
+  - recuperação do tempo fora em modo acelerado.
+- **Tesouros e diário:** tesouros escondidos na terra ainda não cavada e visitantes raros. O álbum virou "Álbum e diário", com coleção de itens.
+- **Memorial:** as formigas de destaque que morrem ganham estrela e uma página de memória na História da colônia.
+- **PDF personalizado do álbum, do relatório e do livro:** capa, temas e dedicatória, com o PDF refeito sozinho a cada mudança.
+- **Jogo pausado:** com qualquer janela ou submenu aberto, o jogo pausa.
+- **Configurações de áudio:** botões para ouvir exemplos de cada som.
+- **Vento:** formigas cortando, borboletas, joaninhas, pulgões e gafanhotos acompanham o balanço das folhas.
+- **Desempenho:** sem travadas na abertura nem no Modo Observação (grama, blocos de terreno e cache de poses).
+
+## 5.16.123 a 5.16.199 · 6 e 7 de dezembro de 2026
+- **Crie seu rastro:** editor de desenho e texto em que as formigas formam o que você escreve, com marca d'água e exportação.
+- **Câmera e fotos:** visor com zoom, revelação estilo Polaroid e o mundo inteiro congelado durante a foto.
+- **Modo Observação salvo no save:** com comportamento sazonal autônomo, relógio corrigido e nascimentos e mortes no resumo.
+- **Título:** a fonte Archivo Black vem incluída no jogo.
+
+## 5.16.1 a 5.16.122 · 2 a 6 de dezembro de 2026
+- **Cuidados interativos:** faxina, água, alimento das larvas e recorte do jardim, com sons de recompensa.
+- **Trilhas de feromônio** desenháveis e resgates em túneis bloqueados.
+- **Exploração em tabuleiro:** expedições iluminadas por spotlights, com marcos no álbum e alimentos raros.
+- **Vida social das formigas:** experiência individual e novas descobertas no diário.
+- **Gafanhoto e mosca em 2,5D**, com perspectivas e viradas anatômicas.
+- **Granizo**, monte de terra em cone e a ferramenta "Que é isso?".
+- **IA escalonada** e salvamento assíncrono, para colônias grandes rodarem lisas.
+
+## 5.0 a 5.6 · 1 e 2 de dezembro de 2026
+- **5.0:**
+  - locomoção orientada e tráfego nos túneis;
+  - rainha com cuidados reais;
+  - coleta em fragmentos;
+  - registro de baixas.
+- **5.0.14 Teias e Desafios:**
+  - aranha-lobo rara;
+  - minhocas que obstruem galerias;
+  - combate equilibrado.
+- **Revoada com bitus e içás:** preparação e saída real.
+- **Fauna e flora:** grilos e gafanhotos com objetivos (comer folhas, fugir), joaninhas contra pulgões e novas conquistas ecológicas.
+- **Memória individual:** cada formiga tem a sua, com perfil na inspeção.
+- **PWA:** o jogo pode ser instalado como aplicativo.
+- **Até 10 mil adultas**, com reprodução conforme espaço e alimento.
+
+## 4.3 · ecossistema vivo
+- Estações, diretor de eventos permanentes, criaturas e obstáculos físicos, relatório da colônia e novas descobertas. Detalhes no README.
+
+## 3.0 · formigueiro vivo
+- Abertura com formigas, terra escavável, arte pintada, formigas animadas, economia do fungo, câmaras, eventos e diário. Detalhes no README.
+
+## 0.3 a 2.0 · 27 a 29 de novembro de 2026
+- **Primeiras versões publicadas:** reformulação 2D, contas com save na nuvem, os 3 espaços de formigueiro e o menu principal.
