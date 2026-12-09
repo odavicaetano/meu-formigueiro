@@ -2757,14 +2757,14 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 /* PC (tela larga): janelas compridas viram layouts horizontais, para caber na tela sem precisar da rodinha. */
 @media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px){
   /* Álbum e diário: livro à esquerda; abas, marcos e ações à direita. */
-  #sheet:has(>.album-livro){width:min(1060px,94vw);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.75fr);grid-template-rows:auto auto auto auto minmax(0,1fr);column-gap:26px;align-content:start}
+  #sheet:has(>.album-livro){width:auto;max-width:94vw;display:grid;grid-template-columns:460px minmax(260px,320px);grid-template-rows:auto auto auto auto minmax(0,1fr);column-gap:26px;align-content:start}
   #sheet:has(>.album-livro)>.cozy-modal-head{grid-column:1/-1}
   #sheet>.album-livro{grid-column:1;grid-row:2/6;margin:0}
   #sheet:has(>.album-livro)>.album-abas{grid-column:2;grid-row:2;grid-template-columns:1fr;display:grid;gap:8px}
   #sheet:has(>.album-livro)>.album-ms{grid-column:2;grid-row:3}
   #sheet:has(>.album-livro)>.album-m-dica{grid-column:2;grid-row:4}
   #sheet:has(>.album-livro)>.album-acoes3{grid-column:2;grid-row:5;align-self:end;margin-top:12px}
-  #sheet .album-livro .hbook-stage{min-height:min(520px,calc(88dvh - 200px))}
+  #sheet .album-livro .hbook-stage{min-height:min(520px,calc(100dvh - 230px))}
   /* Conquistas e histórico: cartões em colunas. */
   #sheet:has(.achievement-gallery){width:min(1100px,94vw)}
   #sheet .achievement-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:10px;align-items:stretch}
@@ -2789,8 +2789,6 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
   #sheet:has(.pdf-box)>.pdf-box{grid-column:1;grid-row:2/span 11;grid-template-columns:1fr;align-self:start}
 }
 @media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px){
-  #sheet .album-livro .hbook-stage>.hbook-sheet{height:100%;box-sizing:border-box}
-  #sheet .album-livro .hbook-cover{min-height:calc(100% - 20px);box-sizing:border-box}
 }
 @media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px){
   #sheet .report>.rp-head>.rp-head-acts{margin-left:auto}
@@ -2833,3 +2831,21 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 #quickMenu>.quick-head{position:sticky;top:-6px;z-index:1;background:var(--paper-solid)}
 /* Logo da tela inicial um pouco mais abaixo do topo. */
 #menu #titleSpace{margin-top:clamp(12px,4.5vh,44px)}
+
+/* Cabeçalho das janelas (título, voltar e fechar) fica fixo no topo enquanto o conteúdo rola. */
+#sheet>.cozy-modal-head,#sheet>.achievement-heading,#sheet .report>.rp-head{position:sticky;top:0;z-index:6;background:var(--paper-solid);box-shadow:0 calc(-1 * var(--spt,20px)) 0 var(--paper-solid),0 10px 10px -12px rgba(60,35,15,.4)}
+#sheet:has(.journey-spotlight)>.cozy-modal-head{position:static;box-shadow:none;background:none}
+/* Menu rápido: "Menu principal" sempre visível embaixo. */
+#quickMenu>hr:last-of-type{display:none}
+#quickMenu>[data-q="home"]{position:sticky;bottom:-6px;z-index:1;background:var(--paper-solid);border-top:1px solid var(--line);border-radius:0 0 12px 12px;margin-top:4px}
+/* Sino sempre à mão; o número só aparece quando há avisos. */
+#btnAvisos .avisos-n[hidden]{display:none}
+#btnAvisos:not(.tem-avisos){animation:none}
+/* Na lista, cada aviso mantém a cor que tinha na tela. */
+#sheet .aviso-item.k-alert{background:#f6e3d8;border-color:rgba(155,68,52,.4);color:#6e2a1e}
+#sheet .aviso-item.k-good{background:#eef0e0;border-color:rgba(107,127,74,.45);color:#3e4a2a}
+#sheet .aviso-item.k-water-care{background:#dceff4;border-color:#99c7d4;color:#28505d}
+#sheet .aviso-item .aviso-txt{color:inherit}
+#sheet .aviso-item .aviso-txt small{color:inherit;opacity:.7}
+#sheet .aviso-item .aviso-acao{background:rgba(255,255,255,.6);border:1px solid currentColor;color:inherit;box-shadow:none;font-size:12.5px}
+#sheet .aviso-item .aviso-x{color:inherit}

@@ -3341,21 +3341,31 @@ function avisoValido(a){
 function atualizarSinoAvisos(){
   avisosPerdidos=avisosPerdidos.filter(avisoValido);
   const b=$('btnAvisos');if(!b)return;const n=avisosPerdidos.length;
-  b.hidden=!n||S.mode!=='play'||isObservationMode();b.querySelector('.avisos-n').textContent=n>9?'9+':String(n);
+  b.hidden=S.mode!=='play'||isObservationMode();const badge=b.querySelector('.avisos-n');badge.hidden=!n;badge.textContent=n>9?'9+':String(n);b.classList.toggle('tem-avisos',n>0);
   b.setAttribute('aria-label',n?n+(n>1?' avisos que você perdeu':' aviso que você perdeu'):'Avisos que você perdeu');
 }
 function abrirAvisosPerdidos(){
   atualizarSinoAvisos();
   const quando=a=>{const h=Math.max(0,Math.round((colony.time-a.at)/DAY*24));return h<1?'agora há pouco':'há '+h+(h>1?' horas':' hora')+' da colônia';};
-  const lista=()=>avisosPerdidos.map(a=>{const t=a.q.target,act=t&&eventMarkerFor(t)?eventAction(t):null;
-    return '<li class="aviso-item" data-aviso="'+a.id+'"><span class="aviso-ic">'+eventToastIcon(a.q.kind,a.q.iconKey)+'</span><div class="aviso-txt">'+a.q.html+'<small>'+quando(a)+'</small></div>'+(act?'<button type="button" class="aviso-acao" data-ir="'+a.id+'">'+esc(act.label)+'</button>':'')+'<button type="button" class="aviso-x" data-tirar="'+a.id+'" aria-label="Dispensar aviso">'+toastCloseSVG+'</button></li>';}).join('');
+  // Cada aviso mantém a cor e o botão que tinha na tela: Ver/Ajudar/Explorar, Ler (descoberta) ou Ver tarefas.
+  const acaoDe=a=>{const q=a.q;
+    if(q.target&&eventMarkerFor(q.target))return eventAction(q.target).label;
+    if(q.factId&&FACTS[q.factId]&&colony.found.includes(q.factId))return 'Ler';
+    if(q.iconKey==='tasks'&&q.taskHint)return 'Ver tarefas';
+    return '';};
+  const lista=()=>avisosPerdidos.map(a=>{const act=acaoDe(a);
+    return '<li class="aviso-item k-'+(a.q.kind||'info')+'" data-aviso="'+a.id+'"><span class="aviso-ic">'+eventToastIcon(a.q.kind,a.q.iconKey)+'</span><div class="aviso-txt">'+a.q.html+'<small>'+quando(a)+'</small></div>'+(act?'<button type="button" class="aviso-acao" data-ir="'+a.id+'">'+esc(act)+'</button>':'')+'<button type="button" class="aviso-x" data-tirar="'+a.id+'" aria-label="Dispensar aviso">'+toastCloseSVG+'</button></li>';}).join('');
   openModal('<div class="cozy-modal-head"><span class="modal-heading-icon">'+$('btnAvisos').querySelector('svg').outerHTML+'</span><div><h2>Avisos perdidos</h2><p class="small-note">Os que passaram enquanto você estava ocupado. Somem sozinhos quando deixam de valer.</p></div></div><ul class="avisos-lista"></ul><p class="avisos-vazio small-note" hidden>Tudo em dia por aqui.</p><div class="actions"><button type="button" id="avisosLimpar">Limpar tudo</button></div>',()=>{
     const ul=$('sheet').querySelector('.avisos-lista');
     const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;};
     pinta();
     ul.onclick=e=>{const x=e.target.closest('[data-tirar]'),ir=e.target.closest('[data-ir]');
       if(x){avisosPerdidos=avisosPerdidos.filter(a=>a.id!==+x.dataset.tirar);sfx('click');pinta();return;}
-      if(ir){const a=avisosPerdidos.find(a=>a.id===+ir.dataset.ir);if(!a)return;avisosPerdidos=avisosPerdidos.filter(b=>b!==a);atualizarSinoAvisos();closeModal();setTimeout(()=>{if(!eventMarkerFor(a.q.target))return;if(isObservationMode())navigateToEvent(eventMarkerFor(a.q.target));else performEventAction(a.q.target);},60);}
+      if(ir){const a=avisosPerdidos.find(a=>a.id===+ir.dataset.ir);if(!a)return;const q=a.q;avisosPerdidos=avisosPerdidos.filter(b=>b!==a);atualizarSinoAvisos();audioInit();sfx('uiDrop');
+        if(q.target&&eventMarkerFor(q.target)){closeModal();setTimeout(()=>{if(!eventMarkerFor(q.target))return;if(isObservationMode())navigateToEvent(eventMarkerFor(q.target));else performEventAction(q.target);},360);}
+        else if(q.factId&&FACTS[q.factId])openSubmenu(()=>openDiscovery(q.factId),abrirAvisosPerdidos);
+        else if(q.iconKey==='tasks'&&q.taskHint)openSubmenu(()=>openTasks(q.taskHint),abrirAvisosPerdidos);
+        else pinta();}
     };
     $('avisosLimpar').onclick=()=>{avisosPerdidos=[];sfx('click');atualizarSinoAvisos();closeModal();};
   });
@@ -3589,6 +3599,7 @@ function openModal(html, onReady) {
   // Qualquer janela aberta durante o jogo pausa a simulação; ao fechar, ela continua.
   if(S.mode==='play'&&!S.paused){S.paused=true;S.modalPaused=true;}
   sheet.innerHTML=html;installModalClose(sheet);installModalBack(sheet);installPasswordEyes(sheet);modal.hidden=false;
+  sheet.style.setProperty('--spt',getComputedStyle(sheet).paddingTop);
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
 }
