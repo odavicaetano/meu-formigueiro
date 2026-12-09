@@ -85,11 +85,12 @@ function hwPinca(g, x, y, t) {
     g.beginPath(); g.moveTo(66,96);
     g.bezierCurveTo(56,66,51,34,48,15);
     g.bezierCurveTo(47,7,43,3,37,4);
-    g.bezierCurveTo(35,-2,30,-4,25,-2);
-    curve(I,23,-12,13,-24,2,-33);
-    curve(I,-5,-38,-11,-33,-9,-27);
-    curve(I,-7,-21,3,-17,11,-10);
-    curve(I,18,-4,20,3,23,12);
+    g.bezierCurveTo(35,-2,31,-5,27,-4);
+    // indicador afinando da base para a ponta (base mais larga que a ponta)
+    curve(I,20,-12,8,-26,0,-33);
+    curve(I,-4,-36,-11,-33,-9,-27);
+    curve(I,-6,-21,6,-8,14,2);
+    curve(I,18,7,21,10,23,14);
     g.bezierCurveTo(25,20,21,28,12,32);
     curve(T,4,31,-9,19,-20,20);
     curve(T,-28,21,-30,28,-22,33);
@@ -99,7 +100,7 @@ function hwPinca(g, x, y, t) {
   g.fillStyle=pele; g.strokeStyle=linha; g.lineWidth=2.2;
   contour(); g.lineTo(66,96); g.closePath(); g.fill();
   contour(); g.stroke();
-  g.lineWidth=1.5; g.beginPath(); g.moveTo(25,-2);g.quadraticCurveTo(29,2,30,8);g.moveTo(37,4);g.quadraticCurveTo(40,7,41,12);g.stroke();
+  g.lineWidth=1.5; g.beginPath(); g.moveTo(27,-4);g.quadraticCurveTo(30,1,30,8);g.moveTo(37,4);g.quadraticCurveTo(40,7,41,12);g.stroke();
   // Seta e marcas seguem as pontas sem sobrepor a silhueta.
   const [ix,iy]=I(-9,-28), [tx,ty]=T(-27,25);
   const ax0=tx-8,ay0=ty-8,ax1=ix-8,ay1=iy+9,ang=Math.atan2(ay1-ay0,ax1-ax0);
