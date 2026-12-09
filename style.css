@@ -2737,3 +2737,7 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 .ausencia-lista li.pos b{color:#3f7a2c}
 .ausencia-lista li.neg b{color:#b0452a}
 .ausencia-barra,.ausencia-acoes{grid-column:1/-1}
+
+/* Notificação única de ausência: resumo direto, fechar circular. */
+.ausencia-x{box-sizing:border-box;width:34px;height:34px;min-width:34px;min-height:34px;max-width:34px;max-height:34px;aspect-ratio:1;border-radius:50%;align-self:start;flex:none}
+.ausencia-label{display:flex;align-items:center;gap:7px;min-width:0}.ausencia-label svg{width:16px;height:16px;flex:none;color:#98703d}.ausencia-lista li.pos .ausencia-label svg{color:#3f7a2c}.ausencia-lista li.neg .ausencia-label svg{color:#b0452a}
