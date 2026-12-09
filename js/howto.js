@@ -71,26 +71,32 @@ function hwPinca(g, x, y, t) {
     hwAnt(g, -4, 2, 0, 1.15, t * 20, true, null, 'worker', t, {});
   g.restore();
   g.strokeStyle = '#5a4330'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, -54.5); g.lineTo(8, -54.5); g.stroke();
-  // dedos: indicador e polegar giram e esticam a partir da palma
-  const ia = 3.45 + sp * .8, ta = 3.7 - sp * .42;
-  const I = hwDedo(30, 18, ia, 36 + sp * 16, 13, 10, .12), T = hwDedo(30, 46, ta, 38 + sp * 6, 15, 11.5, -.1);
+  // dedos: indicador e polegar giram a partir da mão
+  const ia = 3.5 + sp * .78, ta = 3.62 - sp * .4;
+  const I = hwDedo(31, 16, ia, 34 + sp * 14, 10.5, 8, .1), T = hwDedo(33, 50, ta, 32 + sp * 6, 12, 9.5, -.12);
   const ix = I.tx, iy = I.ty, tx = T.tx, ty = T.ty;
   // risquinhos de toque nas pontas enquanto abre
   if (abrindo) { g.strokeStyle = 'rgba(90,67,48,.8)'; g.lineWidth = 1.4;
     for (const [px, py, base] of [[ix + 4, iy - 6, -1.9], [tx - 6, ty + 2, 1.6]]) for (let n = -1; n <= 1; n++) { const d = base + n * .55; g.beginPath(); g.moveTo(px + Math.cos(d) * 5, py + Math.sin(d) * 5); g.lineTo(px + Math.cos(d) * 9, py + Math.sin(d) * 9); g.stroke(); } }
-  // mão marrom: contorno de tudo junto e depois a pele, assim palma, indicador e polegar viram uma forma só
-  const pele = '#8a5a3c', sombra = '#6b4229', luz = '#a8744d', linha = '#3b2414';
-  const palma = () => { g.beginPath(); g.moveTo(58, 100); g.quadraticCurveTo(30, 72, 24, 50); g.quadraticCurveTo(20, 26, 30, 12); g.quadraticCurveTo(42, 0, 60, 6); g.quadraticCurveTo(72, 14, 76, 32); g.quadraticCurveTo(82, 60, 86, 100); g.closePath(); };
-  g.lineJoin = 'round'; g.strokeStyle = linha; g.lineWidth = 4.4;
-  for (const f of [palma, I.path, T.path]) { f(); g.stroke(); }
-  g.fillStyle = pele; for (const f of [palma, I.path, T.path]) { f(); g.fill(); }
-  // dedos dobrados entre o indicador e o polegar
-  for (const [kx, ky] of [[23, 37], [21, 28]]) { g.beginPath(); g.ellipse(kx, ky, 9, 5.6, -.25, 0, Math.PI * 2); g.fillStyle = sombra; g.fill(); g.strokeStyle = linha; g.lineWidth = 2; g.stroke(); g.strokeStyle = 'rgba(255,215,180,.3)'; g.lineWidth = 1.3; g.beginPath(); g.ellipse(kx - 1, ky - 1, 6, 3, -.25, Math.PI * 1.05, Math.PI * 1.7); g.stroke(); }
-  g.lineCap = 'round'; g.strokeStyle = sombra; g.lineWidth = 1.5;
-  for (const [D, a2, w] of [[I, ia, 5], [T, ta, 5.5]]) { g.beginPath(); g.moveTo(D.jx - Math.sin(a2) * w, D.jy + Math.cos(a2) * w); g.quadraticCurveTo(D.jx - Math.cos(a2) * 1.5, D.jy - Math.sin(a2) * 1.5, D.jx + Math.sin(a2) * w, D.jy - Math.cos(a2) * w); g.stroke(); }
-  g.strokeStyle = luz; g.lineWidth = 2.4; g.beginPath(); g.moveTo(50, 9); g.quadraticCurveTo(64, 12, 70, 30); g.stroke();
-  g.strokeStyle = sombra; g.lineWidth = 1.6; g.beginPath(); g.moveTo(34, 58); g.quadraticCurveTo(42, 70, 50, 78); g.stroke();
-  for (const D of [I, T]) { g.save(); g.translate(D.tx - Math.cos(D.ang) * 3.6, D.ty - Math.sin(D.ang) * 3.6); g.rotate(D.ang); g.fillStyle = '#c9997a'; g.strokeStyle = linha; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, 3.8, 3, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); }
+  // mão marrom, chapada e minimalista: indicador esticado, polegar, três dedos dobrados e a manga
+  const pele = '#86573a', sombra = '#6e4630', luz = '#9d6c4b', linha = '#3f2717';
+  const palma = () => { g.beginPath(); g.moveTo(48, 92); g.quadraticCurveTo(34, 72, 30, 54); g.quadraticCurveTo(26, 30, 30, 16); g.quadraticCurveTo(38, 4, 52, 6); g.quadraticCurveTo(64, 10, 68, 28); g.quadraticCurveTo(72, 58, 74, 92); g.closePath(); };
+  const dobra = (y, x1) => () => { g.beginPath(); g.roundRect(x1, y - 4.4, 38 - x1, 8.8, 4.4); };
+  const dobrados = [dobra(25, 17), dobra(33.5, 18), dobra(42, 21)];
+  const formas = [palma, ...dobrados, I.path, T.path];
+  g.lineJoin = 'round'; g.strokeStyle = linha; g.lineWidth = 3;
+  for (const f of formas) { f(); g.stroke(); }
+  g.fillStyle = pele; for (const f of formas) { f(); g.fill(); }
+  g.fillStyle = sombra; for (const f of dobrados) { f(); g.fill(); }
+  g.strokeStyle = 'rgba(63,39,23,.7)'; g.lineWidth = 1; for (const f of dobrados) { f(); g.stroke(); }
+  pinta2(I.path); pinta2(T.path);
+  function pinta2(f) { f(); g.fillStyle = pele; g.fill(); }
+  g.lineCap = 'round'; g.strokeStyle = 'rgba(63,39,23,.45)'; g.lineWidth = 1.1;
+  for (const [D, a2, w] of [[I, ia, 3.4], [T, ta, 4]]) { g.beginPath(); g.moveTo(D.jx - Math.sin(a2) * w, D.jy + Math.cos(a2) * w); g.lineTo(D.jx + Math.sin(a2) * w * .2, D.jy - Math.cos(a2) * w * .2); g.stroke(); }
+  g.strokeStyle = luz; g.lineWidth = 3; g.beginPath(); g.moveTo(50, 11); g.quadraticCurveTo(60, 15, 63, 30); g.stroke();
+  for (const D of [I, T]) { g.save(); g.translate(D.tx - Math.cos(D.ang) * 2.8, D.ty - Math.sin(D.ang) * 2.8); g.rotate(D.ang); g.fillStyle = '#b98b6c'; g.beginPath(); g.ellipse(0, 0, 2.8, 2.3, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+  // manga
+  g.save(); g.translate(62, 88); g.rotate(-.18); g.fillStyle = '#5f7f3a'; g.strokeStyle = linha; g.lineWidth = 1.6; g.beginPath(); g.roundRect(-20, -4, 40, 26, 5); g.fill(); g.stroke(); g.strokeStyle = '#7f9f52'; g.lineWidth = 2; g.beginPath(); g.moveTo(-16, 1); g.lineTo(16, 1); g.stroke(); g.restore();
   const ax0 = tx + 9, ay0 = ty - 11, ax1 = ix - 9, ay1 = iy + 11, an = Math.atan2(ay1 - ay0, ax1 - ax0);
   if (Math.hypot(ax1 - ax0, ay1 - ay0) > 26) {
   g.strokeStyle = '#fffaf0'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(ax0, ay0); g.lineTo(ax1, ay1); g.stroke();
