@@ -872,6 +872,12 @@ function jobDemand() {
   else if(porFormiga>.09){d.forage*=.85;}
   if(st.gardenCells.length&&estoque>Math.max(8,pop*.05)){d.garden*=1.3;d.forage*=.8;}
   if((colony.waste||0)>3&&st.gardenCells.length)d.garden+=.35;
+  // Saciedade: folha cortada só vale o que as jardineiras conseguem processar antes de apodrecer.
+  // Com o estoque passando da metade desse limite a coleta vai diminuindo, até quase parar quando
+  // encheria além do que dura. Um jardim muito farto também segura a coleta (sem zerar).
+  const fresh=14+pop*.08;
+  if(estoque>fresh*.55)d.forage*=clamp(1-(estoque-fresh*.55)/(fresh*.5),.08,1);
+  if(porFormiga>.5)d.forage*=clamp(1.25-porFormiga*.75,.25,1);
   return d;
 }
 function jobDemandBase(st, nest) {
