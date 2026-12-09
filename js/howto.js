@@ -57,6 +57,24 @@ function hwAnt(g, x, y, h, ...resto) {
   if (Math.cos(h) >= 0) return drawAnt(g, x, y, h, ...resto);
   g.save(); g.translate(x, y); g.scale(-1, 1); drawAnt(g, 0, 0, Math.PI - h, ...resto); g.restore();
 }
+// Ampulheta com tampas de madeira, vidro e areia caindo (p = quanto já escorreu).
+function hwAmpulheta(g, x, y, s, p) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  const vidro = () => { g.beginPath(); g.moveTo(-6, -8); g.lineTo(6, -8); g.bezierCurveTo(6, -3, 1.4, -2, 1.1, 0); g.bezierCurveTo(1.4, 2, 6, 3, 6, 8); g.lineTo(-6, 8); g.bezierCurveTo(-6, 3, -1.4, 2, -1.1, 0); g.bezierCurveTo(-1.4, -2, -6, -3, -6, -8); g.closePath(); };
+  g.fillStyle = 'rgba(40,20,5,.18)'; g.beginPath(); g.ellipse(.6, 11.6, 9, 1.8, 0, 0, Math.PI * 2); g.fill();
+  vidro(); g.fillStyle = 'rgba(225,240,250,.55)'; g.fill();
+  g.save(); vidro(); g.clip();
+  const areia = '#e2a33a', topo = -8 + 1.4 + p * 6.4;
+  g.fillStyle = areia; g.beginPath(); g.moveTo(-6, topo); g.quadraticCurveTo(0, topo + 1.6, 6, topo); g.lineTo(6, 0); g.lineTo(-6, 0); g.closePath(); if (p < .98) g.fill();
+  const alt = 1 + p * 6; g.beginPath(); g.moveTo(-6, 8); g.lineTo(-6, 8 - alt * .45); g.quadraticCurveTo(0, 8 - alt * 1.25, 6, 8 - alt * .45); g.lineTo(6, 8); g.closePath(); g.fill();
+  if (p < .98) { g.strokeStyle = areia; g.lineWidth = .9; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 8 - alt * .9); g.stroke(); }
+  g.restore();
+  vidro(); g.strokeStyle = 'rgba(90,60,30,.75)'; g.lineWidth = .8; g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = .7; g.beginPath(); g.moveTo(-4.4, -6.6); g.quadraticCurveTo(-4.2, -3.6, -1.8, -1.6); g.stroke();
+  for (const sx of [-1, 1]) { g.fillStyle = '#8a5a2e'; g.fillRect(sx * 7.4 - .8, -8.4, 1.6, 16.8); }
+  for (const sy of [-1, 1]) { const gr = g.createLinearGradient(0, sy * 9.6 - 1.6, 0, sy * 9.6 + 1.6); gr.addColorStop(0, '#b07a42'); gr.addColorStop(1, '#6d4220'); g.fillStyle = gr; g.beginPath(); g.roundRect(-9.2, sy * 9.6 - 1.7, 18.4, 3.4, 1.6); g.fill(); }
+  g.restore();
+}
 const walkX = (t, x0, x1, speed) => { const L = x1 - x0, p = (t * speed) % (2 * L); return p < L ? [x0 + p, 0] : [x1 - (p - L), Math.PI]; };
 
 // ---------- páginas ----------
@@ -188,8 +206,7 @@ const HOW_PAGES = [
       for (let n = 0; n < 4; n++) { const [x, a] = walkX(t + n * 2.1, 20, 400, 70); hwAnt(g, x, gy - 3, a, 1.7, t * 26, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' }); }
       // Selo do timelapse
       const p = (t * .18) % 1; g.fillStyle = 'rgba(251,245,228,.94)'; g.beginPath(); g.roundRect(W - 132, 10, 120, 34, 17); g.fill();
-      g.fillStyle = '#c98d17'; g.beginPath(); g.arc(W - 114, 27, 10, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#5a3410'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(W - 118, 21); g.lineTo(W - 110, 21); g.lineTo(W - 118, 33); g.lineTo(W - 110, 33); g.closePath(); g.stroke();
+      hwAmpulheta(g, W - 114, 27, 1, p);
       g.fillStyle = '#3a2616'; g.font = '700 11px "Trebuchet MS", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('+' + (p * 3).toFixed(1).replace('.', ',') + ' dias', W - 98, 22);
       g.fillStyle = '#ecdcb9'; g.beginPath(); g.roundRect(W - 98, 31, 76, 5, 3); g.fill(); g.fillStyle = '#c98d17'; g.beginPath(); g.roundRect(W - 98, 31, 76 * p, 5, 3); g.fill();
       hwLabel(g, 132, gy + 24, 'rainha'); hwLabel(g, 282, gy + 22, 'jardim'); hwLabel(g, W / 2, H - 10, 'tudo segue sozinho');
