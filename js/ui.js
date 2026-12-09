@@ -592,11 +592,15 @@ function render(dt, photoCapture = false) {
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const h=Math.cos(a.h)<0?Math.PI:0;
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),t*4,true,a.carry,type,t+a.id,{tap:true,chew:a.chew,headOffset:Math.sin(t*5)*.15,leafCol:a.leafCol});
-    }else if(type==='queen'&&!antLegsActive(a)&&!antWallPose(a,type)){
-      // rainha parada: desenho vetorial com respiração lenta (uma só formiga, custo mínimo)
+    }else if(type==='queen'&&!antWallPose(a,type)){
+      // Rainha: desenho vetorial com giro contínuo em profundidade (o mesmo yaw suave das outras formigas,
+      // sem os degraus de pose do cache de sprites), andando ou parada com respiração lenta. Uma só formiga, custo mínimo.
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
-      const facing=Math.cos(a.h),h=(facing<0?Math.PI:0);
-      drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),0,false,a.carry,type,t+a.id,{breath:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
+      const {axis,yaw}=antSupport(a),legs=antLegsActive(a),gait=legs?antVisualGait(a):0,qs=antDrawScale(a,type);
+      ctx.save();ctx.translate(a.x,a.y);ctx.rotate(axis);ctx.scale(qs,qs);
+      if(legs&&!antSleeping(a))ctx.translate(0,Math.sin(gait*2)*.12);
+      antModel(ctx,type,yaw,gait,legs,a.carry,t+a.id,{breath:legs?0:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
+      ctx.restore();
     }else drawAntFast(a, type, sc, a.leafCol);
     }finally{a.x=sx0;a.y=sy0;}
   }
