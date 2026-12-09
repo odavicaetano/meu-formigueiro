@@ -15,6 +15,15 @@ const HOW_ICON = {
   cycle: '<path d="M20 12a8 8 0 1 1-3-6.3M20 4v5h-5"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   drop: '<path d="M12 3c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>',
+  leaf: '<path d="M20 4C10 4 4 9 5 15c1 6 8 6 12 0 2-3 3-7 3-11Z"/><path d="M4 20 15 9"/>',
+  dig: '<path d="m14 4 6 6M17 7 8 16m-2-3-3 5 3 3 5-3Z"/>',
+  room: '<path d="M4 20V9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v11H4Z"/><path d="M9 20v-7h6v7"/>',
+  fill: '<path d="m4 14 8-9 8 9-8 7-8-7Z"/><path d="M5 14h14M20 5v4m-2-2h4"/>',
+  water: '<path d="M12 3c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13Z"/><path d="M8 16a4 4 0 0 0 4 4"/>',
+  plant: '<path d="M12 21v-9M12 14C5 14 4 9 4 5c5 0 8 2 8 7m0 3c0-6 3-9 8-9 0 5-3 9-8 9M7 21h10"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  star: '<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-2.9-5.7 2.9 1.1-6.2-4.5-4.4 6.3-.9Z"/>',
+  howto: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-.7.4-1 1-1 2M12 17h.01"/>',
 };
 const hsvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${HOW_ICON[k] || ICON[k] || ''}</svg>`;
 
@@ -53,62 +62,52 @@ function hwArrow(g, x0, x1, y, t) {
 }
 function hwFungus(g, x, y, s) { if (ART.fungus) g.drawImage(ART.fungus[0], x - s / 2, y - s * 0.6, s, s); }
 // drawAnt desenha de perfil olhando para a direita: para andar à esquerda, espelha.
-function hwAnt(g, x, y, h, ...resto) {
-  if (Math.cos(h) >= 0) return drawAnt(g, x, y, h, ...resto);
-  g.save(); g.translate(x, y); g.scale(-1, 1); drawAnt(g, 0, 0, Math.PI - h, ...resto); g.restore();
+function hwAnt(g, x, y, h, size, gait, moving, carry, type, t, opts) {
+  // drawAnt já orienta a cabeça e corrige o lado vertical; não espelhar duas vezes.
+  // No modelo a fase positiva leva as patas apoiadas para a frente; inverta a fase no guia.
+  drawAnt(g, x, y, h, size, moving ? -gait : gait, moving, carry, type, t, opts);
 }
-// Gesto de pinça: contorno contínuo, dedos realmente animados e palma estável.
+// Gesto de pinça: dedos giram em torno das articulações, sem alterar seu comprimento.
 function hwPinca(g, x, y, t) {
   g.save(); g.translate(x, y);
-  const linha = '#49301f', papel = '#fffaf0', pele = '#eed8b7';
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const p = calm ? .5 : .5 - .5 * Math.cos(t * Math.PI);
-  // O telefone permanece imóvel durante todo o gesto.
+  const linha = '#49301f', pele = '#986343', papel = '#fffaf0';
+  const p = matchMedia('(prefers-reduced-motion: reduce)').matches ? .5 : .5 - .5 * Math.cos(t * Math.PI);
   g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 2;
-  g.fillStyle = 'rgba(60,35,15,.12)'; g.beginPath(); g.roundRect(-37, -53, 65, 116, 10); g.fill();
-  g.fillStyle = papel; g.strokeStyle = linha; g.beginPath(); g.roundRect(-40, -57, 65, 116, 10); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(-16, -50); g.lineTo(0, -50); g.moveTo(-40, 47); g.lineTo(25, 47); g.stroke();
-  // Os dois dedos se aproximam e se afastam com interpolação suave.
-  const ix = 1 - 9*p, iy = -33 + 14*p, tx = -22 + 11*p, ty = 26 - 12*p;
-  g.fillStyle = pele; g.strokeStyle = linha; g.lineWidth = 2.2;
-  g.beginPath();
-  g.moveTo(49, 59);
-  g.bezierCurveTo(45, 46, 51, 31, 48, 15);
-  g.bezierCurveTo(47, 7, 43, 3, 37, 4);
-  g.bezierCurveTo(35, -2, 30, -4, 25, -2);
-  g.bezierCurveTo(23, -8, 19, -15, ix+10, iy+3);
-  g.bezierCurveTo(ix+5, iy-1, ix-3, iy-6, ix-6, iy-1);
-  g.bezierCurveTo(ix-10, iy+6, ix+1, iy+10, ix+10, iy+14);
-  g.bezierCurveTo(ix+16, iy+18, 20, 3, 23, 12);
-  g.bezierCurveTo(25, 20, 20, 27, 12, 27);
-  g.bezierCurveTo(5, 27, tx+12, ty-8, tx+3, ty-6);
-  g.bezierCurveTo(tx-7, ty-5, tx-8, ty+2, tx, ty+6);
-  g.bezierCurveTo(tx+13, ty+12, 3, 44, 14, 50);
-  g.bezierCurveTo(22, 55, 27, 58, 30, 64);
-  g.lineTo(49, 64); g.closePath(); g.fill();
-  // Contorno sem linha de fechamento no pulso; pequenas curvas sugerem os outros dedos.
-  g.beginPath(); g.moveTo(49, 59);
-  g.bezierCurveTo(45, 46, 51, 31, 48, 15);
-  g.bezierCurveTo(47, 7, 43, 3, 37, 4);
-  g.bezierCurveTo(35, -2, 30, -4, 25, -2);
-  g.bezierCurveTo(23, -8, 19, -15, ix+10, iy+3);
-  g.bezierCurveTo(ix+5, iy-1, ix-3, iy-6, ix-6, iy-1);
-  g.bezierCurveTo(ix-10, iy+6, ix+1, iy+10, ix+10, iy+14);
-  g.bezierCurveTo(ix+16, iy+18, 20, 3, 23, 12);
-  g.bezierCurveTo(25, 20, 20, 27, 12, 27);
-  g.bezierCurveTo(5, 27, tx+12, ty-8, tx+3, ty-6);
-  g.bezierCurveTo(tx-7, ty-5, tx-8, ty+2, tx, ty+6);
-  g.bezierCurveTo(tx+13, ty+12, 3, 44, 14, 50);
-  g.bezierCurveTo(22, 55, 27, 58, 30, 64); g.stroke();
-  g.lineWidth = 1.6; g.beginPath(); g.moveTo(25,-2); g.quadraticCurveTo(29,2,30,8); g.moveTo(37,4); g.quadraticCurveTo(40,7,41,12); g.stroke();
-  // Seta de duas pontas acompanha a amplitude da pinça, sem piscar.
-  const ax0=tx-9, ay0=ty-9, ax1=ix-13, ay1=iy+9, ang=Math.atan2(ay1-ay0,ax1-ax0);
-  g.strokeStyle='#b5532c'; g.lineWidth=1.9; g.beginPath(); g.moveTo(ax0,ay0); g.lineTo(ax1,ay1); g.stroke();
+  g.fillStyle = 'rgba(60,35,15,.12)'; g.beginPath(); g.roundRect(-37,-53,65,116,10); g.fill();
+  g.fillStyle = papel; g.strokeStyle = linha; g.beginPath(); g.roundRect(-40,-57,65,116,10); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(-16,-50); g.lineTo(0,-50); g.moveTo(-40,47); g.lineTo(25,47); g.stroke();
+  // Rotação rígida: todos os pontos de cada dedo conservam as distâncias entre si.
+  const rot = (cx,cy,a) => (x,y) => [cx+(x-cx)*Math.cos(a)-(y-cy)*Math.sin(a),cy+(x-cx)*Math.sin(a)+(y-cy)*Math.cos(a)];
+  const I = rot(25,-2,-.20*p), T = rot(12,32,.22*p);
+  const curve = (f,...v) => g.bezierCurveTo(...f(v[0],v[1]),...f(v[2],v[3]),...f(v[4],v[5]));
+  const contour = () => {
+    g.beginPath(); g.moveTo(49,59);
+    g.bezierCurveTo(45,46,51,31,48,15);
+    g.bezierCurveTo(47,7,43,3,37,4);
+    g.bezierCurveTo(35,-2,30,-4,25,-2);
+    curve(I,23,-12,13,-24,2,-33);
+    curve(I,-5,-38,-11,-33,-9,-27);
+    curve(I,-7,-21,3,-17,11,-10);
+    curve(I,18,-4,20,3,23,12);
+    g.bezierCurveTo(25,20,21,28,12,32);
+    curve(T,4,31,-9,19,-20,20);
+    curve(T,-28,21,-30,28,-22,33);
+    curve(T,-12,39,0,44,14,50);
+    g.bezierCurveTo(22,55,27,58,30,64);
+  };
+  g.fillStyle=pele; g.strokeStyle=linha; g.lineWidth=2.2;
+  contour(); g.lineTo(49,64); g.closePath(); g.fill();
+  contour(); g.stroke();
+  g.lineWidth=1.5; g.beginPath(); g.moveTo(25,-2);g.quadraticCurveTo(29,2,30,8);g.moveTo(37,4);g.quadraticCurveTo(40,7,41,12);g.stroke();
+  // Seta e marcas seguem as pontas sem sobrepor a silhueta.
+  const [ix,iy]=I(-9,-28), [tx,ty]=T(-27,25);
+  const ax0=tx-8,ay0=ty-8,ax1=ix-8,ay1=iy+9,ang=Math.atan2(ay1-ay0,ax1-ax0);
+  g.strokeStyle='#b5532c';g.lineWidth=1.9;g.beginPath();g.moveTo(ax0,ay0);g.lineTo(ax1,ay1);g.stroke();
   for(const [px,py,d] of [[ax1,ay1,ang],[ax0,ay0,ang+Math.PI]]) {
-    g.beginPath(); g.moveTo(px-Math.cos(d-.6)*5,py-Math.sin(d-.6)*5); g.lineTo(px,py); g.lineTo(px-Math.cos(d+.6)*5,py-Math.sin(d+.6)*5); g.stroke();
+    g.beginPath();g.moveTo(px-Math.cos(d-.6)*5,py-Math.sin(d-.6)*5);g.lineTo(px,py);g.lineTo(px-Math.cos(d+.6)*5,py-Math.sin(d+.6)*5);g.stroke();
   }
-  g.strokeStyle=linha; g.lineWidth=1.4;
-  for(const [px,py,a] of [[ix-6,iy-1,-1.9],[tx-6,ty-1,2.8]]) for(const d of [a-.35,a+.35]) {
+  g.strokeStyle=linha;g.lineWidth=1.4;
+  for(const [px,py,a] of [[ix,iy,-1.9],[tx,ty,2.8]])for(const d of [a-.35,a+.35]){
     g.beginPath();g.moveTo(px+Math.cos(d)*5,py+Math.sin(d)*5);g.lineTo(px+Math.cos(d)*9,py+Math.sin(d)*9);g.stroke();
   }
   g.restore();
@@ -212,10 +211,10 @@ const HOW_PAGES = [
       const gy = 80; hwSky(g, W, gy); hwSoil(g, W, H, gy);
       hwTunnel(g, [[70, gy], [70, 130]], 13); g.fillStyle = 'rgba(80,140,190,.75)'; g.fillRect(64, 130 - 12 - Math.sin(t) * 3, 12, 18);
       g.strokeStyle = 'rgba(90,150,210,.8)'; g.lineWidth = 1.3; for (let k = 0; k < 10; k++) { const ph = (t * 1.7 + hash1(k)) % 1, x = 40 + hash1(k * 5) * 60, y = 6 + ph * (gy - 10); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1, y + 5); g.stroke(); }
-      const [ax] = walkX(t, 150, 250, 22);
-      hwAnt(g, ax, gy - 3, 0, 1.5, t * 15, true, null, 'army', t, {});
+      const [ax, heading] = walkX(t, 150, 250, 22);
+      hwAnt(g, ax, gy - 3, heading, 1.5, t * 15, true, null, 'army', t, {});
       g.strokeStyle = 'rgba(220,40,30,.9)'; g.lineWidth = 1.6; g.beginPath(); g.arc(ax, gy - 5, 12 + Math.sin(t * 8) * 2, 0, TAU); g.stroke();
-      hwAnt(g, ax - 34, gy - 3, 0, 2.1, t * 18, true, null, 'soldier', t, {});
+      hwAnt(g, ax - 34, gy - 3, heading, 2.1, t * 18, true, null, 'soldier', t, {});
       g.fillStyle = '#d6332a'; g.font = 'bold 14px Georgia, serif'; g.textAlign = 'center'; g.fillText('!', ax - 34, gy - 22);
       drawBird(g, { x: 345, y: gy, dir: -1, state: 'peck', t: t }, t);
       hwLabel(g, 70, 150, 'chuva'); hwLabel(g, 200, 150, 'correição'); hwLabel(g, 345, 150, 'bem-te-vi');
