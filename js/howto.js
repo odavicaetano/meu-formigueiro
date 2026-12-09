@@ -148,7 +148,7 @@ const HOW_PAGES = [
   },
   {
     title: 'O tempo da colônia',
-    lead: 'O formigueiro tem o próprio calendário. Ele só avança com o jogo aberto e sem pausa.',
+    lead: 'O formigueiro tem o próprio calendário. No modo normal, ele avança com o jogo aberto e sem pausa. No Modo Observação, ele também vive o tempo em que você esteve fora.',
     tips: [['cycle', 'Um <b>dia da colônia</b> dura cerca de 3 minutos na velocidade normal; em 2× ou 4× passa mais rápido.'], ['leaf', 'Cada <b>estação</b> tem 6 dias e um <b>ano</b> tem 24 dias: primavera, verão, outono e inverno.'], ['egg', 'Prazos do jogo, como crias e estações, aparecem em <b>dias e horas da colônia</b>. Sem pressa: pausar não faz perder nada.']],
     draw(g, W, H, t) {
       const gy = Math.round(H * .56), k = (t * .12) % 1, day = Math.sin(k * Math.PI * 2) > 0;
@@ -163,6 +163,36 @@ const HOW_PAGES = [
       names.forEach((n, i) => { const x = W * (.14 + i * .24), on = Math.floor(t * .4) % 4 === i; g.fillStyle = on ? cols[i] : 'rgba(255,250,240,.55)'; g.beginPath(); g.roundRect(x - 38, H - 34, 76, 22, 11); g.fill(); g.fillStyle = on ? '#2f2416' : '#6e5640'; g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(n, x, H - 19); });
       const [x, a] = walkX(t, 40, 380, 24); hwAnt(g, x, gy - 4, a, 2, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' });
       hwLabel(g, W / 2, gy + 16, '1 dia ≈ 3 min (1×)');
+    },
+  },
+  {
+    title: 'Modo Observação',
+    lead: 'Quer só deixar o formigueiro existir? Ligue o Modo Observação no menu e acompanhe a colônia vivendo por conta própria.',
+    tips: [['eye', 'A colônia <b>se cuida sozinha</b>: cava túneis, abre jardins, coleta folhas, cuida da cria e enfrenta o clima.'], ['cycle', 'Ao <b>voltar</b>, ela vive o tempo em que você esteve fora (até 3 dias da colônia) num <b>timelapse</b> rápido, com um resumo do que aconteceu.'], ['crown', 'Ao chegar ao <b>tamanho maduro</b> para o seu aparelho, a rainha repõe as perdas e o excedente parte nas revoadas.'], ['star', 'Marque formigas com a <b>estrelinha</b> e reviva tudo no <b>Álbum e diário</b>.']],
+    draw(g, W, H, t) {
+      // Dia e noite passando depressa: é o timelapse de quando você volta.
+      const gy = Math.round(H * .48), k = (t * .35) % 1, luz = .5 + .5 * Math.sin(k * Math.PI * 2 - Math.PI / 2);
+      const mix = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * luz));
+      const c1 = mix([44, 50, 84], [185, 214, 227]), c2 = mix([98, 94, 124], [242, 232, 200]);
+      const sky = g.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, `rgb(${c1})`); sky.addColorStop(1, `rgb(${c2})`); g.fillStyle = sky; g.fillRect(0, 0, W, gy);
+      const ang = Math.PI + k * Math.PI * 2, rx = W * .38, ry = gy - 18;
+      g.fillStyle = '#f3c552'; g.beginPath(); g.arc(W / 2 + Math.cos(ang) * rx, gy - 4 + Math.sin(ang) * ry, 12, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#f4efd9'; g.beginPath(); g.arc(W / 2 - Math.cos(ang) * rx, gy - 4 - Math.sin(ang) * ry, 10, 0, Math.PI * 2); g.fill();
+      if (luz < .35) for (let n = 0; n < 18; n++) { g.fillStyle = `rgba(255,250,220,${(.35 - luz) * 2.4})`; g.fillRect(hash1(n * 9) * W, hash1(n * 5) * gy * .8, 1.6, 1.6); }
+      hwSoil(g, W, H, gy);
+      g.fillStyle = '#b8603a'; g.beginPath(); g.moveTo(178, gy); g.quadraticCurveTo(200, gy - 20, 222, gy); g.fill();
+      hwTunnel(g, [[200, gy], [200, gy + 30], [150, gy + 44]], 11); hwTunnel(g, [[200, gy + 30], [262, gy + 40]], 10);
+      hwRoom(g, 132, gy + 48, 30, 13); hwRoom(g, 282, gy + 44, 30, 13, 'rgba(236,236,214,.35)');
+      for (let n = 0; n < 5; n++) hwFungus(g, 268 + n * 7, gy + 48, 13);
+      drawAnt(g, 132, gy + 48, 0, 1.6, 0, false, null, 'queen', t, {});
+      for (let n = 0; n < 4; n++) { const [x, a] = walkX(t + n * 2.1, 20, 400, 70); hwAnt(g, x, gy - 3, a, 1.7, t * 26, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' }); }
+      // Selo do timelapse
+      const p = (t * .18) % 1; g.fillStyle = 'rgba(251,245,228,.94)'; g.beginPath(); g.roundRect(W - 132, 10, 120, 34, 17); g.fill();
+      g.fillStyle = '#c98d17'; g.beginPath(); g.arc(W - 114, 27, 10, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#5a3410'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(W - 118, 21); g.lineTo(W - 110, 21); g.lineTo(W - 118, 33); g.lineTo(W - 110, 33); g.closePath(); g.stroke();
+      g.fillStyle = '#3a2616'; g.font = '700 11px "Trebuchet MS", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('+' + (p * 3).toFixed(1).replace('.', ',') + ' dias', W - 98, 22);
+      g.fillStyle = '#ecdcb9'; g.beginPath(); g.roundRect(W - 98, 31, 76, 5, 3); g.fill(); g.fillStyle = '#c98d17'; g.beginPath(); g.roundRect(W - 98, 31, 76 * p, 5, 3); g.fill();
+      hwLabel(g, 132, gy + 24, 'rainha'); hwLabel(g, 282, gy + 22, 'jardim'); hwLabel(g, W / 2, H - 10, 'tudo segue sozinho');
     },
   },
   {
