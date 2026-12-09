@@ -1173,7 +1173,12 @@ function drawBroodFast(b, t, sc) {
     drawBroodShape(g, b.type, 0, 0, 1, fr / 6 * TAU / 3, hungry); broodCache.set(key, c);
   }
   const breath=b.type==='egg'||matchMedia('(prefers-reduced-motion: reduce)').matches?0:Math.sin(t*TAU/2.8+(b.ox||0))*.025;
-  const sx=s*(1+breath*.55),sy=s*(1+breath);ctx.drawImage(c,b.x-6*sx,b.y-5.5*sy,12*sx,10*sy);
+  const sx=s*(1+breath*.55),sy=s*(1+breath);
+  if(b.type==='pupa'||b.type==='egg'){
+    // Ângulo estável derivado dos offsets já salvos; não muda a biologia nem a posição da cria.
+    const angle=(b.ox||0)*.82+(b.oy||0)*.53;
+    ctx.save();ctx.translate(b.x,b.y);ctx.rotate(angle);ctx.drawImage(c,-6*sx,-5.5*sy,12*sx,10*sy);ctx.restore();
+  }else ctx.drawImage(c,b.x-6*sx,b.y-5.5*sy,12*sx,10*sy);
 }
 // Relógio visual independente da lógica da colônia: pernas nunca congelam em repouso.
 const antVisualGaits = new WeakMap();
