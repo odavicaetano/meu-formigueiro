@@ -2446,6 +2446,7 @@ function buildHUD() {
   $('btnTasks').onclick = () => { closeQuickMenu(); sfx('click'); openTasks(); };
   $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
   $('btnMenu').onclick = e => { e.stopPropagation(); setGoalPanel('closed'); toggleQuickMenu(); };
+  $('btnAvisos').onclick = e => { e.stopPropagation(); closeQuickMenu(); setGoalPanel('closed'); audioInit(); sfx('click'); abrirAvisosPerdidos(); };
   // pincel fino/largo como opção das ferramentas de desenho
   for (const b of $('brushSeg').querySelectorAll('button[data-brush]')) {
     b.innerHTML = svg(b.dataset.brush === '1' ? 'brush1' : 'brush2') + `<span>${b.dataset.brush === '1' ? 'Fino' : 'Largo'}</span>`;
@@ -3261,7 +3262,7 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
     sum.html=kind==='achievement'?'<b>Mais '+sum.count+' conquista'+(sum.count>1?'s':'')+'</b>Veja todas em Conquistas, no menu.':'<b>Mais '+sum.count+' descoberta'+(sum.count>1?'s':'')+' no diário</b>Leia quando quiser, no Diário.';
     return;
   }
-  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null, simAt:colony.time };
+  const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null, simAt:colony.time, criado:performance.now() };
   if (kind === 'alert'||kind==='water-care') { const k = toastQ.findIndex(q => q.kind !== 'alert'); k < 0 ? toastQ.push(item) : toastQ.splice(k, 0, item); }
   else toastQ.push(item);
   while (toastQ.length > 5) { const k = toastQ.findIndex(q => q.kind !== 'alert' && q.kind !== 'achievement' && q.kind !== 'discovery'); if(k<0)break; toastQ.splice(k, 1); }
@@ -3323,16 +3324,55 @@ function eventToastIcon(kind,iconKey){
   const shape=kind==='alert'?'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.4M12 16.2h.01"/>':kind==='good'?'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.3 2.3 4.8-5"/>':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>';
   return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg></span>';
 }
+// Avisos que saíram da tela sozinhos (ninguém tocou nem dispensou) ficam guardados no sino do HUD.
+// Somem da lista quando deixam de valer: o evento acabou, a dica já não serve ou passou meio dia de jogo.
+let avisosPerdidos=[],avisoSeq=0;
+function guardarAvisoPerdido(q){
+  if(!q||S.mode!=='play'||isObservationMode()||q.kind==='achievement'||q.kind==='discovery'||q.summaryOf)return;
+  if(avisosPerdidos.some(a=>a.q.html===q.html&&a.owner===colony))return;
+  avisosPerdidos.unshift({id:++avisoSeq,q,at:colony.time,owner:colony});avisosPerdidos=avisosPerdidos.slice(0,30);atualizarSinoAvisos();
+}
+function avisoValido(a){
+  if(a.owner!==colony||colony.time-a.at>DAY*.5)return false;
+  if(a.q.target&&!eventMarkerFor(a.q.target))return false;
+  if(a.q.iconKey==='tasks'&&a.q.taskHint&&!actionableTaskHint(a.q.taskHint))return false;
+  return true;
+}
+function atualizarSinoAvisos(){
+  avisosPerdidos=avisosPerdidos.filter(avisoValido);
+  const b=$('btnAvisos');if(!b)return;const n=avisosPerdidos.length;
+  b.hidden=!n||S.mode!=='play'||isObservationMode();b.querySelector('.avisos-n').textContent=n>9?'9+':String(n);
+  b.setAttribute('aria-label',n?n+(n>1?' avisos que você perdeu':' aviso que você perdeu'):'Avisos que você perdeu');
+}
+function abrirAvisosPerdidos(){
+  atualizarSinoAvisos();
+  const quando=a=>{const h=Math.max(0,Math.round((colony.time-a.at)/DAY*24));return h<1?'agora há pouco':'há '+h+(h>1?' horas':' hora')+' da colônia';};
+  const lista=()=>avisosPerdidos.map(a=>{const t=a.q.target,act=t&&eventMarkerFor(t)?eventAction(t):null;
+    return '<li class="aviso-item" data-aviso="'+a.id+'"><span class="aviso-ic">'+eventToastIcon(a.q.kind,a.q.iconKey)+'</span><div class="aviso-txt">'+a.q.html+'<small>'+quando(a)+'</small></div>'+(act?'<button type="button" class="aviso-acao" data-ir="'+a.id+'">'+esc(act.label)+'</button>':'')+'<button type="button" class="aviso-x" data-tirar="'+a.id+'" aria-label="Dispensar aviso">'+toastCloseSVG+'</button></li>';}).join('');
+  openModal('<div class="cozy-modal-head"><span class="modal-heading-icon">'+$('btnAvisos').querySelector('svg').outerHTML+'</span><div><h2>Avisos perdidos</h2><p class="small-note">Os que passaram enquanto você estava ocupado. Somem sozinhos quando deixam de valer.</p></div></div><ul class="avisos-lista"></ul><p class="avisos-vazio small-note" hidden>Tudo em dia por aqui.</p><div class="actions"><button type="button" id="avisosLimpar">Limpar tudo</button></div>',()=>{
+    const ul=$('sheet').querySelector('.avisos-lista');
+    const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;};
+    pinta();
+    ul.onclick=e=>{const x=e.target.closest('[data-tirar]'),ir=e.target.closest('[data-ir]');
+      if(x){avisosPerdidos=avisosPerdidos.filter(a=>a.id!==+x.dataset.tirar);sfx('click');pinta();return;}
+      if(ir){const a=avisosPerdidos.find(a=>a.id===+ir.dataset.ir);if(!a)return;avisosPerdidos=avisosPerdidos.filter(b=>b!==a);atualizarSinoAvisos();closeModal();setTimeout(()=>{if(!eventMarkerFor(a.q.target))return;if(isObservationMode())navigateToEvent(eventMarkerFor(a.q.target));else performEventAction(a.q.target);},60);}
+    };
+    $('avisosLimpar').onclick=()=>{avisosPerdidos=[];sfx('click');atualizarSinoAvisos();closeModal();};
+  });
+}
+setInterval(atualizarSinoAvisos,1000);
 // Janela, minijogo ou modo especial aberto: avisos do jogo (eventos, alertas, conquistas) esperam na fila
 // e voltam quando a pessoa fecha, para nada cobrir o que ela está fazendo. Respostas da própria janela aparecem.
 function telaOcupada(){
   try{return !$('modal').hidden||!!document.querySelector('#pastimes:not([hidden]),.foto-visor')||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive();}catch(e){return false;}
 }
-function toastSegura(q){return !!(q&&(q.target||q.iconKey||q.taskHint||q.summaryOf||['achievement','discovery','alert','water-care'].includes(q.kind)));}
+let toastOverlayDesde=0;
+function toastSegura(q){return !!(q&&((q.criado||0)<toastOverlayDesde||q.target||q.iconKey||q.taskHint||q.summaryOf||['achievement','discovery','alert','water-care'].includes(q.kind)));}
 let toastOcupadaAntes=false;
 setInterval(()=>{
   const oc=telaOcupada();
   if(oc&&!toastOcupadaAntes){
+    toastOverlayDesde=performance.now();
     const box=$('toast');
     for(const m of [...box.children])if(!m.classList.contains('out')&&m._q&&toastSegura(m._q)){toastQ.unshift(m._q);m.remove();}
   }
@@ -3422,7 +3462,7 @@ function pumpToasts() {
     m.addEventListener('pointerup',endSwipe);m.addEventListener('pointercancel',endSwipe);m.addEventListener('lostpointercapture',endSwipe);m.addEventListener('click',e=>{if(swiped||m.classList.contains('out')){e.preventDefault();e.stopImmediatePropagation();}},true);
     box.append(m);
     if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
-    expireTimer=setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
+    expireTimer=setTimeout(() => { guardarAvisoPerdido(q); m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
   }
 }
 function updateDiaryMilestones() {
