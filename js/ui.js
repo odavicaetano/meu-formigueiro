@@ -532,6 +532,7 @@ function render(dt, photoCapture = false) {
   const visibleTiles=Math.max(0,Math.ceil((sx+sw)/TERRAIN_BLOCK)-Math.floor(sx/TERRAIN_BLOCK))*Math.max(0,Math.ceil((sy+sh)/TERRAIN_BLOCK)-Math.floor(sy/TERRAIN_BLOCK));
   const lowTerrain=lod===0||visibleTiles>20;
   if(sw>0&&sh>0)drawTerrainView(ctx,sx,sy,sw,sh,lowTerrain);
+  if(photoPadding)drawPhotoTerrainExtension(ctx,V,true);
   if(!photoPadding&&V.x0<0&&sh>0)drawTerrainEdge(ctx,true,V.x0,-V.x0,sy,sh,lowTerrain);
   drawSoilGrain(ctx,V,sc);
   if(!photoPadding&&V.x1>WW&&sh>0)drawTerrainEdge(ctx,false,WW,V.x1-WW,sy,sh,lowTerrain);
