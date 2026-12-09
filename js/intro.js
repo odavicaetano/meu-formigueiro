@@ -65,7 +65,11 @@ function titleTargets() {
   const cap = SW < 700 ? 1400 : 1900;
   let step = clamp(L.fs / 17.5, 2.2, 7), pts = sample(step);
   while (pts.length > cap) { step *= Math.sqrt(pts.length / (cap * 0.92)); pts = sample(step); }
-  title.step = step; title.s = step * 1.6 / 13;
+  // No celular o tamanho saía de ~0,3 e as formigas viravam pontinhos. Piso de tamanho (com o passo
+  // acompanhando, para não embolar demais) e a mesma escala do começo ao fim, sem encolher ao formar.
+  const minS=SW<700?.5:.55;
+  if(step*1.6/13<minS){step=Math.max(step,minS*13/1.6*.82);pts=sample(step);while(pts.length>cap){step*=Math.sqrt(pts.length/(cap*.92));pts=sample(step);}}
+  title.step = step; title.s = Math.max(minS, step * 1.6 / 13);
   // Direção do traço em cada ponto: nas hastes finas as formigas param alinhadas à letra.
   const rd = Math.max(3, step * 1.7), jstep = Math.max(1, Math.floor(rd / 5));
   for (const q of pts) {
@@ -86,11 +90,13 @@ function edgeSpawn() {
   const side = (Math.random() * 4) | 0;
   return side === 0 ? [-10, rr(0, SH)] : side === 1 ? [SW + 10, rr(0, SH)] : side === 2 ? [rr(0, SW), -10] : [rr(0, SW), SH + 10];
 }
+// Velocidade proporcional ao tamanho da formiga: formiga pequena andando com a mesma velocidade em
+// pixels parece correr demais. Referência: a formiga do PC (escala ~0,86).
+function titleVel(){return clamp(title.s/.86,.5,1.1);}
 function fitAntCount(n, fromEdges) {
   while (title.ants.length < n) { const [x, y] = fromEdges ? edgeSpawn() : [rr(0, SW), rr(0, SH)]; title.ants.push(makeTitleAnt(x, y)); }
   if (title.ants.length > n) title.ants.length = n;
-  const sw = clamp(Math.min(SW, SH) / 700, 0.62, 0.95);
-  for (const a of title.ants) { a.ts = title.s * rr(0.92, 1.08); if (title.stage === 'wander' || fromEdges) a.s = sw * rr(0.9, 1.1); }
+  for (const a of title.ants) { a.ts = title.s * rr(0.92, 1.08); if (title.stage === 'wander' || fromEdges) a.s = a.ts; }
 }
 
 // o mesmo papel texturizado no fundo da página, para nenhuma borda lisa aparecer
@@ -134,7 +140,7 @@ function titleForm(fromEdges = false) {
     a.mx=clamp(a.x+dx*k1-dy/d*side,-8,SW+8);
     a.my=clamp(a.y+dy*k1+dx/d*side,-8,SH+8);
     a.formPhase=d>28?'detour':'final';a.formWait=rr(.03,.42);
-    a.goV=clamp(d/rr(2.4,4.2)+rr(12,34),48,230);
+    const kv=titleVel();a.goV=clamp(d/rr(3.2,5)+rr(10,26)*kv,34*kv,190*kv);
     a.currentV=0;a.delay=rr(0,.65);a.pause=0;a.formWob=rr(0,TAU);a.formRate=rr(3.2,6.4);
   });
   title.formT = 0; title.formT2=0; title.menuShown = false;
@@ -316,7 +322,7 @@ function updateTitle(dt) {
     a.h += a.turn * dt;
     // Sem parede invisível: quem sai além da borda reaparece, fora da vista, por outro lado.
     if (a.x < -26 || a.x > SW + 26 || a.y < -26 || a.y > SH + 26) { const [ex, ey] = edgeSpawn(); a.x = ex; a.y = ey; a.h = Math.atan2(SH * rr(.2, .8) - ey, SW * rr(.2, .8) - ex); a.turn = 0; }
-    const v = a.v * clamp(Math.min(SW, SH) / 700, 0.7, 1.2);
+    const v = a.v * titleVel();
     a.x += Math.cos(a.h) * v * dt; a.y += Math.sin(a.h) * v * dt;
     a.gait += dt * 19; a.moving = true;
   }
