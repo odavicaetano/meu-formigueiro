@@ -57,34 +57,60 @@ function hwAnt(g, x, y, h, ...resto) {
   if (Math.cos(h) >= 0) return drawAnt(g, x, y, h, ...resto);
   g.save(); g.translate(x, y); g.scale(-1, 1); drawAnt(g, 0, 0, Math.PI - h, ...resto); g.restore();
 }
-// Celular com uma mão parada fazendo pinça (traço simples, pele marrom); só as setas se mexem.
+// Gesto de pinça: contorno contínuo, dedos realmente animados e palma estável.
 function hwPinca(g, x, y, t) {
   g.save(); g.translate(x, y);
-  const linha = '#3b2414', pele = '#8a5a3c';
-  // aparelho
-  g.fillStyle = 'rgba(60,35,15,.14)'; g.beginPath(); g.roundRect(-29, -55, 64, 118, 12); g.fill();
-  g.fillStyle = '#fffaf0'; g.strokeStyle = linha; g.lineWidth = 2; g.beginPath(); g.roundRect(-33, -59, 64, 118, 12); g.fill(); g.stroke();
-  g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, -52); g.lineTo(8, -52); g.stroke();
-  g.beginPath(); g.moveTo(-33, 46); g.lineTo(31, 46); g.stroke();
-  // setas: abrem do centro para as pontas e somem, em loop
-  const k = ((t * .7) % 1 + 1) % 1, e = 1 - Math.pow(1 - Math.min(1, k / .7), 3), al = k < .7 ? 1 : 1 - (k - .7) / .3;
-  const cx = -14, cy = 2, ang = Math.atan2(-30, 14), L = 5 + e * 17;
-  const x0 = cx - Math.cos(ang) * L, y0 = cy - Math.sin(ang) * L, x1 = cx + Math.cos(ang) * L, y1 = cy + Math.sin(ang) * L;
-  g.globalAlpha = al; g.strokeStyle = '#b5532c'; g.lineWidth = 2.2; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-  for (const [px, py, d] of [[x1, y1, ang], [x0, y0, ang + Math.PI]]) { g.beginPath(); g.moveTo(px - Math.cos(d - .55) * 6, py - Math.sin(d - .55) * 6); g.lineTo(px, py); g.lineTo(px - Math.cos(d + .55) * 6, py - Math.sin(d + .55) * 6); g.stroke(); }
-  g.globalAlpha = 1;
-  // risquinhos de toque (fixos)
-  g.strokeStyle = linha; g.lineWidth = 1.5;
-  for (const [px, py, base] of [[2, -30, -1.75], [-16, 34, 2.3]]) for (let n = -1; n <= 1; n++) { const d = base + n * .6; g.beginPath(); g.moveTo(px + Math.cos(d) * 4, py + Math.sin(d) * 4); g.lineTo(px + Math.cos(d) * 8, py + Math.sin(d) * 8); g.stroke(); }
-  // mão
-  // cada parte: pinta a forma inteira e contorna só a borda que aparece, para não riscar por dentro da mão
-  const parte = (borda, resto) => { g.beginPath(); borda(); resto?.(); g.closePath(); g.fillStyle = pele; g.fill(); g.beginPath(); borda(); if (!resto) g.closePath(); g.strokeStyle = linha; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); };
-  parte(() => { g.moveTo(42, -12); g.quadraticCurveTo(62, -20, 74, -10); g.quadraticCurveTo(82, -6, 84, 4); g.quadraticCurveTo(90, 8, 90, 18); g.lineTo(96, 100); }, () => { g.lineTo(60, 100); g.lineTo(36, 40); g.lineTo(36, -6); });
-  parte(() => { g.moveTo(48, 26); g.quadraticCurveTo(26, 28, -2, 27); g.quadraticCurveTo(-15, 26, -16, 33); g.quadraticCurveTo(-16, 40, 0, 41); g.quadraticCurveTo(36, 44, 58, 62); g.quadraticCurveTo(66, 74, 70, 100); }, () => { g.lineTo(90, 100); g.lineTo(80, 30); });
-  parte(() => { g.ellipse(30, 7, 8.5, 13, -.15, 0, Math.PI * 2); });
-  g.strokeStyle = linha; g.lineWidth = 1.5; g.beginPath(); g.arc(28.5, 13, 3.6, .2, 2.6); g.stroke();
-  parte(() => { g.moveTo(40, -9); g.quadraticCurveTo(28, -18, 13, -18); g.quadraticCurveTo(2, -18, 2, -26); g.quadraticCurveTo(2, -34, 14, -33); g.quadraticCurveTo(44, -31, 68, -12); }, () => { g.lineTo(80, 10); g.lineTo(46, 0); });
+  const linha = '#49301f', papel = '#fffaf0', pele = '#eed8b7';
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const p = calm ? .5 : .5 - .5 * Math.cos(t * Math.PI);
+  // O telefone permanece imóvel durante todo o gesto.
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 2;
+  g.fillStyle = 'rgba(60,35,15,.12)'; g.beginPath(); g.roundRect(-37, -53, 65, 116, 10); g.fill();
+  g.fillStyle = papel; g.strokeStyle = linha; g.beginPath(); g.roundRect(-40, -57, 65, 116, 10); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(-16, -50); g.lineTo(0, -50); g.moveTo(-40, 47); g.lineTo(25, 47); g.stroke();
+  // Os dois dedos se aproximam e se afastam com interpolação suave.
+  const ix = 1 - 9*p, iy = -33 + 14*p, tx = -22 + 11*p, ty = 26 - 12*p;
+  g.fillStyle = pele; g.strokeStyle = linha; g.lineWidth = 2.2;
+  g.beginPath();
+  g.moveTo(49, 59);
+  g.bezierCurveTo(45, 46, 51, 31, 48, 15);
+  g.bezierCurveTo(47, 7, 43, 3, 37, 4);
+  g.bezierCurveTo(35, -2, 30, -4, 25, -2);
+  g.bezierCurveTo(23, -8, 19, -15, ix+10, iy+3);
+  g.bezierCurveTo(ix+5, iy-1, ix-3, iy-6, ix-6, iy-1);
+  g.bezierCurveTo(ix-10, iy+6, ix+1, iy+10, ix+10, iy+14);
+  g.bezierCurveTo(ix+16, iy+18, 20, 3, 23, 12);
+  g.bezierCurveTo(25, 20, 20, 27, 12, 27);
+  g.bezierCurveTo(5, 27, tx+12, ty-8, tx+3, ty-6);
+  g.bezierCurveTo(tx-7, ty-5, tx-8, ty+2, tx, ty+6);
+  g.bezierCurveTo(tx+13, ty+12, 3, 44, 14, 50);
+  g.bezierCurveTo(22, 55, 27, 58, 30, 64);
+  g.lineTo(49, 64); g.closePath(); g.fill();
+  // Contorno sem linha de fechamento no pulso; pequenas curvas sugerem os outros dedos.
+  g.beginPath(); g.moveTo(49, 59);
+  g.bezierCurveTo(45, 46, 51, 31, 48, 15);
+  g.bezierCurveTo(47, 7, 43, 3, 37, 4);
+  g.bezierCurveTo(35, -2, 30, -4, 25, -2);
+  g.bezierCurveTo(23, -8, 19, -15, ix+10, iy+3);
+  g.bezierCurveTo(ix+5, iy-1, ix-3, iy-6, ix-6, iy-1);
+  g.bezierCurveTo(ix-10, iy+6, ix+1, iy+10, ix+10, iy+14);
+  g.bezierCurveTo(ix+16, iy+18, 20, 3, 23, 12);
+  g.bezierCurveTo(25, 20, 20, 27, 12, 27);
+  g.bezierCurveTo(5, 27, tx+12, ty-8, tx+3, ty-6);
+  g.bezierCurveTo(tx-7, ty-5, tx-8, ty+2, tx, ty+6);
+  g.bezierCurveTo(tx+13, ty+12, 3, 44, 14, 50);
+  g.bezierCurveTo(22, 55, 27, 58, 30, 64); g.stroke();
+  g.lineWidth = 1.6; g.beginPath(); g.moveTo(25,-2); g.quadraticCurveTo(29,2,30,8); g.moveTo(37,4); g.quadraticCurveTo(40,7,41,12); g.stroke();
+  // Seta de duas pontas acompanha a amplitude da pinça, sem piscar.
+  const ax0=tx-9, ay0=ty-9, ax1=ix-13, ay1=iy+9, ang=Math.atan2(ay1-ay0,ax1-ax0);
+  g.strokeStyle='#b5532c'; g.lineWidth=1.9; g.beginPath(); g.moveTo(ax0,ay0); g.lineTo(ax1,ay1); g.stroke();
+  for(const [px,py,d] of [[ax1,ay1,ang],[ax0,ay0,ang+Math.PI]]) {
+    g.beginPath(); g.moveTo(px-Math.cos(d-.6)*5,py-Math.sin(d-.6)*5); g.lineTo(px,py); g.lineTo(px-Math.cos(d+.6)*5,py-Math.sin(d+.6)*5); g.stroke();
+  }
+  g.strokeStyle=linha; g.lineWidth=1.4;
+  for(const [px,py,a] of [[ix-6,iy-1,-1.9],[tx-6,ty-1,2.8]]) for(const d of [a-.35,a+.35]) {
+    g.beginPath();g.moveTo(px+Math.cos(d)*5,py+Math.sin(d)*5);g.lineTo(px+Math.cos(d)*9,py+Math.sin(d)*9);g.stroke();
+  }
   g.restore();
 }
 
@@ -256,7 +282,7 @@ const HOW_PAGES = [
       g.fillStyle = '#b5532c'; g.beginPath(); g.roundRect(-3, -26 + Math.sin(t * 4) * 3, 6, 12, 3); g.fill();
       g.restore();
       // celular com a mão dando zoom de pinça
-      hwPinca(g, 186, 74, t);
+      hwPinca(g, 190, 70, t);
       // teclas
       const keys = ['1', '2', '3', 'esp', '+', '−'];
       keys.forEach((k, i) => { const x = 300 + (i % 3) * 34, y = 52 + Math.floor(i / 3) * 34, pressed = Math.floor(t * 2) % keys.length === i;
@@ -286,9 +312,12 @@ function openHow(start) {
     stage.addEventListener('pointerup', e => { if (e.target.closest('[data-how-fim]')) e.stopPropagation(); }, true);
     // Anima as cenas das páginas visíveis (inclusive a que está virando).
     cancelAnimationFrame(howRAF);
-    const loop = () => {
+    let lastHowFrame = -Infinity;
+    const loop = (now) => {
       if (!stage.isConnected || $('modal').hidden) return;
-      const t = performance.now() / 1000;
+      if (document.hidden || now - lastHowFrame < 31) { howRAF = requestAnimationFrame(loop); return; }
+      lastHowFrame = now;
+      const t = now / 1000;
       for (const cv of stage.querySelectorAll('canvas[data-how]')) {
         const w = cv.clientWidth; if (!w) continue;
         const dpr = Math.min(2, devicePixelRatio || 1), px = Math.round(w * dpr), py = Math.round(w * 160 / 420 * dpr);
