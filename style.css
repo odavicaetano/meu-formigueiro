@@ -2827,3 +2827,9 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 #sheet .aviso-x{flex:none;width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:50%;background:transparent;border:0;box-shadow:none;opacity:.55;display:grid;place-items:center}
 #sheet .aviso-x:hover{opacity:.9}
 @media (prefers-reduced-motion:reduce){#btnAvisos:not([hidden]){animation:none}}
+
+/* Menu rápido: nunca passa da tela; rola com a rodinha ou o dedo, com o cabeçalho fixo. */
+#quickMenu{max-height:calc(100dvh - var(--bar-h,42px) - 30px - var(--st,0px) - var(--sb,0px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#quickMenu>.quick-head{position:sticky;top:-6px;z-index:1;background:var(--paper-solid)}
+/* Logo da tela inicial um pouco mais abaixo do topo. */
+#menu #titleSpace{margin-top:clamp(12px,4.5vh,44px)}

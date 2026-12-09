@@ -3364,7 +3364,7 @@ setInterval(atualizarSinoAvisos,1000);
 // Janela, minijogo ou modo especial aberto: avisos do jogo (eventos, alertas, conquistas) esperam na fila
 // e voltam quando a pessoa fecha, para nada cobrir o que ela está fazendo. Respostas da própria janela aparecem.
 function telaOcupada(){
-  try{return !$('modal').hidden||!!document.querySelector('#pastimes:not([hidden]),.foto-visor')||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive();}catch(e){return false;}
+  try{return !$('modal').hidden||!$('quickMenu').hidden||!!document.querySelector('#pastimes:not([hidden]),.foto-visor')||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive();}catch(e){return false;}
 }
 let toastOverlayDesde=0;
 function toastSegura(q){return !!(q&&((q.criado||0)<toastOverlayDesde||q.target||q.iconKey||q.taskHint||q.summaryOf||['achievement','discovery','alert','water-care'].includes(q.kind)));}

@@ -62,6 +62,9 @@ const MF_AUSENCIA = (() => {
     document.body.append(el);
     el.querySelector('.ausencia-x').onclick = () => { try { audioInit(); sfx('click'); } catch (_) { } fechar(); };
     requestAnimationFrame(() => el?.classList.add('on'));
+    // Tocar ou clicar fora do card fecha o aviso (a colônia segue normalmente).
+    const meu = el, fora = e => { if (el !== meu) { document.removeEventListener('pointerdown', fora, true); return; } if (meu.contains(e.target)) return; document.removeEventListener('pointerdown', fora, true); fechar(); };
+    setTimeout(() => { if (el === meu) document.addEventListener('pointerdown', fora, true); }, 400);
   }
   function fechar() { if (!el) return; el.classList.remove('on'); const e = el; el = null; setTimeout(() => e.remove(), 350); terminado = false; }
   function comecar() {
