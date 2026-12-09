@@ -4189,7 +4189,9 @@ function simulationBudget(dt,pop,speed){
 // Ajuste de resolução somente quando a queda de quadros é sustentada.
 let renderSlow=0,renderFast=0,renderQualityAt=0;
 function updateRenderBudget(dt,now){
-  if(document.hidden||S.mode!=='play'||S.restoreBusy||dt<=0||dt>.25){renderSlow=0;renderFast=0;return;}
+  if(document.hidden||S.mode!=='play'||S.restoreBusy||dt<=0){renderSlow=0;renderFast=0;return;}
+  // Quadros muito lentos também são pressão real; limitar o peso de um único pico, não ignorá-lo.
+  dt=Math.min(dt,.15);
   if(qualityMode()!=='auto'){renderSlow=renderFast=0;return;}
   if(dt>.032){renderSlow+=dt;renderFast=0;}
   else if(dt<.022){renderFast+=dt;renderSlow=Math.max(0,renderSlow-dt*2);}
@@ -4243,9 +4245,12 @@ function runFrame(now) {
   if (S.mode === 'menu') {
     simAccumulator=0;updateTitle(dtR); drawTitleScreen();
   } else {
-    if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.quadro();
     const simStart=performance.now();let measuredSteps=0;
-    if (!S.paused&&!document.hidden&&!S.restoreBusy) {
+    const catchingUp=typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.ativo();
+    if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.quadro();
+    const catchupFrame=catchingUp||(typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.ativo());
+    // O timelapse já chama simStep: nunca rodar a simulação normal no mesmo quadro.
+    if (!catchupFrame&&!S.paused&&!document.hidden&&!S.restoreBusy) {
       const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
       // Nunca tente recuperar toda a dívida de tempo em um único quadro pesado.
       // Ao menos um passo é permitido; os restantes cedem tempo à pintura e aos toques.
@@ -4264,10 +4269,11 @@ function runFrame(now) {
     // Custo da simulação por formiga neste aparelho → teto de população que ele roda com folga.
     if(measuredSteps>0&&ants.length>150&&!S.paused){const msJogo=simMs/(measuredSteps*Math.max(1e-3,simQuantum||1/60)),c=msJogo/ants.length;
       // Ignora quadros atípicos (montagem de mapas, carregamento) e só decide após uma amostra boa.
-      if(Number.isFinite(c)&&c>0&&simMs<40){
+      if(Number.isFinite(c)&&c>0&&(simMs<40||colony.observationMode===true)){
+        // O modo observação precisa aprender também com os quadros lentos; não com o timelapse.
         if(!S.custoFormiga){(S.custoAmostra||(S.custoAmostra=[])).push(c);if(S.custoAmostra.length>=60){const o=S.custoAmostra.sort((x,y)=>x-y);S.custoFormiga=o[Math.floor(o.length*.4)];S.custoAmostra=null;}}
         else S.custoFormiga=S.custoFormiga*.985+Math.min(c,S.custoFormiga*2.5)*.015;
-        if(S.custoFormiga)S.tetoFormigas=Math.round(clamp(300/S.custoFormiga,1000,4000)/50)*50;}}
+        if(S.custoFormiga){const obs=colony.observationMode===true;S.tetoFormigas=Math.round(clamp((obs?240:300)/S.custoFormiga,obs?500:1000,4000)/50)*50;}}}
     if(COLONY_CARE.cleanCamera(dtR)||typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.camera(dtR)){}else {updateZoom(dtR);
     if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
