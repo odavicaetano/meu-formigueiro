@@ -2827,8 +2827,6 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 @media (prefers-reduced-motion:reduce){#btnAvisos:not([hidden]){animation:none}}
 
 /* Menu rápido: nunca passa da tela; rola com a rodinha ou o dedo, com o cabeçalho fixo. */
-#quickMenu{max-height:calc(100dvh - var(--bar-h,42px) - 30px - var(--st,0px) - var(--sb,0px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-#quickMenu>.quick-head{position:sticky;top:-6px;z-index:1;background:var(--paper-solid)}
 /* Logo da tela inicial um pouco mais abaixo do topo. */
 #menu #titleSpace{margin-top:clamp(12px,4.5vh,44px)}
 
@@ -2836,8 +2834,6 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 #sheet>.cozy-modal-head,#sheet>.achievement-heading,#sheet .report>.rp-head{position:sticky;top:0;z-index:6;background:var(--paper-solid);box-shadow:0 calc(-1 * var(--spt,20px)) 0 var(--paper-solid),0 10px 10px -12px rgba(60,35,15,.4)}
 #sheet:has(.journey-spotlight)>.cozy-modal-head{position:static;box-shadow:none;background:none}
 /* Menu rápido: "Menu principal" sempre visível embaixo. */
-#quickMenu>hr:last-of-type{display:none}
-#quickMenu>[data-q="home"]{position:sticky;bottom:-6px;z-index:1;background:var(--paper-solid);border-top:1px solid var(--line);border-radius:0 0 12px 12px;margin-top:4px}
 /* Sino sempre à mão; o número só aparece quando há avisos. */
 #btnAvisos .avisos-n[hidden]{display:none}
 #btnAvisos:not(.tem-avisos){animation:none}
@@ -2859,3 +2855,9 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
   #sheet .hist-lado>h3:first-child{margin-top:0}
   #sheet .hist-lado>.achievement-entry{margin:6px 0}
 }
+
+/* Menu rápido: cabeçalho e "Menu principal" parados; só a lista do meio rola. */
+#quickMenu{max-height:calc(100dvh - var(--bar-h,42px) - 30px - var(--st,0px) - var(--sb,0px));overflow:hidden}
+#quickMenu>.quick-head,#quickMenu>.quick-pe{flex:none}
+#quickMenu>.quick-lista{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:2px}
+#quickMenu>.quick-pe{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;display:flex;flex-direction:column}

@@ -2728,8 +2728,9 @@ function buildQuickMenu() {
     ['sep'],
     ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
   ];
-  $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div>'+items.map(([id, ic, label, extra]) => id === 'sep' ? '<hr>' :
-    `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`).join('');
+  // Cabeçalho e "Menu principal" ficam parados; só a lista do meio rola.
+  const item=([id, ic, label, extra]) => `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`;
+  $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div><div class="quick-lista">'+items.filter(r=>r[0]!=='sep'&&r[0]!=='home').map(item).join('')+'</div><div class="quick-pe">'+items.filter(r=>r[0]==='home').map(item).join('')+'</div>';
   $('quickClose').onclick=closeQuickMenu;
   for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
     const q = b.dataset.q; closeQuickMenu(); sfx('click');
