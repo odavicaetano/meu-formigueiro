@@ -2864,3 +2864,6 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 /* Respiro sob o cabeçalho fixo: o conteúdo que rola nunca encosta no título, no voltar ou no X. */
 #sheet>.cozy-modal-head,#sheet>.achievement-heading,#sheet .report>.rp-head{padding-top:4px;padding-bottom:14px;margin-bottom:6px}
 #sheet:has(.journey-spotlight)>.cozy-modal-head{padding:0;margin-bottom:0}
+/* Cabeçalho fixo de ponta a ponta: a faixa e a sombra ocupam toda a largura da janela, alinhadas às bordas. */
+#sheet>.cozy-modal-head,#sheet>.achievement-heading,#sheet .report>.rp-head{margin-left:calc(-1 * var(--spl,22px));margin-right:calc(-1 * var(--spr,22px));padding-left:var(--spl,22px);padding-right:var(--spr,22px);box-sizing:border-box;align-items:center}
+#sheet>.cozy-modal-head>#mClose,#sheet>.cozy-modal-head>#mBack,#sheet .rp-head>#mClose,#sheet .rp-head>#mBack,#sheet .rp-head-acts>*{align-self:center;margin-top:0;margin-bottom:0}

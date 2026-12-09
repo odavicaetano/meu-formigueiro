@@ -3600,7 +3600,7 @@ function openModal(html, onReady) {
   // Qualquer janela aberta durante o jogo pausa a simulação; ao fechar, ela continua.
   if(S.mode==='play'&&!S.paused){S.paused=true;S.modalPaused=true;}
   sheet.innerHTML=html;installModalClose(sheet);installModalBack(sheet);installPasswordEyes(sheet);modal.hidden=false;
-  sheet.style.setProperty('--spt',getComputedStyle(sheet).paddingTop);
+  {const cs=getComputedStyle(sheet);sheet.style.setProperty('--spt',cs.paddingTop);sheet.style.setProperty('--spl',cs.paddingLeft);sheet.style.setProperty('--spr',cs.paddingRight);}
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
 }
