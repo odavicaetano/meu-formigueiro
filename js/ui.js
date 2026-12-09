@@ -3330,6 +3330,9 @@ function eventToastIcon(kind,iconKey){
 let avisosPerdidos=[],avisoSeq=0;
 function guardarAvisoPerdido(q){
   if(!q||S.mode!=='play'||isObservationMode()||q.kind==='achievement'||q.kind==='discovery'||q.summaryOf)return;
+  // Só guarda o que pede atenção ou ação (eventos, alertas, dicas de tarefa, descobertas para ler); recados do sistema, como o resumo ao abrir o save, não entram.
+  if(!(q.target||q.taskHint||q.factId||q.kind==='alert'||q.kind==='water-care'))return;
+  if(document.hidden)return;
   if(avisosPerdidos.some(a=>a.q.html===q.html&&a.owner===colony))return;
   avisosPerdidos.unshift({id:++avisoSeq,q,at:colony.time,owner:colony});avisosPerdidos=avisosPerdidos.slice(0,30);atualizarSinoAvisos();
 }
