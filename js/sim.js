@@ -2192,7 +2192,7 @@ function gardenAI(a, dt) {
       // Jardim quase vazio com muita folha guardada (depois de um inverno ou praga): as jardineiras
       // mastigam a reserva direto no jardim, sem esperar a fila de lotes. Evita fome com estoque cheio.
       if(colony.leaves>8&&fungusTotal()<Math.max(4,dailyFungusNeed())&&Math.random()<.55){const made=growFungus(1.1,a.ci);if(made>.01){colony.leaves--;colony.waste+=.08;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.shift();}}
-      if(!processLeafCulture(a.ci,colony.observationMode===true?.65:.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.025*(1+boost),a.ci);}}
+      if(!processLeafCulture(a.ci,colony.observationMode===true?.65:.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0&&fungusTotal()<dailyFungusNeed()*.5){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.012*(1+boost),a.ci);}}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
     }
@@ -2898,7 +2898,10 @@ function takeFungus(amount, near) {
 }
 // Colônias grandes dividem melhor o alimento (trofalaxia, menos perda): o consumo por formiga cai
 // com o tamanho, para os jardins crescerem mais devagar que a população e o ninho manter a forma.
-function fungusScale(){const pop=ants.length;return pop>400?Math.max(.4,Math.sqrt(400/pop)):1;}
+// Cuidar do jardim sem folha nova não cria fungo do nada: antes cada jardineira "regando" somava fungo,
+// e com centenas delas o estoque nunca baixava (nem no inverno, sem coleta). Só há um respiro pequeno
+// quando a reserva está quase no fim, para a colônia não morrer de uma vez.
+function fungusScale(){const pop=ants.length;return pop>400?Math.max(.5,Math.sqrt(400/pop)):1;}
 function dailyFungusNeed(){return ants.length*.0015*DAY*fungusScale();}
 function consumeFood(dt) {
   let need=0;
