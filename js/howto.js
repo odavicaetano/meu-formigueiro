@@ -57,63 +57,36 @@ function hwAnt(g, x, y, h, ...resto) {
   if (Math.cos(h) >= 0) return drawAnt(g, x, y, h, ...resto);
   g.save(); g.translate(x, y); g.scale(-1, 1); drawAnt(g, 0, 0, Math.PI - h, ...resto); g.restore();
 }
-// Celular com uma mão fazendo pinça: polegar e indicador abrem e fecham, a formiga na tela cresce junto.
+// Celular com uma mão parada fazendo pinça (traço simples, pele marrom); só as setas se mexem.
 function hwPinca(g, x, y, t) {
-  g_ = g;
-  const k = (Math.sin(t * 1.8) + 1) / 2, sp = k * k * (3 - 2 * k), abrindo = Math.cos(t * 1.8) > 0;
   g.save(); g.translate(x, y);
+  const linha = '#3b2414', pele = '#8a5a3c';
   // aparelho
-  g.fillStyle = 'rgba(60,35,15,.16)'; g.beginPath(); g.roundRect(-29, -55, 64, 118, 12); g.fill();
-  g.fillStyle = '#fffaf0'; g.strokeStyle = '#5a4330'; g.lineWidth = 2.2; g.beginPath(); g.roundRect(-33, -59, 64, 118, 12); g.fill(); g.stroke();
-  g.save(); g.beginPath(); g.roundRect(-28, -50, 54, 98, 6); g.clip();
-  const ceu = g.createLinearGradient(0, -50, 0, 48); ceu.addColorStop(0, '#cfe6f0'); ceu.addColorStop(.42, '#e6f0de'); ceu.addColorStop(.43, '#8fb35a'); ceu.addColorStop(.5, '#a77a4c'); ceu.addColorStop(1, '#8a5d36'); g.fillStyle = ceu; g.fillRect(-28, -50, 54, 98);
-  const z = .85 + sp * .9; g.translate(-1, 6); g.scale(z, z);
-    hwAnt(g, -4, 2, 0, 1.15, t * 20, true, null, 'worker', t, {});
-  g.restore();
-  g.strokeStyle = '#5a4330'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, -54.5); g.lineTo(8, -54.5); g.stroke();
-  // dedos: indicador e polegar giram a partir da mão
-  const ia = 3.5 + sp * .78, ta = 3.62 - sp * .4;
-  const I = hwDedo(31, 16, ia, 34 + sp * 14, 10.5, 8, .1), T = hwDedo(33, 50, ta, 32 + sp * 6, 12, 9.5, -.12);
-  const ix = I.tx, iy = I.ty, tx = T.tx, ty = T.ty;
-  // risquinhos de toque nas pontas enquanto abre
-  if (abrindo) { g.strokeStyle = 'rgba(90,67,48,.8)'; g.lineWidth = 1.4;
-    for (const [px, py, base] of [[ix + 4, iy - 6, -1.9], [tx - 6, ty + 2, 1.6]]) for (let n = -1; n <= 1; n++) { const d = base + n * .55; g.beginPath(); g.moveTo(px + Math.cos(d) * 5, py + Math.sin(d) * 5); g.lineTo(px + Math.cos(d) * 9, py + Math.sin(d) * 9); g.stroke(); } }
-  // mão marrom, chapada e minimalista: indicador esticado, polegar, três dedos dobrados e a manga
-  const pele = '#86573a', sombra = '#6e4630', luz = '#9d6c4b', linha = '#3f2717';
-  const palma = () => { g.beginPath(); g.moveTo(48, 92); g.quadraticCurveTo(34, 72, 30, 54); g.quadraticCurveTo(26, 30, 30, 16); g.quadraticCurveTo(38, 4, 52, 6); g.quadraticCurveTo(64, 10, 68, 28); g.quadraticCurveTo(72, 58, 74, 92); g.closePath(); };
-  const dobra = (y, x1) => () => { g.beginPath(); g.roundRect(x1, y - 4.4, 38 - x1, 8.8, 4.4); };
-  const dobrados = [dobra(25, 17), dobra(33.5, 18), dobra(42, 21)];
-  const formas = [palma, ...dobrados, I.path, T.path];
-  g.lineJoin = 'round'; g.strokeStyle = linha; g.lineWidth = 3;
-  for (const f of formas) { f(); g.stroke(); }
-  g.fillStyle = pele; for (const f of formas) { f(); g.fill(); }
-  g.fillStyle = sombra; for (const f of dobrados) { f(); g.fill(); }
-  g.strokeStyle = 'rgba(63,39,23,.7)'; g.lineWidth = 1; for (const f of dobrados) { f(); g.stroke(); }
-  pinta2(I.path); pinta2(T.path);
-  function pinta2(f) { f(); g.fillStyle = pele; g.fill(); }
-  g.lineCap = 'round'; g.strokeStyle = 'rgba(63,39,23,.45)'; g.lineWidth = 1.1;
-  for (const [D, a2, w] of [[I, ia, 3.4], [T, ta, 4]]) { g.beginPath(); g.moveTo(D.jx - Math.sin(a2) * w, D.jy + Math.cos(a2) * w); g.lineTo(D.jx + Math.sin(a2) * w * .2, D.jy - Math.cos(a2) * w * .2); g.stroke(); }
-  g.strokeStyle = luz; g.lineWidth = 3; g.beginPath(); g.moveTo(50, 11); g.quadraticCurveTo(60, 15, 63, 30); g.stroke();
-  for (const D of [I, T]) { g.save(); g.translate(D.tx - Math.cos(D.ang) * 2.8, D.ty - Math.sin(D.ang) * 2.8); g.rotate(D.ang); g.fillStyle = '#b98b6c'; g.beginPath(); g.ellipse(0, 0, 2.8, 2.3, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-  // manga
-  g.save(); g.translate(62, 88); g.rotate(-.18); g.fillStyle = '#5f7f3a'; g.strokeStyle = linha; g.lineWidth = 1.6; g.beginPath(); g.roundRect(-20, -4, 40, 26, 5); g.fill(); g.stroke(); g.strokeStyle = '#7f9f52'; g.lineWidth = 2; g.beginPath(); g.moveTo(-16, 1); g.lineTo(16, 1); g.stroke(); g.restore();
-  const ax0 = tx + 9, ay0 = ty - 11, ax1 = ix - 9, ay1 = iy + 11, an = Math.atan2(ay1 - ay0, ax1 - ax0);
-  if (Math.hypot(ax1 - ax0, ay1 - ay0) > 26) {
-  g.strokeStyle = '#fffaf0'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(ax0, ay0); g.lineTo(ax1, ay1); g.stroke();
-  g.strokeStyle = '#b5532c'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax0, ay0); g.lineTo(ax1, ay1); g.stroke();
-  for (const [px, py, d] of [[ax1, ay1, an], [ax0, ay0, an + Math.PI]]) { g.beginPath(); g.moveTo(px - Math.cos(d - .5) * 6, py - Math.sin(d - .5) * 6); g.lineTo(px, py); g.lineTo(px - Math.cos(d + .5) * 6, py - Math.sin(d + .5) * 6); g.stroke(); } }
+  g.fillStyle = 'rgba(60,35,15,.14)'; g.beginPath(); g.roundRect(-29, -55, 64, 118, 12); g.fill();
+  g.fillStyle = '#fffaf0'; g.strokeStyle = linha; g.lineWidth = 2; g.beginPath(); g.roundRect(-33, -59, 64, 118, 12); g.fill(); g.stroke();
+  g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, -52); g.lineTo(8, -52); g.stroke();
+  g.beginPath(); g.moveTo(-33, 46); g.lineTo(31, 46); g.stroke();
+  // setas: abrem do centro para as pontas e somem, em loop
+  const k = ((t * .7) % 1 + 1) % 1, e = 1 - Math.pow(1 - Math.min(1, k / .7), 3), al = k < .7 ? 1 : 1 - (k - .7) / .3;
+  const cx = -14, cy = 2, ang = Math.atan2(-30, 14), L = 5 + e * 17;
+  const x0 = cx - Math.cos(ang) * L, y0 = cy - Math.sin(ang) * L, x1 = cx + Math.cos(ang) * L, y1 = cy + Math.sin(ang) * L;
+  g.globalAlpha = al; g.strokeStyle = '#b5532c'; g.lineWidth = 2.2; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  for (const [px, py, d] of [[x1, y1, ang], [x0, y0, ang + Math.PI]]) { g.beginPath(); g.moveTo(px - Math.cos(d - .55) * 6, py - Math.sin(d - .55) * 6); g.lineTo(px, py); g.lineTo(px - Math.cos(d + .55) * 6, py - Math.sin(d + .55) * 6); g.stroke(); }
+  g.globalAlpha = 1;
+  // risquinhos de toque (fixos)
+  g.strokeStyle = linha; g.lineWidth = 1.5;
+  for (const [px, py, base] of [[2, -30, -1.75], [-16, 34, 2.3]]) for (let n = -1; n <= 1; n++) { const d = base + n * .6; g.beginPath(); g.moveTo(px + Math.cos(d) * 4, py + Math.sin(d) * 4); g.lineTo(px + Math.cos(d) * 8, py + Math.sin(d) * 8); g.stroke(); }
+  // mão
+  // cada parte: pinta a forma inteira e contorna só a borda que aparece, para não riscar por dentro da mão
+  const parte = (borda, resto) => { g.beginPath(); borda(); resto?.(); g.closePath(); g.fillStyle = pele; g.fill(); g.beginPath(); borda(); if (!resto) g.closePath(); g.strokeStyle = linha; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); };
+  parte(() => { g.moveTo(42, -12); g.quadraticCurveTo(62, -20, 74, -10); g.quadraticCurveTo(82, -6, 84, 4); g.quadraticCurveTo(90, 8, 90, 18); g.lineTo(96, 100); }, () => { g.lineTo(60, 100); g.lineTo(36, 40); g.lineTo(36, -6); });
+  parte(() => { g.moveTo(48, 26); g.quadraticCurveTo(26, 28, -2, 27); g.quadraticCurveTo(-15, 26, -16, 33); g.quadraticCurveTo(-16, 40, 0, 41); g.quadraticCurveTo(36, 44, 58, 62); g.quadraticCurveTo(66, 74, 70, 100); }, () => { g.lineTo(90, 100); g.lineTo(80, 30); });
+  parte(() => { g.ellipse(30, 7, 8.5, 13, -.15, 0, Math.PI * 2); });
+  g.strokeStyle = linha; g.lineWidth = 1.5; g.beginPath(); g.arc(28.5, 13, 3.6, .2, 2.6); g.stroke();
+  parte(() => { g.moveTo(40, -9); g.quadraticCurveTo(28, -18, 13, -18); g.quadraticCurveTo(2, -18, 2, -26); g.quadraticCurveTo(2, -34, 14, -33); g.quadraticCurveTo(44, -31, 68, -12); }, () => { g.lineTo(80, 10); g.lineTo(46, 0); });
   g.restore();
 }
-
-// Dedo afinando até a ponta, com uma leve curva (bend); devolve o caminho, a ponta e a junta do meio.
-function hwDedo(bx, by, ang, len, w0, w1, bend) {
-  const pts = [];
-  for (let i = 0; i <= 8; i++) { const u = i / 8, a = ang + bend * (u - .5); pts.push([bx + Math.cos(ang) * len * u + Math.cos(ang + Math.PI / 2) * Math.sin(u * Math.PI) * bend * len * .35, by + Math.sin(ang) * len * u + Math.sin(ang + Math.PI / 2) * Math.sin(u * Math.PI) * bend * len * .35, (w0 + (w1 - w0) * u) / 2]); }
-  const fim = pts[8], pen = pts[7], dir = Math.atan2(fim[1] - pen[1], fim[0] - pen[0]);
-  const path = () => { g_.beginPath(); pts.forEach(([x, y, r], i) => { const n = i < 8 ? Math.atan2(pts[i + 1][1] - y, pts[i + 1][0] - x) : dir; const px = x + Math.cos(n - Math.PI / 2) * r, py = y + Math.sin(n - Math.PI / 2) * r; i ? g_.lineTo(px, py) : g_.moveTo(px, py); }); g_.arc(fim[0], fim[1], fim[2], dir - Math.PI / 2, dir + Math.PI / 2); for (let i = 7; i >= 0; i--) { const [x, y, r] = pts[i]; const n = Math.atan2(pts[i + 1][1] - y, pts[i + 1][0] - x); g_.lineTo(x + Math.cos(n + Math.PI / 2) * r, y + Math.sin(n + Math.PI / 2) * r); } g_.closePath(); };
-  return { path, tx: fim[0] + Math.cos(dir) * fim[2] * .3, ty: fim[1] + Math.sin(dir) * fim[2] * .3, ang: dir, jx: pts[5][0], jy: pts[5][1] };
-}
-let g_ = null;
 
 // Ampulheta com tampas de madeira, vidro e areia caindo (p = quanto já escorreu).
 function hwAmpulheta(g, x, y, s, p) {
@@ -283,13 +256,13 @@ const HOW_PAGES = [
       g.fillStyle = '#b5532c'; g.beginPath(); g.roundRect(-3, -26 + Math.sin(t * 4) * 3, 6, 12, 3); g.fill();
       g.restore();
       // celular com a mão dando zoom de pinça
-      hwPinca(g, 200, 74, t);
+      hwPinca(g, 186, 74, t);
       // teclas
       const keys = ['1', '2', '3', 'esp', '+', '−'];
       keys.forEach((k, i) => { const x = 300 + (i % 3) * 34, y = 52 + Math.floor(i / 3) * 34, pressed = Math.floor(t * 2) % keys.length === i;
         g.fillStyle = pressed ? '#e8c9a0' : '#fffaf0'; g.strokeStyle = '#6e5640'; g.lineWidth = 1.6; g.beginPath(); g.roundRect(x - 14, y - 13 + (pressed ? 2 : 0), 28, 26, 6); g.fill(); g.stroke();
         g.fillStyle = '#3a2616'; g.font = '700 11px "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, x, y + (pressed ? 2 : 0)); });
-      hwLabel(g, 90, 140, 'mouse'); hwLabel(g, 200, 140, 'toque'); hwLabel(g, 334, 140, 'teclado');
+      hwLabel(g, 90, 140, 'mouse'); hwLabel(g, 186, 140, 'toque'); hwLabel(g, 334, 140, 'teclado');
     },
   },
 ];
