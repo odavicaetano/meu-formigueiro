@@ -877,6 +877,9 @@ function jobDemand() {
   // encheria além do que dura. Um jardim muito farto também segura a coleta (sem zerar).
   const fresh=14+pop*.08;
   if(estoque>fresh*.55)d.forage*=clamp(1-(estoque-fresh*.55)/(fresh*.5),.08,1);
+  // Jardins cheios: não há onde plantar folha nova; fica só a turma da manutenção e da limpeza.
+  if(st.gardenCells.length&&fungusTotal()/st.gardenCells.length>.9)d.garden=Math.min(d.garden,.35+((colony.waste||0)>1?.3:0));
+  if(fungusTotal()>dailyFungusNeed()*3)d.forage*=.5;
   if(porFormiga>.5)d.forage*=clamp(1.25-porFormiga*.75,.25,1);
   return d;
 }
@@ -956,6 +959,17 @@ function assignJobs() {
       if(!others.length)target.idle=(target.idle||0)+extra;
       else{for(const k of others){const add=Math.floor(extra*want[k]/sum);target[k]=(target[k]||0)+add;}let left=extra-others.reduce((n,k)=>n+Math.floor(extra*want[k]/sum),0);for(let i=0;left>0;i++,left--)target[others[i%others.length]]++;}
     }
+  }
+  // Teto de trabalho real: um jardim só ocupa as jardineiras que tem o que fazer (cuidar das células,
+  // plantar as folhas que chegaram, limpar). O excedente fica livre e circula pelo ninho, em vez de
+  // centenas de formigas paradas no mesmo jardim. Com o estoque cheio, a coleta vira só exploração.
+  if(tot>0&&!colony.founding){
+    const stc=world.stats,carga=(colony.leaves||0)+(colony.leafCulture?.length||0);
+    const cheio=stc.gardenCells.length&&fungusTotal()/stc.gardenCells.length>.9;
+    const capG=Math.ceil(6+stc.gardenCells.length*.22+(cheio?0:carga*1.2)+Math.min(12,colony.waste||0)*2);
+    if((target.garden||0)>capG){target.idle=(target.idle||0)+target.garden-capG;target.garden=capG;}
+    const fresh=14+ants.length*.08;
+    if((colony.leaves||0)>fresh){const capF=Math.ceil(2+n*.05);if((target.forage||0)>capF){target.idle=(target.idle||0)+target.forage-capF;target.forage=capF;}}
   }
   // Cada operária avalia as vagas da colônia segundo seus próprios estímulos.
   // Metas coletivas, pesos do jogador e tarefas já assumidas continuam soberanos.
@@ -2177,7 +2191,7 @@ function gardenAI(a, dt) {
       if(fungusTotal()>0||colony.leaves>0||batches.length)gainExperience(a,'garden');
       // Jardim quase vazio com muita folha guardada (depois de um inverno ou praga): as jardineiras
       // mastigam a reserva direto no jardim, sem esperar a fila de lotes. Evita fome com estoque cheio.
-      if(colony.leaves>8&&fungusTotal()<Math.max(4,ants.length*.3)&&Math.random()<.55){const made=growFungus(1.1,a.ci);if(made>.01){colony.leaves--;colony.waste+=.08;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.shift();}}
+      if(colony.leaves>8&&fungusTotal()<Math.max(4,dailyFungusNeed())&&Math.random()<.55){const made=growFungus(1.1,a.ci);if(made>.01){colony.leaves--;colony.waste+=.08;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.shift();}}
       if(!processLeafCulture(a.ci,colony.observationMode===true?.65:.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.025*(1+boost),a.ci);}}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }
@@ -2882,10 +2896,14 @@ function takeFungus(amount, near) {
   }
   return got >= amount * 0.5;
 }
+// Colônias grandes dividem melhor o alimento (trofalaxia, menos perda): o consumo por formiga cai
+// com o tamanho, para os jardins crescerem mais devagar que a população e o ninho manter a forma.
+function fungusScale(){const pop=ants.length;return pop>400?Math.max(.4,Math.sqrt(400/pop)):1;}
+function dailyFungusNeed(){return ants.length*.0015*DAY*fungusScale();}
 function consumeFood(dt) {
   let need=0;
   const winter=ECO.winterActive();for(const a of ants)if(!a.dead)need+=(a.caste==='sol'?.0024:a.caste==='queen'?.004:.0015)*(winter&&a.restVisit?.arrived?.85:1);
-  need*=dt*(winter?(colony.observationMode===true?.52:.7):1);
+  need*=dt*(winter?(colony.observationMode===true?.52:.7):1)*fungusScale();
   const cells=world.stats.gardenCells;
   let left=need;
   if(colony.founding&&colony.reserve>0){const take=Math.min(left,colony.reserve/2);colony.reserve-=take*2;left-=take;}
@@ -3115,11 +3133,15 @@ function autoPlan(dt) {
   let junk = 0; for (const i of st.trashCells) junk += world.junk[i];
   if (!st.trashCells.length && pop >= 20) need.push(ROOM_TRASH);
   else if (st.trashCells.length && junk / (st.trashCells.length * 4) > 0.6) need.push(ROOM_TRASH);
-  if (!st.nurseryCells.length || brood.length > st.nurseryCells.length * 0.9 || st.nurseryCells.length < pop*.12) need.push(ROOM_NURSERY);
-  const fill = fungusTotal() / Math.max(1, st.gardenCells.length);
-  if (!st.gardenCells.length || pop > st.gardenCells.length * 1.5 || fill > 0.8) need.push(ROOM_GARDEN);
+  if (!st.nurseryCells.length || brood.length > st.nurseryCells.length * 0.9 || st.nurseryCells.length < Math.min(pop*.12, 24+pop*.025)) need.push(ROOM_NURSERY);
+  // Jardim novo só quando falta espaço de verdade: os jardins estão cheios, há folhas esperando e,
+  // mesmo assim, a reserva de fungo não chega a ~2 dias de consumo. Jardim cheio com reserva farta é
+  // fartura, não falta de espaço (antes isso fazia a colônia cavar jardins sem parar).
+  const fill = fungusTotal() / Math.max(1, st.gardenCells.length), reserveDays = fungusTotal() / Math.max(1, dailyFungusNeed());
+  const waiting = (colony.leaves||0) + (colony.leafCulture?.length||0) > 6;
+  if (!st.gardenCells.length || (fill > 0.85 && waiting && reserveDays < 2) || reserveDays < .6 && fill > .6) need.push(ROOM_GARDEN);
   if (!need.length) return;
-  const type = colony.observationMode===true&&need.includes(ROOM_GARDEN)&&fungusTotal()<pop*.3?ROOM_GARDEN:need[(Math.random() * need.length) | 0];
+  const type = colony.observationMode===true&&need.includes(ROOM_GARDEN)&&reserveDays<1?ROOM_GARDEN:need[(Math.random() * need.length) | 0];
   if (planChamber(type)) {
     const nm = { 2: 'um novo jardim de fungos', 3: 'um novo berçário', 4: 'uma nova lixeira' }[type];
     toast(`A colônia cresceu: as operárias começaram a cavar ${nm} por conta própria.`, 'good');
@@ -3162,9 +3184,18 @@ function planChamber(type) {
   const anchors = [];
   for (let i = 0; i < NCELL; i += 3) if (world.cell[i] === DUG && !world.room[i] && cy(i) > SURF + 6 && cy(i) < GH - 12) anchors.push(i);
   if (!anchors.length) for (const c of world.chambers) anchors.push(c.cells[0]);
+  // Câmaras pequenas perto de onde são usadas: jardim perto dos jardins e das entradas (folha chega
+  // rápido), berçário perto da rainha e dos berçários, lixeira afastada das crias. Menos caminhada.
+  const st=world.stats,cent=list=>{if(!list?.length)return null;let x=0,y=0;for(const i of list){x+=cx(i);y+=cy(i);}return [x/list.length,y/list.length];};
+  const royal=[];for(const c of world.chambers||[])if(world.room[c.cells?.[0]]===ROOM_ROYAL)royal.push(...c.cells);
+  const alvo=type===ROOM_GARDEN?(cent(st.gardenCells)||[world.entrances[0]??GW/2,SURF+12]):type===ROOM_NURSERY?(cent(royal)||cent(st.nurseryCells)):null;
+  const longe=type===ROOM_TRASH?cent(st.nurseryCells):null;
+  const nota=i=>{const x=cx(i),y=cy(i);let v=Math.random()*6;if(alvo)v+=Math.hypot(x-alvo[0],(y-alvo[1])*1.4);if(longe)v-=Math.min(40,Math.hypot(x-longe[0],y-longe[1]));return v;};
+  const melhores=anchors.length>40?[...Array(40)].map(()=>pick(anchors)):anchors.slice();
+  melhores.sort((p,q)=>nota(p)-nota(q));
   for (let tries = 0; tries < 30 && anchors.length; tries++) {
-    const a0 = pick(anchors), ax = cx(a0), ay = cy(a0), dir = Math.random() < 0.5 ? -1 : 1;
-    const size=clamp(Math.sqrt(ants.length/250),1,2.5);
+    const a0 = tries<12&&melhores[tries]!=null?melhores[tries]:pick(anchors), ax = cx(a0), ay = cy(a0), dir = Math.random() < 0.5 ? -1 : 1;
+    const size=clamp(Math.sqrt(ants.length/250),1,1.5);
     const rx = (type === ROOM_GARDEN ? rr(4, 6) : rr(3, 4.5))*size, ry = Math.max(1.6, rx * (colony.observationMode===true?rr(.36,.57):.45));
     const ccx = Math.round(ax + dir * (rx+rr(5,11))), ccy = Math.round(ay + (type === ROOM_TRASH ? rr(4, 12) : rr(1, 7)));
     if (ccx - rx < 3 || ccx + rx > GW - 4 || ccy + ry > GH - 5) continue;
