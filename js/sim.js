@@ -1458,14 +1458,17 @@ function queenAI(a, dt) {
   // Capacidade do entorno: a vegetação disponível sustenta um tamanho de colônia.
   // Perto do limite a rainha espaça as posturas (crescimento logístico); plantar amplia o limite.
   if(!colony.founding){
-    const K=colonyCarryingCapacity(),room=1-pop/K;
+    // Teto do aparelho: a colônia não cresce além do que este celular/computador roda bem.
+    const teto=Number.isFinite(S.tetoFormigas)?S.tetoFormigas:MAX_ANTS;
+    const K=Math.min(colonyCarryingCapacity(),teto),room=1-pop/K;
     if(room<.5)colony.layT/=Math.max(.08,room*2);
     if(ECO.winterActive())colony.layT*=1.7;
     // A reposição não deve ser bloqueada pelo teto de crescimento; exige alimento e espaço.
     // Só repõe o que se perde: cerca de uma formiga por dia para cada ~20 da colônia
     // (vida média de ~22 dias), com a cria em andamento limitada a ~12% da população.
     if(healthy&&cap>brood.length&&colony.observationMode===true&&brood.length<pop*.12+12){
-      const porDia=Math.max(2,pop/22*1.15);
+      const porDia=Math.max(2,pop/22*(pop>=teto*.95?.95:1.15));
+      if(pop>=teto*.95&&!colony.tetoAvisado){colony.tetoAvisado=1;ECO.log('a colônia chegou à maturidade: a rainha passa a repor as perdas, e o excedente vira içás e bitus nas revoadas');try{window.MF_TESOUROS?.anotar('marco','formiga','Uma colônia madura','O formigueiro chegou ao seu tamanho de equilíbrio. Agora a rainha repõe as perdas e a colônia investe nas revoadas.');}catch(_){}}
       colony.layT=Math.min(colony.layT,DAY/porDia*(ECO.winterActive()?1.25:1));
     }
   }
@@ -1473,8 +1476,9 @@ function queenAI(a, dt) {
   const batch=colony.founding||!healthy?1:naturalBatch;
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
-  const count=Math.min(batch,foundingCap-brood.length,Math.max(0,MAX_ANTS-pop+replacement-brood.length));
-  if(pop>=MAX_ANTS&&brood.length>=replacement)return;
+  const limite=Math.min(MAX_ANTS,Number.isFinite(S.tetoFormigas)?Math.round(S.tetoFormigas*1.05):MAX_ANTS);
+  const count=Math.min(batch,foundingCap-brood.length,Math.max(0,limite-pop+replacement-brood.length));
+  if(pop>=limite&&brood.length>=replacement)return;
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
     if(colony.founding&&colony.reserve<1.2&&food<=.25)break;
     // Os ovos ficam num cantinho da câmara, a 2–3 passos dela, não embaixo da rainha.
@@ -2040,6 +2044,9 @@ function gardenAI(a, dt) {
       if(!Array.isArray(colony.leafCulture))colony.leafCulture=[];
       const batches=colony.leafCulture;
       if(fungusTotal()>0||colony.leaves>0||batches.length)gainExperience(a,'garden');
+      // Jardim quase vazio com muita folha guardada (depois de um inverno ou praga): as jardineiras
+      // mastigam a reserva direto no jardim, sem esperar a fila de lotes. Evita fome com estoque cheio.
+      if(colony.leaves>8&&fungusTotal()<Math.max(4,ants.length*.3)&&Math.random()<.55){const made=growFungus(1.1,a.ci);if(made>.01){colony.leaves--;colony.waste+=.08;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.shift();}}
       if(!processLeafCulture(a.ci,colony.observationMode===true?.65:.35)){if(colony.leaves>0&&batches.length<64)depositLeafCulture(a.ci,true);else if(fungusTotal()>0){const boost=colony.time<(Number(colony.fungusCareUntil)||0)?clamp(Number(colony.fungusCareBoost)||0,0,.20):0;growFungus(.025*(1+boost),a.ci);}}
       if (colony.waste >= 1) { colony.waste -= 1; a.carry = 'waste'; a.state = 'trash'; }
       else { a.state = Math.random() < 0.25 ? 'go' : 'tend'; a.t = rr(2.5, 4.5); if (a.state === 'go') a.dest = null; }

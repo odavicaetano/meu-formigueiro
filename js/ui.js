@@ -4255,6 +4255,13 @@ function runFrame(now) {
       }
     }else simAccumulator=0;
     const simMs=performance.now()-simStart,renderStart=performance.now();
+    // Custo da simulação por formiga neste aparelho → teto de população que ele roda com folga.
+    if(measuredSteps>0&&ants.length>150&&!S.paused){const msJogo=simMs/(measuredSteps*Math.max(1e-3,simQuantum||1/60)),c=msJogo/ants.length;
+      // Ignora quadros atípicos (montagem de mapas, carregamento) e só decide após uma amostra boa.
+      if(Number.isFinite(c)&&c>0&&simMs<40){
+        if(!S.custoFormiga){(S.custoAmostra||(S.custoAmostra=[])).push(c);if(S.custoAmostra.length>=60){const o=S.custoAmostra.sort((x,y)=>x-y);S.custoFormiga=o[Math.floor(o.length*.4)];S.custoAmostra=null;}}
+        else S.custoFormiga=S.custoFormiga*.985+Math.min(c,S.custoFormiga*2.5)*.015;
+        if(S.custoFormiga)S.tetoFormigas=Math.round(clamp(300/S.custoFormiga,1000,4000)/50)*50;}}
     if(COLONY_CARE.cleanCamera(dtR)||typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.camera(dtR)){}else {updateZoom(dtR);
     if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }
