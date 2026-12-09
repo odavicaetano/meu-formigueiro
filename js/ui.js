@@ -504,7 +504,7 @@ function getRestZzzSprite(){
   g.font='600 11px Arial, sans-serif';g.fillText('Z',18,6);
   restZzzSprite=c;return c;
 }
-function render(dt) {
+function render(dt, photoCapture = false) {
   antSpriteBudget = ANT_SPRITE_BUDGET; antQuickBudget = ANT_QUICK_BUDGET;
   terrainRebuildBudget = colony.observationMode === true ? 1 : 2;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
@@ -520,17 +520,21 @@ function render(dt) {
   const sc = scale(), V = visibleRect(), lod=graphicsLOD(sc);
   ctx.imageSmoothingQuality=lod===0?'low':qualityMode()==='high'?'high':'medium';
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
-  // Continuação visual do solo além dos limites simulados, sem células extras.
-  if(V.x0<0||V.x1>WW||V.y1>WH){ctx.fillStyle='#392419';if(V.x0<0)ctx.fillRect(V.x0,world.top[0]*CS,-V.x0,Math.max(0,V.y1-world.top[0]*CS));if(V.x1>WW)ctx.fillRect(WW,world.top[GW-1]*CS,V.x1-WW,Math.max(0,V.y1-world.top[GW-1]*CS));if(V.y1>WH)ctx.fillRect(V.x0,WH,V.x1-V.x0,V.y1-WH);}
+  // O visor mantém o zoom livre: só a fotografia troca as bordas técnicas por solo natural.
+  const photoPadding=!!(S.visorRect||photoCapture)&&!!photoSoilTiles;
+  if(photoPadding)drawPhotoTerrainExtension(ctx,V);
+  // Fora do visor, o comportamento original da câmera permanece intacto.
+  else if(V.x0<0||V.x1>WW||V.y1>WH){ctx.fillStyle='#392419';if(V.x0<0)ctx.fillRect(V.x0,world.top[0]*CS,-V.x0,Math.max(0,V.y1-world.top[0]*CS));if(V.x1>WW)ctx.fillRect(WW,world.top[GW-1]*CS,V.x1-WW,Math.max(0,V.y1-world.top[GW-1]*CS));if(V.y1>WH)ctx.fillRect(V.x0,WH,V.x1-V.x0,V.y1-WH);}
   // solo + túneis
-  const sx = clamp(V.x0, 0, WW), sy = clamp(V.y0, 0, WH), sw = clamp(V.x1, 0, WW) - sx, sh = clamp(V.y1, 0, WH) - sy;
+  const l=photoPadding?VIEW_LEFT:0,r=photoPadding?VIEW_RIGHT:WW,b=photoPadding?VIEW_BOTTOM:WH;
+  const sx=clamp(V.x0,l,r),sy=clamp(V.y0,0,b),sw=clamp(V.x1,l,r)-sx,sh=clamp(V.y1,0,b)-sy;
   // Evita recriar o cache detalhado inteiro ao afastar a câmera em telas largas.
   const visibleTiles=Math.max(0,Math.ceil((sx+sw)/TERRAIN_BLOCK)-Math.floor(sx/TERRAIN_BLOCK))*Math.max(0,Math.ceil((sy+sh)/TERRAIN_BLOCK)-Math.floor(sy/TERRAIN_BLOCK));
   const lowTerrain=lod===0||visibleTiles>20;
   if(sw>0&&sh>0)drawTerrainView(ctx,sx,sy,sw,sh,lowTerrain);
-  if(V.x0<0&&sh>0)drawTerrainEdge(ctx,true,V.x0,-V.x0,sy,sh,lowTerrain);
+  if(!photoPadding&&V.x0<0&&sh>0)drawTerrainEdge(ctx,true,V.x0,-V.x0,sy,sh,lowTerrain);
   drawSoilGrain(ctx,V,sc);
-  if(V.x1>WW&&sh>0)drawTerrainEdge(ctx,false,WW,V.x1-WW,sy,sh,lowTerrain);
+  if(!photoPadding&&V.x1>WW&&sh>0)drawTerrainEdge(ctx,false,WW,V.x1-WW,sy,sh,lowTerrain);
   // salas e plano (baixa resolução ampliada = manchas suaves)
   const lx = clamp(Math.floor(V.x0 / CS) - 2, 0, GW), ly = clamp(Math.floor(V.y0 / CS) - 2, 0, GH);
   const lw = clamp(Math.ceil(V.x1 / CS) + 2, 0, GW) - lx, lh = clamp(Math.ceil(V.y1 / CS) + 2, 0, GH) - ly;
