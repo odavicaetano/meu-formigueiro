@@ -41,6 +41,14 @@ function titleTargets() {
   L.lines.forEach(([txt, k], i) => {
     const m=metrics[i];g.font=m.font;titleSpacing(g,L.fs*k);
     g.fillText(txt,x+m.left,y+L.fs*k*.8);
+    // Na Archivo Black o "e" tem o olho pequeno e a abertura é só uma fresta: com as formigas por
+    // cima, os dois somem e a letra vira um "⊖". Abre o olho e a boca do "e" antes de amostrar.
+    const fsk=L.fs*k,base=y+fsk*.8;g.globalCompositeOperation='destination-out';
+    for(let c=0;c<txt.length;c++){if(txt[c]!=='e')continue;
+      const pre=g.measureText(txt.slice(0,c)).width,me=g.measureText('e'),ex=x+m.left+pre-me.actualBoundingBoxLeft,w=me.actualBoundingBoxLeft+me.actualBoundingBoxRight;
+      g.fillRect(ex+w*.36,base-fsk*.25,w*.7,fsk*.085);
+      g.beginPath();g.ellipse(ex+w*.51,base-fsk*.385,w*.17,fsk*.045,0,0,Math.PI*2);g.fill();}
+    g.globalCompositeOperation='source-over';
     y+=L.lh[i];
   });
   const img = g.getImageData(0, 0, SW, SH).data;
