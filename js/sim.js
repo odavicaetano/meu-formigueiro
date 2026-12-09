@@ -78,7 +78,7 @@ function refreshCrowding(){
   slotTouched.length=0;reserveTouched.length=0;
   for(const a of ants){
     a.crowdSlot=-1;
-    if(a.dead||a.reserveHidden||a.wings||['landing','climb','down','cut'].includes(a.state))continue;
+    const st=a.state;if(a.dead||a.reserveHidden||a.wings||st==='landing'||st==='climb'||st==='down'||st==='cut')continue;
     const k=positionSlot(a.x,a.y);if(k<0)continue;
     a.crowdSlot=k;a.crowdX=a.x;a.crowdY=a.y;
     if(!slotCount[k])slotTouched.push(k);
@@ -2010,9 +2010,12 @@ function gardenHelpAI(a,dt){
 }
 function processLeafCulture(ci,amount){
   const q=colony.leafCulture||[];
-  const i=q.findIndex(b=>!gardenHelpPending(b)&&b[0]<=colony.time&&(b[3]||0)<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||sameWalkRegion(ci,b[2])));
+  // Lote "esquecido" (destino isolado por desabamento, água ou túnel fechado) há mais de um
+  // minuto pode ser tratado em qualquer jardim: a fila nunca trava com folhas paradas.
+  const velho=b=>colony.time-b[0]>60;
+  const i=q.findIndex(b=>!gardenHelpPending(b)&&b[0]<=colony.time&&(b[3]||0)<=colony.time&&(!Number.isInteger(b[2])||world.room[b[2]]!==ROOM_GARDEN||world.cell[b[2]]!==DUG||velho(b)||sameWalkRegion(ci,b[2])));
   if(i<0)return false;
-  const b=q[i];const target=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG?b[2]:ci;
+  const b=q[i];const target=Number.isInteger(b[2])&&world.room[b[2]]===ROOM_GARDEN&&world.cell[b[2]]===DUG&&(!velho(b)||sameWalkRegion(ci,b[2]))?b[2]:ci;
   b[3]=colony.time+4; // um mesmo lote não pode ser consumido por dezenas de jardineiras no mesmo instante
   const made=growFungus(Math.min(amount,b[1]),target);
   if(made>.0001){b[1]-=made;if(b[1]<=.05){q.splice(i,1);colony.waste+=.18;recordEcoAchievement('leafProcessed');unlockFact('processamento_folhas',false);}}
@@ -2540,13 +2543,14 @@ function resolveCombat(dt) {
   const foes = ecoFoes.length ? invaders.concat(ecoFoes) : invaders;
   if (!foes.length) {insideDefenseField=orderedDefenseField=null;return;}
   const cells = [], marked = foes.some(v => v.marked > 0), buckets=new Map(),grid=24;
-  const key=(x,y)=>Math.floor(x/grid)+':'+Math.floor(y/grid);
+  // Chave numérica (sem montar texto por formiga a cada passo).
+  const key=(x,y)=>Math.floor(x/grid)*8192+Math.floor(y/grid);
   for(const a of ants)if(!a.dead&&!a.reserveHidden){const k=key(a.x,a.y);let list=buckets.get(k);if(!list)buckets.set(k,list=[]);list.push(a);}
   colony.rallyT = Math.max(0, (colony.rallyT || 0) - dt);
   for (const v of foes) {
     if (!marked || v.marked > 0) cells.push(v.ci);
     if (v.marked > 0 && !v.kind) v.marked -= dt;
-    const nearby=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const list=buckets.get((Math.floor(v.x/grid)+dx)+':'+(Math.floor(v.y/grid)+dy));if(list)nearby.push(...list);}
+    const nearby=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const list=buckets.get((Math.floor(v.x/grid)+dx)*8192+Math.floor(v.y/grid)+dy);if(list)nearby.push(...list);}
     // Saltadores possuem uma janela de fuga própria em ECO.hopperDefense.
     // Aqui só anima as mordidas das defensoras que chegaram ao corpo.
     if(v.kind==='grilo'||v.kind==='gafanhoto'){
@@ -2982,6 +2986,21 @@ function autoPlan(dt) {
     toast(`A colônia cresceu: as operárias começaram a cavar ${nm} por conta própria.`, 'good');
   }
 }
+// Modo Observação: uma escavação planejada que ninguém consegue avançar (acesso bloqueado,
+// desabamento, frente isolada) não pode travar o crescimento para sempre. Depois de mais de um
+// dia sem progresso (fora do frio, que pausa a escavação), o plano é desfeito e outro é escolhido.
+function obsPlanWatchdog(){
+  if(colony.observationMode!==true||colony.founding)return;
+  if(colony.time<(colony.planWatchAt||0))return;colony.planWatchAt=colony.time+10;
+  const st=world.stats,n=st.dugCells.length,w=colony.planWatch;
+  if(!st.plan||(colony.coldOut||0)>.4){colony.planWatch=null;return;}
+  if(!w||n>w.dug+2){colony.planWatch={dug:n,t:colony.time};return;}
+  if(colony.time-w.t<DAY*1.2)return;
+  let n0=0;for(let i=0;i<NCELL;i++)if(world.plan[i]){world.plan[i]=0;n0++;if(world.cell[i]!==DUG&&world.room[i])world.room[i]=0;}
+  world.planDirty=world.roomsDirty=world.fieldsDirty=true;colony.planWatch=null;colony.autoT=Math.min(colony.autoT||0,8);
+  colony.stats&&(colony.stats.stalledPlans=(colony.stats.stalledPlans||0)+1);
+  ECO.log('as escavadeiras deixaram uma obra bloqueada e vão abrir outra em outro lugar');
+}
 // Novo olheiro: um túnel de uma galeria rasa até a superfície, longe dos olheiros existentes.
 function planEntrance() {
   const ents = world.entrances, far = x => ents.every(e => Math.abs(e - x) >= 14);
@@ -3084,6 +3103,7 @@ function simStep(dt) {
   ECO.step(dt); ecoFoes = ECO.foes();
   dispatchCarcassCrews();
   autoPlan(dt);
+  obsPlanWatchdog();
   updateRaid(dt);
   updateSoldierReserve();
   if(colony.spiderLossNotice>0&&colony.time>=(colony.spiderNoticeAt||0)){const n=colony.spiderLossNotice;colony.spiderLossNotice=0;colony.spiderNoticeAt=colony.time+8;ECO.log(`${n} formiga(s) morreram em ataques de aranha`);toast(`${n} formiga(s) perdidas em ataques de aranha. Consulte o relatório.`,'alert',5);}

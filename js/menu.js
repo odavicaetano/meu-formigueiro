@@ -221,7 +221,7 @@ const MENU = (() => {
         </div>
         <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
         <div class="slot-observe-return">${mi('back')}<span>Para voltar ao modo normal, abra o formigueiro e escolha <b>Retomar o controle</b> no menu.</span></div>
-        <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>O tempo da colônia avança com o jogo aberto. Ao sair, seu progresso fica preservado, sem baixas isoladas durante a ausência.</p></details>`);
+        <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Quando você volta, a colônia vive o tempo em que esteve fora (até 3 dias da colônia) num timelapse rápido. Tudo acontece de verdade, pelas mesmas regras: nascimentos, túneis, visitas, tesouros e também perdas naturais. A colônia nunca desaparece.</p></details>`);
       return;
     }
     if (act === 'slot-settings') {

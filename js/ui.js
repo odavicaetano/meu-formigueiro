@@ -360,6 +360,8 @@ function loadGame(str) {
   // Saves anteriores usam os totais antes da avaliação de ataques offline.
   const departure=Array.isArray(checkpoint)?checkpoint:prior;
   applyOfflineCombat(data);
+  // Modo Observação: o tempo fora vira um timelapse real ao voltar.
+  if(!S.restoreBusy&&colony.observationMode===true&&Number.isFinite(data.offlineSince)&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.pedir((Date.now()-data.offlineSince)/1000);
   if(S.restoreBusy){colony.visitSummary=[];visitAway=null;}else finishVisit(departure);
   ECO.syncVisualSeason();fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
@@ -2689,7 +2691,7 @@ function openObservation(){
     <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
     ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
-    <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Ao fechar o jogo, a simulação é preservada e retomada ao abrir. Não há baixas isoladas durante a ausência. Com o jogo aberto, as estações, os ataques e a reprodução seguem normalmente.</p></details>`,()=>{
+    <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Quando você volta, a colônia vive o tempo em que esteve fora (até 3 dias da colônia) num timelapse rápido, pelas mesmas regras do jogo: nascimentos, túneis, estações, visitas, tesouros e também perdas naturais. Com o jogo aberto, tudo segue normalmente. A colônia nunca desaparece.</p></details>`,()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
@@ -3208,6 +3210,8 @@ function clearAchievementToasts(){
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
+  // Durante o timelapse da ausência, os avisos viram o resumo final (o diário registra tudo).
+  if(S.timelapse)return;
   // No modo contemplativo, só avisos críticos naturais ou de operação do save.
   if(isObservationMode()){
     const plain=String(html).replace(/<[^>]+>/g,' ').trim();
@@ -4233,6 +4237,7 @@ function runFrame(now) {
   if (S.mode === 'menu') {
     simAccumulator=0;updateTitle(dtR); drawTitleScreen();
   } else {
+    if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.quadro();
     const simStart=performance.now();let measuredSteps=0;
     if (!S.paused&&!document.hidden&&!S.restoreBusy) {
       const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
@@ -4279,6 +4284,7 @@ function runFrame(now) {
 document.addEventListener('visibilitychange', () => {
   last=performance.now();simAccumulator=0;
   if(S.mode!=='play')return;
+  if(typeof MF_AUSENCIA!=='undefined'){if(document.hidden)MF_AUSENCIA.escondeu();else MF_AUSENCIA.voltou();}
   if(document.hidden){visitAway=visitAway||populationSnapshot();saveGame();SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});}
   else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
 });
