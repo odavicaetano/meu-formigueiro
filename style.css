@@ -2861,3 +2861,6 @@ body.foto-modo #hud,body.foto-modo #goals,body.foto-modo #toolOpts,body.foto-mod
 #quickMenu>.quick-head,#quickMenu>.quick-pe{flex:none}
 #quickMenu>.quick-lista{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:2px}
 #quickMenu>.quick-pe{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;display:flex;flex-direction:column}
+/* Respiro sob o cabeçalho fixo: o conteúdo que rola nunca encosta no título, no voltar ou no X. */
+#sheet>.cozy-modal-head,#sheet>.achievement-heading,#sheet .report>.rp-head{padding-top:4px;padding-bottom:14px;margin-bottom:6px}
+#sheet:has(.journey-spotlight)>.cozy-modal-head{padding:0;margin-bottom:0}
