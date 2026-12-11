@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='mf-5.16.243-fungo';
+const CACHE='mf-5.16.244-terreno';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{
@@ -18,7 +18,7 @@ self.addEventListener('install',event=>{
   })());
 });
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  for(const key of await caches.keys())if(key.startsWith('meu-formigueiro-pwa-')&&key!==CACHE)await caches.delete(key);
+  for(const key of await caches.keys())if((key.startsWith('meu-formigueiro-pwa-')||key.startsWith('mf-5.'))&&key!==CACHE)await caches.delete(key);
   await self.clients.claim();
 })()));
 self.addEventListener('fetch',event=>{
