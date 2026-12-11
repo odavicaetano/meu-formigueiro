@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.243 · 9 de dezembro de 2026 (atual)
+## 5.16.244 · 11 de dezembro de 2026 (atual)
+
+- **Terreno:** valida a cobertura dos blocos na criação, inclusive na resolução reduzida; quando a pintura falha, usa uma representação temporária da grade real e reconstrói os buffers gráficos.
+- **Cache gráfico:** não redimensiona canvases que ainda podem estar sendo usados pelo navegador e recupera a pintura após perda de contexto.
+- **PWA:** atualiza os arquivos publicados e remove caches antigos do jogo na ativação.
+- A correção não altera população, zoom, escavações ou formato dos saves. Validação de sintaxe e testes unitários de cobertura realizados; reprodução visual da sessão afetada ainda pendente.
+
+## 5.16.243 · 9 de dezembro de 2026
 
 ### Equilíbrio da colônia
 - **Jardins:** um jardim novo só é cavado quando falta espaço de verdade, ou seja, quando os jardins estão cheios, há folhas esperando e mesmo assim a reserva de fungo não chega a uns 2 dias de consumo. Antes, jardim cheio era lido como falta de espaço e a colônia cavava jardins sem parar.
