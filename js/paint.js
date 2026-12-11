@@ -292,16 +292,16 @@ function invalidateTerrainLOD(r){
 }
 // Confere a cobertura em centros de células internas, onde não deve haver
 // transparência. O readback é feito apenas na criação de cada bloco, não por quadro.
-function terrainTileValid(g,ox,oy,pw,ph){
+function terrainTileValid(g,ox,oy,pw,ph,cw=pw,ch=ph){
   if(g.isContextLost?.())return false;
-  const d=g.getImageData(0,0,pw,ph).data;
+  const d=g.getImageData(0,0,cw,ch).data;
   const xa=Math.max(1,Math.ceil((ox-CS/2)/CS)),xb=Math.min(GW-2,Math.floor((ox+pw-1-CS/2)/CS));
   const ya=Math.max(SURF+6,Math.ceil((oy-CS/2)/CS)),yb=Math.min(GH-2,Math.floor((oy+ph-1-CS/2)/CS));
   for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++){
     const cell=world.cell[idx(x,y)];
     if(cell===AIR)continue;
-    const px=x*CS+CS/2-ox,py=y*CS+CS/2-oy;
-    if(d[(py*pw+px)*4+3]<128)return false;
+    const px=Math.min(cw-1,Math.floor((x*CS+CS/2-ox)*cw/pw)),py=Math.min(ch-1,Math.floor((y*CS+CS/2-oy)*ch/ph));
+    if(d[(py*cw+px)*4+3]<128)return false;
   }
   return true;
 }
@@ -365,9 +365,9 @@ function terrainTile(tx,ty,low){
     const small=makeCanvas(Math.ceil(pw/2),Math.ceil(ph/2)),q=small.getContext('2d',{willReadFrequently:true});
     if(q&&!q.isContextLost?.()){
       q.imageSmoothingEnabled=true;q.imageSmoothingQuality='medium';
-      q.drawImage(c,0,0,pw,ph,0,0,small.width,small.height);
+      try{q.drawImage(c,0,0,pw,ph,0,0,small.width,small.height);}catch{/* a versão original continua disponível */}
       // Evita guardar um bloco reduzido vazio após perda de contexto.
-      if(!q.isContextLost?.())c=small;
+      try{if(terrainTileValid(q,ox,oy,pw,ph,small.width,small.height))c=small;}catch{/* mantém o bloco original válido */}
     }
   }
   t={x:tx,y:ty,w,h,ox,oy,pw,ph,c,stale:fallback,retryAt:fallback?performance.now()+1000:0};
