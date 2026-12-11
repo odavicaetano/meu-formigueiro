@@ -84,6 +84,11 @@ function prepareArtBuffers(){
   const cpu = { willReadFrequently: true };
   ART.sg = ART.soil.getContext('2d', cpu); ART.ig = ART.inter.getContext('2d', cpu);
   ART.mg = ART.mask.getContext('2d', cpu);
+  // Se o navegador descartar um buffer durante uma sessão longa, a grade continua
+  // intacta. Reconstruímos a arte assim que o contexto voltar.
+  for(const c of [ART.soil,ART.mask,ART.inter]){
+    c.addEventListener('contextrestored',()=>{ART.terrainRecovery=true;});
+  }
   ART.grassTop = (MOUND_LIMIT - 10) * CS;
   ART.grass = makeCanvas(1, (SURF + 6) * CS - ART.grassTop); // só guarda a altura; a pintura fica nos blocos 2x
   ART.roomC = makeCanvas(GW, GH); ART.rg = ART.roomC.getContext('2d');
@@ -272,7 +277,9 @@ function blobPath(g, i, scale = 1) {
 let terrainRebuildBudget=1;
 const TERRAIN_BLOCK=256,TERRAIN_GUTTER=24,terrainLODCache=new Map(),terrainDetailCache=new Map();
 let surfacePaintCache=null;
-function dropTerrainTile(cache,key){const t=cache.get(key);if(t){cache.delete(key);t.c.width=1;t.c.height=1;}}
+// Não redimensionar o canvas descartado: o navegador pode ainda ter um drawImage
+// pendente no quadro atual. A coleta de lixo libera o bloco após o uso.
+function dropTerrainTile(cache,key){cache.delete(key);}
 function clearTerrainTiles(){for(const cache of [terrainLODCache,terrainDetailCache])for(const key of cache.keys())dropTerrainTile(cache,key);surfacePaintCache=null;}
 function invalidateTerrainLOD(r){
   // Invalida também o halo usado para calcular sombra e interpolação na borda.
@@ -283,28 +290,89 @@ function invalidateTerrainLOD(r){
   }
   if(r.y0<(SURF+6)*CS+pad)surfacePaintCache=null;
 }
+// Confere a cobertura em centros de células internas, onde não deve haver
+// transparência. O readback é feito apenas na criação de cada bloco, não por quadro.
+function terrainTileValid(g,ox,oy,pw,ph){
+  if(g.isContextLost?.())return false;
+  const d=g.getImageData(0,0,pw,ph).data;
+  const xa=Math.max(1,Math.ceil((ox-CS/2)/CS)),xb=Math.min(GW-2,Math.floor((ox+pw-1-CS/2)/CS));
+  const ya=Math.max(SURF+6,Math.ceil((oy-CS/2)/CS)),yb=Math.min(GH-2,Math.floor((oy+ph-1-CS/2)/CS));
+  for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++){
+    const cell=world.cell[idx(x,y)];
+    if(cell===AIR)continue;
+    const px=x*CS+CS/2-ox,py=y*CS+CS/2-oy;
+    if(d[(py*pw+px)*4+3]<128)return false;
+  }
+  return true;
+}
+// Reserva visual leve: usa a mesma grade da simulação, sem cavar, preencher
+// ou alterar um save. Substitui somente blocos cuja pintura falhou.
+function terrainFallback(g,ox,oy,pw,ph){
+  g.clearRect(0,0,pw,ph);
+  const xa=Math.max(0,Math.floor(ox/CS)),xb=Math.min(GW,Math.ceil((ox+pw)/CS));
+  const ya=Math.max(0,Math.floor(oy/CS)),yb=Math.min(GH,Math.ceil((oy+ph)/CS));
+  for(let y=ya;y<yb;y++){
+    const base=soilColorAt(y*CS-SURF*CS);
+    for(let x=xa;x<xb;x++){
+      const i=idx(x,y),cell=world.cell[i];
+      if(cell===AIR)continue;
+      g.fillStyle=cell===DUG?'#563220':cell===ROCK?'#746c66':rgb(cell===MOUND?MOUND_RGB:base,1,(hash1(i)-.5)*14);
+      g.fillRect(x*CS-ox,y*CS-oy,CS,CS);
+    }
+  }
+}
+function recoverTerrainArt(){
+  if(!ART.terrainRecovery)return;
+  if([ART.sg,ART.mg,ART.ig].some(g=>!g||g.isContextLost?.()))return;
+  fullRepaint();
+  ART.terrainRecovery=false;
+}
 function terrainTile(tx,ty,low){
   const cache=low?terrainLODCache:terrainDetailCache,key=tx+':'+ty;
   let t=cache.get(key);
   if(t){
-    if(!t.stale||terrainRebuildBudget<=0){cache.delete(key);cache.set(key,t);return t;}
-    terrainRebuildBudget--;dropTerrainTile(cache,key);
+    if(!t.c.getContext('2d')?.isContextLost?.()&&(!t.stale||terrainRebuildBudget<=0||(t.retryAt||0)>performance.now())){
+      cache.delete(key);cache.set(key,t);return t;
+    }
+    terrainRebuildBudget--;
   }
   const w=Math.min(TERRAIN_BLOCK,WW-tx),h=Math.min(TERRAIN_BLOCK,WH-ty);
   if(w<=0||h<=0)return null;
-  // Dois pixels além da borda mantêm as amostras de interpolação consistentes.
   const ox=Math.max(0,tx-TERRAIN_GUTTER),oy=Math.max(0,ty-TERRAIN_GUTTER);
   const x1=Math.min(WW,tx+w+TERRAIN_GUTTER),y1=Math.min(WH,ty+h+TERRAIN_GUTTER),pw=x1-ox,ph=y1-oy;
-  let c=makeCanvas(pw,ph);
-  composeTerrainTile(c.getContext('2d',oy<(SURF+6)*CS?{willReadFrequently:true}:undefined),ox,oy,x1,y1);
-  if(low){
-    const small=makeCanvas(Math.ceil(pw/2),Math.ceil(ph/2)),q=small.getContext('2d');
-    q.imageSmoothingEnabled=true;q.imageSmoothingQuality='medium';q.drawImage(c,0,0,pw,ph,0,0,small.width,small.height);
-    c.width=1;c.height=1;c=small;
+  let c=makeCanvas(pw,ph),g=c.getContext('2d',{willReadFrequently:true}),fallback=false;
+  try{
+    if(!g||[ART.sg,ART.mg,ART.ig].some(q=>!q||q.isContextLost?.()))throw Error('Buffer de terreno indisponível');
+    composeTerrainTile(g,ox,oy,x1,y1);
+    if(!terrainTileValid(g,ox,oy,pw,ph))throw Error('Bloco de terreno incompleto');
+  }catch(error){
+    fallback=true;
+    c=makeCanvas(pw,ph);g=c.getContext('2d',{willReadFrequently:true});
+    if(!g||g.isContextLost?.()){
+      if(t){t.stale=true;t.retryAt=performance.now()+1000;return t;}
+      return null;
+    }
+    terrainFallback(g,ox,oy,pw,ph);
+    // Uma falha de cobertura pode ter origem nos buffers grandes, e não no bloco.
+    // Solicita reconstrução única, com intervalo para não travar a partida.
+    const now=performance.now();
+    if(!ART.terrainRecoveryAt||now-ART.terrainRecoveryAt>10000){
+      ART.terrainRecoveryAt=now;ART.terrainRecovery=true;
+      console.warn('[Meu Formigueiro] Recuperando pintura do terreno:',error);
+    }
   }
-  t={x:tx,y:ty,w,h,ox,oy,pw,ph,c};
-  // Toda a visão distante cabe no cache; detalhes próximos têm teto de memória.
+  if(low){
+    const small=makeCanvas(Math.ceil(pw/2),Math.ceil(ph/2)),q=small.getContext('2d',{willReadFrequently:true});
+    if(q&&!q.isContextLost?.()){
+      q.imageSmoothingEnabled=true;q.imageSmoothingQuality='medium';
+      q.drawImage(c,0,0,pw,ph,0,0,small.width,small.height);
+      // Evita guardar um bloco reduzido vazio após perda de contexto.
+      if(!q.isContextLost?.())c=small;
+    }
+  }
+  t={x:tx,y:ty,w,h,ox,oy,pw,ph,c,stale:fallback,retryAt:fallback?performance.now()+1000:0};
   const max=low?Math.ceil(WW/TERRAIN_BLOCK)*Math.ceil(WH/TERRAIN_BLOCK):24;
+  cache.delete(key);
   while(cache.size>=max)dropTerrainTile(cache,cache.keys().next().value);
   cache.set(key,t);return t;
 }
@@ -322,7 +390,7 @@ function drawTerrainView(g,x,y,w,h,low){
         const a=Math.round(x0*sx+m.e),b=Math.round(y0*sy+m.f),c=Math.round(x1*sx+m.e),d=Math.round(y1*sy+m.f);
         if(c<=a||d<=b)continue;
         g.save();g.setTransform(1,0,0,1,0,0);g.beginPath();g.rect(a,b,c-a,d-b);g.clip();
-        g.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);g.drawImage(t.c,t.ox,t.oy,t.pw,t.ph);g.restore();
+        try{g.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);g.drawImage(t.c,t.ox,t.oy,t.pw,t.ph);}finally{g.restore();}
       }else drawTerrainSlice(g,t,x0,y0,dw,dh);
     }
   }
@@ -592,6 +660,7 @@ function repaintSurfaceStrip(g,x0,y0,x1,y1){
   g.putImageData(out,0,0);
 }
 function flushArt() {
+  recoverTerrainArt();
   if (ART.dirty) { invalidateTerrainLOD(ART.dirty); ART.dirty = null; }
   if(ART.dirtyBlocks?.size){
     // Mudanças na superfície (montinhos de terra, bocas de olheiro) refazem blocos caros:
