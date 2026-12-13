@@ -281,6 +281,7 @@ function loadGame(str) {
   let data; try { data = JSON.parse(str); } catch (e) { return false; }
   if (!data || data.v !== 4) return false;
   clearAchievementToasts();
+  if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.reset();
   resetColony();
   generateWorld(data.seed);
   const ow = data.gw || 220, oh = data.gh || 132, same = ow === GW && oh === GH;
@@ -362,8 +363,10 @@ function loadGame(str) {
   const departure=Array.isArray(checkpoint)?checkpoint:prior;
   applyOfflineCombat(data);
   // Modo Observação: o tempo fora vira um timelapse real ao voltar.
-  if(!S.restoreBusy&&colony.observationMode===true&&Number.isFinite(data.offlineSince)&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.pedir((Date.now()-data.offlineSince)/1000);
-  if(S.restoreBusy){colony.visitSummary=[];visitAway=null;}else finishVisit(departure);
+  const recuperando=!S.restoreBusy&&colony.observationMode===true&&typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.pedir(Number.isFinite(data.offlineSince)?(Date.now()-data.offlineSince)/1000:0,departure);
+  if(S.restoreBusy){colony.visitSummary=[];visitAway=null;}
+  else if(recuperando){visitAway=null;}
+  else finishVisit(departure);
   ECO.syncVisualSeason();fullRepaint();
   const x0 = world.entrances[0] ?? GW / 2;
   cam.x = x0 * CS; cam.y = (SURF + 8) * CS; cam.z = 1.1; clampCam();
@@ -2691,6 +2694,7 @@ function setObservationMode(enabled){
     delete colony.observationStartedAt;
   }
   colony.observationMode=active;colony.assignT=0;
+  if(!active&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.cancelar();
   selectTool('hand');hideInspect();resetEventMarkers();setGoalPanel('closed');closeHudStat(false);
   S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;
   pointers.clear();gesture=null;toastQ.length=0;$('toast').replaceChildren();
@@ -4188,7 +4192,9 @@ async function goMenuInternal() {
   clearTimeout(menuHideTimer);
   setGoalPanel('closed');
   clearAchievementToasts();
-  S.mode = 'menu'; S.paused = false; document.body.classList.remove('observation-active'); $('hud').hidden = true; $('menu').hidden = false;
+  S.mode = 'menu'; S.paused = false;
+  if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.reset();
+  document.body.classList.remove('observation-active'); $('hud').hidden = true; $('menu').hidden = false;
   hideInspect();
   titleReturn();
   cam.tx = null;
@@ -4208,6 +4214,7 @@ function enterPlay() {
   S.goalQuietUntil = performance.now() + 4000; setGoalPanel('closed'); updateGoals();
 }
 function startColony(kind) {
+  if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.reset();
   ensureGameArt();
   newGame(kind);
   visitAway=null;colony.visitSummary=[];
@@ -4388,12 +4395,24 @@ function runFrame(now) {
 document.addEventListener('visibilitychange', () => {
   last=performance.now();simAccumulator=0;
   if(S.mode!=='play')return;
-  if(typeof MF_AUSENCIA!=='undefined'){if(document.hidden)MF_AUSENCIA.escondeu();else MF_AUSENCIA.voltou();}
-  if(document.hidden){visitAway=visitAway||populationSnapshot();saveGame();SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});}
-  else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
+  if(document.hidden){
+    if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.escondeu();
+    visitAway=visitAway||populationSnapshot();saveGame();SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});
+  }else{
+    const recuperando=typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.voltou(visitAway);
+    if(recuperando){visitAway=null;saveSoon();}
+    else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
+  }
 });
-addEventListener('pagehide', () => { if(S.mode==='play'){visitAway=visitAway||populationSnapshot();saveGame();}SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{}); });
-addEventListener('pageshow', e=>{if(e.persisted&&S.mode==='play'&&!document.hidden&&visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}});
+addEventListener('pagehide',()=>{if(S.mode==='play'){
+  if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.escondeu();
+  visitAway=visitAway||populationSnapshot();saveGame();
+}SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});});
+addEventListener('pageshow',e=>{if(e.persisted&&S.mode==='play'&&!document.hidden){
+  const recuperando=typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.voltou(visitAway);
+  if(recuperando){visitAway=null;saveSoon();}
+  else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
+}});
 
 // ---------- partida ----------
 // Caixas que mudam de altura (troca de ferramenta, submenus, inspeção) crescem/encolhem suavemente.

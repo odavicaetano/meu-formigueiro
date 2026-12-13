@@ -3,16 +3,20 @@
 //  MODO OBSERVAÇÃO: A COLÔNIA VIVE ENQUANTO VOCÊ ESTÁ FORA
 //  Ao voltar (jogo reaberto ou aba de novo visível), o tempo em que a
 //  pessoa esteve fora é vivido de verdade pela simulação, num timelapse
-//  rápido (até 3 dias de jogo). Nada é inventado: nascimentos, túneis,
+//  rápido e incremental (até 6 dias de jogo por ausência). Nada é inventado: nascimentos, túneis,
 //  visitas, tesouros e perdas acontecem pelas mesmas regras do jogo.
 // ============================================================
 const MF_AUSENCIA = (() => {
-  const CAP = DAY * 3;        // no máximo 3 dias de jogo por volta
-  const MIN = 45;             // ausências curtas não precisam de timelapse
-  const PASSO = 0.1;          // mesmo passo usado nos testes longos da simulação
-  const ORCAMENTO = 10;       // ms por quadro, compartilhando a CPU com a renderização
-  const LIMITE_MS = 45000;    // tempo real máximo do timelapse
-  let pendente = 0, alvo = 0, alvoOriginal = 0, feito = 0, inicio = 0, ultimaUI = 0, escondidoEm = 0, ativo = false, el = null, antes = null, terminado = false;
+  const CAP=DAY*6,MIN=45,PASSO=.1,ORCAMENTO=10;
+  const CAMPOS=['ants','born','deaths','col','notas','revoadas','cavado','dia','vistos','raids','raidsWon','raidLosses'];
+  let ultimaUI=0,escondidoEm=0,ativo=false,el=null,antes=null;
+  const restante=()=>Number.isFinite(colony.absenceRemaining)?Math.max(0,colony.absenceRemaining):0;
+  const avancado=()=>Number.isFinite(colony.absenceDone)?Math.max(0,colony.absenceDone):0;
+  const pendente=()=>restante()>1e-6;
+  function apagarRegistro(){
+    for(const k of ['absenceRemaining','absenceDone','absenceBefore','absenceOrigin','absenceRaidExtra'])delete colony[k];
+  }
+  function reset(){ativo=false;S.timelapse=false;escondidoEm=0;antes=null;fechar();}
 
   const nf = n => Math.round(n || 0).toLocaleString('pt-BR');
   function diasTxt(s){const d=s/DAY;if(d<.95){const h=Math.max(1,Math.round(d*24));return h+(h===1?' hora':' horas');}const n=Math.round(d*10)/10;return n.toLocaleString('pt-BR')+(n===1?' dia':' dias');}
@@ -40,14 +44,32 @@ const MF_AUSENCIA = (() => {
 }
   const obs = () => colony.observationMode === true && !colony.founding;
 
-  function pedir(seg) {
-    if (!Number.isFinite(seg) || seg < MIN || !obs()) return;
-    pendente = Math.min(CAP, pendente + seg);
+  function registroValido(){return Array.isArray(colony.absenceBefore)&&colony.absenceBefore.length===CAMPOS.length&&colony.absenceBefore.every(Number.isFinite);}
+  function iniciarRegistro(origem){
+    const r=retrato(),p=populationSnapshot();
+    colony.absenceBefore=CAMPOS.map(k=>r[k]);
+    colony.absenceOrigin=visitDifference(origem,p)?origem.slice():p;
+    colony.absenceDone=0;colony.absenceRaidExtra=0;colony.visitSummary=[];
   }
-  function escondeu() { escondidoEm = Date.now(); }
-  function voltou() {
-    if (!escondidoEm) return; const seg = (Date.now() - escondidoEm) / 1000; escondidoEm = 0;
-    if (S.mode === 'play' && !ativo) pedir(seg);
+  function pedir(seg,origem){
+    if(!obs())return false;
+    if(!pendente()&&!ativo){
+      if(!Number.isFinite(seg)||seg<MIN)return false;
+      iniciarRegistro(origem);
+    }else if(!registroValido())iniciarRegistro(origem);
+    // Até três dias rápidos; ausências longas acrescentam um dia virtual a cada oito horas.
+    // O tempo já agendado permanece no save mesmo se o aparelho for lento ou o jogo fechar.
+    if(Number.isFinite(seg)&&seg>=MIN){
+      const curto=Math.min(DAY*3,seg),longo=Math.max(0,seg-DAY*3)*DAY/(8*3600);
+      colony.absenceRemaining=restante()+Math.min(CAP,curto+longo);
+    }
+    return pendente()||ativo;
+  }
+  function escondeu(){if(!escondidoEm)escondidoEm=Date.now();}
+  function voltou(origem){
+    if(!escondidoEm)return pendente()||ativo;
+    const seg=(Date.now()-escondidoEm)/1000;escondidoEm=0;
+    return S.mode==='play'&&pedir(seg,origem);
   }
   function retrato() {
     return { ants: ants.filter(a => !a.dead).length, born: colony.born || 0, deaths: colony.deaths || 0, col: new Set((colony.colecao || []).map(r => r[0])).size, notas: (colony.diario || []).length, revoadas: colony.revoadas || 0, cavado: world.stats.dugCells.length, dia: Math.floor(colony.time / DAY) + 1, vistos: (colony.vistos || []).length, raids: colony.stats?.raids || 0, raidsWon: colony.raidsWon || 0, raidLosses: colony.stats?.raidLosses || 0 };
@@ -66,54 +88,69 @@ const MF_AUSENCIA = (() => {
     const meu = el, fora = e => { if (el !== meu) { document.removeEventListener('pointerdown', fora, true); return; } if (meu.contains(e.target)) return; document.removeEventListener('pointerdown', fora, true); fechar(); };
     setTimeout(() => { if (el === meu) document.addEventListener('pointerdown', fora, true); }, 400);
   }
-  function fechar() { if (!el) return; el.classList.remove('on'); const e = el; el = null; setTimeout(() => e.remove(), 350); terminado = false; }
-  function comecar() {
-    alvo = pendente; alvoOriginal = alvo; pendente = 0; feito = 0; inicio = performance.now(); ultimaUI = inicio; ativo = true; terminado = false; antes = retrato();
-    S.timelapse = true; S.eventCamera = null; montarUI(); atualizarUI();
+  function fechar(){if(!el)return;el.classList.remove('on');const e=el;el=null;setTimeout(()=>e.remove(),350);}
+  function comecar(){
+    if(!registroValido())iniciarRegistro(populationSnapshot());
+    antes=Object.fromEntries(CAMPOS.map((k,i)=>[k,colony.absenceBefore[i]]));
+    ultimaUI=performance.now();ativo=true;S.timelapse=true;S.eventCamera=null;montarUI();atualizarUI();
   }
   function atualizarUI() {
     if (!el) return; const agora = retrato();
-    el.querySelector('.ausencia-barra i').style.width = Math.min(100, feito / Math.max(1, alvo) * 100) + '%';
+    el.querySelector('.ausencia-barra i').style.width = Math.min(100,avancado()/Math.max(PASSO,avancado()+restante())*100) + '%';
     el.querySelector('.ausencia-linha').textContent = `Dia ${agora.dia} · ${nf(agora.ants)} formigas`;
     renderLinhas(agora);
   }
   function terminar(cedo) {
-    ativo = false; S.timelapse = false; terminado = true;
+    ativo=false;S.timelapse=false;
     const depois = retrato(), dF = depois.ants - antes.ants;
     const nasc = depois.born - antes.born, mortes = depois.deaths - antes.deaths;
     const baixasInv = Math.max(0, Math.min(mortes, depois.raidLosses - antes.raidLosses));
-    const tempo = diasTxt(feito);
+    const tempo=diasTxt(avancado()),origem=colony.absenceOrigin;
+    apagarRegistro();
+    if(Array.isArray(origem))finishVisit(origem);
+    try{refreshHudStat();}catch(_){} 
     try { window.MF_TESOUROS?.anotar('marco', 'sol', 'Enquanto você esteve fora', `A colônia viveu ${tempo} sozinha: saldo de ${dF >= 0 ? '+' : ''}${nf(dF)} formigas, ${nf(nasc)} nascimentos e ${nf(mortes)} baixas${baixasInv > 0 ? ` (${nf(baixasInv)} na invasão)` : ''}.`); } catch (_) { }
     try { ECO.log(`a colônia viveu ${tempo} enquanto você esteve fora`); } catch (_) { }
     if (el) {
       el.classList.add('fim');
-      el.querySelector('.ausencia-titulo').textContent = `Sua colônia avançou ${tempo}`;
+      el.querySelector('.ausencia-titulo').textContent = cedo ? `Observação encerrada · ${tempo}` : `Sua colônia avançou ${tempo}`;
       el.querySelector('.ausencia-linha').textContent = `Dia ${depois.dia} · ${nf(depois.ants)} formigas`;
       renderLinhas(depois);
-      el.querySelector('.ausencia-barra i').style.width = '100%';
+      if(!cedo)el.querySelector('.ausencia-barra i').style.width='100%';
     }
     try { audioInit(); sfx('goal'); } catch (_) { }
     try { saveGame(); } catch (_) { }
   }
   // Chamado a cada quadro pelo laço principal, antes da simulação normal.
-  function quadro() {
-    if (S.mode !== 'play') { if (el && !ativo) fechar(); return; }
-    if (!ativo) {
-      if (pendente && !S.paused && !S.restoreBusy && !document.hidden && S.loaded && obs() && $('modal').hidden) comecar();
+  function cancelar(){
+    if(ativo&&antes)terminar(true);
+    else if(pendente()){apagarRegistro();fechar();}
+  }
+  function quadro(){
+    if(S.mode!=='play')return;
+    if(!obs()){cancelar();return;}
+    if(!ativo){
+      if(pendente()&&!S.paused&&!S.restoreBusy&&!document.hidden&&S.loaded&&$('modal').hidden&&!(queen&&['landing','shed'].includes(queen.state)))comecar();
       return;
     }
-    if (!obs()) { terminar(true); return; }
-    if (S.paused || document.hidden || S.restoreBusy) return;
-    const t0 = performance.now();
-    const budget = ants.length >= 1000 ? 6 : ORCAMENTO;
-    while (feito < alvo && performance.now() - t0 < budget) {
-      if (queen && (queen.state === 'landing' || queen.state === 'shed')) { feito = alvo; break; }
-      simStep(PASSO); feito += PASSO;
+    if(S.paused||document.hidden||S.restoreBusy)return;
+    const t0=performance.now(),budget=ants.length>=1000?6:ORCAMENTO;
+    let passos=0;
+    // Orçamento por quadro, sem prazo que descarte simulação ainda não executada.
+    while(pendente()&&(passos===0||performance.now()-t0<budget)){
+      const dt=Math.min(PASSO,restante());
+      simStep(dt);
+      colony.absenceRemaining=Math.max(0,restante()-dt);
+      colony.absenceDone=avancado()+dt;
+      passos++;
     }
-    if (performance.now() - ultimaUI >= 250) { ultimaUI = performance.now(); atualizarUI(); }
-    // Uma invasão em andamento termina dentro do resumo (até meio dia a mais), para não chegar outro aviso depois contando outra história.
-    if (feito >= alvo && colony.raid && feito < alvoOriginal + DAY * .5 && performance.now() - inicio < LIMITE_MS) { alvo = Math.min(feito + 5, alvoOriginal + DAY * .5); return; }
-    if (feito >= alvo || performance.now() - inicio > LIMITE_MS) terminar(false);
+    if(performance.now()-ultimaUI>=250){ultimaUI=performance.now();atualizarUI();}
+    if(!pendente()&&colony.raid&&(Number(colony.absenceRaidExtra)||0)<DAY*.5){
+      const extra=Math.min(5,DAY*.5-(Number(colony.absenceRaidExtra)||0));
+      colony.absenceRaidExtra=(Number(colony.absenceRaidExtra)||0)+extra;
+      colony.absenceRemaining=extra;return;
+    }
+    if(!pendente())terminar(false);
   }
-  return { pedir, escondeu, voltou, quadro, ativo: () => ativo, CAP };
+  return {pedir,escondeu,voltou,quadro,reset,cancelar,pendente,ativo:()=>ativo,CAP};
 })();
