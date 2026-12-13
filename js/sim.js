@@ -370,7 +370,7 @@ function patrolMemoryScore(a,p){
   return Math.min(18,Math.max(0,colony.time-last)/7)*(0.5+b.curiosity)-repeat-Math.max(0,swarmDangerUntil[p.i]-colony.time)*b.caution*.8;
 }
 function resetColony() {
-  observePlanCache=null;usedAntNames.clear();colonyBodies.length=0;newbornVisits.length=0;trailDebris.length=0;socialScanAt=0;socialCursor=0;
+  observePlanCache=null;winterForagers.clear();usedAntNames.clear();colonyBodies.length=0;newbornVisits.length=0;trailDebris.length=0;socialScanAt=0;socialCursor=0;
   for (const k of Object.keys(colony)) delete colony[k];   // nada de uma colônia vaza para outra
   Object.assign(colony, {
     lifeBalanceVersion:2,nameSerial:0,maleNameSerial:0,reproNext:0,reproFlight:false,
@@ -536,22 +536,30 @@ function antFloorY(i) {
   return y * CS + CS / 2 + (b !== DUG && b !== AIR ? 1.8 : 0);
 }
 let observePlanCache=null;
+const winterForagers=new Set();
+function winterCrewLimit(pop){return Math.min(12,Math.max(1,Math.ceil(pop*.02)));}
 function observationPolicy(input){
   const {pop,food,stock,broodCount,winter,season,frac,rain,cold,daylight,space,garden}=input;
+  const shelter=winter||season==='inverno';
   const reserve=food+stock*1.5,critical=reserve<Math.max(2,pop*.22),low=reserve<Math.max(4,pop*.65);
+  // Emergência pelo consumo real de inverno, não pela porcentagem de ocupação do jardim.
+  const winterNeed=Math.max(1,pop*.0015*DAY*(pop>400?Math.max(.5,Math.sqrt(400/pop)):1)*.52*1.15);
+  const winterReserve=reserve+Math.max(0,Number(input.nutritive)||0)/2;
+  const winterEmergency=winterReserve<winterNeed*1.2;
+  const winterSafe=rain<.30&&cold<.4&&daylight>.55&&!input.hail;
   const safe=rain<.35&&cold<.72;
   // Jardim cheio (fungo por célula) e estoque de folhas sobrando: menos coleta e menos jardineiras ociosas.
   const fill=food/Math.max(1,garden),saturated=fill>.88&&!low,surplus=stock>Math.max(12,pop*.15);
-  const forage=!safe?0:winter?(low&&daylight>.45?1:0):critical?4:saturated&&surplus?1:low||season==='outono'||season==='verao'&&frac>.7?3:2;
+  const forage=shelter?(winterEmergency&&winterSafe?1:0):!safe?0:critical?4:saturated&&surplus?1:low||season==='outono'||season==='verao'&&frac>.7?3:2;
   // Berçário proporcional à cria: antes havia 3–4 vezes mais babás que larvas, a maioria parada.
   const broodRatio=broodCount/Math.max(1,pop);
   const nurse=broodCount<=0?1:broodRatio>.28?3:broodRatio>.12?2:1;
   const gardenW=low||winter?4:saturated?(surplus?2:1):stock>3?3:2;
-  return {forage,dig:space<pop*.8||garden<pop*.55?3:1,garden:gardenW,nurse};
+  return {forage,dig:shelter?0:space<pop*.8||garden<pop*.55?3:1,garden:gardenW,nurse,winterShelter:shelter};
 }
 function observationTaskPlan(){
   if(observePlanCache&&observePlanCache.time===colony.time&&observePlanCache.ants===ants)return observePlanCache.weights;
-  const si=ECO.seasonInfo(),weights=observationPolicy({pop:ants.length,food:fungusTotal(),stock:(colony.leaves||0)+(colony.leafCulture||[]).reduce((n,b)=>n+(Number(b[1])||0)/2.4,0),broodCount:brood.length,winter:si.mix('winter')>.6,season:si.season.id,frac:si.frac,rain:colony.rain||0,cold:colony.coldOut||0,daylight:dayFactor(),space:world.stats.dug,garden:world.stats.gardenCells.length});
+  const si=ECO.seasonInfo(),weights=observationPolicy({pop:ants.length,food:fungusTotal(),stock:(colony.leaves||0)+(colony.leafCulture||[]).reduce((n,b)=>n+(Number(b[1])||0)/2.4,0),broodCount:brood.length,nutritive:colony.reserve,hail:colony.hailT,winter:si.mix('winter')>.6,season:si.season.id,frac:si.frac,rain:colony.rain||0,cold:colony.coldOut||0,daylight:dayFactor(),space:world.stats.dug,garden:world.stats.gardenCells.length});
   observePlanCache={time:colony.time,ants,weights};return weights;
 }
 function observationForagePriority(){return observationTaskPlan().forage;}
@@ -559,8 +567,13 @@ function effectiveTaskWeights(){return colony.observationMode===true?observation
 // Consultada por formiga e por passo: guarda o resultado enquanto o tempo da colônia não muda.
 let extClosedCache={t:-1,obs:null,w:null,v:false};
 function exteriorClosed(){const obs=colony.observationMode===true,w=colony.weights?.forage,c=extClosedCache;if(c.t===colony.time&&c.obs===obs&&c.w===w&&c.col===colony)return c.v;const v=obs?observationForagePriority()===0:Number(w)===0;extClosedCache={t:colony.time,obs,w,v,col:colony};return v;}
+function winterShelterActive(){return colony.observationMode===true&&!colony.founding&&observationTaskPlan().winterShelter;}
+function exteriorClosedFor(a){
+  if(winterShelterActive())return observationForagePriority()===0||a.job!=='forage'||!winterForagers.has(a);
+  return exteriorClosed();
+}
 function exteriorEdgeAllowed(a,j){
-  return !exteriorClosed()||a.caste==='army'||a.caste==='queen'||a.attackRouting===true||world.cell[a.ci]!==DUG||world.cell[j]===DUG;
+  return !exteriorClosedFor(a)||a.caste==='army'||a.caste==='queen'||(!winterShelterActive()&&a.attackRouting===true)||world.cell[a.ci]!==DUG||world.cell[j]===DUG;
 }
 let shelterField=null,shelterGraph=-1,shelterOwner=null;
 function nestShelterField(){
@@ -750,7 +763,7 @@ function pickExit(a){
   return best;
 }
 function reachExit(a,dt){
-  if(exteriorClosed()&&a.caste!=='army'&&a.caste!=='queen'&&!a.attackRouting)return 2;
+  if(exteriorClosedFor(a)&&a.caste!=='army'&&a.caste!=='queen'&&!(a.attackRouting&&!winterShelterActive()))return 2;
   if(onSurface(a)){a.exitCol=null;return 1;}
   let e=exitOptions().find(e=>e.x===a.exitCol);
   let f=e&&travelField(e.i);
@@ -987,6 +1000,12 @@ function assignJobs() {
     const fresh=14+ants.length*.08;
     if((colony.leaves||0)>fresh){const capF=Math.ceil(2+n*.05);if((target.forage||0)>capF){target.idle=(target.idle||0)+target.forage-capF;target.forage=capF;}}
   }
+  const recolhimento=winterShelterActive();
+  if(recolhimento){
+    const cap=w.forage>0?winterCrewLimit(ants.length):0;
+    const extra=Math.max(0,(target.forage||0)-cap)+(target.dig||0);
+    target.forage=Math.min(target.forage||0,cap);target.dig=0;target.idle+=extra;
+  }
   // Cada operária avalia as vagas da colônia segundo seus próprios estímulos.
   // Metas coletivas, pesos do jogador e tarefas já assumidas continuam soberanos.
   let changes = Math.max(2, (n * 0.12) | 0);
@@ -994,7 +1013,7 @@ function assignJobs() {
   for(let j=0;j<workers.length;j++){
     const a=workers[(start+j)%workers.length],brain=brainOf(a);
     if (changes <= 0 && a.job !== 'idle') continue;
-    if ((exteriorClosed()&&onSurface(a)) || a.waterTrip || a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
+    if ((exteriorClosedFor(a)&&onSurface(a)) || a.waterTrip || a.socialActivity || a.hitchHost || a.royalVisit || a.restVisit || a.playerCall || a.carry || a.chore || (a.job==='nurse'&&a.task&&['fetch','getFood','feed','bring'].includes(a.state)) || (a.job==='forage'&&a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0&&['walk','carcShelter','nibble'].includes(a.state)) || (a.job==='forage'&&a.state==='walk'&&((a.carc&&carcasses.includes(a.carc)&&a.carc.amount>0)||(a.pile&&piles.includes(a.pile)&&a.pile.n>0)||(a.plant&&plants.includes(a.plant)&&a.leaf&&a.leaf.hp>.05))) || (a.job==='forage'&&a.state==='explore'&&a.investigateUntil>colony.time) || a.state === 'climb' || a.state === 'cut' || a.state === 'down' || a.state === 'nibble') continue;
     const over = (cnt[a.job] || 0) > (target[a.job] || 0);
     if (!over) continue;
     if(brain.switchAt>colony.time&&a.job!=='idle'&&target[a.job]>0)continue;
@@ -1002,6 +1021,12 @@ function assignJobs() {
     for(const k of SWARM_JOBS){const gap=(target[k]||0)-(cnt[k]||0);if(gap<=0)continue;const score=swarmJobScore(a,k,gap/Math.max(1,target[k]));if(score>best){best=score;chosen=k;}}
     if(chosen){if(a.job!=='idle')changes--;cnt[a.job]--;cnt[chosen]++;releaseClaim(a);clearTask(a);a.exitCol=null;a.wp=false;a.patrolCell=null;a.patrolUntil=0;a.patrolPauseUntil=0;a.job=chosen;a.state='start';brain.switchAt=colony.time+rr(5,12);}
   }
+  // A autorização é individual e estável entre atribuições. Prioriza quem já está voltando com carga.
+  if(recolhimento&&w.forage>0){
+    const crew=workers.filter(a=>a.job==='forage'&&!a.dead);
+    crew.sort((a,b)=>Number(!!b.carry)-Number(!!a.carry)||Number(winterForagers.has(b))-Number(winterForagers.has(a))||Number(onSurface(b))-Number(onSurface(a))||a.id-b.id);
+    winterForagers.clear();for(const a of crew.slice(0,winterCrewLimit(ants.length)))winterForagers.add(a);
+  }else winterForagers.clear();
 }
 
 // ---------- atualização das formigas ----------
@@ -1362,7 +1387,7 @@ function updateAnt(a, dt) {
   if(a.sleepAfterWork&&!a.carry&&colony.time>=(a.sleepRetryAt||0)){a.sleepRetryAt=colony.time+3;if(requestAntSleep(a,true))saveSoon();}
   if(a.restVisit?.manual&&a.caste==='queen'){if(a.royalEscape!=null||!manualRestCell(a,a.ci)||colony.alarm||colony.starveT)endRest(a);else{thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;queenAI(a,dt);if(a.moving||a.wp||a.royalEscape!=null)endRest(a);else restAI(a,dt);return;}}
   if(a.restVisit?.manual){ensureWalkable(a);thinkAnt(a);a.age+=dt;a.moving=false;a.turning=false;a.tap=false;if(restAI(a,dt))return;a.age-=dt;}
-  if(exteriorClosed()&&a.caste!=='queen'){
+  if(exteriorClosedFor(a)&&a.caste!=='queen'){
     if(!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!['climb','down','cut','landing'].includes(a.state))ensureWalkable(a);
     // Attacks explicitly ordered by the player are the sole exception.
     if(!a.carry&&!a.webTrap&&(invaders.length||ecoFoes.length)&&(a.caste==='sol'||a.alarmT>0||world.cell[a.ci]===DUG&&insideDefenseField&&insideDefenseField[a.ci]<12)){
@@ -1377,6 +1402,7 @@ function updateAnt(a, dt) {
       releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.job='idle';a.state='start';a.wp=false;colony.assignT=0;
     }
     if(a.carry==='soil'&&world.cell[a.ci]===DUG){a.carry=null;a.state='go';a.wp=false;}
+    if(winterShelterActive()&&a.job==='dig'&&world.cell[a.ci]===DUG){a.job='idle';a.state='start';a.wp=false;colony.assignT=0;}
     if(world.cell[a.ci]===AIR&&!a.webTrap&&!a.hopperGrip&&!a.hitchHost&&!['climb','down','cut','landing'].includes(a.state)){
       a.guardReserve=false;a.reserveHidden=false;a.age+=dt;
       if(a.socialActivity)finishSocial(a.socialActivity);
@@ -1996,7 +2022,7 @@ function dispatchRequestedPile(item){
 }
 // Observação de insetos vivos: uma exploradora visita a região, sem atacar.
 function investigateSurface(x,target=null){
-  if(exteriorClosed())return false;
+  if(winterShelterActive()||exteriorClosed())return false;
   const tx=clamp(Math.round(x),1,GW-2),f=travelField(surfCell(tx));if(!f)return false;
   if(target&&ants.some(a=>!a.dead&&a.job==='forage'&&a.state==='explore'&&a.investigateTarget===target&&a.investigateUntil>colony.time))return true;
   const candidates=ants.filter(a=>!a.dead&&a.job==='forage'&&!a.playerCall&&!a.carry&&!a.chore&&!a.task&&!a.leaf&&!a.pile&&!a.carc&&!(a.alarmT>0)&&!(a.fearT>0)&&['start','out','loiter','explore'].includes(a.state)&&!(a.investigateTarget&&a.investigateUntil>colony.time)&&f[a.ci]!==UNREACH);
@@ -2493,7 +2519,7 @@ function updateSoldierReserve(){
   colony.guardReserveAt=colony.time+1.5;
   const soldiers=ants.filter(a=>a.caste==='sol'&&!a.dead);
   if(!soldiers.length)return;
-  const threats=invaders.concat(ecoFoes).filter(v=>!v.dead&&!v.gone&&(!exteriorClosed()||world.cell[v.ci]===DUG||(playerAttackOrders.get(v)||0)>colony.time));
+  const threats=invaders.concat(ecoFoes).filter(v=>!v.dead&&!v.gone&&(!(exteriorClosed()||winterShelterActive())||world.cell[v.ci]===DUG||(!winterShelterActive()&&(playerAttackOrders.get(v)||0)>colony.time)));
   const target=threats.find(v=>v.marked>0)||threats[0],raid=!!colony.raid;
   const quiet=Math.min(8,Math.max(2,world.entrances.length*2));
   const limit=raid?Math.min(32,Math.max(10,Math.ceil(soldiers.length*.35))):target?target.large?18:10:quiet;
@@ -2528,7 +2554,7 @@ function soldierReserveAI(a,dt){
 function guardAI(a, dt) {
   if (invaders.length || ecoFoes.length) { if (combatMove(a, dt)) return; }
   // Frio que fere: sentinelas patrulham por dentro até o tempo melhorar.
-  if(exteriorClosed()||(colony.coldOut||0)>.4){a.exitCol=null;patrolNest(a,dt);return;}
+  if(winterShelterActive()||exteriorClosed()||(colony.coldOut||0)>.4){a.exitCol=null;patrolNest(a,dt);return;}
   if(world.cell[a.ci]===DUG&&['watch','post','patrol'].includes(a.state)){a.state='go';a.wp=false;}
   const fo = world.fields.out;
   if (a.state === 'start' || a.state === 'go') {
@@ -2626,8 +2652,8 @@ function closedDefenseField(cells,inside){
   }return out;
 }
 function combatMove(a, dt) {
-  if(exteriorClosed()){
-    const ordered=liveExteriorOrder()&&(a.caste==='sol'||a.alarmT>0)&&orderedDefenseField&&orderedDefenseField[a.ci]!==UNREACH;
+  if(exteriorClosed()||winterShelterActive()){
+    const ordered=!winterShelterActive()&&liveExteriorOrder()&&(a.caste==='sol'||a.alarmT>0)&&orderedDefenseField&&orderedDefenseField[a.ci]!==UNREACH;
     const f=ordered?orderedDefenseField:insideDefenseField;
     if(!f||f[a.ci]===UNREACH||!ordered&&f[a.ci]>40)return false;
     if(a.wp&&f[a.nci]>=f[a.ci])a.wp=false;
@@ -2768,7 +2794,7 @@ function resolveCombat(dt) {
   if (colony.alarm > 0) for (const a of ants) if (a.caste !== 'queen' && !a.carry && Math.random() < dt * 0.4 && world.fields.inv[a.ci] < 20) a.alarmT = 8;
   colony.invT -= dt;
   if (colony.invT <= 0) { rebuildInvField(cells);
-    if(exteriorClosed()){insideDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&world.cell[v.ci]===DUG).map(v=>v.ci),true);orderedDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&(playerAttackOrders.get(v)||0)>colony.time).map(v=>v.ci),false);}
+    if(exteriorClosed()||winterShelterActive()){insideDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&world.cell[v.ci]===DUG).map(v=>v.ci),true);orderedDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&(playerAttackOrders.get(v)||0)>colony.time).map(v=>v.ci),false);}
     colony.invT = 0.4; }
 }
 function squishAt(wx, wy, r) {
@@ -3144,6 +3170,7 @@ function updateEvents(dt) {
 }
 
 function autoPlan(dt) {
+  if(winterShelterActive())return; // adia novas obras até a primavera
   if (colony.autoT === undefined) colony.autoT = DAY * 0.9;
   colony.autoT -= dt;
   if (colony.autoT > 0) return;
@@ -3180,7 +3207,7 @@ function obsPlanWatchdog(){
   if(colony.observationMode!==true||colony.founding)return;
   if(colony.time<(colony.planWatchAt||0))return;colony.planWatchAt=colony.time+10;
   const st=world.stats,n=st.dugCells.length,w=colony.planWatch;
-  if(!st.plan||(colony.coldOut||0)>.4){colony.planWatch=null;return;}
+  if(!st.plan||winterShelterActive()||(colony.coldOut||0)>.4){colony.planWatch=null;return;}
   if(!w||n>w.dug+2){colony.planWatch={dug:n,t:colony.time};return;}
   if(colony.time-w.t<DAY*1.2)return;
   let n0=0;for(let i=0;i<NCELL;i++)if(world.plan[i]){world.plan[i]=0;n0++;if(world.cell[i]!==DUG&&world.room[i])world.room[i]=0;}
