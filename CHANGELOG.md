@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.244 · 11 de dezembro de 2026 (atual)
+## 5.16.245 · 13 de dezembro de 2026 (atual)
+
+- **Modo Observação:** até seis dias virtuais por ausência, com compressão de períodos longos e sem descartar progresso agendado após 45 segundos.
+- **Saves:** preserva a dívida de simulação e os totais iniciais; a recuperação não vaza entre formigueiros.
+- **População:** registra nascimentos e baixas no resumo após o avanço real da simulação.
+- **PWA:** renova o cache da interface e da recuperação de ausência.
+
+## 5.16.244 · 11 de dezembro de 2026
 
 - **Terreno:** valida a cobertura dos blocos na criação, inclusive na resolução reduzida; quando a pintura falha, usa uma representação temporária da grade real e reconstrói os buffers gráficos.
 - **Cache gráfico:** não redimensiona canvases que ainda podem estar sendo usados pelo navegador e recupera a pintura após perda de contexto.
