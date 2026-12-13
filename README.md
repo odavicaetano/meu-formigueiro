@@ -4,11 +4,12 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.246 (13 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.247 (13 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
 - **Modo Observação.** A colônia cresce, cava e passa pelas estações sozinha, inclusive com o jogo fechado: ao voltar, o tempo fora é recuperado em blocos acelerados (até seis dias virtuais por ausência, com compressão de períodos longos). O tempo agendado ainda não processado é salvo e o resumo é calculado depois da recuperação.
+- **Inverno contemplativo.** No modo Observação, as formigas se recolhem, soldados patrulham internamente e novas escavações aguardam a primavera. Uma equipe de até 12 coletoras pode sair em emergência alimentar e clima seguro.
 - **Equilíbrio da colônia.** No modo Observação, nascimentos espaçados, baixas naturais e limite adaptativo de 200 a 500 adultas; colônias acima do limite diminuem naturalmente, sem corte de população. Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.
 - **Cuidados, exploração e trilhas.** Faxina, água, alimento das larvas, expedições em tabuleiro e trilhas de feromônio desenháveis.
 - **Memória da colônia.** Álbum e diário com fotos, tesouros e visitantes raros; História da colônia com memorial das formigas de destaque; PDFs personalizados do álbum, do relatório e do livro.

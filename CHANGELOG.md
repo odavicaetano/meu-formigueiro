@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.246 · 13 de dezembro de 2026 (atual)
+## 5.16.247 · 13 de dezembro de 2026 (atual)
+
+- **Inverno em Observação:** recolhimento durante a estação inteira, inclusive no fim do inverno; saídas individuais limitadas a uma pequena equipe de coleta em emergência alimentar e clima seguro.
+- **Defesa e escavação:** soldados patrulham internamente, expedições recreativas e novas obras aguardam a primavera; planos existentes são preservados.
+- **PWA:** atualização do cache; regras de população anteriores mantidas.
+
+## 5.16.246 · 13 de dezembro de 2026
 
 - **Observação contemplativa:** posturas individuais, nascimentos espaçados e ritmo de reposição gradual, com desaceleração no inverno.
 - **População:** limite adaptativo de 200 a 500 adultas no modo Observação; saves maiores convergem pelas baixas naturais, sem remoção artificial de formigas ou mudança de sua expectativa de vida. Pupas maduras aguardam vaga.
