@@ -4365,7 +4365,7 @@ function runFrame(now) {
         // O modo observação precisa aprender também com os quadros lentos; não com o timelapse.
         if(!S.custoFormiga){(S.custoAmostra||(S.custoAmostra=[])).push(c);if(S.custoAmostra.length>=60){const o=S.custoAmostra.sort((x,y)=>x-y);S.custoFormiga=o[Math.floor(o.length*.4)];S.custoAmostra=null;}}
         else S.custoFormiga=S.custoFormiga*.985+Math.min(c,S.custoFormiga*2.5)*.015;
-        if(S.custoFormiga){const obs=colony.observationMode===true;S.tetoFormigas=Math.round(clamp((obs?240:300)/S.custoFormiga,obs?500:1000,4000)/50)*50;}}}
+        if(S.custoFormiga){const obs=colony.observationMode===true;S.tetoFormigas=Math.round(clamp((obs?240:300)/S.custoFormiga,obs?OBS_POP_MIN:1000,obs?OBS_POP_MAX:4000)/50)*50;}}}
     if(COLONY_CARE.cleanCamera(dtR)||typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.camera(dtR)){}else {updateZoom(dtR);
     if(S.waterFollow&&(!ants.includes(S.waterFollow)||!S.waterFollow.waterTrip)){S.waterFollow=null;S.eventCamera=null;}
     if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) { cam.x = lerp(cam.x, S.follow.x, 0.08); cam.y = lerp(cam.y, S.follow.y, 0.08); clampCam(); }

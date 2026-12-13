@@ -5,6 +5,22 @@
 const DAY = 180; // segundos de jogo por dia
 function plantCapacity(){return Math.min(48,24+Math.floor(Math.sqrt(ants.length)*.25));}
 const MAX_ANTS = 10000; // limite técnico de adultas, não de adultas + crias
+// Observação privilegia estabilidade e desempenho; colônias existentes não são cortadas.
+const OBS_POP_MAX=500,OBS_POP_MIN=200;
+function observationPopulationLimit(){
+  const device=Number.isFinite(S.tetoFormigas)?S.tetoFormigas:OBS_POP_MAX;
+  return Math.max(OBS_POP_MIN,Math.min(OBS_POP_MAX,Math.floor(device)));
+}
+function observationPopulationPlan(pop,limit,capacity,winter){
+  const target=Math.min(limit,Math.max(1,capacity));
+  const deficit=Math.max(0,target-pop);
+  // Reposição por expectativa de vida (~22 dias); crescimento adicional pequeno.
+  const renewal=pop/22, growth=Math.min(deficit*.025,pop*.035+1);
+  const birthsPerDay=Math.min(18,Math.max(4,renewal+growth))*(winter?.8:1);
+  const interval=DAY/birthsPerDay;
+  const nurseryReserve=Math.max(3,Math.ceil(Math.min(pop,target)*.045));
+  return {target,interval,nurseryReserve};
+}
 const NAMES = ['Ana', 'Bia', 'Cacau', 'Duda', 'Iara', 'Jaci', 'Lua', 'Mel', 'Nina', 'Pipoca', 'Rosa', 'Tainá', 'Uiara', 'Zuzu', 'Açaí', 'Jabuticaba',
   'Pitanga', 'Caju', 'Amora', 'Juçara', 'Ipê', 'Jandaia', 'Moema', 'Potira', 'Araci', 'Yara', 'Jurema', 'Iracema', 'Cecília', 'Clarice', 'Rita', 'Gal',
   'Elis', 'Marisa', 'Bebel', 'Dalva', 'Guta', 'Lia', 'Nanda', 'Teca', 'Cora', 'Dora', 'Fafá', 'Kika', 'Lili', 'Maju', 'Nara', 'Quitéria', 'Sol', 'Vivi'];
@@ -1607,20 +1623,22 @@ function queenAI(a, dt) {
     const K=Math.min(colonyCarryingCapacity(),teto),room=1-pop/K;
     if(room<.5)colony.layT/=Math.max(.08,room*2);
     if(ECO.winterActive())colony.layT*=1.7;
-    // A reposição não deve ser bloqueada pelo teto de crescimento; exige alimento e espaço.
-    // Só repõe o que se perde: cerca de uma formiga por dia para cada ~20 da colônia
-    // (vida média de ~22 dias), com a cria em andamento limitada a ~12% da população.
-    if(healthy&&cap>brood.length&&colony.observationMode===true&&brood.length<pop*.12+12){
-      const porDia=Math.max(2,pop/22*(pop>=teto*.95?.95:1.15));
-      if(pop>=teto*.95&&!colony.tetoAvisado){colony.tetoAvisado=1;ECO.log('a colônia chegou à maturidade: a rainha passa a repor as perdas, e o excedente vira içás e bitus nas revoadas');try{window.MF_TESOUROS?.anotar('marco','formiga','Uma colônia madura','O formigueiro chegou ao seu tamanho de equilíbrio. Agora a rainha repõe as perdas e a colônia investe nas revoadas.');}catch(_){}}
-      colony.layT=Math.min(colony.layT,DAY/porDia*(ECO.winterActive()?1.25:1));
+    if(colony.observationMode===true){
+      const limiteObs=observationPopulationLimit();
+      const plano=observationPopulationPlan(pop,limiteObs,colonyCarryingCapacity(),ECO.winterActive());
+      // Uma postura gradual, sem multiplicadores de velocidade ou lotes.
+      // A reserva permite renovar a geração mesmo quando o limite foi alcançado.
+      colony.layT=plano.interval*rr(.95,1.15);
+      if(!healthy&&pop>4)colony.layT*=1.6;
+      if(pop>=limiteObs*.95&&!colony.tetoAvisado){colony.tetoAvisado=1;ECO.log('a colônia chegou à maturidade: a rainha passa a repor as perdas');try{window.MF_TESOUROS?.anotar('marco','formiga','Uma colônia madura','O formigueiro chegou ao seu tamanho de equilíbrio. A rainha passa a repor as perdas.');}catch(_){}}
+      if(pop>limiteObs||brood.length>=Math.min(cap,Math.max(0,plano.target-pop)+plano.nurseryReserve))return;
     }
   }
   const naturalBatch=Math.max(1,Math.floor(expected)+Number(Math.random()<expected%1));
-  const batch=colony.founding||!healthy?1:naturalBatch;
+  const batch=colony.founding||!healthy||colony.observationMode===true?1:naturalBatch;
   const replacement=Math.max(8,Math.ceil(pop*.025));
   const foundingCap=colony.founding?Math.min(cap,Math.max(1,7-Math.min(6,colony.born))):cap;
-  const limite=Math.min(MAX_ANTS,Number.isFinite(S.tetoFormigas)?Math.round(S.tetoFormigas*1.05):MAX_ANTS);
+  const limite=colony.observationMode===true&&!colony.founding?observationPopulationLimit():Math.min(MAX_ANTS,Number.isFinite(S.tetoFormigas)?Math.round(S.tetoFormigas*1.05):MAX_ANTS);
   const count=Math.min(batch,foundingCap-brood.length,Math.max(0,limite-pop+replacement-brood.length));
   if(pop>=limite&&brood.length>=replacement)return;
   for(let k=0;k<count&&(food>.25||colony.reserve>0);k++){
@@ -2959,7 +2977,8 @@ function firstBroodOpportunity(){
   }
 }
 function updateBrood(dt) {
-  const cap = MAX_ANTS;
+  const obs=colony.observationMode===true&&!colony.founding;
+  const cap=obs?observationPopulationLimit():MAX_ANTS;
   // Variação individual e intervalo entre emergências: preserva inclusive pupas de saves antigos.
   const ready=colony.time>=(colony.nextEmergenceAt||0);let canEmerge=ready;
   for (const b of brood) {
@@ -2974,8 +2993,12 @@ function updateBrood(dt) {
       if (b.hunger >= 2) { b.hp -= dt * 0.02; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; continue; } }
       if (b.t > duration && b.fed >= 2) { b.type = 'pupa'; b.t = 0; }
     } else {
-      b.t += dt * speed;
-      if(b.t>duration&&ants.length<cap&&canEmerge){b.dead=true;emerge(b);canEmerge=false;colony.nextEmergenceAt=colony.time+rr(2.8,4.8)/Math.max(1,ants.length/(colony.observationMode===true?250:650));}
+      b.t+=dt*speed;
+      if(b.t>duration&&ants.length<cap&&canEmerge){
+        b.dead=true;emerge(b);canEmerge=false;
+        const intervalo=obs?observationPopulationPlan(ants.length,cap,colonyCarryingCapacity(),ECO.winterActive()).interval*rr(.95,1.15):rr(2.8,4.8)/Math.max(1,ants.length/650);
+        colony.nextEmergenceAt=colony.time+intervalo;
+      }else if(obs&&b.t>duration)b.t=duration+.01; // pupa madura aguarda vaga, não é descartada
     }
   }
   if(brood.some(b=>b.dead))brood=brood.filter(b=>!b.dead);

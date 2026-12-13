@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.245 · 13 de dezembro de 2026 (atual)
+## 5.16.246 · 13 de dezembro de 2026 (atual)
+
+- **Observação contemplativa:** posturas individuais, nascimentos espaçados e ritmo de reposição gradual, com desaceleração no inverno.
+- **População:** limite adaptativo de 200 a 500 adultas no modo Observação; saves maiores convergem pelas baixas naturais, sem remoção artificial de formigas ou mudança de sua expectativa de vida. Pupas maduras aguardam vaga.
+- **Desempenho:** elimina a aceleração de nascimentos proporcional ao tamanho da colônia e atualiza o cache.
+
+## 5.16.245 · 13 de dezembro de 2026
 
 - **Modo Observação:** até seis dias virtuais por ausência, com compressão de períodos longos e sem descartar progresso agendado após 45 segundos.
 - **Saves:** preserva a dívida de simulação e os totais iniciais; a recuperação não vaza entre formigueiros.
