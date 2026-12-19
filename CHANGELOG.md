@@ -10,7 +10,15 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.247 · 13 de dezembro de 2026 (atual)
+## 5.16.248 · 19 de dezembro de 2026 (atual)
+
+- **Borracha do Crie seu rastro:** agora apaga também o texto, e o pedaço apagado passa a fazer parte do traço ou do texto: acompanha mover, girar e redimensionar. Elementos apagados por inteiro saem da criação, e tocar numa parte apagada não seleciona mais o traço invisível. Passadas da borracha que não apagam nada não entram no desfazer.
+- **Troca de folhas:** ao chamar as formigas de novo, as folhas que continuam com a mesma cor ficam no lugar. Uma operária de mãos vazias vem buscar cada folha que mudou de cor ou foi apagada e a leva embora; só depois chega a carregadora com a folha da nova cor. O botão Pular continua encerrando tudo na hora.
+- **Correção:** quando o painel mudava de tamanho logo depois de chamar as formigas, as folhas podiam trocar de linha (cores misturadas entre traços). Agora cada folha volta ao ponto mais próximo da mesma cor.
+- **Formigueiro no papel:** um montinho de terra no centro da borda de baixo. As cortadeiras saem dele em fila com as folhas e voltam para ele com as recolhidas.
+- **PWA:** atualização do cache.
+
+## 5.16.247 · 13 de dezembro de 2026
 
 - **Inverno em Observação:** recolhimento durante a estação inteira, inclusive no fim do inverno; saídas individuais limitadas a uma pequena equipe de coleta em emergência alimentar e clima seguro.
 - **Defesa e escavação:** soldados patrulham internamente, expedições recreativas e novas obras aguardam a primavera; planos existentes são preservados.

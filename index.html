@@ -338,8 +338,9 @@
     return {pontos:pts.slice(0,maxPontos),passo:passo};
   }
   var palco,ctx,camada,campo,painel,exportBtns,status,menuBtn,W=0,H=0,dpr=1,formigas=[],rodando=false,raf=0,ultimo=0,textoAtual='',zoom=1,zoomAlvo=1,zoomVel=0,layoutBox=null,nomeFormado=false,formatoAtual=innerWidth<700?'9:16':'16:9',imagemPronta=null,geracao=0,gerandoChave='',fundoCache=null,focoAnterior=null,observer=null,sprites=null,spriteKey='';
-  // Texto e rastro são camadas independentes; a borracha nunca apaga o texto.
-  var tracos=[],tracoAtivo=null,ponteiro=null,modo='texto',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=true,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',spritesColoridos=new Map(),editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null,medidasTravadas=null,ultimoSomTraco=-Infinity,ultimoSomTexto=-Infinity,somConclusao=false,alphaFormigas=1,cursorDesde=0,folhas=[],folhasSaindo=[],folhasComp=null,tamFolha=6,ultimoSomFolha=0,ajusteSlider=false,tracoSel=null,gestoTraco=null,ajusteTraco=false,pulo=null,caixaTraco=null,gestoCaixaTraco=null,chaveCaixaTraco='';
+  // Texto e rastro são camadas independentes. A borracha recorta o que estiver embaixo dela
+  // (traço ou texto) e o recorte passa a fazer parte desse elemento.
+  var tracos=[],tracoAtivo=null,ponteiro=null,modo='texto',ferramenta='lapis',espessura=8,editando=true,proporcao=0,composicaoAtual=null,versaoComposicao=0,previa=null,previaSuja=true,refazerTracos=[],textos=[],textoSelecionado=null,contadorTexto=0,gestoTexto=null,caixaTexto=null,mostrarPincelAte=0,familiaMarca='Georgia, serif',corAtiva='#3a1b0d',inserirTexto=true,historico=[],futuro=[],ultimoTextoEdit=0,iconeFormiga='',spritesColoridos=new Map(),editandoTextoInline=false,panArte=0,alturaTravada=0,liberarTecladoTimer=0,ponteiroInsercao=null,medidasTravadas=null,ultimoSomTraco=-Infinity,ultimoSomTexto=-Infinity,somConclusao=false,alphaFormigas=1,cursorDesde=0,folhas=[],folhasSaindo=[],folhasRecolher=[],folhasComp=null,tamFolha=6,ultimoSomFolha=0,ajusteSlider=false,tracoSel=null,gestoTraco=null,ajusteTraco=false,pulo=null,caixaTraco=null,gestoCaixaTraco=null,chaveCaixaTraco='';
   var CORES_ARTE=[['#3a1b0d','Marrom natural'],['#527b37','Verde'],['#9eac40','Verde claro'],['#e2a72f','Amarelo'],['#cf713b','Laranja'],['#b54b42','Vermelho'],['#b76b88','Rosa'],['#78649d','Roxo'],['#467c9e','Azul'],['#f7efda','Creme']];
   function guardarHistorico(){historico.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});if(historico.length>35)historico.shift();futuro=[];}
   function restaurarHistorico(origem,destino){if(!origem.length)return;destino.push({tracos:tracos.slice(),textos:textos.map(function(t){return Object.assign({},t);}),ratio:proporcao});var e=origem.pop();tracoSel=null;gestoTraco=null;tracos=e.tracos;textos=e.textos;proporcao=e.ratio;textoSelecionado=null;inserirTexto=false;ultimoTextoEdit=0;sincronizarCampo();entrarEdicao();}
@@ -381,13 +382,21 @@
   function caixaDoTexto(t,m){var px=Math.max(22,m.tam*.32),py=Math.max(18,m.tam*.3);return {w:t.texto?Math.max(80,m.w+px*2):132,h:Math.max(56,m.h+py*2+m.tam*.12)};}
   function pintarTexto(g,t,w,h){
     if(!t.texto)return;
-    var L=layoutTexto(g,t,w,h);g.save();g.translate(t.x*w,t.y*h);g.rotate(t.angle);fonte(g,L.tam,t.fonte);
-    g.fillStyle=t.cor||CORES_ARTE[0][0];g.textAlign='left';g.textBaseline='alphabetic';
+    var L=layoutTexto(g,t,w,h),cortes=t.cortes&&t.cortes.length&&t.cortesDe===t.texto?t.cortes:null;
+    var cw=Math.round(w),ch0=Math.round(h),alvo=cortes?camadaCorte(cw,ch0,{x:0,y:0,w:cw,h:ch0}):g;
+    alvo.save();alvo.translate(t.x*w,t.y*h);alvo.rotate(t.angle);fonte(alvo,L.tam,t.fonte);
+    alvo.fillStyle=t.cor||CORES_ARTE[0][0];alvo.textAlign='left';alvo.textBaseline='alphabetic';
     L.linhas.forEach(function(l,i){
       var x=-l.w/2,y=-L.h/2+L.cap+i*L.lh;
-      for(var k=0;k<l.s.length;k++){var ch=l.s[k];g.fillText(ch,x,y);x+=g.measureText(ch).width+L.track*L.tam;}
+      for(var k=0;k<l.s.length;k++){var ch=l.s[k];alvo.fillText(ch,x,y);x+=alvo.measureText(ch).width+L.track*L.tam;}
     });
-    g.restore();
+    if(cortes){
+      // Recortes guardados na escala da letra: acompanham mover, girar e redimensionar.
+      alvo.scale(L.tam,L.tam);alvo.globalCompositeOperation='destination-out';alvo.strokeStyle='#000';alvo.lineCap='round';alvo.lineJoin='round';
+      cortes.forEach(function(c){if(c.p.length)riscarLinha(alvo,c.p,1,1,c.size);});
+    }
+    alvo.restore();
+    if(cortes)g.drawImage(telaCorte,0,0,cw,ch0,0,0,cw,ch0);
   }
   // Cursor desenhado no próprio papel: o que aparece ao digitar é exatamente o que as formigas vão formar.
   function desenharCursor(g,now){
@@ -475,18 +484,97 @@
     g.save();g.globalAlpha=.92;g.strokeStyle='#fffdf6';g.lineWidth=2;g.shadowColor='rgba(58,38,22,.36)';g.shadowBlur=5;
     g.beginPath();g.arc(a.x+a.w/2,a.y+a.h/2,r,0,TAU);g.stroke();g.restore();
   }
+  function riscarLinha(g,p,sx,sy,lw){
+    g.lineWidth=lw;g.beginPath();g.moveTo(p[0][0]*sx,p[0][1]*sy);
+    if(p.length===1)g.lineTo(p[0][0]*sx+.001,p[0][1]*sy);else for(var i=1;i<p.length;i++)g.lineTo(p[i][0]*sx,p[i][1]*sy);
+    g.stroke();
+  }
+  function caixaPx(p,w,h,r){
+    var x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(var i=0;i<p.length;i++){var x=p[i][0]*w,y=p[i][1]*h;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    x0=Math.max(0,Math.floor(x0-r-2));y0=Math.max(0,Math.floor(y0-r-2));x1=Math.min(w,Math.ceil(x1+r+2));y1=Math.min(h,Math.ceil(y1+r+2));
+    return {x:x0,y:y0,w:Math.max(0,x1-x0),h:Math.max(0,y1-y0)};
+  }
+  function cruzaCaixa(a,b){return a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;}
+  // Tela auxiliar reaproveitada: cada elemento recortado é pintado nela, recortado e só então colado na máscara.
+  var telaCorte=null;
+  function camadaCorte(w,h,b){
+    if(!telaCorte)telaCorte=document.createElement('canvas');
+    if(telaCorte.width<w||telaCorte.height<h){telaCorte.width=Math.max(telaCorte.width,w);telaCorte.height=Math.max(telaCorte.height,h);}
+    var g=telaCorte.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    g.clearRect(b.x,b.y,b.w,b.h);g.lineCap='round';g.lineJoin='round';return g;
+  }
+  function pintarTraco(g,t,w,h){
+    if(!t.p.length)return;
+    var md=Math.min(w,h),lw=Math.max(1,t.size*md),cortes=t.cortes&&t.cortes.length?t.cortes:null;
+    if(!cortes){g.strokeStyle=t.cor||CORES_ARTE[0][0];riscarLinha(g,t.p,w,h,lw);return;}
+    var b=caixaPx(t.p,w,h,lw/2);if(b.w<1||b.h<1)return;
+    var tg=camadaCorte(w,h,b);tg.strokeStyle=t.cor||CORES_ARTE[0][0];riscarLinha(tg,t.p,w,h,lw);
+    tg.globalCompositeOperation='destination-out';tg.strokeStyle='#000';
+    cortes.forEach(function(c){if(c.p.length)riscarLinha(tg,c.p,w,h,Math.max(1,c.size*md));});
+    tg.globalCompositeOperation='source-over';g.drawImage(telaCorte,b.x,b.y,b.w,b.h,b.x,b.y,b.w,b.h);
+  }
   function mascaraRastro(lista,w,h){
     var c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));
     var g=c.getContext('2d');g.lineCap='round';g.lineJoin='round';g.strokeStyle=g.fillStyle='#000';
     lista.forEach(function(t){
       if(!t.p.length)return;
-      g.globalCompositeOperation=t.erase?'destination-out':'source-over';g.strokeStyle=t.cor||CORES_ARTE[0][0];
-      g.lineWidth=Math.max(1,t.size*Math.min(c.width,c.height));
-      g.beginPath();g.moveTo(t.p[0][0]*c.width,t.p[0][1]*c.height);
-      if(t.p.length===1){g.lineTo(t.p[0][0]*c.width+.001,t.p[0][1]*c.height);}
-      else t.p.slice(1).forEach(function(p){g.lineTo(p[0]*c.width,p[1]*c.height);});
-      g.stroke();
+      // Traço de borracha só existe enquanto o dedo está apagando (ou em criações antigas).
+      if(t.erase){g.globalCompositeOperation='destination-out';g.strokeStyle='#000';riscarLinha(g,t.p,c.width,c.height,Math.max(1,t.size*Math.min(c.width,c.height)));g.globalCompositeOperation='source-over';return;}
+      pintarTraco(g,t,c.width,c.height);
     });g.globalCompositeOperation='source-over';return c;
+  }
+  // A borracha vira parte de cada elemento que tocou: o recorte acompanha o traço ou o texto
+  // quando ele é movido, girado ou redimensionado; o que some por inteiro sai da criação.
+  function aplicarBorracha(er){
+    var i=tracos.indexOf(er);if(i<0)return;tracos.splice(i,1);
+    var mudou=false;
+    if(er.p.length&&layoutBox){
+      var a=areaEditor(),md=Math.min(a.w,a.h),eb=caixaPx(er.p,a.w,a.h,er.size*md/2);
+      var k=Math.min(1,360/Math.max(a.w,a.h)),tw=Math.max(8,Math.round(a.w*k)),th=Math.max(8,Math.round(a.h*k));
+      var teste=document.createElement('canvas');teste.width=tw;teste.height=th;var tg=teste.getContext('2d',{willReadFrequently:true});
+      var contar=function(pintar){
+        tg.setTransform(1,0,0,1,0,0);tg.globalCompositeOperation='source-over';tg.globalAlpha=1;tg.clearRect(0,0,tw,th);tg.lineCap='round';tg.lineJoin='round';
+        pintar(tg);var d=tg.getImageData(0,0,tw,th).data,n=0;for(var j=3;j<d.length;j+=4)if(d[j]>100)n++;return n;
+      };
+      var corte={size:er.size,p:er.p.map(function(q){return q.slice();})};
+      tracos=tracos.map(function(t){
+        if(t.erase||!t.p.length||!cruzaCaixa(caixaPx(t.p,a.w,a.h,t.size*md/2),eb))return t;
+        var antes=contar(function(g){pintarTraco(g,t,tw,th);});if(!antes)return t;
+        var novo=Object.assign({},t,{cortes:(t.cortes||[]).concat([corte])});
+        var depois=contar(function(g){pintarTraco(g,novo,tw,th);});
+        if(depois>=antes)return t;
+        mudou=true;if(tracoSel===t)tracoSel=depois?novo:null;return depois?novo:null;
+      }).filter(Boolean);
+      textos=textos.map(function(t){
+        if(!t.texto)return t;
+        var L=layoutTexto(ctx,t,a.w,a.h),cx=t.x*a.w,cy=t.y*a.h,r=Math.hypot(L.w,L.h)/2+L.tam*.3;
+        if(!cruzaCaixa({x:cx-r,y:cy-r,w:r*2,h:r*2},eb))return t;
+        var antes=contar(function(g){pintarTexto(g,t,tw,th);});if(!antes)return t;
+        var co=Math.cos(-t.angle),si=Math.sin(-t.angle);
+        var local={size:er.size*md/L.tam,p:er.p.map(function(q){var dx=q[0]*a.w-cx,dy=q[1]*a.h-cy;return [(dx*co-dy*si)/L.tam,(dx*si+dy*co)/L.tam];})};
+        var novo=Object.assign({},t,{cortes:(t.cortesDe===t.texto&&t.cortes||[]).concat([local]),cortesDe:t.texto});
+        var depois=contar(function(g){pintarTexto(g,novo,tw,th);});
+        if(depois>=antes)return t;
+        mudou=true;if(!depois&&textoSelecionado===t.id)textoSelecionado=null;return depois?novo:null;
+      }).filter(Boolean);
+    }
+    if(!mudou&&historico.length)historico.pop();
+    if(!tracos.length&&!textos.length)proporcao=0;
+    previaSuja=true;sincronizarCampo();
+  }
+  // Ponto (em pixels da área) dentro de algum recorte do traço?
+  function dentroDeCorte(t,px,py,a){
+    if(!t.cortes)return false;var md=Math.min(a.w,a.h);
+    return t.cortes.some(function(c){
+      var r=c.size*md/2,r2=r*r;
+      for(var k=0;k<c.p.length;k++){
+        var ax=c.p[k][0]*a.w,ay=c.p[k][1]*a.h,b=c.p[Math.min(k+1,c.p.length-1)],bx=b[0]*a.w,by=b[1]*a.h;
+        var vx=bx-ax,vy=by-ay,l2=vx*vx+vy*vy,u=l2?Math.max(0,Math.min(1,((px-ax)*vx+(py-ay)*vy)/l2)):0;
+        var dx=ax+vx*u-px,dy=ay+vy*u-py;if(dx*dx+dy*dy<=r2)return true;
+      }
+      return false;
+    });
   }
   // Mapa de escala: letras minúsculas recebem formigas menores (e mais juntas) que maiúsculas.
   var MINUSCULA=/\p{Ll}/u;
@@ -504,6 +592,8 @@
     var c=mascaraRastro(comp.tracos,w,h),g=c.getContext('2d');
     if(comp.textos)comp.textos.forEach(function(t){pintarTexto(g,t,c.width,c.height);});
     else if(comp.texto)g.drawImage(pontosDoTexto(comp.texto,c.width,c.height,1,25,true),0,0);
+    // Enquanto a borracha está em uso, o texto também some debaixo dela já na prévia.
+    comp.tracos.forEach(function(t){if(t.erase&&t.p.length){g.globalCompositeOperation='destination-out';g.strokeStyle='#000';g.lineCap='round';g.lineJoin='round';riscarLinha(g,t.p,c.width,c.height,Math.max(1,t.size*Math.min(c.width,c.height)));g.globalCompositeOperation='source-over';}});
     return c;
   }
   function pontosComposicao(comp,w,h,max){
@@ -583,7 +673,7 @@
     var md=Math.min(a.w,a.h),px=p[0]*a.w,py=p[1]*a.h;
     for(var i=tracos.length-1;i>=0;i--){
       var t=tracos[i];if(t.erase||!t.p.length)continue;
-      var tol=Math.max(12,t.size*md/2+6),tol2=tol*tol;
+      var tol=Math.max(12,t.size*md/2+6),tol2=tol*tol;if(dentroDeCorte(t,px,py,a))continue;
       for(var k=0;k<t.p.length;k++){
         var ax=t.p[k][0]*a.w,ay=t.p[k][1]*a.h,b=t.p[Math.min(k+1,t.p.length-1)],bx=b[0]*a.w,by=b[1]*a.h;
         var vx=bx-ax,vy=by-ay,l2=vx*vx+vy*vy,u=l2?Math.max(0,Math.min(1,((px-ax)*vx+(py-ay)*vy)/l2)):0;
@@ -594,9 +684,10 @@
   }
   function editarTraco(fn){
     var i=tracos.indexOf(tracoSel);if(i<0)return null;guardarHistorico();
-    var c={erase:false,cor:tracoSel.cor,size:tracoSel.size,p:tracoSel.p.map(function(q){return q.slice();})};
+    var c={erase:false,cor:tracoSel.cor,size:tracoSel.size,p:tracoSel.p.map(function(q){return q.slice();}),cortes:copiarCortes(tracoSel.cortes)};
     fn&&fn(c);tracos[i]=c;tracoSel=c;previaSuja=true;return c;
   }
+  function copiarCortes(l){return (l||[]).map(function(c){return {size:c.size,p:c.p.map(function(q){return q.slice();})};});}
   function removerTraco(){var i=tracos.indexOf(tracoSel);if(i<0)return;guardarHistorico();tracos.splice(i,1);tracoSel=null;if(!tracos.length&&!textos.length)proporcao=0;somEditor('menuWood');entrarEdicao();}
   // Guias estilo Canva: ao passar pelo centro da área, o elemento trava, as linhas rosa aparecem
   // e o celular dá uma vibradinha.
@@ -646,9 +737,10 @@
     pulo={fase:'out',t:0};return true;
   }
   function encaixarFormigas(){
-    formigas=formigas.filter(function(f){if(f.carga&&f.home){var fl=f.carga.folha;fl.t=1;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);return false;}return !f.sobra;});
+    formigas=formigas.filter(function(f){if(f.coleta)return false;if(f.carga&&f.home){var fl=f.carga.folha;fl.t=1;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);return false;}return !f.sobra;});
+    folhasRecolher.forEach(function(l){l.recolhida=true;});folhasRecolher=[];
     formigas.forEach(function(f){
-      if(!f.home)return;
+      f.aguarda=null;if(!f.home)return;
       f.entrada=null;f.recoil=null;f.atraso=0;f.vaga=false;f.alvo=f.home;f.x=f.home.x;f.y=f.home.y;f.chegou=true;f.escalaVisual=f.escalaDestino;
       var d=f.home.dir;f.ang=d==null?Math.random()*TAU:d+(Math.random()<.5?0:Math.PI)+(Math.random()-.5)*.5;f.pose=null;
     });
@@ -745,6 +837,7 @@
   }
   function passoEntrada(f,dt,now){
     var e=f.entrada;
+    if(e.ninho&&f.atraso>0){var nn=posNinho();if(nn){e.x=nn.x+(e.dx||0);e.y=nn.y-nn.r*.08;}}
     if(f.atraso>0){posicionarEntrada(f);return false;}
     var tx=W/2+(f.alvo.x-W/2)*zoom,ty=H/2+(f.alvo.y-H/2)*zoom;
     var dx=tx-e.x,dy=ty-e.y,d=Math.hypot(dx,dy);
@@ -762,16 +855,43 @@
     if(d<.01){dx=1;dy=0;d=1;}
     return {x:W/2+dx/d*(W+H)/Math.min(zoom,zoomAlvo),y:H/2+dy/d*(W+H)/Math.min(zoom,zoomAlvo)};
   }
+  // O formigueiro do papel: um montinho de terra no centro da borda de baixo.
+  // As cortadeiras saem dele com as folhas e voltam para ele com as folhas recolhidas.
+  function posNinho(){
+    if(!layoutBox)return null;var m=Math.min(layoutBox.w,layoutBox.h);
+    return {x:layoutBox.x+layoutBox.w/2,y:layoutBox.y+layoutBox.h-Math.max(13,m*.034),r:Math.max(13,Math.min(24,m*.04))};
+  }
+  function entradaNinho(){
+    var n=posNinho();if(!n)return borda();var dx=(Math.random()-.5)*n.r*.5;
+    return {x:n.x+dx,y:n.y-n.r*.08,ninho:true,dx:dx};
+  }
+  function saidaNinho(f){
+    var n=posNinho();if(!n)return saida(f);var z=zoomAlvo||1;f.paraNinho=true;
+    return {x:W/2+(n.x-W/2)/z,y:H/2+(n.y-n.r*.08-H/2)/z};
+  }
+  function desenharNinho(g,now){
+    var n=posNinho();if(!n)return;var r=n.r,x=n.x,y=n.y;
+    g.save();g.setTransform(dpr,0,0,dpr,0,0);g.globalAlpha=editando?.55:.92;
+    // Sombra macia, monte de terra granulada e a boca escura do formigueiro.
+    g.fillStyle='rgba(70,42,18,.16)';g.beginPath();g.ellipse(x,y+r*.18,r*1.5,r*.42,0,0,TAU);g.fill();
+    var gr=g.createLinearGradient(0,y-r*.7,0,y+r*.2);gr.addColorStop(0,'#c99a5f');gr.addColorStop(1,'#9c6c3a');
+    g.fillStyle=gr;g.beginPath();g.moveTo(x-r*1.35,y+r*.12);g.quadraticCurveTo(x-r*.75,y-r*.62,x,y-r*.66);g.quadraticCurveTo(x+r*.75,y-r*.62,x+r*1.35,y+r*.12);g.closePath();g.fill();
+    for(var i=0;i<16;i++){var h=Math.sin(i*91.7)*43758.5453,u=h-Math.floor(h),h2=Math.sin(i*47.3)*12731.13,v=h2-Math.floor(h2);var gx=x+(u-.5)*r*2.2,gy=y+r*.08-v*r*.5*(1-Math.abs(u-.5)*1.6);g.fillStyle=i%3?'rgba(90,56,24,.45)':'rgba(240,214,168,.55)';g.beginPath();g.arc(gx,gy,Math.max(.7,r*.055),0,TAU);g.fill();}
+    g.fillStyle='#2b170a';g.beginPath();g.ellipse(x,y-r*.1,r*.36,r*.17,0,0,TAU);g.fill();
+    g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y-r*.06,r*.24,r*.1,0,0,TAU);g.fill();
+    g.restore();
+  }
   function escalaPasseio(){return Math.max(.62,Math.min(.95,Math.min(W,H)/700));}
   function passear(f){if(f.sobra)return;f.alvo={x:Math.random()*W,y:Math.random()*H};f.chegou=false;f.atraso=0;}
   function aplicarComposicao(comp){
     var area=areaComposicao(areaArte(layoutBox||{x:0,y:0,w:W,h:H}),comp.ratio);
     var res=pontosComposicao(comp,area.w,area.h,CFG.maxFormigas),pts=res.pontos;
     if(!pts.length)return false;
-    pts.forEach(function(p){p.x+=area.x;p.y+=area.y;});
+    // nx/ny: posição na própria criação, que não muda quando o painel cresce ou encolhe.
+    pts.forEach(function(p){p.nx=p.x/area.w;p.ny=p.y/area.h;p.x+=area.x;p.y+=area.y;});
     nomeFormado=false;
     zoomAlvo=Math.max(.38,Math.min(1.3,res.passo*.178/CFG.tamanhoFormiga));
-    pts=pts.map(function(p){return {x:W/2+(p.x-W/2)/zoomAlvo,y:H/2+(p.y-H/2)/zoomAlvo,cor:p.cor,dir:p.dir,forca:p.forca,esc:p.esc||1};});
+    pts=pts.map(function(p){return {x:W/2+(p.x-W/2)/zoomAlvo,y:H/2+(p.y-H/2)/zoomAlvo,nx:p.nx,ny:p.ny,cor:p.cor,dir:p.dir,forca:p.forca,esc:p.esc||1};});
     // Partes coloridas: uma operária traz um pedacinho de folha da cor, deixa no lugar e vai embora.
     tamFolha=res.passo*1.55/zoomAlvo;
     var coloridos=pts.filter(function(p){return p.cor&&p.cor!==CORES_ARTE[0][0];});
@@ -779,13 +899,44 @@
     var mesmaComp=folhasComp===comp;
     // Mesma criação com a área redimensionada (ex.: painel animando): nada "pipoca" pronto.
     // Folhas já deixadas só mudam de lugar; as que estão a caminho seguem com a carregadora.
+    // Casa folhas antigas com os novos pontos pela posição na própria criação (nx/ny), nunca pela ordem:
+    // a amostragem muda quando o painel muda de tamanho, e a ordem trocaria as cores de lugar.
+    function casarFolhas(cands,pontos,raio,mesmaCor,saidaMap,pular){
+      var cel=Math.max(2,raio),r2=cel*cel,grade=new Map();
+      cands.forEach(function(o){var l=o.folha;if(o.usado||l.nx==null)return;var k=Math.floor(l.nx*area.w/cel)+','+Math.floor(l.ny*area.h/cel);if(!grade.has(k))grade.set(k,[]);grade.get(k).push(o);});
+      pontos.forEach(function(p){
+        if(pular&&pular.has(p))return;
+        var gx=Math.floor(p.nx*area.w/cel),gy=Math.floor(p.ny*area.h/cel),best=null,bd=r2;
+        for(var oy=-1;oy<=1;oy++)for(var ox=-1;ox<=1;ox++){
+          var lst=grade.get((gx+ox)+','+(gy+oy));if(!lst)continue;
+          for(var q=0;q<lst.length;q++){var o=lst[q];if(o.usado||(mesmaCor&&o.folha.cor!==p.cor))continue;var ex=(o.folha.nx-p.nx)*area.w,ey=(o.folha.ny-p.ny)*area.h,dd=ex*ex+ey*ey;if(dd<bd){bd=dd;best=o;}}
+        }
+        if(best){best.usado=true;saidaMap.set(p,best);}
+      });
+    }
     var antigas=new Map();
     if(mesmaComp){
-      folhas.forEach(function(l){antigas.set(l.idx,{folha:l});});
-      formigas.forEach(function(f){if(f.carga&&f.carga.folha&&!f.sobra)antigas.set(f.carga.folha.idx,{folha:f.carga.folha,f:f});});
-    }else{folhas.forEach(function(l){folhasSaindo.push(l);});formigas.forEach(function(f){f.carga=null;});}
+      var candM=folhas.map(function(l){return {folha:l};});
+      formigas.forEach(function(f){if(f.carga&&f.carga.folha&&!f.sobra&&!f.coleta)candM.push({folha:f.carga.folha,f:f});});
+      casarFolhas(candM,coloridos,res.passo*1.6,true,antigas);
+      // Sobrou folha sem lugar na nova amostragem: a deixada some de leve; a carregadora volta com ela.
+      candM.forEach(function(o){if(o.usado)return;if(o.f){var f=o.f;f.sobra=true;f.home=null;f.chegou=false;f.recoil=null;f.aguarda=null;f.alvo=saidaNinho(f);f.atraso=Math.random()*.3;}else folhasSaindo.push(o.folha);});
+    }else{
+      // As folhas já deixadas ficam no papel até uma operária vir buscá-las;
+      // quem ainda levava folha para a criação anterior dá meia-volta com ela.
+      folhas.forEach(function(l){l.t=1;folhasRecolher.push(l);});
+      formigas.forEach(function(f){if(f.carga&&!f.sobra&&!f.coleta){f.sobra=true;f.home=null;f.chegou=false;f.entrada=null;f.recoil=null;f.aguarda=null;f.alvo=saidaNinho(f);f.atraso=Math.random()*.3;}});
+    }
     folhas=[];
     folhasComp=comp;
+    // Mesma cor no mesmo lugar: a folha fica. Cor diferente (ou formiga marrom no lugar):
+    // a nova só chega depois que a velha for recolhida.
+    var reaproveitar=new Map(),esperar=new Map();
+    if(!mesmaComp&&folhasRecolher.length){
+      var candR=folhasRecolher.filter(function(l){return !l.coletora;}).map(function(l){return {folha:l};});
+      casarFolhas(candR,coloridos,res.passo*.75,true,reaproveitar);
+      casarFolhas(candR,coloridos.concat(pts),res.passo*.75,false,esperar,reaproveitar);
+    }
     // A cor de uma operária não muda à vista do jogador.
     // Reaproveita apenas operárias da mesma cor; as demais saem pela borda.
     function corGrupo(c){return null;}
@@ -794,7 +945,7 @@
       var sx=W/2+(f.x-W/2)*zoom,sy=H/2+(f.y-H/2)*zoom;
       return !f.sobra||(sx>=-18&&sx<=W+18&&sy>=-18&&sy<=H+18);
     });
-    formigas.forEach(function(f){if(mesmaComp&&f.carga&&!f.sobra)return;var k=corGrupo(f.cor);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(f);});
+    formigas.forEach(function(f){if(f.carga||f.coleta)return;var k=corGrupo(f.cor);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(f);});
     pts.forEach(function(p){var k=corGrupo(p.cor);if(!destinos.has(k))destinos.set(k,[]);destinos.get(k).push(p);});
     destinos.forEach(function(lista,cor){
       var disponiveis=grupos.get(cor)||[];
@@ -813,7 +964,7 @@
           f.ang=Math.atan2(p.y-f.y,p.x-f.x)+(Math.random()-.5)*.4;
           formigas.push(f);
         }
-        usadas.add(f);f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.carga=null;f.escalaDestino=p.esc||1;
+        usadas.add(f);f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.paraNinho=false;f.home=p;f.alvo=p;f.recoil=null;f.carga=null;f.escalaDestino=p.esc||1;if(!mesmaComp)f.aguarda=(esperar.get(p)||{}).folha||null;
         // Entradas em ondas suaves, sem teletransporte nem mudança instantânea de cor.
         f.atraso=nova?Math.random()*Math.min(3.4,.8+pts.length/480):Math.random()*.38;
       });
@@ -822,25 +973,38 @@
     coloridos.sort(function(a,b){return a.x-b.x||a.y-b.y;});
     // Carregadoras que já levam folha continuam com ela (não entram no grupo das marrons).
     antigas.forEach(function(o){if(o.f)usadas.add(o.f);});
-    var livres=formigas.filter(function(f){return !usadas.has(f)&&!f.sobra&&!f.carga;});
+    var livres=formigas.filter(function(f){return !usadas.has(f)&&!f.sobra&&!f.carga&&!f.coleta;});
+    var naFila=0,passoCarga=Math.min(.075,6/Math.max(1,coloridos.length));
+    function filaNinho(){return (naFila++)*passoCarga+Math.random()*.04;}
     coloridos.forEach(function(p,i){
-      var velha=antigas.get(i);
+      var velha=antigas.get(p);
       if(velha){
-        var fv=velha.folha;fv.x=p.x;fv.y=p.y;fv.tam=tamFolha*(fv.tam0||1);
+        var fv=velha.folha;fv.x=p.x;fv.y=p.y;fv.nx=p.nx;fv.ny=p.ny;fv.tam=tamFolha*(fv.tam0||1);
         if(velha.f){var fc=velha.f;fc.home=p;fc.alvo=p;fc.chegou=false;fc.pose=null;usadas.add(fc);}
         else folhas.push(fv);
         return;
       }
+      var fica=reaproveitar.get(p);fica=fica&&fica.folha;
+      if(fica){var ir=folhasRecolher.indexOf(fica);if(ir>=0)folhasRecolher.splice(ir,1);fica.idx=i;fica.x=p.x;fica.y=p.y;fica.nx=p.nx;fica.ny=p.ny;fica.tam=tamFolha*(fica.tam0||1);fica.t=1;folhas.push(fica);return;}
       var jitter=(Math.random()-.5)*.9,ang=p.dir==null?Math.random()*TAU:p.dir+(Math.random()<.5?0:Math.PI)+jitter*.6,k0=.88+Math.random()*.24;
-      var folha={idx:i,x:p.x,y:p.y,cor:p.cor,ang:ang,tam0:k0,tam:tamFolha*k0,tom:Math.random()*2-1,t:0};
+      var folha={idx:i,x:p.x,y:p.y,nx:p.nx,ny:p.ny,cor:p.cor,ang:ang,tam0:k0,tam:tamFolha*k0,tom:Math.random()*2-1,t:0};
       var f=livres.length?livres.splice(Math.floor(i*livres.length/Math.max(1,coloridos.length-i))%livres.length,1)[0]:null,nova=!f;
-      if(nova){var b=borda();f=criarFormiga(0,0);f.escalaVisual=1;f.entrada=b;posicionarEntrada(f);f.ang=Math.atan2(p.y-f.y,p.x-f.x);formigas.push(f);}
-      usadas.add(f);f.cor=null;f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
-      f.carga={cor:p.cor,folha:folha};f.atraso=nova?Math.random()*Math.min(3.4,.8+(pts.length+coloridos.length)/480):Math.random()*.38;
+      if(nova){var b=entradaNinho();f=criarFormiga(0,0);f.escalaVisual=1;f.entrada=b;posicionarEntrada(f);f.ang=Math.atan2(p.y-f.y,p.x-f.x);formigas.push(f);}
+      usadas.add(f);f.cor=null;f.paraNinho=false;f.vaga=false;f.pose=null;f.chegou=false;f.sobra=false;f.home=p;f.alvo=p;f.recoil=null;f.escalaDestino=1;
+      // Do formigueiro elas saem em fila, uma atrás da outra, como numa trilha de verdade.
+      f.carga={cor:p.cor,folha:folha};f.atraso=nova?filaNinho():Math.random()*.38;f.aguarda=(esperar.get(p)||{}).folha||null;
+    });
+    // Operárias de mãos vazias vêm buscar cada folha que não serve mais e a levam embora.
+    var aRecolher=folhasRecolher.filter(function(l){return !l.coletora;}),nN=posNinho(),passoFila=Math.min(.075,6/Math.max(1,aRecolher.length));
+    if(nN){var nx0=W/2+(nN.x-W/2)/zoomAlvo,ny0=H/2+(nN.y-H/2)/zoomAlvo;aRecolher.sort(function(a,b){return Math.hypot(a.x-nx0,a.y-ny0)-Math.hypot(b.x-nx0,b.y-ny0);});}
+    aRecolher.forEach(function(l,k){
+      var c=criarFormiga(0,0);c.escalaVisual=1;c.escalaDestino=1;c.entrada=entradaNinho();posicionarEntrada(c);c.cor=null;
+      c.coleta=l;l.coletora=c;c.alvo=l;c.home=null;c.ang=Math.atan2(l.y-c.y,l.x-c.x);
+      c.atraso=k*passoFila+Math.random()*.04;formigas.push(c);
     });
     formigas.forEach(function(f){
-      if(usadas.has(f)||f.sobra)return;
-      f.entrada=null;f.vaga=false;f.chegou=false;f.sobra=true;f.home=null;f.carga=null;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
+      if(usadas.has(f)||f.sobra||f.coleta)return;
+      f.entrada=null;f.vaga=false;f.chegou=false;f.sobra=true;f.home=null;f.carga=null;f.paraNinho=false;f.alvo=saida(f);f.recoil=null;f.atraso=Math.random()*.22;
     });
     return true;
   }
@@ -849,7 +1013,7 @@
     if(!textos.length&&limparTexto(texto))criarTexto(limparTexto(texto));
     var lista=textos.filter(function(t){return !!t.texto;}).map(function(t){return Object.assign({},t);});
     var limpo=lista.map(function(t){return t.texto;}).join(' ');
-    var comp={texto:limpo,textos:lista,tracos:tracos.map(function(t){return {erase:t.erase,size:t.size,cor:t.cor,p:t.p.map(function(p){return p.slice();})};}),ratio:proporcao,id:++versaoComposicao};
+    var comp={texto:limpo,textos:lista,tracos:tracos.map(function(t){return {erase:t.erase,size:t.size,cor:t.cor,p:t.p.map(function(p){return p.slice();}),cortes:copiarCortes(t.cortes)};}),ratio:proporcao,id:++versaoComposicao};
     if(!aplicarComposicao(comp)){status.textContent='Escreva ou desenhe um rastro antes de soltar as formigas.';return false;}
     composicaoAtual=comp;textoAtual=limpo;editando=false;tracoSel=null;pulo=null;
     sincronizarCampo();
@@ -941,9 +1105,11 @@
     g.restore();
   }
   function desenharFolhas(g,dt){
-    if(!folhas.length&&!folhasSaindo.length)return;
+    if(!folhas.length&&!folhasSaindo.length&&!folhasRecolher.length)return;
     g.setTransform(dpr,0,0,dpr,0,0);
     for(var k=folhasSaindo.length-1;k>=0;k--){var o=folhasSaindo[k];o.sai=(o.sai||0)+dt;if(o.sai>.45){folhasSaindo.splice(k,1);continue;}g.globalAlpha=(1-o.sai/.45)*alphaFormigas;formaFolha(g,W/2+(o.x-W/2)*zoom,H/2+(o.y-H/2)*zoom,o.ang,o.tam*zoom,o.cor,o.tom);}
+    g.globalAlpha=editando?Math.max(.35,alphaFormigas):1;
+    for(var r=0;r<folhasRecolher.length;r++){var lr=folhasRecolher[r];formaFolha(g,W/2+(lr.x-W/2)*zoom,H/2+(lr.y-H/2)*zoom,lr.ang,lr.tam*zoom,lr.cor,lr.tom);}
     for(var j=0;j<folhas.length;j++){
       var l=folhas[j];l.t=Math.min(1,(l.t||0)+dt*3.5);
       // Ao ser deixada, a folha "assenta": cai de leve, gira um pouco e chega ao tamanho final.
@@ -976,9 +1142,12 @@
     if(pulo){pulo.t+=dt;if(pulo.fase==='out'){fatorPulo=Math.max(0,1-pulo.t/.18);if(pulo.t>=.18){encaixarFormigas();pulo={fase:'in',t:0};fatorPulo=0;}}else{fatorPulo=Math.min(1,pulo.t/.3);if(pulo.t>=.3)pulo=null;}}
     var alvoAlpha=editando&&(tracos.length||textos.some(function(t){return !!t.texto;}))?.3:1;alphaFormigas+=(alvoAlpha-alphaFormigas)*Math.min(1,dt*6);
     var faltam=0;
-    desenharFolhas(ctx,dt);
+    desenharNinho(ctx,now);desenharFolhas(ctx,dt);
     for(var i=formigas.length-1;i>=0;i--){
-      var f=formigas[i],dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
+      var f=formigas[i];
+      if(f.paraNinho&&f.sobra){var nn=posNinho();if(nn){f.alvo={x:W/2+(nn.x-W/2)/zoom,y:H/2+(nn.y-nn.r*.08-H/2)/zoom};}}
+      var dx=f.alvo.x-f.x,dy=f.alvo.y-f.y,d=Math.hypot(dx,dy),andando=!f.chegou&&d>1.2;
+      if(f.aguarda){if(f.aguarda.recolhida)f.aguarda=null;else f.atraso=Math.max(f.atraso,.05);}
       f.atraso=Math.max(0,f.atraso-dt);
       if(f.vaga&&!f.home){
         // Vagando como na abertura: pequenas curvas aleatórias, pausas e desvio suave das bordas.
@@ -1009,10 +1178,15 @@
         f.x+=Math.cos(dir+curva)*v;f.y+=Math.sin(dir+curva)*v;f.fase+=dt*20;
       }else{
         f.chegou=true;f.x=f.alvo.x;f.y=f.alvo.y;f.fase+=dt*13.2;
+        if(f.coleta){
+          var lc=f.coleta,ix=folhasRecolher.indexOf(lc);if(ix>=0)folhasRecolher.splice(ix,1);
+          lc.recolhida=true;f.coleta=null;f.carga={cor:lc.cor,folha:lc};f.sobra=true;f.chegou=false;f.alvo=saidaNinho(f);f.atraso=.22+Math.random()*.35;
+          if(now-ultimoSomFolha>90){ultimoSomFolha=now;somFolha();}
+        }else
         if(f.carga&&f.home){
           var fl=f.carga.folha;fl.t=0;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);
           if(now-ultimoSomFolha>90){ultimoSomFolha=now;somFolha();}
-          f.carga=null;f.home=null;f.sobra=true;f.chegou=false;f.alvo=saida(f);f.atraso=.18+Math.random()*.3;
+          f.carga=null;f.home=null;f.sobra=true;f.chegou=false;f.alvo=saidaNinho(f);f.atraso=.18+Math.random()*.3;
         }else
         if(f.home&&!f.sobra){
           if(!f.pose){
@@ -1034,6 +1208,7 @@
       f.escalaVisual+=(f.escalaDestino-f.escalaVisual)*Math.min(1,dt*4);
       var visual=f.s*f.escalaVisual,margem=16*visual*zoom+4;
       if(sx< -margem||sy< -margem||sx>W+margem||sy>H+margem)continue;
+      if(f.entrada&&f.entrada.ninho&&f.atraso>0)continue;
       var co=Math.cos(f.ang)*dpr*zoom,si=Math.sin(f.ang)*dpr*zoom;
       ctx.setTransform(co,si,-si,co,sx*dpr,sy*dpr);
       ctx.globalAlpha=alphaFormigas*fatorPulo;ctx.drawImage(spr,-6.8*visual,-5.5*visual,15.5*visual,11*visual);
@@ -1437,17 +1612,17 @@
     });
     caixaTraco.addEventListener('pointermove',function(e){
       var k=gestoCaixaTraco;if(!k||k.id!==e.pointerId||!tracoSel)return;
-      if(!k.mudou){if(Math.hypot(e.clientX-k.x,e.clientY-k.y)<3)return;editarTraco(null);k.orig=tracoSel.p.map(function(q){return q.slice();});k.size=tracoSel.size;k.mudou=true;somEditor('uiPaper');}
-      var a=areaEditor(),pts;
+      if(!k.mudou){if(Math.hypot(e.clientX-k.x,e.clientY-k.y)<3)return;editarTraco(null);k.orig=tracoSel.p.map(function(q){return q.slice();});k.origC=copiarCortes(tracoSel.cortes);k.size=tracoSel.size;k.mudou=true;somEditor('uiPaper');}
+      var a=areaEditor(),fn,fs=1;
       if(k.acao==='rotate'){
         var ang=Math.atan2(e.clientY-k.cy,e.clientX-k.cx)-k.ang0,co=Math.cos(ang),si=Math.sin(ang);
-        pts=k.orig.map(function(q){var x=q[0]*a.w-k.lcx,y=q[1]*a.h-k.lcy;return [(k.lcx+x*co-y*si)/a.w,(k.lcy+x*si+y*co)/a.h];});
+        fn=function(q){var x=q[0]*a.w-k.lcx,y=q[1]*a.h-k.lcy;return [(k.lcx+x*co-y*si)/a.w,(k.lcy+x*si+y*co)/a.h];};
       }else{
         var f=Math.max(.1,Math.min(8,Math.hypot(e.clientX-k.cx,e.clientY-k.cy)/k.dist0));
-        pts=k.orig.map(function(q){return [(k.lcx+(q[0]*a.w-k.lcx)*f)/a.w,(k.lcy+(q[1]*a.h-k.lcy)*f)/a.h];});
-        tracoSel.size=Math.max(1/Math.min(a.w,a.h),Math.min(.2,k.size*f));
+        fn=function(q){return [(k.lcx+(q[0]*a.w-k.lcx)*f)/a.w,(k.lcy+(q[1]*a.h-k.lcy)*f)/a.h];};
+        tracoSel.size=Math.max(1/Math.min(a.w,a.h),Math.min(.2,k.size*f));fs=tracoSel.size/k.size;
       }
-      tracoSel.p=pts;previaSuja=true;
+      tracoSel.p=k.orig.map(fn);if(k.origC.length)tracoSel.cortes=k.origC.map(function(c){return {size:c.size*fs,p:c.p.map(fn)};});previaSuja=true;
     });
     function fimCaixaTraco(e){if(gestoCaixaTraco&&gestoCaixaTraco.id===e.pointerId){gestoCaixaTraco=null;atualizarFerramentas();}}
     ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){caixaTraco.addEventListener(ev,fimCaixaTraco);});
@@ -1488,13 +1663,13 @@
     palco.addEventListener('pointermove',adicionarPonto);
     palco.addEventListener('pointermove',function(e){
       var k=gestoTraco;if(!k||k.id!==e.pointerId||!tracoSel)return;
-      if(!k.mudou){if(Math.hypot(e.clientX-k.x,e.clientY-k.y)<4)return;editarTraco(null);k.orig=tracoSel.p.map(function(q){return q.slice();});k.mudou=true;}
+      if(!k.mudou){if(Math.hypot(e.clientX-k.x,e.clientY-k.y)<4)return;editarTraco(null);k.orig=tracoSel.p.map(function(q){return q.slice();});k.origC=copiarCortes(tracoSel.cortes);k.mudou=true;}
       var a=areaEditor(),dx=(e.clientX-k.x)/a.w,dy=(e.clientY-k.y)/a.h;
       if(!k.L0)k.L0=limitesTraco({p:k.orig,size:tracoSel.size},a);
       var en=encaixeCentro(k.L0.cx+dx*a.w,k.L0.cy+dy*a.h,a);dx+=en.dx/a.w;dy+=en.dy/a.h;mostrarGuias(en.v,en.h);
-      tracoSel.p=k.orig.map(function(q){return [q[0]+dx,q[1]+dy];});previaSuja=true;
+      var mv=function(q){return [q[0]+dx,q[1]+dy];};tracoSel.p=k.orig.map(mv);if(k.origC.length)tracoSel.cortes=k.origC.map(function(c){return {size:c.size,p:c.p.map(mv)};});previaSuja=true;
     });
-    function fimTraco(e){if(gestoTraco&&gestoTraco.id===e.pointerId){gestoTraco=null;esconderGuias();atualizarFerramentas();}if(e.pointerId===ponteiro){if(somRisco){var bor=somRisco.borracha;pararRisco(false);if(tracoAtivo&&tracoAtivo.p.length>3)somLevantar(bor);}tracoAtivo=null;ponteiro=null;atualizarFerramentas();}}
+    function fimTraco(e){if(gestoTraco&&gestoTraco.id===e.pointerId){gestoTraco=null;esconderGuias();atualizarFerramentas();}if(e.pointerId===ponteiro){if(somRisco){var bor=somRisco.borracha;pararRisco(false);if(tracoAtivo&&tracoAtivo.p.length>3)somLevantar(bor);}if(tracoAtivo&&tracoAtivo.erase)aplicarBorracha(tracoAtivo);tracoAtivo=null;ponteiro=null;atualizarFerramentas();}}
     palco.addEventListener('pointerup',fimTraco);palco.addEventListener('pointercancel',fimTraco);palco.addEventListener('lostpointercapture',fimTraco);
     atualizarFerramentas();
     palco.addEventListener('pointerdown',function(e){
