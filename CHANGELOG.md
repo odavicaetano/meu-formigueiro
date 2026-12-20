@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.252 · 19 de dezembro de 2026 (atual)
+## 5.16.253 · 19 de dezembro de 2026 (atual)
+
+- **Crie seu rastro:** fades suaves no painel ao Chamar, Pular, Editar e trocar de ferramenta: o que sai esmaece e o que entra aparece aos poucos; o ícone e o texto do botão principal também fazem uma transição curta.
+- **PWA:** atualização do cache.
+
+## 5.16.252 · 19 de dezembro de 2026
 
 - **Crie seu rastro:** volta o botão Pular enquanto as formigas se organizam, para quem não descobrir o toque duplo; os dois toques na tela continuam pulando.
 - **PWA:** atualização do cache.
