@@ -737,7 +737,7 @@
     pulo={fase:'out',t:0};return true;
   }
   function encaixarFormigas(){
-    formigas=formigas.filter(function(f){if(f.coleta)return false;if(f.carga&&f.home){var fl=f.carga.folha;fl.t=1;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);return false;}return !f.sobra;});
+    formigas=formigas.filter(function(f){if(f.coleta)return false;if(f.carga&&f.home){var fl=f.carga.folha;fl.t=1;fl.x=f.home.x;fl.y=f.home.y;fl.tx=null;folhas.push(fl);return false;}return !f.sobra;});
     folhasRecolher.forEach(function(l){l.recolhida=true;});folhasRecolher=[];
     formigas.forEach(function(f){
       f.aguarda=null;if(!f.home)return;
@@ -949,13 +949,14 @@
     coloridos.forEach(function(p,i){
       var velha=antigas.get(p);
       if(velha){
-        var fv=velha.folha;fv.x=p.x;fv.y=p.y;fv.nx=p.nx;fv.ny=p.ny;fv.tam=tamFolha*(fv.tam0||1);
+        // Folha já deixada desliza até o novo lugar; a que está nas costas da formiga só troca o destino.
+        var fv=velha.folha;if(velha.f){fv.x=p.x;fv.y=p.y;}else{fv.tx=p.x;fv.ty=p.y;}fv.nx=p.nx;fv.ny=p.ny;fv.tam=tamFolha*(fv.tam0||1);
         if(velha.f){var fc=velha.f;fc.home=p;fc.alvo=p;fc.chegou=false;fc.pose=null;usadas.add(fc);}
         else folhas.push(fv);
         return;
       }
       var fica=reaproveitar.get(p);fica=fica&&fica.folha;
-      if(fica){var ir=folhasRecolher.indexOf(fica);if(ir>=0)folhasRecolher.splice(ir,1);fica.idx=i;fica.x=p.x;fica.y=p.y;fica.nx=p.nx;fica.ny=p.ny;fica.tam=tamFolha*(fica.tam0||1);fica.t=1;folhas.push(fica);return;}
+      if(fica){var ir=folhasRecolher.indexOf(fica);if(ir>=0)folhasRecolher.splice(ir,1);fica.idx=i;fica.tx=p.x;fica.ty=p.y;fica.nx=p.nx;fica.ny=p.ny;fica.tam=tamFolha*(fica.tam0||1);fica.t=1;folhas.push(fica);return;}
       var jitter=(Math.random()-.5)*.9,ang=p.dir==null?Math.random()*TAU:p.dir+(Math.random()<.5?0:Math.PI)+jitter*.6,k0=.88+Math.random()*.24;
       var folha={idx:i,x:p.x,y:p.y,nx:p.nx,ny:p.ny,cor:p.cor,ang:ang,tam0:k0,tam:tamFolha*k0,tom:Math.random()*2-1,t:0};
       var f=livres.length?livres.splice(Math.floor(i*livres.length/Math.max(1,coloridos.length-i))%livres.length,1)[0]:null,nova=!f;
@@ -1080,6 +1081,7 @@
     for(var r=0;r<folhasRecolher.length;r++){var lr=folhasRecolher[r];formaFolha(g,W/2+(lr.x-W/2)*zoom,H/2+(lr.y-H/2)*zoom,lr.ang,lr.tam*zoom,lr.cor,lr.tom);}
     for(var j=0;j<folhas.length;j++){
       var l=folhas[j];l.t=Math.min(1,(l.t||0)+dt*3.5);
+      if(l.tx!=null){var kd=Math.min(1,dt*4.5);l.x+=(l.tx-l.x)*kd;l.y+=(l.ty-l.y)*kd;if(Math.abs(l.tx-l.x)+Math.abs(l.ty-l.y)<.05){l.x=l.tx;l.y=l.ty;l.tx=null;}}
       // Ao ser deixada, a folha "assenta": cai de leve, gira um pouco e chega ao tamanho final.
       var q=l.t,es=.7+.3*(1-Math.pow(1-q,3)),rot=(1-q)*.35;
       g.globalAlpha=Math.min(1,.4+q)*(editando?Math.max(.35,alphaFormigas):1);
@@ -1151,7 +1153,7 @@
           if(now-ultimoSomFolha>90){ultimoSomFolha=now;somFolha();}
         }else
         if(f.carga&&f.home){
-          var fl=f.carga.folha;fl.t=0;fl.x=f.home.x;fl.y=f.home.y;folhas.push(fl);
+          var fl=f.carga.folha;fl.t=0;fl.x=f.home.x;fl.y=f.home.y;fl.tx=null;folhas.push(fl);
           if(now-ultimoSomFolha>90){ultimoSomFolha=now;somFolha();}
           f.carga=null;f.home=null;f.sobra=true;f.chegou=false;f.alvo=saida(f);f.atraso=.18+Math.random()*.3;
         }else
@@ -1211,7 +1213,8 @@
     previaSuja=true;atualizarCaixa();
     // Alterar ferramentas ou digitar não redistribui nenhuma formiga.
     // Enquanto o painel anima de tamanho, espera a área assentar antes de redistribuir as formigas.
-    if(composicaoAtual&&!editando&&mudou){clearTimeout(redistribuirT);redistribuirT=setTimeout(function(){if(rodando&&composicaoAtual&&!editando)aplicarComposicao(composicaoAtual);},180);}
+    // Também na edição: o painel maior encolhe a área, e formigas e folhas acompanham a prévia em vez de ficarem maiores que ela.
+    if(composicaoAtual&&mudou){clearTimeout(redistribuirT);redistribuirT=setTimeout(function(){if(rodando&&composicaoAtual)aplicarComposicao(composicaoAtual);},180);}
   }
   function baixar(blob,nome){
     var url=URL.createObjectURL(blob),a=document.createElement('a');

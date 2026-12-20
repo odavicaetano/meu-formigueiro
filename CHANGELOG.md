@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.249 · 19 de dezembro de 2026 (atual)
+## 5.16.250 · 19 de dezembro de 2026 (atual)
+
+- **Crie seu rastro:** ao abrir a edição, formigas e folhas deslizam para ficar exatamente embaixo do desenho (antes a prévia aparecia menor que o que as formigas formaram). Ao chamar de novo, tudo volta a crescer suavemente, sem saltos das folhas.
+- **PWA:** atualização do cache.
+
+## 5.16.249 · 19 de dezembro de 2026
 
 - **Crie seu rastro:** sai o montinho de formigueiro do papel; as formigas voltam a entrar e sair pelas beiradas da tela, no ritmo solto de antes (sem fila).
 - **Pular:** o botão não vira mais "Pular" durante a formação; para pular, toque duas vezes na tela.
