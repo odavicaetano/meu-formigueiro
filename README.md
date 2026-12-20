@@ -4,7 +4,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.248 (19 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.249 (19 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
@@ -13,7 +13,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - **Equilíbrio da colônia.** No modo Observação, nascimentos espaçados, baixas naturais e limite adaptativo de 200 a 500 adultas; colônias acima do limite diminuem naturalmente, sem corte de população. Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.
 - **Cuidados, exploração e trilhas.** Faxina, água, alimento das larvas, expedições em tabuleiro e trilhas de feromônio desenháveis.
 - **Memória da colônia.** Álbum e diário com fotos, tesouros e visitantes raros; História da colônia com memorial das formigas de destaque; PDFs personalizados do álbum, do relatório e do livro.
-- **Crie seu rastro.** As formigas formam o desenho ou o texto que você fizer. A borracha apaga traço e texto, e o apagado acompanha o elemento. As cortadeiras saem de um formigueirinho no papel para trazer e recolher as folhas coloridas.
+- **Crie seu rastro.** As formigas formam o desenho ou o texto que você fizer. A borracha apaga traço e texto, e o apagado acompanha o elemento. Ao trocar a cor, uma formiga leva a folha antiga e outra traz a nova. Toque duas vezes na tela para pular a formação.
 - **Interface.** Janelas na horizontal no PC, cabeçalhos fixos, sino de avisos perdidos e Como jogar em formato de livro.
 
 ## Versão 3.0: formigueiro vivo
