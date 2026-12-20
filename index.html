@@ -799,9 +799,11 @@
     camada.querySelector('#fsn-export').hidden=editando;
     var corNome=(CORES_ARTE.find(function(c){return c[0]===corAtiva;})||CORES_ARTE[0])[1];
     camada.querySelector('#fsn-hint').textContent=tracoSel&&modo!=='desenho'?'Traço selecionado · arraste para mover':modo==='desenho'?(ferramenta==='borracha'?'Arraste para apagar o rastro':'Desenhe livremente · '+corNome):(inserirTexto?'Toque na área para inserir texto':t?(editandoTextoInline?'Digite aqui mesmo':!t.texto?'Toque na caixa para digitar':'Toque para editar · arraste para mover'):'Toque em um texto ou traço para selecionar');
-    var play=camada.querySelector('#fsn-play');play.innerHTML=editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
-    play.insertAdjacentHTML('beforeend',editando?'<span>Chamar</span>':'<span>Editar</span>');
-    play.setAttribute('aria-label',editando?'Chamar formigas':'Editar criação');play.title=play.getAttribute('aria-label');play.dataset.estado=editando?'chamar':'editar';
+    // Enquanto as formigas se organizam, o botão vira "Pular" (o toque duplo na tela também pula).
+    var formando=!editando&&composicaoAtual&&!nomeFormado&&!pulo;
+    var play=camada.querySelector('#fsn-play');play.innerHTML=formando?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5v11l7.5-5.5zM12.5 6.5v11L20 12z"/></svg>':editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
+    play.insertAdjacentHTML('beforeend',formando?'<span>Pular</span>':editando?'<span>Chamar</span>':'<span>Editar</span>');
+    play.setAttribute('aria-label',formando?'Pular a animação':editando?'Chamar formigas':'Editar criação');play.title=play.getAttribute('aria-label');play.dataset.estado=formando?'pular':editando?'chamar':'editar';
     palco.style.cursor=editando?(modo==='desenho'?'crosshair':inserirTexto?'text':'default'):'default';atualizarCaixa();animarPainel(h0);
   }
   // Som contínuo e macio de grafite no papel: o volume e o brilho seguem a velocidade do traço.
@@ -1647,6 +1649,7 @@
     camada.querySelector('#fsn-redo').addEventListener('click',function(){encerrarTexto();restaurarHistorico(futuro,historico);});
     camada.querySelector('#fsn-clear').addEventListener('click',function(){if(!tracos.length&&!textos.length)return;encerrarTexto();guardarHistorico();tracos=[];textos=[];textoSelecionado=null;tracoSel=null;proporcao=0;sincronizarCampo();entrarEdicao();});
     camada.querySelector('#fsn-play').addEventListener('click',function(){encerrarTexto();
+      if(!editando&&composicaoAtual&&!nomeFormado){if(pularFormacao())somEditor('click');atualizarFerramentas();return;}
       if(!editando){somEditor('uiPaper');entrarEdicao();return;}if(formar(campo.value)){somEditor('antWhistle');somConclusao=true;atualizarFerramentas();}});
     function posicao(e,area){var r=palco.getBoundingClientRect();return [(e.clientX-r.left-area.x)/area.w,(e.clientY-r.top-area.y-panArte)/area.h];}
     // Som tátil de grafite/borracha: limita a frequência e só toca enquanto há movimento.

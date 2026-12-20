@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.251 · 19 de dezembro de 2026 (atual)
+## 5.16.252 · 19 de dezembro de 2026 (atual)
+
+- **Crie seu rastro:** volta o botão Pular enquanto as formigas se organizam, para quem não descobrir o toque duplo; os dois toques na tela continuam pulando.
+- **PWA:** atualização do cache.
+
+## 5.16.251 · 19 de dezembro de 2026
 
 - **Crie seu rastro:** o menu de baixo não empurra mais o desenho. A área do papel fica fixa (reserva a altura do menu no estado mais alto), então trocar de ferramenta, editar ou chamar as formigas não move o traço nem obriga as formigas a se reposicionarem.
 - **Menu:** quando cresce ou encolhe, muda de altura suavemente, quadro a quadro, em vez de saltar.
