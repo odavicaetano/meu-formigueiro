@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.250 · 19 de dezembro de 2026 (atual)
+## 5.16.251 · 19 de dezembro de 2026 (atual)
+
+- **Crie seu rastro:** o menu de baixo não empurra mais o desenho. A área do papel fica fixa (reserva a altura do menu no estado mais alto), então trocar de ferramenta, editar ou chamar as formigas não move o traço nem obriga as formigas a se reposicionarem.
+- **Menu:** quando cresce ou encolhe, muda de altura suavemente, quadro a quadro, em vez de saltar.
+- **PWA:** atualização do cache.
+
+## 5.16.250 · 19 de dezembro de 2026
 
 - **Crie seu rastro:** ao abrir a edição, formigas e folhas deslizam para ficar exatamente embaixo do desenho (antes a prévia aparecia menor que o que as formigas formaram). Ao chamar de novo, tudo volta a crescer suavemente, sem saltos das folhas.
 - **PWA:** atualização do cache.

@@ -747,8 +747,36 @@
     zoom=zoomAlvo;zoomVel=0;
   }
   function fecharMenuFonte(){var m=camada&&camada.querySelector('#fsn-font-menu');if(m&&!m.hidden){m.hidden=true;camada.querySelector('#fsn-font-btn').setAttribute('aria-expanded','false');}}
+  // O menu se sobrepõe ao papel sem empurrar o desenho; a reserva é a altura dele no estado mais alto.
+  function medirReserva(){
+    if(!camada||!painel||camada.classList.contains('fsn-keyboard'))return;
+    var maior=0,largura=painel.getBoundingClientRect().width;if(largura<10)return;
+    ['#fsn-draw-tools','#fsn-text-tools'].forEach(function(sel){
+      var c=painel.cloneNode(true);c.style.cssText='position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;height:auto;width:'+largura+'px';
+      ['#fsn-context',sel].forEach(function(q){var e=c.querySelector(q);if(e)e.hidden=false;});
+      var ex=c.querySelector('#fsn-export');if(ex)ex.hidden=true;
+      camada.appendChild(c);maior=Math.max(maior,c.getBoundingClientRect().height);c.remove();
+    });
+    if(maior>0)camada.style.setProperty('--fsn-reserva',Math.ceil(maior)+'px');
+  }
+  // Mudanças de altura do menu acontecem quadro a quadro, nunca de uma vez.
+  var animPainelT=0,chavePainel='';
+  function animarPainel(h0){
+    if(!h0||!painel)return;
+    // Só anima quando algo do menu aparece ou some; chamadas repetidas não reiniciam a animação.
+    var chave=Array.prototype.map.call(painel.querySelectorAll('[id]'),function(e){return e.hidden?'0':'1';}).join('');
+    if(chave===chavePainel)return;chavePainel=chave;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    var p=painel.style;p.transition='none';p.height='';p.overflow='';
+    var h1=painel.getBoundingClientRect().height;
+    if(Math.abs(h1-h0)<1){clearTimeout(animPainelT);p.transition='';return;}
+    p.boxSizing='border-box';p.height=h0+'px';p.overflow='hidden';void painel.offsetHeight;
+    p.transition='height .32s cubic-bezier(.22,.8,.26,1)';p.height=h1+'px';
+    clearTimeout(animPainelT);animPainelT=setTimeout(function(){p.transition='';p.height='';p.overflow='';},360);
+  }
   function atualizarFerramentas(){
     if(!camada)return;
+    var h0=painel&&rodando&&!camada.classList.contains('fsn-keyboard')?painel.getBoundingClientRect().height:0;
     var t=selecionado(),sel=modo==='texto'?(inserirTexto||t&&!t.texto?'text':'select'):ferramenta;
     camada.querySelectorAll('[data-art-tool]').forEach(function(b){b.setAttribute('aria-pressed',String(editando&&b.dataset.artTool===sel));});
     camada.querySelectorAll('[data-art-color]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.artColor===corAtiva));});
@@ -774,7 +802,7 @@
     var play=camada.querySelector('#fsn-play');play.innerHTML=editando?iconeFormiga:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>';
     play.insertAdjacentHTML('beforeend',editando?'<span>Chamar</span>':'<span>Editar</span>');
     play.setAttribute('aria-label',editando?'Chamar formigas':'Editar criação');play.title=play.getAttribute('aria-label');play.dataset.estado=editando?'chamar':'editar';
-    palco.style.cursor=editando?(modo==='desenho'?'crosshair':inserirTexto?'text':'default'):'default';atualizarCaixa();
+    palco.style.cursor=editando?(modo==='desenho'?'crosshair':inserirTexto?'text':'default'):'default';atualizarCaixa();animarPainel(h0);
   }
   // Som contínuo e macio de grafite no papel: o volume e o brilho seguem a velocidade do traço.
   var somRisco=null;
@@ -1366,6 +1394,8 @@
 #fsn-camada #fsn-cab{grid-column:1;grid-row:1}
 #fsn-camada #fsn-painel{grid-column:1;grid-row:3;align-self:end;justify-self:center;z-index:3;margin:0 auto}
 #fsn-camada #fsn-espaco{grid-column:1;grid-row:2}
+/* O papel não depende do menu: a última linha reserva a altura do menu mais alto (medida no JS). */
+#fsn-camada.ativo:not(.fsn-keyboard){grid-template-rows:auto minmax(0,1fr) var(--fsn-reserva,auto)}
 #fsn-camada #fsn-palco{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;transform:none;clip-path:none}
 #fsn-camada #fsn-caixa-texto{z-index:2;overflow:visible;cursor:move}
 #fsn-camada #fsn-caixa-texto.fsn-inline-edit{border-style:solid;border-color:#6d754c}
@@ -1713,7 +1743,7 @@
       }
     });
     window.addEventListener('keydown',function(e){if(rodando&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();var mf=camada.querySelector('#fsn-font-menu');if(mf&&!mf.hidden){fecharMenuFonte();camada.querySelector('#fsn-font-btn').focus();}else if(editandoTextoInline)encerrarTexto();else AntNome.fechar();}},true);
-    window.addEventListener('resize',redimensionar);
+    window.addEventListener('resize',function(){if(rodando)medirReserva();});window.addEventListener('resize',redimensionar);
     if(window.visualViewport){window.visualViewport.addEventListener('resize',function(){if(!rodando)return;if(editandoTextoInline)ajustarTeclado();else if(alturaTravada&&window.visualViewport.height>=alturaTravada-80)destravarAreaTexto();});window.visualViewport.addEventListener('scroll',ajustarTeclado);}
     // Mede o botão Editar real (fonte do sistema, zoom de acessibilidade) e alinha compartilhar/baixar embaixo dele.
     function alinharExportacao(){
@@ -1739,7 +1769,7 @@
     if(typeof ART!=='undefined'&&ART.paper){
       try{camada.style.setProperty('--fsn-paper','url("'+ART.paper.toDataURL('image/png')+'")');}catch(e){}
     }
-    camada.classList.add('ativo');camada.setAttribute('aria-hidden','false');
+    camada.classList.add('ativo');camada.setAttribute('aria-hidden','false');medirReserva();
     bloqueados=Array.from(document.body.children).filter(function(e){return e!==camada&&e.tagName!=='SCRIPT'&&!e.inert;});
     bloqueados.forEach(function(e){e.inert=true;});
     redimensionar();
