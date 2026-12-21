@@ -126,7 +126,7 @@ const MF_NATURALIZAR = (() => {
 
       const limit=garden?56:42;
       const full=old.filter(i=>world.fungus[i] || world.infect[i] || world.junk[i]).length;
-      const target=Math.max(garden?22:14,full,Math.min(n,1600));
+      const target=Math.max(royal?38:garden?22:14,full,Math.min(n,1600));
       const count=royal || n<=limit*1.25 ? 1 : Math.min(1+available-extra,Math.ceil(target/limit),40);
       const per=Math.ceil(target/count);
       if(per>130) continue;
@@ -197,12 +197,69 @@ const MF_NATURALIZAR = (() => {
     return changes;
   }
 
+  // Desenha cada ramo de ponta a bifurcação. A curva perde amplitude nas
+  // extremidades, mantendo as conexões e o centro das câmaras no lugar.
+  function curveBranch(path,valid,keep,rooms,seed) {
+    const n=path.length-1;
+    if(!n) return;
+    const angle=TAU*hash1(seed+path[0]*19);
+    const painted=new Set();
+    const at=k=>path[clamp(k,0,n)];
+    function point(k) {
+      const i=path[k],x=cx(i),y=cy(i);
+      if(!k || k===n) return [x,y];
+      const a=at(k-2),b=at(k+2);
+      const dx=cx(b)-cx(a),dy=cy(b)-cy(a);
+      const len=Math.hypot(dx,dy)||1;
+      const average=coord=>(coord(a)+2*coord(at(k-1))+3*coord(i)+2*coord(at(k+1))+coord(b))/9;
+      const bend=Math.sin(Math.PI*k/n)*Math.min(1.8,n*.16)*Math.sin(angle+k*.39);
+      return [average(cx)-dy*bend/len,average(cy)+dx*bend/len];
+    }
+    // Rasteriza a curva com sobreposição em quatro direções. Em passagens
+    // estreitas, preserva a linha segura encontrada na busca em vez de
+    // alargar a curva sobre uma pedra, uma reserva ou uma célula molhada.
+    let last=path[0], [x,y]=point(0),ok=true;
+    painted.add(last);
+    for(let k=1;k<=n && ok;k++) {
+      const [x1,y1]=point(k),ns=Math.ceil(Math.hypot(x1-x,y1-y)*3);
+      for(let j=1;j<=ns;j++) {
+        const xx=lerp(x,x1,j/ns),yy=lerp(y,y1,j/ns);
+        const i=idx(Math.round(xx),Math.round(yy));
+        if(!valid(i)) {ok=false;break;}
+        if(cx(i)!==cx(last) && cy(i)!==cy(last)) {
+          const a=idx(cx(last),cy(i)),b=idx(cx(i),cy(last));
+          if(!valid(a) && !valid(b)) {ok=false;break;}
+          painted.add(valid(a)?a:b);
+        }
+        last=i;painted.add(i);
+        if(rooms[i]) continue;
+        const width=.92+.17*Math.sin(angle+.57*k);
+        for(const d of steps) {
+          const m=i+d;
+          if(valid(m) && (cx(m)-xx)**2+(cy(m)-yy)**2<width*width) painted.add(m);
+        }
+      }
+      x=x1;y=y1;
+    }
+    if(ok) {for(const i of painted) keep[i]=1;return;}
+    for(let k=0;k<n;k++) {
+      const i=path[k],j=path[k+1];
+      keep[i]=keep[j]=1;
+      if(cx(i)!==cx(j) && cy(i)!==cy(j)) {
+        const a=idx(cx(i),cy(j)),b=idx(cx(j),cy(i));
+        if(valid(a)) keep[a]=1;
+        if(valid(b)) keep[b]=1;
+      }
+    }
+  }
+
   // Uma árvore de caminhos por olheiro. O custo muda de maneira contínua ao
   // longo da galeria e cresce com a distância até o traçado do jogador.
   function tunnels(p) {
     const {areas,queue,zone,fixed,keep,rooms,depth}=p;
     const previous=new Int32Array(NCELL).fill(-1), cost=new Float64Array(NCELL).fill(Infinity);
-    const weight=new Float32Array(NCELL);
+    const weight=new Float32Array(NCELL),degree=new Uint8Array(NCELL);
+    const directions=[...steps,GW+1,GW-1,-GW+1,-GW-1];
     const phase=hash1(p.seed)*Math.PI*2;
     for(const i of queue) {
       if(fixed[i] && depth[i]) continue;
@@ -259,15 +316,17 @@ const MF_NATURALIZAR = (() => {
         return node;
       }
       cost[entrance]=0; push(entrance,0);
-      const waiting=new Set(anchors);
+      const waiting=new Set(anchors),valid=i=>zone[i]===id && weight[i]>0;
       while(heap.length && waiting.size) {
         const {i,v}=pop();
         if(cost[i]!==v) continue;
         waiting.delete(i);
-        for(const d of steps) {
+        for(const d of directions) {
           const j=i+d;
-          if(zone[j]!==id || !weight[j]) continue;
-          const next=v+weight[j];
+          if(!valid(j)) continue;
+          const diagonal=cx(i)!==cx(j) && cy(i)!==cy(j);
+          if(diagonal && !valid(idx(cx(i),cy(j))) && !valid(idx(cx(j),cy(i)))) continue;
+          const next=v+(weight[i]+weight[j])*(diagonal ? .7071:.5);
           if(next>=cost[j]) continue;
           cost[j]=next; previous[j]=i; push(j,next);
         }
@@ -276,15 +335,15 @@ const MF_NATURALIZAR = (() => {
       const traced=new Set([entrance]);
       for(let i of anchors) {
         while(!traced.has(i)) {
-          keep[i]=1; traced.add(i);
-          const j=previous[i], side=Math.abs(j-i)===1 ? GW : 1;
-          if(!rooms[i] && !fixed[i]) {
-            const shift=Math.sin((cx(i)+cy(i))*.38+phase);
-            const k=i+(shift<0?-side:side);
-            if(Math.abs(shift)>.24 && zone[k]===id && !fixed[k]) keep[k]=1;
-          }
-          i=j;
+          traced.add(i);i=previous[i];degree[i]++;
         }
+      }
+      for(const first of traced) {
+        if(first===entrance || (degree[first]===1 && !anchors.has(first))) continue;
+        const path=[first];
+        let i=first;
+        do { i=previous[i];path.push(i); } while(degree[i]===1 && !anchors.has(i));
+        curveBranch(path,valid,keep,rooms,p.seed);
       }
       keep[entrance]=1;
     }
@@ -472,9 +531,10 @@ const MF_NATURALIZAR = (() => {
   }
   function shelter(p) {
     for(const {batch,to} of p.leaves) batch[2]=to;
+    const royal=p.changes.find(c=>c.type===ROOM_ROYAL && c.old.includes(queen?.ci));
     for(const a of [...ants,...invaders,...reproductives]) {
-      const i=p.relocate(a.ci);
-      if(i!==a.ci) {
+      const i=a===queen && royal ? royal.order[0] : p.relocate(a.ci);
+      if(i!==a.ci || (a===queen && royal)) {
         a.ci=a.nci=i; a.x=a.wx=a.rx=centerX(i); a.y=a.wy=a.ry=antFloorY(i);
         a.wp=a.moving=false;
       } else if(a.wp && p.nearest[a.nci]>=0 && !p.keep[a.nci]) a.wp=false;
@@ -559,7 +619,7 @@ const MF_NATURALIZAR = (() => {
         reason='As formigas não encontraram uma rota segura. O formigueiro continua como está.';
       }
     }
-    const title='<div class="modal-heading"><span class="modal-heading-icon">'+svg('dig')+'</span><div><h2>Naturalizar formigueiro</h2></div></div>';
+    const title='<div class="modal-heading observation-heading"><span class="modal-heading-icon">'+svg('dig')+'</span><div><h2>Naturalizar formigueiro</h2></div></div>';
     if(reason) {
       openModal(title+'<p>'+reason+'</p><div class="actions"><button id="natBack">Voltar</button></div>',
         ()=>$('natBack').onclick=returnModalParent);

@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.255 · 21 de dezembro de 2026 (atual)
+## 5.16.256 · 21 de dezembro de 2026 (atual)
+
+- A naturalização arredonda as curvas entre bifurcações e acompanha as diagonais das galerias. As passagens continuam ligadas mesmo nos trechos com pedras e áreas protegidas.
+- A rainha ganha espaço no centro da câmara real remodelada. O título da confirmação segue o padrão do Modo Observação.
+
+## 5.16.255 · 21 de dezembro de 2026
 
 - O Modo Observação ganhou a opção Naturalizar formigueiro. Um aviso em vermelho-claro explica a reforma antes da confirmação.
 - As operárias adaptam os túneis e as câmaras existentes. Quando há espaço, dividem grandes jardins e transferem fungos, crias e reservas antes de fechar as passagens antigas.

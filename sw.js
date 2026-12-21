@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='mf-5.16.255-naturalizacao';
+const CACHE='mf-5.16.256-curvas';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{
