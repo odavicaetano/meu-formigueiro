@@ -899,7 +899,7 @@ const MF_NATURALIZAR = (() => {
   }
   function sugerir(){
     if(colony.natHint || colony.founding || colony.time<DAY || colony.time<(colony.natCheckAt||0)
-      || S.mode!=='play' || !S.loaded || S.paused || S.timelapse || S.restoreBusy || S.naturalizing
+      || S.mode!=='play' || S.naoPerturbe || !S.loaded || S.paused || S.timelapse || S.restoreBusy || S.naturalizing
       || document.hidden || world.fieldsDirty || colony.autoWork || colony.raid || colony.alarm>0
       || S.pointer || toastQ.length || $('toast').children.length || telaOcupada())return;
     colony.natCheckAt=colony.time+DAY/3;

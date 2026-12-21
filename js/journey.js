@@ -512,7 +512,7 @@ const COLONY_JOURNEY=(()=>{
   function preserveJourney(){clearTimeout(noticeTimer);cancelAnimationFrame(raf);raf=0;busy=false;saveGame();}
   openModal=function(html,onReady){
     if(journeyVisible()&&!html.includes('journey-spotlight')){
-      preserveJourney();suspended={item:{journeyEvent:true,ref:activeEntrance},state:owner};closeQuickMenu();setGoalPanel('closed');
+      preserveJourney();suspended={item:{journeyEvent:true,ref:activeEntrance},state:owner};closeQuickMenu();
     }
     return baseOpen(html,onReady);
   };
@@ -521,12 +521,12 @@ const COLONY_JOURNEY=(()=>{
     if(suspended){const old=suspended;suspended=null;
       if(S.mode==='play'&&boardRow(old.state)===old.item.ref&&old.state[6]<=colony.time&&open(old.item,true))return;
     }
-    if(journeyVisible()){preserveJourney();closeQuickMenu();setGoalPanel('closed');closeHudStat(false);}
+    if(journeyVisible()){preserveJourney();closeQuickMenu();closeHudStat(false);}
     return baseClose();
   };
   goMenu=async function(){
     const was=journeyVisible()||!!suspended;
-    if(was){preserveJourney();closeQuickMenu();closeHudStat(false);setGoalPanel('closed');}
+    if(was){preserveJourney();closeQuickMenu();closeHudStat(false);}
     await baseGoMenu();
     if(was&&S.mode==='menu'){suspended=null;S.modalPaused=false;baseClose();}
   };

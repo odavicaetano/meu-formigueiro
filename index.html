@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Meu, Formigueiro">
   <meta name="twitter:description" content="Cave túneis, cultive o jardim de fungos e proteja sua colônia de saúvas.">
   <meta name="twitter:image" content="https://odavicaetano.github.io/meu-formigueiro/og-image-whatsapp.jpg">
-  <link rel="stylesheet" href="./style.css?v=5.16.262-observacao">
+  <link rel="stylesheet" href="./style.css?v=5.16.263-avisos">
   <link rel="manifest" href="./manifest.json?v=5">
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=5">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -76,21 +76,15 @@
     </div>
 
     <div class="top-right">
-      <div class="goals-wrap">
-        <button id="goalsToggle" aria-expanded="false" aria-controls="goals" aria-label="Objetivos" title="Objetivos"><span class="goals-icon"></span><span>Objetivos</span><span class="goals-chevron" aria-hidden="true"></span></button>
-        <div id="goals" class="card collapsed" aria-hidden="true" inert>
-          <div class="goals-inner">
-            <header><span>Objetivos da colônia</span><small id="goalsProgress"></small><button type="button" class="cozy-close" id="goalsClose" aria-label="Fechar objetivos" title="Fechar"></button></header>
-            <ul id="goalList"></ul>
-          </div>
+      <div class="seg" role="group" aria-label="Controles da colônia">
+        <button class="icon" id="btnTempo" title="Tempo do jogo" aria-label="Tempo do jogo" aria-haspopup="true" aria-expanded="false" aria-controls="tempoMenu"><span class="tempo-ic" aria-hidden="true"></span><b>1×</b></button>
+        <button class="icon" id="btnTasks" title="Divisão de tarefas" aria-label="Divisão de tarefas" aria-haspopup="dialog"></button>
+        <div id="tempoMenu" class="card" role="group" aria-label="Tempo do jogo" inert>
+          <button type="button" id="btnPause" title="Pausar (espaço)" aria-label="Pausar"></button>
+          <div class="tempo-vel" role="group" aria-label="Velocidade do jogo"><button type="button" data-vel="1">1×</button><button type="button" data-vel="2">2×</button><button type="button" data-vel="4">4×</button></div>
         </div>
       </div>
-      <div class="seg" role="group" aria-label="Controles da colônia">
-        <button class="icon" id="btnPause" title="Pausar (espaço)" aria-label="Pausar"></button>
-        <button class="icon" id="btnTasks" title="Divisão de tarefas" aria-label="Divisão de tarefas" aria-haspopup="dialog"></button>
-        <button class="icon wide" id="btnSpeed" title="Velocidade" aria-label="Velocidade">1×</button>
-      </div>
-      <button class="icon" id="btnAvisos" title="Avisos que você perdeu" aria-label="Avisos que você perdeu" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span class="avisos-n" aria-hidden="true"></span></button>
+      <button class="icon" id="btnAvisos" title="Avisos e objetivos" aria-label="Avisos e objetivos" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/><path class="sino-corte" d="M4 3.5 20 21"/></svg><span class="avisos-n" aria-hidden="true"></span></button>
       <button class="icon" id="btnMenu" title="Menu" aria-label="Abrir menu" aria-haspopup="menu" aria-expanded="false" aria-controls="quickMenu"></button>
     </div>
     </div>
@@ -114,6 +108,7 @@
     <div class="bottom-center">
       <div id="inspect" class="card" hidden></div>
       <div id="toast"></div>
+      <div id="toastNav" role="group" aria-label="Avisos na tela" inert><button type="button" data-gira="-1" aria-label="Aviso anterior" title="Anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><span></span><button type="button" data-gira="1" aria-label="Próximo aviso" title="Próximo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
       <button id="btnRevoada" type="button" hidden><span class="flight-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><g fill="currentColor" fill-opacity=".2"><path d="M10.5 8.6C7.3 6.1 3.9 4.4 2.5 5.3c-.5 1.8 2.7 4.5 8 5"/><path d="M13.5 8.6c3.2-2.5 6.6-4.2 8-3.3.5 1.8-2.7 4.5-8 5"/><path d="M10.5 10.9c-3.3.4-6.4 2-6.6 3.6 1.5 1 4.5.1 6.8-2.3"/><path d="M13.5 10.9c3.3.4 6.4 2 6.6 3.6-1.5 1-4.5.1-6.8-2.3"/></g><path d="M5.6 6.6c1.6.6 3.2 1.6 4.9 3M18.4 6.6c-1.6.6-3.2 1.6-4.9 3" stroke-width="1"/><path d="m11 4.2-1.6-2.3M13 4.2l1.6-2.3"/><g fill="currentColor" stroke="none"><circle cx="12" cy="5.4" r="1.75"/><ellipse cx="12" cy="9.5" rx="1.9" ry="2.3"/><ellipse cx="12" cy="16.4" rx="2.7" ry="4.5"/></g><path d="M10.4 15h3.2M10.2 17.2h3.6" stroke="rgba(255,255,255,.55)" stroke-width=".9"/></svg></span><span class="flight-copy"><b>Liberar revoada nupcial</b><small>Içás e bitus prontos para voar</small></span></button>
     </div>
   </div>
@@ -141,8 +136,8 @@
   <script src="./js/slots.js?v=5.16.261-ritmo"></script>
   <script src="./js/menu.js?v=5.16.262-observacao"></script>
   <script src="./js/intro.js?v=5.16.242-intro"></script>
-  <script src="./js/ui.js?v=5.16.262-observacao"></script>
-  <script src="./js/howto.js?v=5.16.262-observacao"></script>
+  <script src="./js/ui.js?v=5.16.263-avisos"></script>
+  <script src="./js/howto.js?v=5.16.263-avisos"></script>
   <script src="./js/photo.js?v=5.16.261-ritmo"></script>
   <script src="./js/acompanhar.js?v=5.16.261-ritmo"></script>
   <script src="./js/musica.js?v=5.16.208-pdf"></script>
@@ -156,8 +151,8 @@
   <script src="./js/ausencia.js?v=5.16.262-observacao"></script>
   <script src="./js/fieldwork.js?v=5.16.261-ritmo"></script>
   <script src="./js/nestsigns.js?v=5.16.261-ritmo"></script>
-  <script src="./js/journey.js?v=5.16.261-ritmo"></script>
-  <script src="./js/naturalizar.js?v=5.16.261-ritmo"></script>
+  <script src="./js/journey.js?v=5.16.263-avisos"></script>
+  <script src="./js/naturalizar.js?v=5.16.263-avisos"></script>
 
 <script>
 /* Crie seu rastro — módulo independente, sem bibliotecas. */

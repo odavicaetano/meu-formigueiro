@@ -262,7 +262,7 @@ const HOW_PAGES = [
     title: 'O tempo da colônia',
     lead: 'No modo normal, o tempo passa com o jogo aberto. Ao pausar, o relógio também para.',
     tips: [
-      ['cycle', 'Em <b>1×</b>, um dia dura cerca de 3 minutos. Toque na velocidade para mudar para <b>2×</b> ou <b>4×</b>.'],
+      ['cycle', 'Em <b>1×</b>, um dia dura cerca de 3 minutos. Toque no botão do tempo para pausar ou mudar para <b>2×</b> ou <b>4×</b>.'],
       ['leaf', 'Cada <b>estação</b> dura 6 dias. O ano tem 24 dias.'],
       ['egg', 'Os prazos usam <b>dias e horas da colônia</b>. Toque no dia para ver os detalhes.']
     ],

@@ -4,7 +4,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.262 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.263 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
@@ -16,7 +16,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - **Memória da colônia.** Álbum e diário com fotos, tesouros e visitantes raros; História da colônia com memorial das formigas de destaque; PDFs personalizados do álbum, do relatório e do livro.
 - **Crie seu rastro.** As formigas formam o desenho ou o texto que você fizer. A borracha apaga traço e texto, e o apagado acompanha o elemento. Ao trocar a cor, uma formiga leva a folha antiga e outra traz a nova. Para pular a formação, use o botão Pular ou toque duas vezes na tela.
 - **Menu da partida.** A câmera fica ao lado do botão de fechar. O Diário da colônia reúne o álbum e a história. Em Progresso da colônia ficam as conquistas, as descobertas e o relatório. Em Conta e salvamento, você pode entrar na nuvem ou importar e exportar um save.
-- **Interface.** Janelas na horizontal no PC, cabeçalhos fixos, sino de avisos perdidos e Como jogar em formato de livro.
+- **Interface.** Janelas na horizontal no PC, cabeçalhos fixos, sino com avisos, objetivos e modo Não perturbe, avisos em pilha, menu do tempo (pausa e velocidade) e Como jogar em formato de livro.
 
 ## Versão 3.0: formigueiro vivo
 

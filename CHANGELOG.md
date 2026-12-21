@@ -10,7 +10,15 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.262 · 21 de dezembro de 2026 (atual)
+## 5.16.263 · 21 de dezembro de 2026 (atual)
+
+- **Avisos e objetivos** ficam juntos na janela do sino. O botão de objetivos saiu da barra.
+- **Não perturbe**, na mesma janela: os avisos do jogo vão direto para o sino, sem aparecer na tela. As respostas ao seu toque continuam aparecendo. A escolha fica salva.
+- **Avisos em pilha:** um aviso fica na frente e os outros esperam atrás. Para girar, use as setas, a rodinha do mouse ou deslize na vertical. Deslize para o lado para dispensar. Só o aviso da frente conta o tempo de leitura.
+- **Tempo do jogo:** pausa e velocidade agora ficam em um só botão, que mostra o estado atual. Espaço continua pausando.
+- **Diário da colônia:** ao trocar entre Álbum e História, o livro se ajusta com um movimento elástico e uma capa se dissolve na outra. No computador, a janela mantém a mesma altura nas duas abas.
+
+## 5.16.262 · 21 de dezembro de 2026
 
 - Em **1×**, as formigas voltam a andar no mesmo ritmo nos dois modos. O jogo normal recuperou a velocidade anterior à versão 5.16.261.
 - A barra do **Modo Observação** mostra a velocidade atual ou a pausa. O botão **Pausar** agora mantém a partida em pausa depois de fechar o menu.

@@ -401,7 +401,7 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, ambDef2:true, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false })); } catch (e) { } }
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, ambDef2:true, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false, naoPerturbe:!!S.naoPerturbe })); } catch (e) { } }
 function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.musicaJogo=audioUnit(S.musicaJogo,0);S.musicaMenu=S.musicaMenu!==false;S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k],k==='ambient'?.7:1)]));
   // Som ambiente: o padrão passou a 70%. Quem nunca mexeu (estava no padrão antigo, 100%) recebe o novo padrão uma vez.
   if(!S.ambDef2){if(S.audioMix.ambient===1)S.audioMix.ambient=.7;S.ambDef2=true;}audioVolume(S.volume);audioMixVolume(S.audioMix); }
@@ -2490,7 +2490,7 @@ function openHudStat(id){
   if(hudStatId===id){closeHudStat();return;}
   const data=hudStatInfo(id),anchor=document.querySelector((isObservationMode()?'#observationStats':'.stats')+' [data-stat="'+id+'"]');if(!data||!anchor)return;
   closeHudStat(false);hudStatAnim?.cancel();hudStatAnim=null;
-  closeQuickMenu();setGoalPanel('closed');resetHandTaps();audioInit();sfx('uiDrop');
+  closeQuickMenu();setTempoMenu(false);resetHandTaps();audioInit();sfx('uiDrop');
   const p=$('hudStatPanel');hudStatId=id;hudStatAnchor=anchor;hudStatDetail=false;hudStatSignature='';
   p.hidden=false;p.inert=false;p.setAttribute('aria-hidden','false');anchor.setAttribute('aria-expanded','true');
   p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><section class="stat-visit" hidden><header><b>Desde sua última visita</b><small class="stat-visit-date"></small></header><div class="stat-visit-grid" hidden><div class="stat-births"><small>Nascimentos</small><b data-visit-born></b></div><div class="stat-losses"><small>Baixas</small><b data-visit-losses></b></div><div class="stat-visit-net"><span>Saldo populacional</span><b data-visit-net></b></div></div><p class="stat-visit-empty">O resumo estará disponível após retornar à colônia.</p><p class="stat-visit-note" hidden></p></section><div class="stat-pop-balance" hidden><b class="stat-total-title">Histórico total</b><div class="stat-births"><small>Nascimentos</small><b data-pop-born></b></div><div class="stat-losses"><small>Baixas</small><b data-pop-losses></b></div><small class="stat-pop-period">Acumulados desde o início da colônia</small></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> ${isObservationMode()?'O que vai acontecer?':'O que fazer?'}</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
@@ -2550,14 +2550,15 @@ function buildHUD() {
     statsBar.addEventListener('click', ev => { if (performance.now() - statsDragEnd < 80) { ev.stopPropagation(); ev.preventDefault(); } }, true);
     statsBar.addEventListener('wheel', e => { if (statsBar.scrollWidth <= statsBar.clientWidth + 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; statsBar.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
   }
-  $('btnPause').innerHTML = svg('pause');
   $('btnTasks').innerHTML = svg('tasks');
   $('btnMenu').insertAdjacentHTML('afterbegin', svg('menu'));
-  $('btnPause').onclick = togglePause;
-  $('btnTasks').onclick = () => { closeQuickMenu(); sfx('click'); openTasks(); };
-  $('btnSpeed').onclick = () => { setPlaySpeed(S.speed===1?2:S.speed===2?4:1); sfx('click'); };
-  $('btnMenu').onclick = e => { e.stopPropagation(); setGoalPanel('closed'); toggleQuickMenu(); };
-  $('btnAvisos').onclick = e => { e.stopPropagation(); closeQuickMenu(); setGoalPanel('closed'); audioInit(); sfx('click'); abrirAvisosPerdidos(); };
+  $('btnPause').onclick = () => { togglePause(); setTempoMenu(false); };
+  $('btnTasks').onclick = () => { closeQuickMenu(); setTempoMenu(false); sfx('click'); openTasks(); };
+  $('btnTempo').onclick = () => { closeQuickMenu(); audioInit(); setTempoMenu($('btnTempo').getAttribute('aria-expanded')!=='true',true); };
+  for (const b of $('tempoMenu').querySelectorAll('[data-vel]')) b.onclick = () => { audioInit(); setPlaySpeed(+b.dataset.vel); sfx('click'); setTempoMenu(false); };
+  setPlaySpeed(S.speed); syncPauseButton();
+  $('btnMenu').onclick = e => { e.stopPropagation(); setTempoMenu(false); toggleQuickMenu(); };
+  $('btnAvisos').onclick = e => { e.stopPropagation(); closeQuickMenu(); setTempoMenu(false); audioInit(); sfx('click'); abrirAvisosPerdidos(); };
   // pincel fino/largo como opção das ferramentas de desenho
   for (const b of $('brushSeg').querySelectorAll('button[data-brush]')) {
     b.innerHTML = svg(b.dataset.brush === '1' ? 'brush1' : 'brush2') + `<span>${b.dataset.brush === '1' ? 'Fino' : 'Largo'}</span>`;
@@ -2569,17 +2570,6 @@ function buildHUD() {
   if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(()=>positionToolOptions());observer.observe(nav);}
   buildQuickMenu();
   refreshAccountBtn();
-  $('goalsToggle').querySelector('.goals-icon').innerHTML = svg('objectives');
-  $('goalsToggle').querySelector('.goals-chevron').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
-  $('goalsClose').innerHTML=cozyCloseSVG;
-  $('goalsClose').onclick=()=>setGoalPanel('closed');
-  $('goalsToggle').onclick = () => {
-    if (goalPanelMode === 'manual') setGoalPanel('closed');
-    else if (goalPanelMode === 'auto') setGoalPanel('manual');
-    else { closeQuickMenu(); setGoalPanel('manual'); }
-  };
-  $('goals').addEventListener('pointerenter', () => { if(goalPanelMode==='auto') setGoalPanel('manual'); });
-  $('goals').addEventListener('focusin', () => { if(goalPanelMode==='auto') setGoalPanel('manual'); });
   $('btnRevoada').onclick = revoada;
   refreshTools();
 }
@@ -2819,7 +2809,7 @@ function setObservationMode(enabled){
   colony.buildRequest=null;
   if(active)colony.autoT=Math.min(colony.autoT??DAY*.9,DAY*.65/Math.min(5,Math.max(1,Math.sqrt(ants.length/250))));
   if(!active&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.aoVivo();
-  selectTool('hand');hideInspect();resetEventMarkers();setGoalPanel('closed');closeHudStat(false);
+  selectTool('hand');hideInspect();resetEventMarkers();setTempoMenu(false);closeHudStat(false);
   S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;
   resetZoom();setPlaySpeed(1);toastQ.length=0;$('toast').replaceChildren();
   if(active){S.paused=false;S.modalPaused=false;syncPauseButton();}
@@ -2849,7 +2839,7 @@ function openObservation(){
         $('observePause').innerHTML=observationPauseLabel();
         sfx('uiDrop');
       };
-      $('observeSpeed').onclick=()=>$('btnSpeed').click();
+      $('observeSpeed').onclick=()=>{setPlaySpeed(S.speed===1?2:S.speed===2?4:1);sfx('click');};
     }
   });
 }
@@ -2980,29 +2970,12 @@ function closeQuickMenu() {
   m.classList.remove('open'); m.inert=true; $('btnMenu').setAttribute('aria-expanded', 'false'); $('btnMenu').classList.remove('on');
   clearTimeout(quickCloseTimer);quickCloseTimer=setTimeout(() => { if ($('btnMenu').getAttribute('aria-expanded')!=='true') m.hidden = true;quickCloseTimer=null; }, matchMedia('(prefers-reduced-motion: reduce)').matches?0:330);
 }
-let goalPanelMode = 'closed', goalPanelTimer = null;
-function setGoalPanel(mode) {
-  clearTimeout(goalPanelTimer);
-  const previous=goalPanelMode;
-  if(S.mode==='play'&&mode!==previous){if(mode==='manual'&&previous==='closed'){audioInit();sfx('uiDrop');}else if(mode==='closed'&&previous==='manual'){audioInit();sfx('menuWood');}}
-  goalPanelMode = mode;
-  const open = mode !== 'closed', p = $('goals'), b = $('goalsToggle');
-  p.classList.toggle('collapsed', !open);
-  p.inert = !open; p.setAttribute('aria-hidden', String(!open));
-  b.setAttribute('aria-expanded', String(open));
-  if (mode === 'auto') goalPanelTimer = setTimeout(() => { if(goalPanelMode==='auto') setGoalPanel('closed'); }, 7000);
-}
-function previewGoals() {
-  if(isObservationMode())return;
-  if(performance.now() < (S.goalQuietUntil || 0)) return;
-  if(S.mode==='play' && goalPanelMode!=='manual' && $('quickMenu').hidden && $('modal').hidden) setGoalPanel('auto');
-}
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#quickMenu, #btnMenu')) closeQuickMenu();
-  if (!e.target.closest('.goals-wrap')) setGoalPanel('closed');
+  if (!e.target.closest('#tempoMenu, #btnTempo')) setTempoMenu(false);
   if (!e.target.closest('#hudStatPanel,.stats [data-stat],#observationStats [data-stat]')) closeHudStat();
 });
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setTempoMenu(false); closeHudStat(); } });
 function playerPaused(){return S.paused&&!S.modalPaused;}
 function observationPauseLabel(){
   const paused=playerPaused();
@@ -3016,23 +2989,39 @@ function syncObservationStatus(){
   indicator.setAttribute('aria-label',label);
   indicator.classList.toggle('is-paused',paused||S.timelapse);
 }
+// Um botão só mostra o estado (rodando ou em pausa) e a velocidade; as escolhas ficam no menu dele.
+function syncTempoButton(){
+  const b=$('btnTempo'),paused=playerPaused(),state=(paused?'Em pausa':'Rodando')+' em '+S.speed+'×';
+  b.querySelector('.tempo-ic').innerHTML=svg(paused?'pause':'play');
+  b.querySelector('b').textContent=S.speed+'×';
+  b.classList.toggle('em-pausa',paused);
+  b.title='Tempo do jogo · '+state;
+  b.setAttribute('aria-label','Tempo do jogo. '+state+'.');
+}
+function setTempoMenu(open,som){
+  const b=$('btnTempo'),m=$('tempoMenu');
+  if((b.getAttribute('aria-expanded')==='true')===open)return;
+  if(som)sfx(open?'uiDrop':'menuWood');
+  const dentro=m.contains(document.activeElement);
+  m.classList.toggle('open',open);m.inert=!open;b.setAttribute('aria-expanded',String(open));
+  if(!open&&dentro)b.focus({preventScroll:true});
+}
 function setPlaySpeed(speed){
   if(S.timelapse)MF_AUSENCIA.aoVivo();
   S.speed=speed;
   simAccumulator=0;
-  const b=$('btnSpeed');
-  b.textContent=speed+'×';
-  b.title='Velocidade do jogo · '+speed+'×';
-  b.setAttribute('aria-label','Velocidade do jogo em '+speed+'×. Toque para mudar.');
+  for(const b of $('tempoMenu').querySelectorAll('[data-vel]'))b.setAttribute('aria-pressed',String(+b.dataset.vel===speed));
+  syncTempoButton();
   const observationButton=$('observeSpeed');
   if(observationButton)observationButton.querySelector('span').textContent='Velocidade · '+speed+'×';
   syncObservationStatus();
 }
 function syncPauseButton() {
   const button=$('btnPause'),paused=playerPaused(),label=paused?'Continuar':'Pausar';
-  button.innerHTML=svg(paused?'play':'pause');
+  button.innerHTML=svg(paused?'play':'pause')+'<span>'+label+'</span>';
   button.setAttribute('aria-label',label);
   button.title=label+' (espaço)';
+  syncTempoButton();
   syncObservationStatus();
 }
 function togglePause() {
@@ -3112,11 +3101,10 @@ function statsFade() {
   el.classList.toggle('fade-start', over && !atStart);
 }
 function updateGoals() {
-  let completed = false;
   const fresh=[];
   for (const g of GOALS) {
     const done = colony.goalsDone.includes(g.id);
-    if (!done && g.check()) { colony.goalsDone.push(g.id); fresh.push(g); completed = true; }
+    if (!done && g.check()) { colony.goalsDone.push(g.id); fresh.push(g); }
   }
   // Cadência: no máximo um aviso de conquista a cada ~quarto de dia; o que chegar nesse intervalo é agrupado.
   if(colony.time<goalLastAt){goalHold=[];goalLastAt=-1e9;} // outro save/colônia
@@ -3126,7 +3114,7 @@ function updateGoals() {
     if(batch.length===1)onGoal(batch[0]);
     else flushGoals(batch);
   }
-  updateGoalList(completed);
+  $('btnRevoada').hidden = isObservationMode()||!reproductiveReady();
 }
 let goalHold=[],goalLastAt=-1e9;
 function flushGoals(fresh){
@@ -3137,8 +3125,9 @@ function flushGoals(fresh){
     piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
   }
 }
-function updateGoalList(completed){
-  const list = $('goalList'); let html = '', shown = 0, firstOpen = true;
+// Os objetivos aparecem na janela do sino, junto dos avisos.
+function goalListHTML(){
+  let html = '', shown = 0, firstOpen = true;
   const done = GOALS.filter(g => colony.goalsDone.includes(g.id));
   const lastDone = done.slice(-1);
   for (const g of lastDone) html += `<li class="done"><span class="goal-achievement-icon">${svg('achievement')}</span><span>${g.text}</span></li>`;
@@ -3148,11 +3137,7 @@ function updateGoalList(completed){
     shown++; firstOpen = false;
   }
   if (!shown) html += `<li class="current"><span class="box"></span><span>Você atingiu todos os marcos. Pode continuar a explorar o ninho e acompanhar as revoadas.</span></li>`;
-  if (list.innerHTML !== html) list.innerHTML = html;
-  const progress = done.length + '/' + GOALS.length;
-  if ($('goalsProgress').textContent !== progress) $('goalsProgress').textContent = progress;
-  if(completed) previewGoals();
-  $('btnRevoada').hidden = isObservationMode()||!reproductiveReady();
+  return {html, progress: done.length + '/' + GOALS.length};
 }
 // As conquistas usam os marcos já persistidos no save, sem duplicar a progressão.
 const ACHIEVEMENT_TITLES = {
@@ -3484,11 +3469,77 @@ function hideInspect(sound=false){
   else inspectCloseTimer=setTimeout(finish,250);
 }
 
-// fila de avisos: no máximo 2 na tela; o tempo acompanha o tamanho do texto
+// Avisos em pilha: um na frente, os outros esperando atrás. A pessoa gira a pilha (setas, rodinha
+// do mouse ou deslizar na vertical) e só o cartão da frente conta o tempo de leitura.
+const PILHA_MAX=5;
+let toastAtual=null,toastIdx=0;
+function cartoesToast(){return [...$('toast').children].filter(m=>m._q&&!m.classList.contains('out'));}
+function arrumarPilha(){
+  const c=cartoesToast(),n=c.length,nav=$('toastNav');
+  let i=c.indexOf(toastAtual);if(i<0)i=n?toastIdx%n:0;
+  toastIdx=i;toastAtual=c[i]||null;
+  const frente=toastAtual;let h=0;
+  if(frente&&n>1){const s=frente.style,antes=s.height,tr=s.transition;s.transition='none';s.height='auto';h=frente.offsetHeight;s.height=antes||h+'px';void frente.offsetHeight;s.transition=tr;}
+  c.forEach((m,k)=>{
+    const pos=(k-i+n)%n;
+    m.style.setProperty('--pos',Math.min(pos,3));m.dataset.pos=Math.min(pos,3);
+    m.style.zIndex=10-pos;m.inert=pos>0;m.style.height=n>1?h+'px':'';
+  });
+  if(frente&&!frente._vista){frente._vista=true;if(frente._q.kind==='achievement'&&S.mode==='play')sfx('achievement');}
+  nav.classList.toggle('open',n>1);nav.inert=n<2;
+  if(n>1)nav.querySelector('span').textContent=(i+1)+' de '+n;
+}
+function girarPilha(d){
+  const c=cartoesToast(),n=c.length;if(n<2)return;
+  const sai=toastAtual,entra=c[(toastIdx+d+n)%n];
+  toastAtual=entra;entra._resta=Math.max(entra._resta,8000);entra._girado=true;
+  arrumarPilha();sfx('uiPaper');
+  if(restReducedMotion.matches||!entra.animate)return;
+  // Quem sai sobe e desce por trás; quem volta faz o caminho contrário.
+  const m=d>0?sai:entra,p=d>0?Math.min(n-1,3):Math.min(1,n-1);
+  const tras={translate:'0 '+(-9*p)+'px',scale:String(1-.045*p)},alto={translate:'0 -46px',scale:'.97',offset:.45},frente={translate:'0 0',scale:'1'};
+  m.animate(d>0?[frente,alto,tras]:[tras,alto,frente],{duration:430,easing:'cubic-bezier(.3,.7,.3,1)'});
+}
+{
+  const box=$('toast'),nav=$('toastNav');let roda=0,t0=performance.now();
+  for(const b of nav.querySelectorAll('button'))b.onclick=()=>{audioInit();girarPilha(+b.dataset.gira);};
+  const naRoda=e=>{if(cartoesToast().length<2)return;e.preventDefault();e.stopPropagation();const t=performance.now();if(t-roda<260||Math.abs(e.deltaY)<4)return;roda=t;girarPilha(e.deltaY>0?1:-1);};
+  box.addEventListener('wheel',naRoda,{passive:false});nav.addEventListener('wheel',naRoda,{passive:false});
+  const teclas=e=>{const d=['ArrowRight','ArrowDown'].includes(e.key)?1:['ArrowLeft','ArrowUp'].includes(e.key)?-1:0;if(!d||cartoesToast().length<2)return;e.preventDefault();e.stopPropagation();const noCartao=box.contains(document.activeElement);girarPilha(d);if(noCartao)(toastAtual.tabIndex>=0?toastAtual:toastAtual.querySelector('button'))?.focus({preventScroll:true});};
+  box.addEventListener('keydown',teclas);nav.addEventListener('keydown',teclas);
+  // Qualquer parte do jogo pode tirar um cartão; a pilha se rearruma sozinha.
+  new MutationObserver(arrumarPilha).observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+  if(typeof ResizeObserver==='function'){let w=0;new ResizeObserver(()=>{if(box.clientWidth!==w){w=box.clientWidth;arrumarPilha();}}).observe(box);}
+  const temMouse=matchMedia('(hover:hover)');
+  setInterval(()=>{
+    const t=performance.now(),dt=Math.min(1000,t-t0);t0=t;
+    const m=toastAtual;if(!m||!m.isConnected||m.classList.contains('out')||document.hidden||m._arrasta)return;
+    if(temMouse.matches&&(box.matches(':hover')||nav.matches(':hover'))||box.querySelector(':focus-visible'))return;
+    m._resta-=dt;if(m._resta<=0)m._expira();
+  },250);
+}
 let toastQ = [];
 function clearAchievementToasts(){
   toastQ=toastQ.filter(q=>q.kind!=='achievement'&&q.kind!=='discovery');
   for(const m of $('toast').querySelectorAll('.achievement,.discovery'))m.remove();
+}
+// Não perturbe: o que o jogo avisa sozinho vai direto para o sino. A resposta a um toque
+// da pessoa (erro, confirmação) continua na tela, senão o botão pareceria não funcionar.
+let ultimoGesto=-1e9;
+for(const tipo of ['pointerdown','pointerup','keydown','click','change'])document.addEventListener(tipo,e=>{if(e.isTrusted)ultimoGesto=performance.now();},true);
+document.addEventListener('pointermove',e=>{if(e.buttons)ultimoGesto=performance.now();},{capture:true,passive:true});
+function respostaAoToque(kind,target,taskHint){
+  if(kind==='nat-result')return true;
+  if(target||taskHint||['achievement','discovery','water-care','nat-hint'].includes(kind))return false;
+  return performance.now()-ultimoGesto<500;
+}
+function setNaoPerturbe(ligado){
+  S.naoPerturbe=ligado;savePrefs();
+  if(ligado){
+    for(const m of cartoesToast())if(m._q&&!respostaAoToque(m._q.kind,m._q.target,m._q.taskHint)){guardarAvisoPerdido(m._q,true);m.remove();}
+    for(const q of toastQ.splice(0))guardarAvisoPerdido(q,true);
+  }
+  atualizarSinoAvisos();
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
   // Durante o timelapse da ausência, os avisos viram o resumo final (o diário registra tudo).
@@ -3512,6 +3563,10 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
         iconKey=taskHint.icon;taskHint=null;
       }else return;
     }else taskHint=hint;
+  }
+  if(S.naoPerturbe&&S.mode==='play'&&!respostaAoToque(kind,target,taskHint)){
+    guardarAvisoPerdido({html,kind,target,iconKey,factId,taskHint},true);
+    return;
   }
   const box = $('toast');
   const directKey=directEventKey(target);
@@ -3580,6 +3635,7 @@ function stripTouchHint(html){
   return out||html;
 }
 function eventToastIcon(kind,iconKey){
+  if(iconKey==='achievement'||iconKey==='diary')return '<span class="event-toast-icon" aria-hidden="true">'+svg(iconKey)+'</span>';
   if(iconKey==='ant')return '<span class="event-toast-icon" aria-hidden="true">'+statSvg('ant')+'</span>';
   if(['leaf','egg','dig','trash','fungus','water','royalHand','recover'].includes(iconKey))return '<span class="event-toast-icon" aria-hidden="true">'+eventGlyph(iconKey)+'</span>';
   if(iconKey==='rest')return '<span class="event-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4h8l-8 8h8M4 14h6l-6 6h6"/></svg></span>';
@@ -3592,8 +3648,19 @@ function eventToastIcon(kind,iconKey){
 // Avisos que saíram da tela sozinhos (ninguém tocou nem dispensou) ficam guardados no sino do HUD.
 // Somem da lista quando deixam de valer: o evento acabou, a dica já não serve ou passou meio dia de jogo.
 let avisosPerdidos=[],avisoSeq=0;
-function guardarAvisoPerdido(q){
-  if(!q||S.mode!=='play'||isObservationMode()||q.kind==='achievement'||q.kind==='discovery'||q.summaryOf)return;
+function guardarAvisoPerdido(q,direto=false){
+  if(!q||S.mode!=='play'||q.summaryOf||q.kind==='nat-hint')return;
+  if(direto){
+    // Conquistas e descobertas têm cartão próprio na tela; na lista viram título e texto.
+    if(q.kind==='achievement'||q.kind==='discovery'){
+      const t=document.createElement('div');t.innerHTML=q.html;
+      q={...q,iconKey:q.kind==='achievement'?'achievement':'diary',html:'<b>'+esc(t.querySelector('small')?.textContent||'')+'</b>'+esc(t.querySelector('.achievement-copy b')?.textContent||'')};
+    }
+    if(avisosPerdidos.some(a=>a.owner===colony&&a.q.html===q.html))return;
+    avisosPerdidos.unshift({id:++avisoSeq,q,at:colony.time,owner:colony});avisosPerdidos=avisosPerdidos.slice(0,30);atualizarSinoAvisos();
+    return;
+  }
+  if(isObservationMode()||q.kind==='achievement'||q.kind==='discovery')return;
   // Só guarda o que pede atenção ou ação (eventos, alertas, dicas de tarefa, descobertas para ler); recados do sistema, como o resumo ao abrir o save, não entram.
   if(!(q.target||q.taskHint||q.factId||q.kind==='alert'||q.kind==='water-care'))return;
   if(document.hidden)return;
@@ -3601,7 +3668,9 @@ function guardarAvisoPerdido(q){
   avisosPerdidos.unshift({id:++avisoSeq,q,at:colony.time,owner:colony});avisosPerdidos=avisosPerdidos.slice(0,30);atualizarSinoAvisos();
 }
 function avisoValido(a){
-  if(a.owner!==colony||colony.time-a.at>DAY*.5)return false;
+  if(a.owner!==colony)return false;
+  if(a.q.kind==='achievement'||a.q.kind==='discovery')return true;
+  if(colony.time-a.at>DAY*.5)return false;
   if(a.q.target&&!eventMarkerFor(a.q.target))return false;
   if(a.q.iconKey==='tasks'&&a.q.taskHint&&!actionableTaskHint(a.q.taskHint))return false;
   return true;
@@ -3609,8 +3678,8 @@ function avisoValido(a){
 function atualizarSinoAvisos(){
   avisosPerdidos=avisosPerdidos.filter(avisoValido);
   const b=$('btnAvisos');if(!b)return;const n=avisosPerdidos.length;
-  b.hidden=S.mode!=='play'||isObservationMode();const badge=b.querySelector('.avisos-n');badge.hidden=!n;badge.textContent=n>9?'9+':String(n);b.classList.toggle('tem-avisos',n>0);
-  b.setAttribute('aria-label',n?n+(n>1?' avisos que você perdeu':' aviso que você perdeu'):'Avisos que você perdeu');
+  b.hidden=S.mode!=='play'||(isObservationMode()&&!S.naoPerturbe);b.classList.toggle('silencio',!!S.naoPerturbe);const badge=b.querySelector('.avisos-n');badge.hidden=!n;badge.textContent=n>9?'9+':String(n);b.classList.toggle('tem-avisos',n>0);
+  b.title='Avisos e objetivos'+(S.naoPerturbe?' · Não perturbe':'');b.setAttribute('aria-label','Avisos e objetivos.'+(n?' '+n+(n>1?' avisos guardados.':' aviso guardado.'):'')+(S.naoPerturbe?' Não perturbe ligado.':''));
 }
 function abrirAvisosPerdidos(){
   atualizarSinoAvisos();
@@ -3620,22 +3689,32 @@ function abrirAvisosPerdidos(){
     if(q.target&&eventMarkerFor(q.target))return eventAction(q.target).label;
     if(q.factId&&FACTS[q.factId]&&colony.found.includes(q.factId))return 'Ler';
     if(q.iconKey==='tasks'&&q.taskHint)return 'Ver tarefas';
+    if(q.kind==='achievement')return 'Ver';
     return '';};
-  const lista=()=>avisosPerdidos.map(a=>{const act=acaoDe(a);
+  // Lista curta: os objetivos continuam à vista mesmo com muitos avisos guardados.
+  let todos=false;
+  const lista=()=>avisosPerdidos.slice(0,todos?30:3).map(a=>{const act=acaoDe(a);
     return '<li class="aviso-item k-'+(a.q.kind||'info')+'" data-aviso="'+a.id+'"><span class="aviso-ic">'+eventToastIcon(a.q.kind,a.q.iconKey)+'</span><div class="aviso-txt">'+a.q.html+'<small>'+quando(a)+'</small></div>'+(act?'<button type="button" class="aviso-acao" data-ir="'+a.id+'">'+esc(act)+'</button>':'')+'<button type="button" class="aviso-x" data-tirar="'+a.id+'" aria-label="Dispensar aviso">'+toastCloseSVG+'</button></li>';}).join('');
-  openModal('<div class="modal-heading"><span class="modal-heading-icon">'+$('btnAvisos').querySelector('svg').outerHTML+'</span><div><h2>Avisos perdidos</h2><p class="small-note">Os avisos saem da lista quando a situação muda.</p></div></div><ul class="avisos-lista"></ul><div class="avisos-vazio" hidden><span>'+$('btnAvisos').querySelector('svg').outerHTML+'</span><b>Nenhum aviso pendente</b><small>Aqui ficam os avisos que você perdeu.</small></div><div class="actions"><button type="button" id="avisosLimpar">Limpar tudo</button></div>',()=>{
+  const sino=$('btnAvisos').querySelector('svg').outerHTML,metas=isObservationMode()?null:goalListHTML();
+  openModal('<div class="modal-heading"><span class="modal-heading-icon">'+sino+'</span><div><h2>'+(metas?'Avisos e objetivos':'Avisos')+'</h2></div></div>'
+    +settingsToggle('avisosDnd','Não perturbe','Os avisos ficam só aqui no sino, sem aparecer na tela.','moon',!!S.naoPerturbe)
+    +'<section class="avisos-bloco"><header><h3>Avisos</h3><button type="button" id="avisosLimpar">Limpar tudo</button></header><ul class="avisos-lista"></ul><button type="button" id="avisosTodos" hidden></button><p class="avisos-vazio small-note" hidden>Nenhum aviso pendente.</p></section>'
+    +(metas?'<section class="avisos-bloco"><header><h3>Objetivos</h3><small>'+metas.progress+'</small></header><ul class="objetivos-lista">'+metas.html+'</ul></section>':''),()=>{
     const ul=$('sheet').querySelector('.avisos-lista');
-    const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;};
+    const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;ul.hidden=vazio;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;const n=avisosPerdidos.length,b=$('avisosTodos');b.hidden=n<=3;b.textContent=todos?'Mostrar menos':'Ver todos ('+n+')';b.setAttribute('aria-expanded',String(todos));};
+    $('avisosTodos').onclick=()=>{todos=!todos;sfx('uiPaper');pinta();};
+    $('avisosDnd').onchange=e=>{audioInit();sfx('uiDrop');setNaoPerturbe(e.target.checked);pinta();};
     pinta();
     ul.onclick=e=>{const x=e.target.closest('[data-tirar]'),ir=e.target.closest('[data-ir]');
       if(x){avisosPerdidos=avisosPerdidos.filter(a=>a.id!==+x.dataset.tirar);sfx('click');pinta();return;}
       if(ir){const a=avisosPerdidos.find(a=>a.id===+ir.dataset.ir);if(!a)return;const q=a.q;avisosPerdidos=avisosPerdidos.filter(b=>b!==a);atualizarSinoAvisos();audioInit();sfx('uiDrop');
         if(q.target&&eventMarkerFor(q.target)){closeModal();setTimeout(()=>{if(!eventMarkerFor(q.target))return;if(isObservationMode())navigateToEvent(eventMarkerFor(q.target));else performEventAction(q.target);},360);}
+        else if(q.kind==='achievement')openSubmenu(openAchievements,abrirAvisosPerdidos);
         else if(q.factId&&FACTS[q.factId])openSubmenu(()=>openDiscovery(q.factId),abrirAvisosPerdidos);
         else if(q.iconKey==='tasks'&&q.taskHint)openSubmenu(()=>openTasks(q.taskHint),abrirAvisosPerdidos);
         else pinta();}
     };
-    $('avisosLimpar').onclick=()=>{avisosPerdidos=[];sfx('click');atualizarSinoAvisos();closeModal();};
+    $('avisosLimpar').onclick=()=>{avisosPerdidos=[];sfx('click');pinta();};
   });
 }
 setInterval(atualizarSinoAvisos,1000);
@@ -3652,7 +3731,7 @@ setInterval(()=>{
   if(oc&&!toastOcupadaAntes){
     toastOverlayDesde=performance.now();
     const box=$('toast');
-    for(const m of [...box.children])if(!m.classList.contains('out')&&m._q&&toastSegura(m._q)){toastQ.unshift(m._q);m.remove();}
+    for(const m of cartoesToast().reverse())if(toastSegura(m._q)){toastQ.unshift(m._q);m.remove();}
   }
   if(!oc&&toastOcupadaAntes)pumpToasts();
   toastOcupadaAntes=oc;
@@ -3660,9 +3739,8 @@ setInterval(()=>{
 function pumpToasts() {
   const box = $('toast');
   const segurar=telaOcupada();
-  while (box.querySelectorAll('.msg:not(.out)').length < 2 && toastQ.length) {
-    // Mostra no máximo uma conquista por vez, sem competir com alertas.
-    const k=toastQ.findIndex(q=>(!segurar||!toastSegura(q))&&(q.kind!=='achievement'||!box.querySelector('.msg.achievement:not(.out)')));
+  while (cartoesToast().length < PILHA_MAX && toastQ.length) {
+    const k=toastQ.findIndex(q=>!segurar||!toastSegura(q));
     if(k<0)return;
     const q=toastQ.splice(k,1)[0];
     // Aviso que esperou demais (fora conquistas e descobertas) perdeu o momento: descarta.
@@ -3672,7 +3750,7 @@ function pumpToasts() {
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
     if(q.kind==='nat-hint' && (colony.natHint!==1 || S.mode!=='play'))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
-    let expireTimer=0,activateEvent=null;
+    let activateEvent=null;
     const m = document.createElement('div'); m._q = q; m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
     if(q.iconKey==='tasks'&&q.taskHint){m._taskHint=q.taskHint;m._taskOwner=q.owner;}
     if(tip)m.querySelector('.toast-x').onclick=e=>{e.stopPropagation();m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
@@ -3685,7 +3763,7 @@ function pumpToasts() {
         const gk=birds.includes(q.target)?'bird':invaders.includes(q.target)?'invader':EVENT_GLYPHS[q.target?.kind]?q.target.kind:null;
         const ic=row.querySelector('.event-toast-icon');if(gk&&ic)ic.innerHTML=eventGlyph(gk);
         row.insertAdjacentHTML('beforeend','<button type="button" class="toast-action">'+act.label+'</button><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>');
-        const close=()=>{if(m.classList.contains('out'))return;clearTimeout(expireTimer);m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
+        const close=()=>{if(m.classList.contains('out'))return;m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);};
         activateEvent=()=>{
           if(m.classList.contains('out')||q.owner!==colony||S.mode!=='play'||!$('modal').hidden||COLONY_CARE.isCleaning()||COLONY_FIELDWORK.isActive())return;
           if(!eventMarkerFor(q.target)){close();return;}
@@ -3732,7 +3810,7 @@ function pumpToasts() {
       m.onkeydown=e=>{if(e.target===m&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();locate();}};
     }
     // Deslize com o dedo ou mouse; o X discreto também funciona por teclado.
-    const dismiss=(dx=0)=>{if(m.classList.contains('out'))return;clearTimeout(expireTimer);m.classList.add('out');if(dx){m.classList.add('toast-swiping');m.style.transition='transform .2s ease, opacity .2s ease';m.style.transform='translateX('+Math.sign(dx)*(SW+80)+'px)';m.style.opacity='0';}setTimeout(()=>{m.remove();pumpToasts();},dx?220:450);};
+    const dismiss=(dx=0)=>{if(m.classList.contains('out'))return;m.classList.add('out');if(dx){m.classList.add('toast-swiping');m.style.transition='transform .2s ease, opacity .2s ease';m.style.transform='translateX('+Math.sign(dx)*(SW+80)+'px)';m.style.opacity='0';}setTimeout(()=>{m.remove();pumpToasts();},dx?220:450);};
     if(q.kind==='nat-hint'){
       const row=m.querySelector('.event-toast');
       const learn=document.createElement('button'),close=document.createElement('button');
@@ -3743,23 +3821,40 @@ function pumpToasts() {
       row.append(learn,close);
       learn.onclick=()=>{
         if(S.mode!=='play'||colony.natHint!==1||S.naturalizing||telaOcupada())return;
-        clearTimeout(expireTimer);m.remove();
+        m.remove();
         lastQuickItem=$('quickMenu').querySelector('[data-q="naturalize"]');
         openSubmenu(MF_NATURALIZAR.confirmar,returnToQuickMenu);
       };
       close.onclick=()=>{readMenuNotice('naturalize');dismiss();};
-      m.addEventListener('focusin',()=>clearTimeout(expireTimer));
-      m.addEventListener('focusout',e=>{if(!m.contains(e.relatedTarget))expireTimer=setTimeout(()=>dismiss(),q.dur*1000);});
     }
     if(!m.querySelector('.toast-x')){const x=document.createElement('button');x.type='button';x.className='toast-x toast-dismiss-simple';x.setAttribute('aria-label','Dispensar aviso');x.innerHTML=toastCloseSVG;x.onclick=e=>{e.stopPropagation();dismiss();};m.classList.add('dismissible-toast');m.append(x);}
     let drag=null,swiped=false;
-    m.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0};swiped=false;});
-    m.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!swiped&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3){swiped=true;m.classList.add('toast-dragging');try{m.setPointerCapture(e.pointerId);}catch{}}if(swiped){drag.dx=dx;m.style.transition='none';m.style.transform='translateX('+dx+'px)';m.style.opacity=String(Math.max(.25,1-Math.abs(dx)/Math.max(100,m.clientWidth)));}});
-    const endSwipe=e=>{if(!drag||drag.id!==e.pointerId)return;const dx=drag.dx;drag=null;if(swiped&&e.type==='pointerup'&&Math.abs(dx)>=Math.min(90,m.clientWidth*.27))dismiss(dx);else if(swiped){m.style.transition='transform .18s ease,opacity .18s ease';m.style.transform='translateX(0)';m.style.opacity='1';}if(swiped)setTimeout(()=>{swiped=false;},80);};
+    m.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0,eixo:''};swiped=false;});
+    m.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!swiped){
+        const eixo=Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3?'x':Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)*1.3&&cartoesToast().length>1?'y':'';
+        if(eixo){swiped=true;drag.eixo=eixo;m._arrasta=true;m.classList.add('toast-dragging');try{m.setPointerCapture(e.pointerId);}catch{}}
+      }
+      if(!swiped)return;drag.dx=dx;drag.dy=dy;m.style.transition='none';
+      if(drag.eixo==='y'){m.style.transform='translateY('+clamp(dy*.55,-40,40)+'px)';return;}
+      m.style.transform='translateX('+dx+'px)';m.style.opacity=String(Math.max(.25,1-Math.abs(dx)/Math.max(100,m.clientWidth)));});
+    const endSwipe=e=>{if(!drag||drag.id!==e.pointerId)return;const {dx,dy,eixo}=drag,solto=e.type==='pointerup';drag=null;m._arrasta=false;
+      if(!swiped)return;
+      if(eixo==='x'&&solto&&Math.abs(dx)>=Math.min(90,m.clientWidth*.27))dismiss(dx);
+      else{m.style.transition='transform .18s ease,opacity .18s ease';m.style.transform='';m.style.opacity='';setTimeout(()=>{if(!m._arrasta&&!m.classList.contains('out'))m.style.transition='';},200);
+        if(eixo==='y'&&solto&&Math.abs(dy)>=26)girarPilha(dy<0?1:-1);}
+      setTimeout(()=>{swiped=false;},80);};
     m.addEventListener('pointerup',endSwipe);m.addEventListener('pointercancel',endSwipe);m.addEventListener('lostpointercapture',endSwipe);m.addEventListener('click',e=>{if(swiped||m.classList.contains('out')){e.preventDefault();e.stopImmediatePropagation();}},true);
-    box.append(m);
-    if(q.kind==='achievement'&&S.mode==='play')sfx('achievement');
-    expireTimer=setTimeout(() => { guardarAvisoPerdido(q); m.classList.add('out'); setTimeout(() => { m.remove(); pumpToasts(); }, 450); }, q.dur * 1000);
+    m._resta=q.dur*1000;
+    m._expira=()=>{guardarAvisoPerdido(q);m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},450);};
+    // Alerta não espera a pilha toda: entra logo atrás do cartão da frente, que cede a vez mais cedo.
+    const frente=toastAtual;
+    if((q.kind==='alert'||q.kind==='water-care')&&frente?.isConnected&&!frente.classList.contains('out')){
+      let ref=frente.nextElementSibling;while(ref&&ref._q?.kind==='alert'&&!ref.classList.contains('out'))ref=ref.nextElementSibling;
+      box.insertBefore(m,ref);
+      if(frente._q.kind!=='alert'&&!frente._girado)frente._resta=Math.min(frente._resta,2500);
+    }else box.append(m);
+    arrumarPilha();
   }
 }
 function updateDiaryMilestones() {
@@ -3881,12 +3976,34 @@ let sheetMotion=null;
 function measureMenu(sheet) {
   const tab=sheet.querySelector('.quick-tabs [aria-current]');
   const rect=sheet.getBoundingClientRect(), pill=tab?.getBoundingClientRect();
-  return {w:rect.width,h:rect.height,group:tab?.parentElement.dataset.group,
+  const book=tab?sheet.querySelector('.hbook'):null, stage=book?.querySelector('.hbook-stage');
+  return {book,bookTop:book?book.getBoundingClientRect().top-rect.top:0,stageH:stage?stage.getBoundingClientRect().height:0,bookH:book?book.getBoundingClientRect().height:0,w:rect.width,h:rect.height,group:tab?.parentElement.dataset.group,
     id:tab?.dataset.tab,x:pill?pill.left-rect.left:0,pillWidth:pill?.width||0};
 }
 function stopMenuMotion(sheet) {
   sheetMotion?.cancel();sheetMotion=null;
   sheet.classList.remove('menu-resizing');
+}
+// Mola suave: passa um pouco do ponto e assenta.
+const MOLA=typeof CSS!=='undefined'&&CSS.supports?.('transition-timing-function','linear(0,1)')
+  ?'linear(0,.06 5%,.24 11%,.62 22%,.9 32%,1.04 41%,1.065 48%,1.045 57%,1.005 68%,.988 77%,.994 87%,1)':'cubic-bezier(.3,1.35,.45,1)';
+function morphBook(before,after){
+  const book=after.book,stage=book.querySelector('.hbook-stage'),velho=before.book,velhoStage=velho.querySelector('.hbook-stage');
+  const dy=clamp(before.bookTop-after.bookTop,-140,140),opts={duration:620,easing:MOLA};
+  const altura=[{height:before.stageH+'px',minHeight:before.stageH+'px'},{height:after.stageH+'px',minHeight:after.stageH+'px'}];
+  stage.animate(altura,opts);
+  book.animate([{height:before.bookH+'px',boxSizing:'border-box'},{height:after.bookH+'px',boxSizing:'border-box'}],opts);
+  book.animate([{translate:'0 '+dy+'px'},{translate:'0 0'}],opts);
+  // A área da História tem rolagem própria: solta o recorte só enquanto o livro se move.
+  const area=book.parentElement;area.classList.add('livro-moldando');setTimeout(()=>area.classList.remove('livro-moldando'),660);
+  // Estica e assenta de leve, como gelatina.
+  const cresce=after.stageH>=before.stageH?1:-1;
+  book.animate([{scale:'1 1'},{scale:(1-.012*cresce)+' '+(1+.012*cresce),offset:.35},{scale:(1+.005*cresce)+' '+(1-.005*cresce),offset:.68},{scale:'1 1'}],{duration:620,easing:'ease-in-out'});
+  // A capa anterior continua por cima e se dissolve na nova.
+  velho.inert=true;velho.setAttribute('aria-hidden','true');velho.classList.add('hbook-saindo');
+  book.append(velho);velhoStage?.animate(altura,opts);
+  const some=velho.animate([{opacity:1},{opacity:0}],{duration:300,easing:'ease-in-out',fill:'forwards'});
+  const tira=()=>velho.remove();some.onfinish=tira;some.oncancel=tira;setTimeout(tira,700);
 }
 function morphMenu(sheet,before) {
   if(!before || !sheet.animate || restReducedMotion.matches || sheet.inert) return;
@@ -3913,11 +4030,15 @@ function morphMenu(sheet,before) {
     const animation=sheetMotion;
     animation.onfinish=()=>{if(sheetMotion===animation)stopMenuMotion(sheet);};
   }
+  if(switching && before.stageH && after.stageH) morphBook(before,after);
   const head=sheet.querySelector('.cozy-modal-head,.rp-head');
   const children=Array.from(head?.parentElement?.children||sheet.children);
   const offset=switching?(dx>0?-9:9):0;
-  for(const el of children.slice(0,28)) {
-    if(el===head || el.hidden || el.matches('script,style')) continue;
+  // O livro tem o próprio movimento; o resto da página só acompanha.
+  const livro=switching&&before.stageH&&after.book;
+  const partes=children.flatMap(el=>livro&&el!==livro&&el.contains(livro)?[...el.children]:[el]);
+  for(const el of partes.slice(0,28)) {
+    if(el===head || el===livro || el.hidden || el.matches('script,style')) continue;
     el.animate([{opacity:.22,translate:offset+'px 6px'},{opacity:1,translate:'0 0'}],
       {duration:Math.min(310,duration),easing:'cubic-bezier(.18,.8,.23,1)'});
   }
@@ -4187,7 +4308,7 @@ function openDiary(focusId=null) {
     });
 }
 // "Como jogar" fica em howto.js (carrossel ilustrado).
-const SETTINGS_ICONS={
+const SETTINGS_ICONS={moon:'<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
   music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   volume:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
   low:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6"/>',
@@ -4525,7 +4646,7 @@ async function goMenuInternal() {
   clearTimeout(modalCloseTimer);modalCloseTimer=null;releaseBackupNames();modalParent=null;pendingModalParent=null;
   $('modal').hidden=true;$('modal').classList.remove('cozy-opening','cozy-closing');$('sheet').inert=false;S.modalPaused=false;
   clearTimeout(menuHideTimer);
-  setGoalPanel('closed');
+  setTempoMenu(false);
   clearAchievementToasts();
   S.mode = 'menu'; S.paused = false;
   if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.reset();
@@ -4546,8 +4667,7 @@ function enterPlay() {
   clearTimeout(menuHideTimer); menuHideTimer = setTimeout(() => { if (S.mode === 'play') $('menu').hidden = true; }, 700);
   selectTool('hand'); refreshAccountBtn(); closeQuickMenu();
   resetEventMarkers();S.invalidToolTap = null; updateToolCharges();
-  // Ao abrir o jogo os objetivos ficam fechados; só aparecem sozinhos quando um é concluído jogando.
-  S.goalQuietUntil = performance.now() + 4000; setGoalPanel('closed'); updateGoals();
+  updateGoals();
 }
 function startColony(kind) {
   if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.reset();
