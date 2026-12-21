@@ -10,7 +10,11 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.270 · 21 de dezembro de 2026 (atual)
+## 5.16.271 · 21 de dezembro de 2026 (atual)
+
+- **Crie seu rastro:** tocar nas folhas coloridas espalha elas pelo papel. As formigas vêm, pegam cada folha e devolvem ao lugar certo.
+
+## 5.16.270 · 21 de dezembro de 2026
 
 - **Não perturbe:** o texto só explica o que o botão faz. Quem mostra se está ligado é a chave verde.
 - **Modo Observação no celular:** o sino não fica mais colado no menu.
