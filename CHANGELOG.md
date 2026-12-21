@@ -10,7 +10,16 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.264 · 21 de dezembro de 2026 (atual)
+## 5.16.265 · 21 de dezembro de 2026 (atual)
+
+- **Pedras escondidas nas galerias:** a pedra só aparece quando a formiga encosta nela, e isso não gasta movimento. Aí o jogador escolhe: quebrar (1 movimento e uma espera curta) ou dar a volta.
+- **Pedra no mesmo 3D do túnel:** cinza-escura, com rachaduras e lascas enquanto a formiga trabalha.
+- **Tabuleiro novo:** casas em tons de terra, formiga e pedra com o desenho do jogo, placar de sementes e movimentos, botão Voltar alinhado. A lista de prêmios saiu da tela da galeria.
+- **Terra solta:** Cavar em um montinho longe do ninho recolhe só a terra dele, e as formigas a levam para o cone. Antes, ela era despejada de volta no mesmo lugar.
+- **Cones mais bonitos:** as formigas recolhem restos pequenos de terra e alisam os cones aos poucos. Morros grandes feitos com Aterrar ficam onde estão.
+- **Naturalizar explicado:** passo a passo com o que vai acontecer, o que muda, quanto demora e o que vem depois, em palavras simples.
+
+## 5.16.264 · 21 de dezembro de 2026
 
 - **Galerias com pedras:** pedras visíveis bloqueiam casas do tabuleiro. Bater em uma gasta 1 movimento, e é preciso dar a volta. Sempre existe caminho até as sementes.
 - **Movimentos na medida:** tabuleiros pequenos têm menos movimentos (3 × 3: de 7 para 5; 4 × 4: de 10 para 8). Galerias já começadas terminam com as regras antigas.

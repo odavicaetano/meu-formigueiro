@@ -9,7 +9,7 @@ const COLONY_JOURNEY=(()=>{
     {name:'Galeria da umidade',walls:['#534333','#8d7859'],finds:[['Solo úmido','A umidade ajuda a manter a estabilidade do solo e do fungo.'],['Fibras vegetais','Restos vegetais servem de abrigo e alimento a pequenos organismos.'],['Pedra porosa','Pequenos poros podem reter água e abrigar microrganismos.']]},
     {name:'Galeria profunda',walls:['#533b2c','#936d51'],finds:[['Camada compacta','A compactação altera a dificuldade de abrir novos túneis.'],['Raiz antiga','Raízes em decomposição deixam espaços no solo.'],['Galeria natural','Passagens subterrâneas podem conectar diferentes regiões do solo.']]}
   ];
-  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,soilPixels=null,tunnelBuffer=null,tunnelImage=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null,noticeTimer=0;
+  let model=null,owner=null,cv=null,g=null,raf=0,busy=false,texture=null,soilPixels=null,tunnelBuffer=null,tunnelImage=null,lightMask=null,held=null,drag=null,returnTo=null,activeEntrance=null,noticeTimer=0,stoneFx=null;
   const offerCache=new WeakMap();let readySignal=null,closingSites=[],closingOwner=null;
   const relics=[['Semente dourada','Escavação +5% por nível','dig','#e4bd67'],['Néctar âmbar','Deslocamento das operárias +3% por nível','speed','#e2a958'],['Esporo luminoso','Experiência profissional +15% por nível','xp','#b1cb83']];
   function level(i){return Math.min(3,Math.max(0,Math.floor(Number(colony.journeyRelics?.[i])||0)));}
@@ -69,7 +69,7 @@ const COLONY_JOURNEY=(()=>{
     return {n,walls,seeds,stones,targets:seeds.map(i=>tileCell(i,n)),theme:themes[round%themes.length]};
   }
   // Campos adicionais opcionais: [9] turnos esgotados, [10] variante, [11] desmoronamento pendente,
-  // [12] galeria com pedras, [13] prêmio temporário sorteado.
+  // [12] galeria com pedras, [13] prêmio temporário sorteado, [14] pedras achadas, [15] pedras quebradas.
   const boardOf=row=>Array.isArray(row?.[2])?row[2]:null;
   const boardRow=r=>entrances().find(e=>boardOf(e)===r);
   function prepare(row){
@@ -90,6 +90,9 @@ const COLONY_JOURNEY=(()=>{
     r[6]=Number.isFinite(r[6])?Math.max(0,r[6]):0;r[8]=Number.isInteger(r[8])?clamp(r[8],0,3):0;
     r[9]=attemptNumber(r);r[10]=variant;r[11]=r[11]===1?1:0;r[12]=r[12]===1?1:0;
     if(!blessings[r[13]])r[13]=choosePrize();
+    for(const k of [14,15])r[k]=Array.isArray(r[k])?[...new Set(r[k].filter(i=>model.stones.has(i)))]:[];
+    for(const i of r[15])model.stones.delete(i);
+    stoneFx=null;
     owner=r;return r;
   }
   function makeTexture(){
@@ -118,6 +121,42 @@ const COLONY_JOURNEY=(()=>{
     }
     return {t:6.5,hit:false};
   }
+  // Pedra dentro do mesmo traçado de raios do túnel: herda a resolução, a textura e a luz dele.
+  function rockDistance(X,Y,Z,k){
+    const w=.52*(.6+.4*k.size),px=(X-k.x)/w,py=(Y-k.y)/w,pz=(Z-.03)/(.46*k.size),p=k.phase;
+    const bump=.13*Math.sin(px*4.3+p)*Math.sin(py*4.9+p*2)+.09*Math.sin(pz*5.2+px*3.1+p)+.05*Math.sin(px*9+pz*8-py*7);
+    return (Math.sqrt(px*px+py*py+pz*pz)-1+bump)*.3*k.size;
+  }
+  function traceRock(x,y,dx,dy,dz,k,max){
+    // Só vale marchar perto da pedra.
+    const len=dx*dx+dy*dy,near=((k.x-x)*dx+(k.y-y)*dy)/len;
+    if(near<.1||Math.hypot(x+dx*near-k.x,y+dy*near-k.y)>.72)return 0;
+    let t=Math.max(.05,near-.75);
+    for(let n=0;n<26&&t<max&&t<near+.7;n++){
+      const d=rockDistance(x+dx*t,y+dy*t,.35+dz*t,k);if(d<.008)return t;
+      t+=Math.max(.012,d);
+    }
+    return 0;
+  }
+  function visibleRocks(x,y,a){
+    const n=model.n,dx=Math.cos(a),dy=Math.sin(a),list=[];
+    for(const i of model.stones){
+      const fx=stoneFx?.i===i?stoneFx:null;if(!fx&&!owner[14].includes(i))continue;
+      const [sx,sy]=pos(tileCell(i,n)),ox=sx+.5-x,oy=sy+.5-y,f=ox*dx+oy*dy;
+      if(Math.min(Math.abs(ox),Math.abs(oy))>.6||f<.3||f>6||fx?.size<=.05)continue;
+      list.push({x:sx+.5,y:sy+.5,phase:hash1(i*13+7)*TAU,size:fx?fx.size:1,reveal:fx?fx.reveal:1,f});
+    }
+    return list.sort((p,q)=>p.f-q.f);
+  }
+  function rockColor(X,Y,Z,k,dx,dy,t,out,o){
+    const e=.02,d=rockDistance(X,Y,Z,k),nx=rockDistance(X+e,Y,Z,k)-d,ny=rockDistance(X,Y+e,Z,k)-d,nz=rockDistance(X,Y,Z+e,k)-d,m=Math.hypot(nx,ny,nz)||1;
+    const light=.30+.80*Math.max(0,(-nx*dx*.62-ny*dy*.62+nz*.66)/m);
+    const tx=((X+Y*.7)*52)|0,ty=((Z*1.3+X*.3)*52)|0,p=((ty&63)*64+(tx&63))*4,tex=.58+(soilPixels[p]+soilPixels[p+1])/2/255*.75;
+    // Rachaduras aparecem conforme a formiga quebra.
+    const crack=k.size<.98&&Math.abs(Math.sin(X*11+Z*9+k.phase)*Math.cos(Y*10-Z*7))<.12?.5:1;
+    const shade=(.32+.77/(1+t*.49+t*t*.095))*light*tex*crack,v=k.reveal;
+    out[o]=out[o]*(1-v)+(118*shade+7)*v;out[o+1]=out[o+1]*(1-v)+(111*shade+6)*v;out[o+2]=out[o+2]*(1-v)+(104*shade+5)*v;
+  }
   function drawTunnel(x,y,a){
     const w=176,h=99;
     if(!tunnelBuffer){tunnelBuffer=makeCanvas(w,h);tunnelImage=tunnelBuffer.getContext('2d').createImageData(w,h);}
@@ -125,42 +164,31 @@ const COLONY_JOURNEY=(()=>{
     const out=tunnelImage.data,dx=Math.cos(a),dy=Math.sin(a),n=model.n;
     // Pequeno recuo seguro da câmera, especialmente no fim de um túnel.
     const back=.30;if(tunnelClearance(x-dx*back,y-dy*back,.35,n)>.24){x-=dx*back;y-=dy*back;}
+    const rocks=visibleRocks(x,y,a);
+    const paintRock=(k,u,v,max)=>{
+      const rx=dx-dy*u,ry=dy+dx*u;
+      for(const rock of rocks){const t=traceRock(x,y,rx,ry,v,rock,max);if(t){rockColor(x+rx*t,y+ry*t,.35+v*t,rock,dx,dy,t,out,k);return;}}
+    };
     for(let j=0;j<h;j++){
       const v=(.43-(j+.5)/h)*.85;
       for(let i=0;i<w;i++){
         const u=((i+.5)/w*2-1)*.62,r=traceTunnel(x,y,dx-dy*u,dy+dx*u,v,n),k=(j*w+i)*4;
-        if(!r.hit){out[k]=16;out[k+1]=15;out[k+2]=12;out[k+3]=255;continue;}
+        if(!r.hit){out[k]=16;out[k+1]=15;out[k+2]=12;out[k+3]=255;if(rocks.length)paintRock(k,u,v,r.t);continue;}
         const floor=r.Z<-.035,tx=(r.X+r.Y*.71)*32,ty=(floor?r.Y-r.X*.3:r.Z+r.X*.17+r.Y*.13)*47,ix=Math.floor(tx),iy=Math.floor(ty),fx=tx-ix,fy=ty-iy;
         const sample=c=>{const p=(xx,yy)=>soilPixels[((yy&63)*64+(xx&63))*4+c];return (p(ix,iy)*(1-fx)+p(ix+1,iy)*fx)*(1-fy)+(p(ix,iy+1)*(1-fx)+p(ix+1,iy+1)*fx)*fy;};
         const shade=(.32+.77/(1+r.t*.49+r.t*r.t*.095))*(floor?.83:1)*(.78+.22*Math.max(0,1-Math.abs(u)))*(.88+.12*Math.sin((r.X+r.Y)*4+r.Z*8));
         out[k]=Math.min(255,sample(0)*shade+9);out[k+1]=Math.min(255,sample(1)*shade+5);out[k+2]=Math.min(255,sample(2)*shade+2);out[k+3]=255;
+        if(rocks.length)paintRock(k,u,v,r.t);
       }
     }
-    tunnelBuffer.getContext('2d').putImageData(tunnelImage,0,0);
+    const tg=tunnelBuffer.getContext('2d');tg.putImageData(tunnelImage,0,0);
+    // Lascas na mesma resolução baixa do cenário.
+    if(stoneFx?.chips)for(const c of stoneFx.chips){
+      const s=(performance.now()-c.at)/620;if(s<0||s>=1)continue;
+      tg.fillStyle=c.c;tg.globalAlpha=1-s*s;tg.fillRect(Math.round(w/2+c.x+c.vx*s),Math.round(h*.52+c.y+c.vy*s+58*s*s),c.r,c.r);
+    }
+    tg.globalAlpha=1;
     g.imageSmoothingEnabled=true;g.drawImage(tunnelBuffer,0,0,W,H);
-  }
-  // Pedras no mesmo corredor da câmera, da mais distante para a mais próxima.
-  function drawStones(x,y,a){
-    if(!model.stones.size)return;
-    const n=model.n,dx=Math.cos(a),dy=Math.sin(a),back=tunnelClearance(x-dx*.3,y-dy*.3,.35,n)>.24?.3:0,list=[];
-    for(const i of model.stones){
-      const [sx,sy]=pos(tileCell(i,n)),ox=sx+.5-x,oy=sy+.5-y;
-      if(Math.min(Math.abs(ox),Math.abs(oy))>.6)continue;
-      const f=ox*dx+oy*dy+back;if(f>.8&&f<6.5)list.push([f,oy*dx-ox*dy,i]);
-    }
-    list.sort((p,q)=>q[0]-p[0]);
-    for(const [f,side,i] of list){
-      const kx=W/2/.62/f,ky=H/.85/f,px=W/2+side*kx,py=H*.43+.40*ky,light=.32+.77/(1+f*.49+f*f*.095);
-      const tone=(r,gg,b)=>'rgb('+[r,gg,b].map(v=>Math.round(v*light)).join(',')+')';
-      g.save();g.translate(px,py);g.scale(kx,ky);
-      g.fillStyle='rgba(20,12,8,.5)';g.beginPath();g.ellipse(0,0,.56,.1,0,0,TAU);g.fill();
-      const rock=()=>{g.beginPath();for(let k=0;k<11;k++){const t=Math.PI+k*Math.PI/10,r=.9+hash1(i*13+k*7)*.2,X=Math.cos(t)*.48*r,Y=Math.sin(t)*.62*r+.03;k?g.lineTo(X,Y):g.moveTo(X,Y);}g.quadraticCurveTo(0,.12,-.45,.04);g.closePath();};
-      const fill=g.createRadialGradient(-.16,-.46,.03,0,-.2,.68);fill.addColorStop(0,tone(214,205,190));fill.addColorStop(.5,tone(156,146,132));fill.addColorStop(1,tone(92,82,73));
-      rock();g.fillStyle=fill;g.fill();g.lineJoin='round';g.lineWidth=.025;g.strokeStyle=tone(62,52,45);g.stroke();
-      g.lineWidth=.016;g.beginPath();g.moveTo(-.08,-.56);g.lineTo(.03,-.36);g.lineTo(-.05,-.2);g.moveTo(.03,-.36);g.lineTo(.22,-.27);g.stroke();
-      g.fillStyle=tone(226,218,203);g.globalAlpha=.35;for(let k=0;k<5;k++){g.beginPath();g.ellipse((hash1(i+k*31)-.5)*.6,-.12-hash1(i*3+k*17)*.32,.022,.016,0,0,TAU);g.fill();}
-      g.restore();
-    }
   }
   // Sprite em perspectiva traseira: mesmas cores da operária, anatomia e seis patas articuladas.
   function drawRearAnt(g,x,y,gait,moving,yaw=0){
@@ -185,8 +213,6 @@ const COLONY_JOURNEY=(()=>{
   // Máscara pré-renderizada: dois focos com bordas difusas, sem WebGL.
   function makeLightMask(){
     const c=makeCanvas(W,H),p=c.getContext('2d');
-    p.fillStyle='#100f0c';p.fillRect(0,0,W,H);
-    p.globalCompositeOperation='destination-out';
     function light(x,y,rx,ry,strength){
       p.save();p.translate(x,y);p.scale(rx,ry);
       const l=p.createRadialGradient(0,0,0,0,0,1);
@@ -198,16 +224,16 @@ const COLONY_JOURNEY=(()=>{
     }
     light(W*.5,H*.42,W*.46,H*.47,.99);
     light(W*.5,H*.85,W*.29,H*.17,.98);
-    p.globalCompositeOperation='source-over';
     return c;
   }
   function render(x,y,a,gait=0,moving=false,discovery=0,yaw=0){
     if(!g||!cv?.isConnected||!model)return;
     drawTunnel(x,y,a);
-    drawStones(x,y,a);
     drawRearAnt(g,W/2,H*.85,gait,moving,yaw);
     // Foco da passagem e foco da exploradora, fundidos com o fundo da tela.
-    if(!lightMask)lightMask=makeLightMask();g.drawImage(lightMask,0,0);
+    if(!lightMask)lightMask=makeLightMask();
+    // Fora da luz o quadro fica transparente e se mistura ao fundo da tela.
+    g.globalCompositeOperation='destination-in';g.drawImage(lightMask,0,0);g.globalCompositeOperation='source-over';
     // Iluminação localizada, nunca revela sementes de casas ainda não visitadas.
     const home=owner[2]===0,alpha=clamp(discovery,0,1);
     if(alpha>0||home){
@@ -218,23 +244,46 @@ const COLONY_JOURNEY=(()=>{
     }
   }
   function adjacentTile(a,b,n){return Math.abs(a%n-b%n)+Math.abs(Math.floor(a/n)-Math.floor(b/n))===1;}
+  // Peças do tabuleiro: a própria operária do jogo, a pedra do túnel e a semente.
+  let antTile=null,rockTile='';
+  function antIcon(dir){
+    if(!antTile){
+      const lay=antPortraitLayout('worker');antTile=[];
+      for(let d=0;d<4;d++){const c=makeCanvas(112,112),p=c.getContext('2d'),s=50/lay.r;p.translate(56,56);p.rotate(d===2?0:d*Math.PI/2);if(d===2)p.scale(-1,1);drawAnt(p,-lay.x*s,-lay.y*s,0,s,.7,true,null,'worker',0,{});antTile.push(c.toDataURL());}
+    }
+    return '<img class="journey-ant" alt="" draggable="false" src="'+antTile[dir]+'">';
+  }
+  function rockIcon(){
+    if(!rockTile){
+      const n=44,c=makeCanvas(n,n),p=c.getContext('2d'),im=p.createImageData(n,n),k={x:2,y:0,phase:1.3,size:1};
+      if(!soilPixels)soilPixels=texture.getContext('2d').getImageData(0,0,64,64).data;
+      for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+        const u=((i+.5)/n-.5)*.98,v=(.5-(j+.5)/n)*.80-.1,o=(j*n+i)*4,t=traceRock(.4,0,1,u,v,k,9);
+        if(t){const col=[0,0,0];rockColor(.4+t,u*t,.35+v*t,{...k,reveal:1},1,0,.4,col,0);for(let q=0;q<3;q++)im.data[o+q]=Math.min(255,col[q]*1.2);im.data[o+3]=255;}
+      }
+      p.putImageData(im,0,0);rockTile=c.toDataURL();
+    }
+    return '<img class="journey-rock" alt="" draggable="false" src="'+rockTile+'">';
+  }
+  const seedIcon='<svg class="journey-seed" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C26 9 28 21 21 27c-3 2.6-7 2.6-10 0C4 21 6 9 16 3Z" fill="#c98a2e" stroke="#7a4b17" stroke-width="1.6"/><path d="M15.4 5.6C9 10.5 7.600 19 12 24.500 11 17 12 11 15.400 5.600Z" fill="#f2c868"/><path d="M17 8c2.400 5 2.400 12 0 17" fill="none" stroke="#8d5a1e" stroke-width="1.300" stroke-linecap="round"/></svg>';
+  const homeIcon='<svg class="journey-door" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28C4 13 10 5 16 5s12 8 13 23Z" fill="#a4683a" stroke="#6b3f20" stroke-width="1.600" stroke-linejoin="round"/><path d="M10 28c0-8 2.500-12.500 6-12.500S22 20 22 28Z" fill="#2f1b0f"/></svg>';
+  const stepsIcon='<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><ellipse cx="11" cy="19" rx="4.200" ry="6.200" transform="rotate(-12 11 19)"/><circle cx="6.500" cy="10.500" r="1.900"/><circle cx="10.500" cy="8.800" r="1.900"/><circle cx="14.300" cy="10.600" r="1.700"/><ellipse cx="22.500" cy="24" rx="3.300" ry="4.700" transform="rotate(14 22.500 24)"/><circle cx="20.500" cy="16.800" r="1.500"/><circle cx="23.800" cy="16" r="1.500"/><circle cx="26.800" cy="17.800" r="1.400"/></svg>';
   function board(){
-    const el=$('journeyBoard');if(!el)return;const n=model.n,visited=new Set(owner[3]),found=new Set(owner[4]),rocks=model.stones;el.style.setProperty('--journey-size',n);
+    const el=$('journeyBoard');if(!el)return;const n=model.n,visited=new Set(owner[3]),found=new Set(owner[4]),rocks=new Set(owner[14].filter(i=>model.stones.has(i))),broken=new Set(owner[15]);el.style.setProperty('--journey-size',n);
     el.replaceChildren();
     for(let i=0;i<n*n;i++){
-      const b=document.createElement('button');b.type='button';b.className='journey-tile'+(visited.has(i)?' visited':'')+(found.has(i)?' found':'')+(i===owner[2]?' current':'')+(i===0?' home':'')+(rocks.has(i)?' stone':'');
+      const b=document.createElement('button');b.type='button';b.className='journey-tile'+(visited.has(i)?' visited':'')+(found.has(i)?' found':'')+(i===owner[2]?' current':'')+(i===0?' home':'')+((i%n+Math.floor(i/n))%2?' alt':'')+(rocks.has(i)?' stone':'')+(broken.has(i)&&!visited.has(i)?' cleared':'');
       const allowed=adjacentTile(owner[2],i,n)&&owner[5]>0&&owner[6]<=colony.time&&!busy;
       b.classList.toggle('reachable',allowed);b.disabled=!allowed;b.setAttribute('aria-label','Linha '+(Math.floor(i/n)+1)+', coluna '+(i%n+1)+(rocks.has(i)?', pedra':found.has(i)?', semente encontrada':visited.has(i)?', explorada':', desconhecida')+(i===owner[2]?', posição atual':''));
-      b.innerHTML=rocks.has(i)?'<svg viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round"><path d="M3 24 6 13l8-7 9 2 6 9-1 8-7 3H7Z" fill="#a39a8c" stroke="#5d534a" stroke-width="1.6"/><path d="m6 13 8-7 9 2-6 6Z" fill="#d3cbbc"/><path d="m17 14 3 6-3 6M20 20l7-2" fill="none" stroke="#6d6359" stroke-width="1.4"/></svg>':i===owner[2]?'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7 8 3 7 1M19 7l5-4 1-2M13 12l-6-5-4 5M12 16l-7-1-3 4M13 19l-5 5-3 3M19 12l6-5 4 5M20 16l7-1 3 4M19 19l5 5 3 3"/><ellipse cx="16" cy="8" rx="4" ry="3.8" fill="currentColor"/><ellipse cx="16" cy="15" rx="3.3" ry="4.6" fill="currentColor"/><ellipse cx="16" cy="24" rx="5.5" ry="6.5" fill="currentColor"/><path d="M12 22q4 2 8 0M11.5 25q4.5 2 9 0" stroke="#71884f" stroke-width=".9"/></svg>':found.has(i)?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3C23 10 20 20 12 21 4 20 1 10 12 3Z"/><path d="M12 6c-3 5-3 9 0 12"/></svg>':i===0?'⌂':'';
-      b.onclick=()=>rocks.has(i)?bump(i):step(i);el.append(b);
+      b.innerHTML=i===owner[2]?antIcon(owner[8]):rocks.has(i)?rockIcon():found.has(i)?seedIcon:i===0?homeIcon:'';
+      b.onclick=()=>model.stones.has(i)?bump(i):step(i);el.append(b);
     }
   }
   function status(message=''){
     if(!$('journeyStatus'))return;const total=model.seeds.length,count=owner[4].length;
     const notice=$('journeyStatus'),msg=message;
     if(msg){notice.textContent=msg;const note=$('journeyNotice');if(note){clearTimeout(noticeTimer);note.classList.add('visible');noticeTimer=setTimeout(()=>note.classList.remove('visible'),3800);const kind=/^Semente/.test(msg)?'found':owner[6]>colony.time?'rest':'hint';note.dataset.kind=kind;const glyph=note.querySelector('.journey-notice-icon');if(glyph)glyph.innerHTML=kind==='found'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3C23 10 20 20 12 21 4 20 1 10 12 3Z"/><path d="M12 6c-3 5-3 9 0 12"/></svg>':kind==='rest'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v.1M12 11v5"/></svg>';if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&note.animate)note.animate([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:'ease-out'});}}
-    $('journeyCount').textContent=count+' de '+total+' sementes · '+owner[5]+(owner[5]===1?' movimento':' movimentos');
-    $('journeyProgress').max=total;$('journeyProgress').value=count;board();
+    $('journeyCount').textContent=count+' de '+total;$('journeyMoves').textContent=owner[5];$('journeyMoves').closest('span').classList.toggle('few',owner[5]<=2);board();
   }
   function live(){return !!cv?.isConnected&&!$('modal').hidden&&!$('modal').classList.contains('cozy-closing')&&S.mode==='play'&&!!boardRow(owner);}
   // Ao acabar os movimentos, a exploradora descansa ou a galeria cede.
@@ -250,26 +299,62 @@ const COLONY_JOURNEY=(()=>{
     const angle=dir*Math.PI/2,oldAngle=owner[8]*Math.PI/2;
     return {dx,dy,dir,angle,oldAngle,turn:((angle-oldAngle+Math.PI*3)%TAU)-Math.PI};
   }
-  // A pedra fecha a passagem: a formiga encosta, volta e perde um movimento.
+  function closeChoice(){const c=$('journeyChoice');if(c)c.hidden=true;}
+  // Movimento curto da formiga contra a pedra, usado ao encontrar e ao quebrar.
+  function moveAt(turnFrom,turn,total,paint,done){
+    const start=performance.now(),turnMs=Math.abs(turn)>.01?360:0;let paintAt=-Infinity;
+    const frame=now=>{if(!live()){busy=false;raf=0;stoneFx=null;return;}
+      const rot=turnMs?clamp((now-start)/turnMs,0,1):1,ms=clamp(now-start-turnMs,0,total);
+      if(now-paintAt>=32||ms>=total){paintAt=now;paint(ms,turnFrom+turn*rot*rot*(3-2*rot),turn*Math.sin(Math.PI*rot)*.68);}
+      if(ms<total)raf=requestAnimationFrame(frame);else{raf=0;done();}};
+    raf=requestAnimationFrame(frame);
+  }
+  const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A pedra só aparece quando a formiga encosta nela. Achar não gasta movimento.
   function bump(i){
     if(!live()||busy||owner[5]<=0||owner[6]>colony.time||!adjacentTile(owner[2],i,model.n))return;
-    const {dx,dy,dir,angle,oldAngle,turn}=heading(i),[x,y]=pos(tileCell(owner[2],model.n));
-    audioInit();sfx('journeyTap');owner[8]=dir;spendMove();
-    recordEcoAchievement('journeyMoves');saveSoon();busy=true;status();
-    $('journeyBoard')?.children[i]?.classList.add('bumped');$('journeyCount')?.classList.add('lost');
-    const done=()=>{busy=false;raf=0;$('journeyCount')?.classList.remove('lost');if(owner[5]===0){rest();return;}status('Pedra! Perdeu 1 movimento. Dê a volta.');};
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(x+.5,y+.5,angle);sfx('menuWood');done();return;}
-    const start=performance.now(),turnMs=Math.abs(turn)>.01?360:0,hitMs=560;let paintAt=-Infinity,hit=false;
-    const frame=now=>{if(!live()){busy=false;raf=0;return;}
-      const elapsed=now-start,t=clamp((elapsed-turnMs)/hitMs,0,1),rot=turnMs?clamp(elapsed/turnMs,0,1):1,go=Math.sin(Math.PI*t)*.55;
+    closeChoice();$('journeyNotice')?.classList.remove('visible');
+    const {dx,dy,dir,angle,oldAngle,turn}=heading(i),[x,y]=pos(tileCell(owner[2],model.n)),fresh=!owner[14].includes(i);
+    audioInit();sfx('journeyTap');owner[8]=dir;if(fresh)owner[14].push(i);saveSoon();busy=true;
+    stoneFx={i,reveal:fresh?0:1,size:1};if(!fresh)board();
+    const done=()=>{busy=false;stoneFx=null;render(x+.5,y+.5,angle);status();$('journeyBoard')?.children[i]?.classList.add('bumped');offer(i);};
+    if(still()){sfx('menuWood');done();return;}
+    let hit=false;
+    moveAt(oldAngle,turn,640,(ms,a,yaw)=>{
+      const t=ms/640,go=Math.sin(Math.PI*t)*.42;stoneFx.reveal=fresh?clamp(t/.42,0,1):1;
       if(t>=.5&&!hit){hit=true;sfx('menuWood');}
-      if(now-paintAt>=32||t>=1){paintAt=now;render(x+.5+dx*go,y+.5+dy*go,oldAngle+turn*rot*rot*(3-2*rot),t*TAU*1.5,t>0&&t<1,0,turn*Math.sin(Math.PI*rot)*.68);}
-      if(t<1)raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
+      render(x+.5+dx*go,y+.5+dy*go,a,t*TAU*1.5,t>0&&t<1,0,yaw);
+    },done);
+  }
+  function offer(i){
+    const c=$('journeyChoice');if(!c)return;
+    clearTimeout(noticeTimer);$('journeyNotice').classList.remove('visible');$('journeyStatus').textContent='Uma pedra fechou o caminho. Quebrar ou dar a volta?';
+    c.hidden=false;
+    $('journeyBreak').onclick=()=>breakStone(i);
+    $('journeyAround').onclick=()=>{closeChoice();audioInit();sfx('uiDrop');status('Escolha outra casa para dar a volta.');};
+  }
+  // Quebrar gasta um movimento e leva alguns segundos: quatro mordidas até a pedra desmanchar.
+  function breakStone(i){
+    if(!live()||busy||owner[5]<=0||!model.stones.has(i)||!adjacentTile(owner[2],i,model.n))return;
+    closeChoice();const {dx,dy,dir,angle,oldAngle,turn}=heading(i),[x,y]=pos(tileCell(owner[2],model.n));
+    owner[8]=dir;owner[15].push(i);spendMove();saveSoon();busy=true;audioInit();sfx('journeyTap');status('A formiga está quebrando a pedra. Espere um pouco...');
+    const done=()=>{busy=false;stoneFx=null;model.stones.delete(i);render(x+.5,y+.5,angle);if(owner[5]===0){rest();return;}status('Pedra quebrada! O caminho está livre.');};
+    if(still()){sfx('dig');done();return;}
+    stoneFx={i,reveal:1,size:1,chips:[]};let bites=0;const BITE=640,N=4;
+    moveAt(oldAngle,turn,BITE*N+260,(ms,a,yaw)=>{
+      const k=Math.min(N-1,Math.floor(ms/BITE)),t=clamp((ms-k*BITE)/BITE,0,1),go=.12+Math.sin(Math.PI*t)*.2;
+      if(ms>=(bites+.5)*BITE&&bites<N){
+        bites++;sfx('dig');
+        for(let q=0;q<9+(bites===N?14:0);q++)stoneFx.chips.push({at:performance.now(),x:(Math.random()-.5)*34,y:(Math.random()-.6)*18,vx:(Math.random()-.5)*62,vy:-12-Math.random()*26,r:1+Math.floor(Math.random()*3),c:['#4b4641','#6a635b','#39342f','#5d4736'][q%4]});
+      }
+      const goal=bites>=N?0:1-bites*.17;stoneFx.size=Math.max(goal,stoneFx.size-.035);
+      render(x+.5+dx*go,y+.5+dy*go,a,ms/BITE*TAU*1.5,true,0,yaw);
+    },done);
   }
   function step(i){
     if(!live()||busy||owner[5]<=0||owner[6]>colony.time||!adjacentTile(owner[2],i,model.n))return;
     if(model.stones.has(i))return;
-    $('journeyNotice')?.classList.remove('visible');
+    closeChoice();$('journeyNotice')?.classList.remove('visible');
     const n=model.n,from=owner[2],{dir,angle,oldAngle,turn}=heading(i);
     audioInit();sfx('journeyTap');
     const [x,y]=pos(tileCell(from,n)),[nx,ny]=pos(tileCell(i,n));
@@ -336,13 +421,12 @@ const COLONY_JOURNEY=(()=>{
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesOf(owner);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
-    const kind=roundNumber()%3,prizes=[level(kind)<3?relicPrizes[kind]:null,blessingPrizes[blessings[owner[13]][0]]].filter(Boolean);
-    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Ache '+model.seeds.length+' sementes para ganhar:</small></div><ul class="journey-prizes">'+prizes.map(p=>'<li>'+svg(p[0])+p[1]+'</li>').join('')+'</ul></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div class="journey-board-area"><div class="journey-info"><b id="journeyCount"></b><progress id="journeyProgress" max="'+model.seeds.length+'" value="0" aria-label="Sementes encontradas"></progress></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><button id="mClose" type="button" class="journey-return"><span>Retornar à colônia</span></button></div>',()=>{
+    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Ache as '+model.seeds.length+' sementes escondidas</small></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas></div><div class="journey-talk"><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div><div id="journeyChoice" class="journey-choice" role="group" aria-label="O que fazer com a pedra" hidden><button type="button" id="journeyBreak">'+svg('dig')+'<span><b>Quebrar</b><small>gasta 1 movimento</small></span></button><button type="button" id="journeyAround"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19v-6a7 7 0 0 1 14 0v5"/><path d="m14.500 15 3.500 3.500 3.500-3.500"/><circle cx="11" cy="18" r="2.300" fill="currentColor" stroke="none"/></svg>'+'<span><b>Dar a volta</b><small>por outro caminho</small></span></button></div></div><div class="journey-board-area"><div class="journey-score"><span>'+seedIcon+'<b id="journeyCount"></b><small>sementes</small></span><span>'+stepsIcon+'<b id="journeyMoves"></b><small>movimentos</small></span></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><button id="mClose" type="button" class="journey-return"><span>Voltar</span></button></div>',()=>{
       cv=$('journeyView');g=cv.getContext('2d');
       const close=$('mClose'),stage=$('sheet').querySelector('.journey-game'),head=stage.querySelector('.journey-head'),generic=close.parentElement;head.prepend(close);if(generic!==head&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
-      close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg><span>Voltar à colônia</span>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
+      close.className='journey-return';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg><span>Voltar</span>';close.setAttribute('aria-label','Voltar ao Meu Formigueiro e salvar');close.title='Voltar ao Meu Formigueiro';
       const preserve=()=>{clearTimeout(noticeTimer);cancelAnimationFrame(raf);raf=0;busy=false;saveGame();};
-      const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status(model.stones.size?'Toque em uma casa ao lado. Desvie das pedras!':'Toque em uma casa ao lado.');
+      const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status(model.stones.size?'Toque em uma casa ao lado. Cuidado: há pedras escondidas!':'Toque em uma casa ao lado.');
       $('mClose').onclick=()=>{preserve();closeModal();if(returnTo)S.eventCamera={...returnTo};};
       if(owner[4].length===model.seeds.length)finish();saveSoon();
     });return true;

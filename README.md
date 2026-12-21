@@ -4,7 +4,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.264 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.265 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
@@ -12,7 +12,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - **Naturalizar formigueiro.** Em Menu › Modo Observação, peça às operárias para remodelar o ninho a partir do desenho atual. Confira o aviso, acompanhe a obra a 1×, 2× ou 4× e escolha se quer manter ou desfazer a mudança. A obra é grátis; depois de manter uma, as formigas descansam por 1 dia do jogo. O relógio da colônia fica pausado até a decisão.
 - **Inverno contemplativo.** No modo Observação, as formigas se recolhem, soldados patrulham internamente e novas escavações aguardam a primavera. Uma equipe de até 12 coletoras pode sair em emergência alimentar e clima seguro.
 - **Equilíbrio da colônia.** No modo Observação, nascimentos espaçados, baixas naturais e limite adaptativo de 200 a 500 adultas; colônias acima do limite diminuem naturalmente, sem corte de população. Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.
-- **Cuidados, exploração e trilhas.** Faxina, água, alimento das larvas, expedições em tabuleiro com pedras no caminho e prêmio anunciado, e trilhas de feromônio desenháveis.
+- **Cuidados, exploração e trilhas.** Faxina, água, alimento das larvas, expedições em tabuleiro com pedras escondidas para quebrar ou contornar, e trilhas de feromônio desenháveis.
 - **Memória da colônia.** Álbum e diário com fotos, tesouros e visitantes raros; História da colônia com memorial das formigas de destaque; PDFs personalizados do álbum, do relatório e do livro.
 - **Crie seu rastro.** As formigas formam o desenho ou o texto que você fizer. A borracha apaga traço e texto, e o apagado acompanha o elemento. Ao trocar a cor, uma formiga leva a folha antiga e outra traz a nova. Para pular a formação, use o botão Pular ou toque duas vezes na tela.
 - **Menu da partida.** A câmera fica ao lado do botão de fechar. O Diário da colônia reúne o álbum e a história. Em Progresso da colônia ficam as conquistas, as descobertas e o relatório. Em Conta e salvamento, você pode entrar na nuvem ou importar e exportar um save.

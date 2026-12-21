@@ -917,6 +917,21 @@ const MF_NATURALIZAR = (() => {
   // Cada ponto do mapa que a obra altera, para limpar o histórico de escavação.
   const editedCells=p=>new Set([...p.open,...p.close,...p.retag,...p.erase]);
 
+  // O que a obra muda, em palavras: câmaras refeitas e trechos de túnel fechados.
+  function summarize(p){
+    const rooms=[0,0,0,0,0];
+    for(const c of p.changes){
+      const previous=new Set(c.old);
+      if(c.count>1 || previous.size!==c.order.length || c.order.some(i=>!previous.has(i) || world.room[i]!==c.type))rooms[c.type]+=c.count;
+    }
+    const tunnels=groups(p.close.filter(i=>world.cell[i]===DUG && world.room[i]===ROOM_NONE)).length;
+    const say=(n,one,many)=>n?'<b>'+n+' '+(n===1?one:many)+'</b>':'';
+    const list=[rooms[ROOM_ROYAL]?'a <b>câmara da rainha</b>':'',say(rooms[ROOM_GARDEN],'jardim de fungos','jardins de fungos'),
+      say(rooms[ROOM_NURSERY],'berçário','berçários'),say(rooms[ROOM_TRASH],'lixeira','lixeiras')].filter(Boolean);
+    const joined=list.length>1?list.slice(0,-1).join(', ')+' e '+list[list.length-1]:list[0];
+    return (joined?'Elas arredondam '+joined+'. ':'Elas alisam as paredes do ninho. ')+
+      (tunnels?'Também fecham <b>'+tunnels+(tunnels===1?' pedaço de túnel':' pedaços de túnel')+'</b>.':'Os túneis ficam mais curvos.');
+  }
   // Os dois mapas têm a mesma escala e mostram o plano que será executado.
   function compareMaps(p){
     const after=new Set(world.stats.dugCells);
@@ -944,18 +959,23 @@ const MF_NATURALIZAR = (() => {
     return '<details class="nat-details"><summary>Ver antes e depois</summary>'+
       '<div class="nat-compare" aria-hidden="true">'+
       '<span>Agora<canvas id="natBefore" width="360" height="192"></canvas></span>'+
-      '<span>Depois<canvas id="natAfter" width="360" height="192"></canvas></span></div></details>';
+      '<span>Depois<canvas id="natAfter" width="360" height="192"></canvas></span></div>'+
+      '<ul class="nat-legend" aria-hidden="true"><li class="r">Rainha</li><li class="g">Jardim</li><li class="n">Berçário</li><li class="t">Lixeira</li><li class="u">Túnel</li></ul></details>';
   }
   function confirmar() {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy)return;
     let p,reason='';
     if(colony.founding || !ants.some(canWork)) reason='Espere as primeiras operárias nascerem.';
-    else if(resting()) reason=colony.natNext-colony.time>DAY/2?'As formigas estão descansando. Aguarde 1 dia do jogo.':'As formigas estão descansando. Espere só mais um pouco.';
+    else if(resting()) {
+      const left=clamp((colony.natNext-colony.time)/DAY,0,1);
+      reason='<b>As formigas estão descansando.</b> Elas trabalharam muito na última obra. '+(left>.5?'Aguarde 1 dia do jogo.':'Espere só mais um pouco.')+
+        '</p><progress class="nat-rest" max="1" value="'+(1-left).toFixed(2)+'" aria-label="Descanso das formigas"></progress><p class="small-note">Enquanto isso, você pode cavar túneis, cuidar da cria e explorar as galerias.';
+    }
     else {
       try {
         p=plan();makeStages(p);
         if(!p.stages.length)reason='Ainda não há o que arrumar. Espere o ninho crescer.';
-        else p.edited=editedCells(p);
+        else {p.edited=editedCells(p);p.summary=summarize(p);}
       } catch(error) {
         console.warn('Naturalização indisponível',error);
         reason='Agora não dá para fazer a obra. Espere um pouco e tente de novo.';
@@ -977,8 +997,13 @@ const MF_NATURALIZAR = (() => {
       return;
     }
     openModal(title+'<div class="nat-preview">'+
-      '<p>As formigas vão arrumar as câmaras e os túneis.</p>'+
-      '<div class="nat-warning" id="natWarning">Alguns caminhos podem sumir. Se não gostar, é só desfazer.</div>'+
+      '<p>As formigas vão deixar o ninho como os da natureza: câmaras redondas, ligadas por túneis com curvas.</p>'+
+      '<ol class="nat-steps">'+
+      '<li>'+svg('dig')+'<div><b>As formigas começam a obra</b><span>Demora uns '+tempo(p.duration).replace(/ s$/,' segundos')+'. Você pode assistir ou pular.</span></div></li>'+
+      '<li>'+svg('room')+'<div><b>O ninho muda de forma</b><span>'+p.summary+'</span></div></li>'+
+      '<li>'+hsvg('eye')+'<div><b>Você decide no final</b><span><b>Manter</b> guarda o ninho novo. <b>Desfazer</b> traz o antigo de volta.</span></div></li>'+
+      '<li>'+svg('room').replace(ICON.room,STAT_ICON.moon)+'<div><b>Depois, elas descansam</b><span>Aguarde 1 dia do jogo para fazer outra obra.</span></div></li></ol>'+
+      '<div class="nat-warning" id="natWarning"><b>Atenção:</b> câmaras muito grandes podem ficar menores. A comida, os ovos e as formigas ficam em segurança.</div>'+
       details()+
       '<label class="nat-skip"><input id="natSkip" type="checkbox">Pular a animação</label>'+
       '<div class="actions nat-actions">'+back+
@@ -1102,7 +1127,7 @@ const MF_NATURALIZAR = (() => {
     p.done=true;p.reviewAt=performance.now();p.elapsed=p.duration;p.workers.clear();p.dust=[];
     fullRepaint();
     $('natTitle').textContent='Confira o resultado';
-    $('natChoice').textContent='Gostou do novo ninho?';
+    $('natChoice').innerHTML='<b>Gostou do novo ninho?</b> Arraste para olhar tudo com calma. Manter guarda a mudança, e Desfazer traz o ninho antigo de volta.';
     $('natTools').hidden=true;$('natReview').hidden=false;
     updateInfo(p);
     $('natTitle').setAttribute('aria-describedby','natChoice');
@@ -1145,7 +1170,7 @@ const MF_NATURALIZAR = (() => {
     const saved=saveGame();
     if(error)toast('A obra parou. O ninho voltou a ser como era.','nat-result',6);
     else if(accept && !saved)toast('O ninho mudou. Confira se a partida foi salva no menu.','nat-result',6);
-    else toast(accept?'<b>Ninho arrumado!</b> As formigas vão descansar por 1 dia do jogo.':'O ninho voltou a ser como era.','nat-result',5);
+    else toast(accept?'<b>Ninho arrumado!</b> As câmaras estão mais redondas. As formigas vão descansar por 1 dia do jogo.':'O ninho voltou a ser como era. Você pode tentar de novo quando quiser.','nat-result',7);
   }
   function cancelar() {finish(false);}
   function quadro(dt) {

@@ -2128,13 +2128,21 @@ function paintTerrainAt(wx, wy, ptype = 'mouse') {
     if(S.tool==='room')clearRoomRole(cells);else fillSafely(cells,wx,wy);return;
   }
   let changed = false;
+  // Cavar começando em um montinho solto recolhe só a terra dele. Marcar também o chão
+  // abriria uma entrada nova ali, e as formigas fariam outro monte em volta.
+  const stroke=terrainHistory.stroke;let onlyLoose=stroke?.onlyLoose;
+  if(S.tool==='dig'&&onlyLoose===undefined){
+    onlyLoose=false;
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const x=gx+dx,y=gy+dy;if(dx*dx+dy*dy<=r*r+r*.6&&x>=1&&x<GW-1&&y>=1&&y<GH-2&&looseDirt(idx(x,y)))onlyLoose=true;}
+    if(stroke)stroke.onlyLoose=onlyLoose;
+  }
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (dx * dx + dy * dy > r * r + r * 0.6) continue;
     const x = gx + dx, y = gy + dy; if (x < 1 || x >= GW - 1 || y < 1 || y >= GH - 2) continue;
     const i = idx(x, y), c = world.cell[i];
     if(journeyReserved(i))continue;
     if (S.tool === 'dig') {
-      if ((c === SOIL || c === MOUND) && !world.plan[i]) { world.plan[i] = 1; changed = true; }
+      if ((c === SOIL || c === MOUND) && !world.plan[i] && (!onlyLoose || looseDirt(i))) { world.plan[i] = 1; changed = true; }
     } else if (S.tool === 'room') {
       if (c === DUG || c === SOIL || c === MOUND) {
         if (world.room[i] !== S.roomType) { world.room[i] = S.roomType; changed = true; }

@@ -251,6 +251,48 @@ function moundCap(x) {
   const scar = typeof colony !== "undefined" && colony.moundScar > 0 ? Math.round(colony.moundScar * Math.max(0, 1 - d / 6)) : 0;
   return Math.min(world.naturalTop[x]||SURF,MOUND_LIMIT + 3 + scar + Math.max(0,d-1));
 }
+// Além desta distância das entradas, a terra não faz parte de nenhum cone.
+const CONE_REACH = 15;
+function nearestEntrance(x) {
+  let best = -1; for (const e of world.entrances) if (best < 0 || Math.abs(e - x) < Math.abs(best - x)) best = e;
+  return best;
+}
+function looseDirt(i) {
+  if (world.cell[i] !== MOUND || !world.entrances.length) return false;
+  return Math.abs(nearestEntrance(cx(i)) - cx(i)) > CONE_REACH;
+}
+// Leva um grão do topo de uma coluna para outra, sem criar nem perder terra.
+function moveSurfaceGrain(from, to) {
+  const i = idx(from, world.top[from]), j = idx(to, world.top[to] - 1);
+  if (world.cell[i] !== MOUND || world.plan[i] || world.room[i] || world.block[i]) return false;
+  if (!buildSurfaceCell(j)) return false;
+  world.cell[i] = AIR; world.prog[i] = 0; recalcTop(from); refreshWalkAround(i); world.fieldsDirty = true;
+  if (typeof moundErodeVisual === 'function') moundErodeVisual(i);
+  return true;
+}
+// Alisa o cone: procura a troca de um grão que mais reduz picos e buracos da silhueta.
+function smoothCone() {
+  const usable = x => x > 2 && x < GW - 3 && !holeNear(x) && !(typeof plants !== 'undefined' && plants.some(p => Math.abs(p.x - x) <= 1));
+  let best = null, gain = 1.5;
+  for (const e of world.entrances) {
+    const lo = Math.max(3, e - CONE_REACH), hi = Math.min(GW - 4, e + CONE_REACH), h = new Map();
+    for (let x = lo - 1; x <= hi + 1; x++) if (!holeNear(x)) h.set(x, (world.naturalTop[x] || SURF) - world.top[x]);
+    const rough = x => h.has(x - 1) && h.has(x) && h.has(x + 1) ? (h.get(x - 1) - 2 * h.get(x) + h.get(x + 1)) ** 2 : 0;
+    for (let x = lo; x <= hi; x++) {
+      if (!usable(x) || world.cell[idx(x, world.top[x])] !== MOUND) continue;
+      for (let d = -4; d <= 4; d++) {
+        const y = x + d; if (!d || y < lo || y > hi || !usable(y) || world.top[y] <= world.top[x]) continue;
+        const near = new Set([x - 1, x, x + 1, y - 1, y, y + 1]);
+        let before = 0, after = 0; for (const k of near) before += rough(k);
+        h.set(x, h.get(x) - 1); h.set(y, h.get(y) + 1);
+        for (const k of near) after += rough(k);
+        h.set(x, h.get(x) + 1); h.set(y, h.get(y) - 1);
+        if (before - after > gain) { gain = before - after; best = [x, y]; }
+      }
+    }
+  }
+  return best ? moveSurfaceGrain(best[0], best[1]) : false;
+}
 function depositSoil(x, depth = 0) {
   x = clamp(x | 0, 2, GW - 3);
   for (let step = 0; step < 10; step++) {

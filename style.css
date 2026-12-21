@@ -3189,17 +3189,8 @@ body.naturalizing #hud { display:none!important; }
 #sheet:has(.quick-tabs) > .achievement-gallery.livro-moldando { overflow:visible; }
 
 /* Galerias: pedras no caminho, prêmio anunciado e janela do que foi ganho. */
-.journey-spotlight .journey-tile.stone { background:#2b2620; border-color:#6b6055; }
-.journey-spotlight .journey-tile.stone.reachable { outline-color:#b08a72; }
-.journey-spotlight .journey-tile.stone.reachable:hover { background:#3a322a; }
-#sheet .journey-spotlight .journey-tile.stone svg { width:86%; height:86%; }
 .journey-spotlight .journey-tile.bumped { animation:journey-bump .4s ease-in-out .4s; }
 @keyframes journey-bump { 25% { transform:translateX(-3px); } 50% { transform:translateX(3px); } 75% { transform:translateX(-2px); } }
-#journeyCount { transition:color .2s; }
-#journeyCount.lost { color:#f0a184; }
-#sheet .journey-prizes { list-style:none; margin:0; padding:0; width:100%; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; flex:none; }
-.journey-prizes li { display:flex; align-items:center; gap:6px; padding:5px 11px; border-radius:99px; background:#382d1c; border:1px solid #705a32; color:#f0d18a; font-size:13px; font-weight:700; }
-.journey-prizes svg { width:17px; height:17px; flex:none; }
 #sheet .journey-win { list-style:none; margin:12px 0; padding:0; display:grid; gap:10px; }
 .journey-win li { display:flex; align-items:center; gap:13px; padding:13px; border-radius:16px; background:#eef0dc; border:1px solid #c9d3a8; }
 .journey-win li > span { display:grid; place-items:center; width:46px; height:46px; flex:none; border-radius:50%; background:#5f7d43; color:#fff8e5; }
@@ -3207,16 +3198,117 @@ body.naturalizing #hud { display:none!important; }
 .journey-win b { display:block; font-size:17px; line-height:1.25; }
 .journey-win small { font-size:13.5px; color:var(--ink-soft); }
 @media (prefers-reduced-motion:reduce) { .journey-spotlight .journey-tile.bumped { animation:none; } }
-#sheet .journey-spotlight .journey-head { flex-wrap:wrap; row-gap:8px; }
-#sheet .journey-spotlight .journey-head > .journey-prizes { flex:1 0 100%; box-sizing:border-box; }
-@media (max-width:600px),(max-height:500px) {
-  #sheet .journey-spotlight .journey-head > .journey-prizes { flex-wrap:nowrap; justify-content:center; }
-  .journey-prizes li { padding:4px 8px; gap:4px; font-size:clamp(10.5px,3.2vw,12.5px); white-space:nowrap; }
-  .journey-prizes svg { width:15px; height:15px; }
-}
 @media (max-width:600px) and (orientation:portrait) and (max-height:820px) {
   #sheet .journey-spotlight #journeyView { max-height:21dvh; }
 }
-@media (max-height:500px) and (orientation:landscape) {
-  #sheet .journey-spotlight .journey-head > .journey-prizes { flex:0 1 auto; }
+
+/* Galerias: tabuleiro de terra e madeira, placar com peças e cabeçalho em três colunas. */
+#modal:has(.journey-spotlight),#sheet:has(.journey-spotlight) { background:#3a2415 radial-gradient(ellipse at 50% 38%,#6b4426 0,#4a2e1a 48%,#2e1b0f 100%); }
+#sheet:has(.journey-spotlight) .journey-spotlight .journey-head { position:static; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; min-height:44px; background:none; }
+#sheet .journey-spotlight .journey-head>div:not(.journey-nav) { grid-column:2; grid-row:1; align-items:center; text-align:center; gap:1px; }
+#sheet .journey-spotlight .journey-head b { color:#ffe9bf; font-size:18px; line-height:1.2; }
+#sheet .journey-spotlight .journey-head small { color:#f0d3a6; font-size:13px; line-height:1.25; }
+#sheet .journey-spotlight .journey-head>.journey-return { grid-column:1; grid-row:1; justify-self:start; width:auto; height:44px; min-height:44px; padding:0 16px 0 11px; gap:7px; border:1px solid #f0cf94; border-bottom:3px solid #a8733a; border-radius:14px; background:#f3dcae; color:#553114; font-size:15px; font-weight:750; }
+#sheet .journey-spotlight .journey-head .journey-return:hover { background:#ffebc4; border-color:#f0cf94; border-bottom-color:#a8733a; }
+#sheet .journey-spotlight .journey-head .journey-return:active { transform:translateY(1px); border-bottom-width:2px; }
+#sheet .journey-spotlight .journey-head .journey-return svg { width:19px; height:19px; }
+
+/* Túnel mais claro e quente que o fundo da tela. */
+#sheet .journey-spotlight #journeyView { filter:brightness(1.32) saturate(1.15); }
+
+/* O aviso e a escolha dividem o mesmo lugar: o tabuleiro não se mexe. */
+#sheet .journey-spotlight .journey-talk { display:grid; align-items:center; justify-items:center; width:100%; max-width:420px; min-height:56px; flex:none; }
+.journey-talk>* { grid-area:1/1; }
+.journey-spotlight .journey-notice,.journey-spotlight .journey-notice[data-kind] { padding:8px 15px; border-radius:14px; border:1px solid #8c5f35; background:#5a3920; color:#ffe6bb; }
+.journey-spotlight .journey-notice p { font-size:14.5px; line-height:1.3; }
+.journey-spotlight .journey-notice[data-kind=found] { background:#8a5c1c; border-color:#d9a441; color:#fff0c8; }
+.journey-choice { display:grid; grid-template-columns:1fr 1fr; gap:9px; width:100%; animation:journey-choice .22s ease-out both; }
+.journey-choice[hidden] { display:none; }
+@keyframes journey-choice { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+#sheet .journey-spotlight .journey-choice button { display:flex; align-items:center; justify-content:center; gap:9px; min-height:54px; padding:6px 10px; border-radius:15px; text-align:left; box-shadow:none; color:#fff4d8; }
+#sheet #journeyBreak { background:#b4552d; border:1px solid #dc8658; border-bottom:3px solid #7a3216; }
+#sheet #journeyBreak:hover { background:#c4633a; }
+#sheet #journeyAround { background:#5f7d3a; border:1px solid #93b066; border-bottom:3px solid #3c5421; }
+#sheet #journeyAround:hover { background:#6d8d45; }
+#sheet .journey-choice button:focus-visible,#sheet .journey-spotlight .journey-return:focus-visible { outline:3px solid #ffe7a8; outline-offset:2px; }
+.journey-choice svg { width:24px; height:24px; flex:none; }
+.journey-choice b { display:block; font-size:15.5px; line-height:1.15; }
+.journey-choice small { display:block; font-weight:500; font-size:12.5px; line-height:1.2; color:#fff0d2; }
+
+.journey-score { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; max-width:min(340px,43dvh,90vw); }
+.journey-score span { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; align-items:center; column-gap:9px; padding:6px 12px; border-radius:14px; background:#f3dcae; border-bottom:3px solid #b98548; color:#553114; }
+.journey-score svg { grid-row:1/3; width:30px; height:30px; }
+.journey-score b { font-size:18px; line-height:1.1; font-variant-numeric:tabular-nums; }
+.journey-score small { font-size:12.5px; line-height:1.15; color:#714a28; }
+.journey-score .few { background:#ffd0ae; border-bottom-color:#c0562c; color:#8a2f10; }
+.journey-score .few small { color:#8a2f10; }
+
+.journey-spotlight .journey-board { padding:9px; gap:4px; border-radius:18px; background:#8a5630; border:2px solid #b97c47; border-bottom:6px solid #55321a; box-shadow:0 9px 22px #1c0f0766; }
+#sheet .journey-spotlight .journey-tile { position:relative; display:grid; place-items:center; overflow:hidden; border:0; border-radius:22%; opacity:1; background:#c98a50; color:#553114; box-shadow:inset 0 -3px 0 #a0652f,inset 0 2px 0 #e0a970; }
+#sheet .journey-spotlight .journey-tile.alt { background:#b8743f; box-shadow:inset 0 -3px 0 #8f5426,inset 0 2px 0 #cf925d; }
+#sheet .journey-spotlight .journey-tile.visited,#sheet .journey-spotlight .journey-tile.cleared { background:#e8c790; box-shadow:inset 0 3px 0 #c89f63; }
+#sheet .journey-spotlight .journey-tile.found { background:#ffd86b; box-shadow:inset 0 -3px 0 #dba232,inset 0 2px 0 #ffecab; }
+#sheet .journey-spotlight .journey-tile.current { background:#ffefc6; box-shadow:0 0 0 3px #e2702f; z-index:1; }
+#sheet .journey-spotlight .journey-tile.stone { background:#7c5231; box-shadow:inset 0 3px 0 #5f3c20; }
+#sheet .journey-spotlight .journey-tile.reachable { outline:3px solid #ffe08a; outline-offset:-3px; }
+#sheet .journey-spotlight .journey-tile.reachable.stone { outline-color:#e8a071; }
+#sheet .journey-spotlight .journey-tile.reachable:hover { background:#d9a76f; }
+#sheet .journey-spotlight .journey-tile.reachable.visited:hover { background:#f4d9a6; }
+#sheet .journey-spotlight .journey-tile.current.found:after { content:none; }
+#sheet .journey-spotlight .journey-tile img { display:block; pointer-events:none; user-select:none; }
+#sheet .journey-spotlight .journey-ant { width:96%; height:96%; object-fit:contain; }
+#sheet .journey-spotlight .journey-rock { width:92%; height:92%; object-fit:contain; }
+#sheet .journey-spotlight .journey-tile svg { width:66%; height:66%; }
+@media (prefers-reduced-motion:reduce) { .journey-choice { animation:none; } }
+@media (max-width:420px) {
+  #sheet .journey-spotlight .journey-head b { font-size:16px; }
+  #sheet:has(.journey-spotlight) .journey-spotlight .journey-head { grid-template-columns:auto minmax(0,1fr); }
+  #sheet .journey-spotlight .journey-head>div:not(.journey-nav) { align-items:flex-end; text-align:right; }
 }
+@media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px) {
+  #sheet .journey-spotlight { grid-template-rows:auto 66px minmax(0,1fr); }
+  #sheet .journey-spotlight .journey-talk { grid-column:2; grid-row:2; justify-self:center; }
+  #sheet .journey-spotlight .journey-score { max-width:min(420px,calc(100dvh - var(--bar-h,42px) - 330px)); }
+  #sheet .journey-spotlight .journey-board { max-width:min(420px,calc(100dvh - var(--bar-h,42px) - 330px)); }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #sheet .journey-spotlight { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(210px,1fr); grid-template-rows:auto auto minmax(0,1fr); gap:5px 14px; align-items:center; width:100%; max-width:780px; }
+  #sheet .journey-spotlight .journey-head { grid-column:1/-1; max-width:none; }
+  #sheet .journey-spotlight .journey-stage { grid-column:1; grid-row:2; min-height:0; }
+  #sheet .journey-spotlight #journeyView { max-height:46dvh; }
+  #sheet .journey-spotlight .journey-talk { grid-column:1; grid-row:3; min-height:54px; justify-self:center; }
+  #sheet .journey-spotlight .journey-board-area { grid-column:2; grid-row:2/4; width:100%; justify-self:center; }
+  #sheet .journey-spotlight .journey-board { max-width:min(100%,54dvh); padding:6px; gap:3px; }
+  #sheet .journey-spotlight { padding-bottom:4px; }
+  .journey-score { max-width:min(100%,64dvh); }
+  .journey-score span { padding:3px 9px; }
+  .journey-score svg { width:24px; height:24px; }
+  .journey-score b { font-size:16px; }
+}
+
+@media (max-width:700px) and (orientation:portrait) {
+  .journey-score { max-width:min(340px,38dvh,90vw); }
+}
+@media (max-width:700px) and (orientation:portrait) and (max-height:760px) {
+  #sheet .journey-spotlight #journeyView { max-height:18dvh; }
+}
+
+/* Naturalizar: passo a passo ilustrado. */
+#sheet .nat-steps { list-style:none; margin:10px 0; padding:0; display:grid; gap:7px; }
+.nat-steps li { display:grid; grid-template-columns:40px minmax(0,1fr); gap:11px; align-items:start; }
+.nat-steps li>svg { box-sizing:border-box; width:40px; height:40px; padding:8px; border-radius:50%; background:#e3ead0; color:#476332; }
+.nat-steps b { font-size:15.5px; line-height:1.3; }
+.nat-steps div>b { display:block; }
+.nat-steps span { display:block; font-size:14.5px; line-height:1.4; color:var(--ink-soft); }
+.nat-steps span b { font-size:inherit; color:var(--ink); }
+#sheet .nat-legend { list-style:none; display:flex; flex-wrap:wrap; gap:5px 13px; margin:0; padding:0; font-size:13.5px; }
+.nat-legend li { display:flex; align-items:center; gap:5px; }
+.nat-legend li:before { content:''; width:12px; height:12px; border-radius:50%; background:var(--c); border:1px solid #5a3d2455; }
+@media (max-width:600px) and (max-height:760px) {
+  #sheet .nat-warning { margin:6px 0; padding:9px 12px; }
+  #sheet .nat-details { margin:0; }
+  #sheet label.nat-skip { margin:0; }
+  #sheet .nat-actions { margin-top:4px; }
+}
+.nat-rest { display:block; width:100%; height:12px; margin:11px 0; accent-color:#5f7d3a; }
+.nat-legend .r { --c:#f2bd68; } .nat-legend .g { --c:#b4ce84; } .nat-legend .n { --c:#fff0cd; } .nat-legend .t { --c:#a8856b; } .nat-legend .u { --c:#573723; }

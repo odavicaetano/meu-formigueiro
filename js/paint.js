@@ -670,6 +670,14 @@ function surfaceOpeningRim(inside,solid){
   }
   return rim;
 }
+// Terra dos cones: grãos e torrões contínuos, mais clara no alto e na borda. Não depende
+// das manchas pintadas célula a célula, que apareciam como quadrados claros de perto.
+function moundPixel(x,y,ground,sp,out){
+  const clump=hash1((x>>2)*7919+((y+(x>>3))>>2)*2683)-.5,grain=hash1(x*7349+y*1931)-.5;
+  const light=clump*20+grain*15+Math.min(16,(ground-y)*.13)+(1-sp)*20-(hash1((x>>1)*977+(y>>1)*3119)>.965?17:0);
+  for(let ch=0;ch<3;ch++)out[ch]=MOUND_RGB[ch]+light*(ch===2?.7:1);
+  return out;
+}
 function repaintSurfaceStrip(g,x0,y0,x1,y1){
   const limit=(SURF+6)*CS;
   y1=Math.min(y1,limit);if(y1<=y0||x1<=x0)return;
@@ -690,7 +698,8 @@ function repaintSurfaceStrip(g,x0,y0,x1,y1){
   }
   const src=ART.sg.getImageData(x0,y0,w,h).data,out=g.getImageData(0,0,w,h),d=out.data;
   if(!ART.interPixels)ART.interPixels=ART.ig.getImageData(0,0,512,512).data;
-  const tex=ART.interPixels;
+  const tex=ART.interPixels,mound=[0,0,0],grounds=new Float32Array(w);
+  for(let x=x0;x<x1;x++)grounds[x-x0]=naturalGroundSmooth(x)+(hash1(x>>1)-.5)*3;
   for(let y=y0;y<y1;y++){
     const v=clamp(y/CS-.5,0,SURFACE_ROWS-1),r=Math.floor(v),r1=Math.min(r+1,SURFACE_ROWS-1),fy=v-r;
     for(let x=x0;x<x1;x++){
@@ -704,7 +713,8 @@ function repaintSurfaceStrip(g,x0,y0,x1,y1){
         const off=((y-y0)*w+x-x0)*4,fade=clamp((limit-y)/(CS*2),0,1),oldA=d[off+3]/255;
         if(sp===1){
           const oa=fade+oldA*(1-fade);let base=null,grain=0;
-          if(src[off+3]<=220){base=y<naturalGroundSmooth(x)?MOUND_RGB:soilColorAt(y-SURF*CS);grain=(hash1(x*7349+y*1931)-.5)*12;}
+          if(y<grounds[x-x0])base=moundPixel(x,y,grounds[x-x0],1,mound);
+          else if(src[off+3]<=220){base=soilColorAt(y-SURF*CS);grain=(hash1(x*7349+y*1931)-.5)*12;}
           for(let ch=0;ch<3;ch++){const soil=base?base[ch]+grain:src[off+ch];d[off+ch]=oa>0?(soil*fade+d[off+ch]*oldA*(1-fade))/oa:0;}
           d[off+3]=oa*255;
         }else{
@@ -724,13 +734,13 @@ function repaintSurfaceStrip(g,x0,y0,x1,y1){
       const mouth=edge<0?1:lerp(1,smooth(clamp((y-edge+CS*.18+organic*CS)/(CS*.62),0,1)),lipWeight[x-x0]);
       const da=Math.max(0,coverage-sa)*mouth;
       const alpha=sa+da,off=((y-y0)*w+x-x0)*4,ti=((y&511)*512+(x&511))*4;
-      const base=y<naturalGroundSmooth(x)?MOUND_RGB:soilColorAt(y-SURF*CS);
-      const grain=(hash1(x*7349+y*1931)-.5)*12;
+      const above=y<grounds[x-x0],base=above?moundPixel(x,y,grounds[x-x0],sp,mound):soilColorAt(y-SURF*CS);
+      const grain=above?0:(hash1(x*7349+y*1931)-.5)*12;
       const shade=1-.32*clamp(sp*1.5,0,1);
       const fade=clamp((limit-y)/(CS*2),0,1);
       const oldA=d[off+3]/255,oa=alpha*fade+oldA*(1-fade);
       for(let ch=0;ch<3;ch++){
-        const soil=src[off+3]>220?src[off+ch]:base[ch]+grain;
+        const soil=!above&&src[off+3]>220?src[off+ch]:base[ch]+grain;
         const val=soil*sa+tex[ti+ch]*shade*da;
         d[off+ch]=oa>0?(val*fade+d[off+ch]*oldA*(1-fade))/oa:0;
       }

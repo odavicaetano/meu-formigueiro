@@ -2123,7 +2123,8 @@ function digAI(a, dt, isQueen) {
   } else if (st === 'haul') {
     const r = follow(a, dt, world.fields.out);
     if (r === 1) {
-      const x = a.ci % GW, side = Math.random() < 0.5 ? -1 : 1;
+      // Terra recolhida longe do ninho vai para o cone, nunca de volta para o mesmo lugar.
+      const at = a.ci % GW, near = nearestEntrance(at), x = near >= 0 && Math.abs(near - at) > CONE_REACH - 3 ? near : at, side = Math.random() < 0.5 ? -1 : 1;
       a.tx = clamp(x + side * Math.round(rr(3, 11)), 2, GW - 3);
       a.state = 'dump';
     } else if (r === 2) { a.carry = null; a.state = 'go'; }
@@ -3299,6 +3300,8 @@ function autoPlan(dt) {
   if(colony.autoT===undefined)colony.autoT=DAY*.9;
   colony.autoT-=dt;
   if(colony.autoT>0 || world.fieldsDirty)return;
+  // A limpeza de terra solta é curta: a próxima obra só espera ela acabar.
+  if(colony.tidyPlan && world.stats.plan)return;
   colony.autoT=DAY*rr(.9,1.5)/Math.min(5,Math.max(1,Math.sqrt(pop/250)))*(observe ? .65 : 1);
   // Uma obra por vez. Não duplicar uma solicitação do jogador, nem usar
   // como ponto de partida uma galeria que ainda está em construção.
@@ -3472,6 +3475,31 @@ function updateDigConnections(){
     }
   }
 }
+// Cuidado natural da superfície: recolhe montinhos soltos e alisa os cones aos poucos.
+function tidySurface(dt){
+  colony.tidyT=(Number.isFinite(colony.tidyT)?colony.tidyT:8)-dt;
+  if(colony.tidyT>0||world.fieldsDirty)return;
+  colony.tidyT=rr(6,10);
+  if(!world.stats.plan)colony.tidyPlan=false;
+  if(colony.founding||colony.raid||colony.alarm>0||winterShelterActive()||!world.entrances.length)return;
+  if(!world.stats.plan&&!activeBuild()&&!(colony.autoT<4)&&ants.length>=8&&effectiveTaskWeights().dig>0){
+    const tops=[];
+    // Só restos pequenos: um morro grande, feito de propósito com Aterrar, fica onde está.
+    for(let x=2,run=[],size=0;x<GW-1;x++){
+      const i=idx(x,world.top[x]);
+      if(x<GW-2&&looseDirt(i)){run.push(i);size+=Math.max(1,(world.naturalTop[x]||SURF)-world.top[x]);continue;}
+      if(size<=30)for(const j of run)if(!world.block[j]&&!world.room[j]&&diggable(j))tops.push(j);
+      run=[];size=0;
+    }
+    if(tops.length){
+      const from=cx(pick(tops));
+      tops.sort((p,q)=>Math.abs(cx(p)-from)-Math.abs(cx(q)-from)||p-q);
+      for(const i of tops.slice(0,3))if(Math.abs(cx(i)-from)<=4)world.plan[i]=1;
+      colony.tidyPlan=true;world.planDirty=world.fieldsDirty=true;return;
+    }
+  }
+  smoothCone();
+}
 function simStep(dt) {
   colony.time += dt;
   if(surfaceTerrainDirty){
@@ -3490,6 +3518,7 @@ function simStep(dt) {
   dispatchCarcassCrews();
   if(colony.autoWork)updateBuild();
   autoPlan(dt);
+  tidySurface(dt);
   obsPlanWatchdog();
   updateRaid(dt);
   guardRouteBudget=6;
