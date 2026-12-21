@@ -3,69 +3,69 @@
 //  CONTEÚDO: curiosidades (adaptadas das referências) e objetivos
 // ============================================================
 const FACTS = {
-  fundacao: { t: 'Toda colônia começa com uma rainha', d: 'Na natureza: após a revoada, a içá perde as asas, escava um abrigo e inicia o cultivo do fungo que trouxe do ninho de origem. Em Atta sexdens, a primeira postura ocorre por volta de cinco dias após a fundação. No simulador: esses passos são comprimidos para que o primeiro ovo possa aparecer no primeiro dia de jogo.' },
-  ciclo: { t: 'Ovo, larva, pupa, operária', d: 'Na natureza: a metamorfose completa passa por ovo, larva, pupa e adulta. Uma referência para saúvas registra cerca de 25 dias de incubação, 22 de larva e 10 de pupa; a primeira operária emerge por volta de 62 dias após a fundação, com variações. No simulador: o primeiro ciclo costuma levar cerca de dois a três minutos após a postura, se houver boas condições. Todas as fases são preservadas e as primeiras operárias são pequenas.' },
-  agricultoras: { t: 'Formigas agricultoras', d: 'Na natureza: as cortadeiras usam a vegetação como substrato do fungo simbionte; adultas também podem ingerir líquidos vegetais. O fungo é essencial à nutrição da colônia. No simulador: o jardim e as reservas da fundadora representam esse sistema alimentar.' },
-  trilha: { t: 'Trilhas de cheiro', d: 'O caminho entre a planta e o ninho é marcado com feromônio. Quanto mais formigas passam, mais forte fica o cheiro — e mais formigas seguem por ali.' },
-  chuva: { t: 'A chuva apaga a trilha', d: 'Quando a água lava o cheiro da trilha, as cortadeiras esperam o solo secar e marcam o percurso de novo.' },
-  alarme: { t: 'Cheiro de alarme', d: 'Na natureza: sinais químicos de alarme recrutam defensoras. No simulador: a exploração em zero restringe saídas automáticas; a defesa interna continua e o jogador pode ordenar ataques externos.' },
-  odor: { t: 'Cada colônia tem o seu perfume', d: 'Uma mistura única de odores cobre o corpo das operárias e mostra quem é irmã do mesmo ninho. A rainha libera um cheiro que estimula as operárias a cuidarem dela.' },
-  castas: { t: 'Tamanhos e tarefas', d: 'Nas saúvas há operárias de vários tamanhos: as menores cuidam do jardim e da cria, as médias cortam e carregam folhas e as maiores, os soldados, defendem o ninho.' },
-  soldado: { t: 'Os soldados', d: 'Na natureza: as maiores operárias aparecem à medida que a colônia cresce e amadurece, não nas primeiras gerações. No simulador: soldados surgem a partir de uma população maior, em uma escala de tempo acelerada.' },
-  larvas: { t: 'Câmaras com funções', d: 'Na natureza: crias podem ficar junto ao jardim de fungos; durante a fundação, a rainha cuida delas e pode oferecer ovos nutritivos. Depois, operárias assumem o cuidado. No simulador: berçário, jardim e câmara real são funções separadas para facilitar a organização.' },
-  lixo: { t: 'Lixeiras subterrâneas', d: 'Restos velhos do jardim de fungos são levados para câmaras de descarte ou para fora do ninho. Isso ajuda a evitar doenças no cultivo.' },
-  murundum: { t: 'O murundum', d: 'Toda a terra escavada é levada para fora e forma um monte em volta das entradas. Nas saúvas, esse monte pode chegar a dois metros de altura!' },
-  profundidade: { t: 'Cidades subterrâneas', d: 'Ninhos de saúva podem ter centenas de câmaras e chegar a seis ou oito metros de profundidade. A arquitetura dos túneis ajuda a ventilar o ninho.' },
-  umidade: { t: 'Fungo gosta de umidade', d: 'Câmaras fundas mantêm a temperatura e a umidade mais estáveis, o que é ótimo para o jardim de fungos.' },
-  rainha: { t: 'Uma rainha longeva', d: 'A rainha de uma saúva pode viver de 15 a 20 anos, pondo ovos durante toda a vida. Um formigueiro adulto pode ter milhões de formigas.' },
-  correicao: { t: 'Formigas-de-correição', d: 'Algumas formigas nômades caçam em colunas e atacam ninhos de outras formigas, inclusive de saúvas, para levar a cria.' },
+  fundacao: { t: 'Toda colônia começa com uma rainha', d: 'Após a revoada, a rainha perde as asas e cava um abrigo. Ela cultiva o fungo que trouxe do ninho de origem. Na espécie Atta sexdens, os primeiros ovos surgem por volta do quinto dia. No jogo, podem surgir já no primeiro dia.' },
+  ciclo: { t: 'Ovo, larva, pupa, operária', d: 'A formiga passa por quatro fases. Na natureza, um exemplo para saúvas é de 25 dias no ovo, 22 como larva e 10 como pupa. A primeira operária adulta pode surgir cerca de 62 dias após a fundação do ninho. No jogo, em boas condições, o ciclo leva de 2 a 3 minutos após a postura.' },
+  agricultoras: { t: 'Formigas agricultoras', d: 'As saúvas cultivam fungos em pedaços de plantas. O fungo alimenta a colônia. As adultas também podem beber líquidos das plantas. No jogo, o alimento vem do jardim e das reservas da rainha.' },
+  trilha: { t: 'Trilhas de cheiro', d: 'As formigas deixam uma substância chamada feromônio pelo caminho. Quanto mais elas passam, mais forte fica o cheiro que guia as outras.' },
+  chuva: { t: 'A chuva apaga a trilha', d: 'A chuva pode apagar o cheiro da trilha. Quando o solo seca, as cortadeiras marcam o caminho de novo.' },
+  alarme: { t: 'Cheiro de alarme', d: 'As formigas usam sinais químicos para chamar as defensoras. No jogo, com a exploração em zero, a defesa interna continua. Para atacar fora do ninho, as formigas precisam da sua ordem.' },
+  odor: { t: 'Cada colônia tem o seu perfume', d: 'Cada colônia tem um cheiro próprio. As operárias usam esse cheiro para reconhecer as companheiras. O cheiro da rainha também estimula o cuidado com ela.' },
+  castas: { t: 'Tamanhos e tarefas', d: 'As operárias menores cuidam do jardim e das crias. As médias cortam e levam folhas. As maiores, chamadas de soldados, defendem o ninho.' },
+  soldado: { t: 'Os soldados', d: 'Os soldados surgem quando a colônia já cresceu. No jogo, essa fase chega mais cedo.' },
+  larvas: { t: 'Câmaras com funções', d: 'Na natureza, as crias podem ficar perto do jardim. No início, a rainha cuida delas e pode oferecer ovos nutritivos. Depois, as operárias assumem o cuidado. No jogo, berçário, jardim e câmara real são áreas separadas.' },
+  lixo: { t: 'Lixeiras subterrâneas', d: 'As operárias levam os restos do jardim para a lixeira ou para fora do ninho. Isso ajuda a evitar doenças.' },
+  murundum: { t: 'O murundum', d: 'A terra que sai dos túneis forma um monte ao redor das entradas. Esse monte se chama murundum e pode chegar a dois metros de altura.' },
+  profundidade: { t: 'Cidades subterrâneas', d: 'Um ninho de saúvas pode ter centenas de câmaras e alcançar até oito metros de profundidade. Os túneis ajudam o ar a circular.' },
+  umidade: { t: 'Fungo gosta de umidade', d: 'Nas câmaras fundas, a temperatura e a umidade variam menos. Isso ajuda o fungo a crescer.' },
+  rainha: { t: 'Uma rainha longeva', d: 'Uma rainha pode viver de 15 a 20 anos e pôr ovos ao longo da vida. Uma colônia adulta pode ter milhões de formigas.' },
+  correicao: { t: 'Formigas-de-correição', d: 'Formigas-de-correição caçam em grupo. Elas podem invadir ninhos de saúvas e levar as crias.' },
   passaro: { t: 'Predadores do céu', d: 'Muitos pássaros comem insetos. Na revoada, eles capturam grande quantidade de içás.' },
-  revoada: { t: 'A revoada nupcial', d: 'Com as chuvas, fêmeas e machos alados (içás e bitus) saem do ninho e se acasalam no ar. Os machos morrem logo depois; cada içá que sobrevive pode fundar uma nova colônia.' },
-  solo: { t: 'Engenheiras do solo', d: 'Mesmo sendo consideradas pragas agrícolas, as cortadeiras ajudam a arejar o solo e a reciclar nutrientes.' },
-  especies: { t: 'Formigas por todo lado', d: 'Já foram descritas mais de 12 mil espécies de formigas, e devem existir muitas mais. Elas vivem em quase todos os ambientes, menos nas regiões polares.' },
-  ambar: { t: 'Um fóssil em âmbar!', d: 'Formigas existem desde o Período Cretáceo — elas viveram junto com os dinossauros. Muitos fósseis foram preservados em resina endurecida, o âmbar.' },
-  fossil: { t: 'A formiga "de Marte"', d: 'Na Amazônia foi descoberta uma formiga de linhagem muito antiga, que recebeu o nome Martialis heureka: algo como "achei a formiga vinda de Marte".' },
-  ornitocoria: { t: 'Aves que plantam florestas', d: 'Muitas aves comem frutos e, depois da digestão, deixam as sementes caírem longe da planta-mãe. Isso se chama ornitocoria. No Brasil, sabiás e bem-te-vis são grandes "jardineiros" desse jeito.' },
-  restos: { t: 'Nada se perde', d: 'Na natureza: algumas formigas agricultoras utilizam resíduos orgânicos, mas as saúvas usam principalmente vegetação fresca. No simulador: restos de insetos também são aproveitados como substrato, uma adaptação para ampliar as interações.' },
-  semente: { t: 'Uma semente enterrada', d: 'Cortadeiras utilizam diversos materiais vegetais no cultivo do fungo. No simulador, folhas, pétalas, frutos e algumas sementes são recursos coletáveis, uma simplificação da seleção natural de substratos.' },
-  osso: { t: 'Um ossinho antigo', d: 'Os pesquisadores que estudam formigas são chamados de mirmecólogos. Eles escavam ninhos com cuidado para entender como eles são por dentro.' },
-  concha: { t: 'Uma conchinha no solo', d: 'Outras formigas cultivadoras de fungo vivem em praias e restingas, em ninhos rasos de areia com uma única entrada.' },
+  revoada: { t: 'A revoada nupcial', d: 'Quando chegam as chuvas, as fêmeas aladas, chamadas içás, voam e se acasalam com os machos, os bitus. Os machos morrem pouco depois. Cada içá que sobrevive pode iniciar outra colônia.' },
+  solo: { t: 'Engenheiras do solo', d: 'As cortadeiras podem prejudicar plantações. Elas também ajudam o ar a circular no solo e devolvem nutrientes à terra.' },
+  especies: { t: 'Formigas por todo lado', d: 'Já foram descritas mais de 12 mil espécies de formigas. Elas vivem em quase todos os ambientes, exceto nas regiões polares.' },
+  ambar: { t: 'Um fóssil em âmbar', d: 'As formigas já viviam no período Cretáceo, junto com os dinossauros. Muitos fósseis ficaram presos no âmbar, uma resina que endureceu.' },
+  fossil: { t: 'A formiga "de Marte"', d: 'Na Amazônia, pesquisadores descobriram uma formiga de uma linhagem muito antiga. Seu nome, Martialis heureka, lembra a frase “Achei a formiga de Marte”.' },
+  ornitocoria: { t: 'Aves que plantam florestas', d: 'Sabiás e bem-te-vis comem frutos e espalham sementes longe da planta de origem. O transporte de sementes pelas aves se chama ornitocoria.' },
+  restos: { t: 'Nada se perde', d: 'Algumas formigas usam restos orgânicos para cultivar fungos. As saúvas usam principalmente plantas frescas. No jogo, elas também podem aproveitar restos de insetos.' },
+  semente: { t: 'Uma semente enterrada', d: 'As cortadeiras escolhem partes de plantas para cultivar o fungo. No jogo, elas podem recolher folhas, pétalas, frutos e algumas sementes.' },
+  osso: { t: 'Um osso antigo', d: 'Quem estuda formigas é chamado de mirmecólogo. Esses pesquisadores escavam os ninhos com cuidado para conhecer as câmaras e os túneis.' },
+  concha: { t: 'Uma concha no solo', d: 'Algumas formigas cultivam fungos em praias e restingas. Elas fazem ninhos rasos na areia, com uma só entrada.' },
   // ---- ecossistema ----
-  estacoes: { t: 'Estações no Sudeste', d: 'No Sudeste do Brasil o verão é quente e chuvoso e o inverno é ameno e seco, sem neve. As cortadeiras acompanham esse ritmo: as revoadas costumam acontecer no começo da estação das chuvas.', cat: 'Ecossistema e estações' },
-  minhoca: { t: 'Minhocas e a qualidade do solo', d: 'Minhocas abrem canais finos, misturam restos de plantas à terra e deixam o solo mais arejado e fértil. Elas não caçam formigas: no jogo, as defensoras só reagem quando uma minhoca entra numa câmara.', cat: 'Ecossistema e estações' },
-  grilo: { t: 'Grilos e a comunicação por som', d: 'O canto do grilo vem do atrito entre as asas, quase sempre à noite. As saúvas também usam vibrações: elas estridulam esfregando partes do abdômen, e o som pode chamar ajuda quando uma operária fica presa.', cat: 'Ecossistema e estações' },
-  formigaleao: { t: 'A armadilha da formiga-leão', d: 'A larva da formiga-leão cava um funil em terra fina e espera no fundo. Quem escorrega pelas bordas é capturado. Depois de perceber o perigo, as formigas passam a desviar do lugar.', cat: 'Ecossistema e estações' },
-  aranhalobo: {t:'Aranha-de-teia-dourada',d:'A Trichonephila clavipes constrói grandes teias de seda amarelada. No jogo, sua versão de grande porte é uma visitante rara e requer defesa cooperativa.',cat:'Ecossistema e estações'},
-  aranha: { t: 'Aranhas perto das trilhas', d: 'Algumas aranhas capturam formigas que andam sozinhas perto da vegetação. Andar em grupo e ter defensoras por perto diminui bastante o risco.', cat: 'Ecossistema e estações' },
-  forideos: { t: 'Moscas parasitoides', d: 'Pequenas moscas da família dos forídeos põem ovos no corpo das cortadeiras. Quando elas rondam, muitas operárias param de cortar e voltam ao ninho; operárias mínimas costumam viajar sobre as folhas para proteger as carregadoras.', cat: 'Ecossistema e estações' },
-  fungo_parasita: { t: 'Limpeza do jardim contaminado', d: 'Fungos do gênero Escovopsis podem parasitar o cultivo. As jardineiras higienizam e retiram partes contaminadas. Em algumas formigas agricultoras, microrganismos associados também contribuem para a defesa do jardim.', cat: 'Ecossistema e estações' },
-  dispersao: { t: 'Sementes que viajam', d: 'Sementes leves são levadas pelo vento; outras viajam com aves e até com formigas. Assim as plantas chegam a lugares novos e brotam mudas espontâneas.', cat: 'Ecossistema e estações' },
-  decomposicao: { t: 'Nada se perde', d: 'Galhos, folhas e restos de animais são decompostos por fungos, bactérias e pequenos bichos do solo. Os nutrientes voltam para a terra e alimentam novas plantas.', cat: 'Ecossistema e estações' },
-  pulgoes: { t: 'Pulgões nos brotos', d: 'Os pulgões são pequenos insetos sugadores de seiva. Suas colônias podem enfraquecer os tecidos jovens. Algumas formigas doceiras recolhem a mela açucarada que eles excretam e os protegem. As saúvas deste jogo não fazem esse pastoreio: recolhem folhas para cultivar seu fungo.', cat: 'Ecossistema e estações' },
-  controlebiologico: { t: 'Joaninhas e controle biológico', d: 'Muitas joaninhas predadoras, tanto adultas quanto larvas, comem pulgões. Flores que oferecem néctar, pólen e abrigo podem favorecer suas visitas. No simulador, preparar uma planta infestada aumenta a chance de uma visita, sem garantir chegada imediata.', cat: 'Ecossistema e estações' },
-  saltadores: {t:'Saltos entre folhas',d:'Grilos e gafanhotos têm pernas posteriores adaptadas para saltar. Muitos adultos alados também conseguem voar. No simulador, usam saltos e pequenos voos para alcançar a vegetação.',cat:'Ecossistema e estações'},
-  defesa_cooperativa: {t:'Defesa em equipe',d:'Nas saúvas, operárias de diferentes tamanhos cooperam na defesa. No jogo, as coletoras podem conter um inseto e os soldados ajudam a derrotá-lo, inclusive quando ele cai de uma planta.',cat:'Ecossistema e estações'},
-  repouso_operarias: {t:'Descanso em turnos',d:'As formigas alternam períodos de atividade e repouso, mantendo parte da colônia ativa.',cat:'Vida da colônia'},
-  carona_folha: {t:'Uma pequena carona',d:'Algumas operárias mínimas de Atta viajam sobre folhas carregadas por cortadeiras e ajudam a afastar moscas forídeas.',cat:'Vida da colônia'},
-  sentinelas: {t:'Sentinelas do olheiro',d:'Soldados vigiam as entradas e patrulham trilhas, percebendo estímulos químicos e vibrações.',cat:'Vida da colônia'},
-  processamento_folhas: {t:'Uma força coletiva',d:'Operárias preparam os fragmentos vegetais para que as jardineiras os incorporem ao fungo simbionte.',cat:'Vida da colônia'},
-  seiva_vegetal: {t:'Água nas folhas',d:'As cortadeiras podem ingerir líquidos vegetais durante o corte. A umidade e o fungo também ajudam na hidratação.',cat:'Vida da colônia'},
-  corte_real: {t:'Corte real',d:'Operárias cuidam da rainha estabelecida, alimentando-a, higienizando seu corpo e recolhendo sua prole.',cat:'Vida da colônia'},
-  rainha_postura: {t:'Uma nova geração',d:'A rainha deposita ovos que passam pelas fases de larva e pupa antes da emergência das operárias.',cat:'Vida da colônia'},
-  rainha_abrigo: {t:'Abrigo real',d:'A rainha estabelecida é sedentária, mas pode mudar de câmara diante de condições ambientais adversas.',cat:'Vida da colônia'},
-  borboleta_ovo: {t:'Pequeno começo',d:'As borboletas depositam ovos em plantas hospedeiras, que fornecem alimento às futuras lagartas.',cat:'Ecossistema e estações'},
-  borboleta_lagarta: {t:'Uma lagarta faminta',d:'A lagarta cresce através de mudas e se alimenta de vegetação. No jogo, disputa parte das folhas com as saúvas.',cat:'Ecossistema e estações'},
-  borboleta_pupa: {t:'Metamorfose silenciosa',d:'Dentro da crisálida ocorre a transformação da lagarta em borboleta adulta, sem alimentação nessa fase.',cat:'Ecossistema e estações'},
-  borboleta_adulta: {t:'Primeiro voo',d:'Ao emergir da crisálida, a borboleta expande as asas antes de voar. Algumas espécies visitam flores e ajudam na polinização.',cat:'Ecossistema e estações'},
-  borboletas: {t:'Asas coloridas',d:'As cores das borboletas resultam de pigmentos e da estrutura das escamas das asas. Algumas visitam flores em busca de néctar. No jogo, elas voam, pousam e completam seu ciclo de vida sem ameaçar a colônia.',cat:'Ecossistema e estações'},
-  asas_joaninha: {t:'Asas escondidas',d:'As joaninhas são besouros. Seus élitros rígidos protegem as asas membranosas, que se desdobram para o voo e se recolhem ao pousar.',cat:'Ecossistema e estações'},
-  reciclagem_fragmentos: {t:'Pequenos pedaços, grandes recursos',d:'A decomposição de restos de animais devolve nutrientes ao ambiente. No simulador, aproveitar fragmentos de insetos como substrato é uma adaptação lúdica; a coleta retira partes do corpo em vez de simplesmente encolhê-lo.',cat:'Ecossistema e estações'},
-  sementes_sabia: {t:'Uma escolha para cada semente',d:'Aves frugívoras ajudam a dispersar sementes. No jogo, uma semente deixada pelo sabiá pode germinar ou ser recolhida pelas operárias para o cultivo do fungo.',cat:'Ecossistema e estações'},
-  relacoes: { t: 'Uma rede de relações', d: 'Joaninhas comem pulgões que sugam as plantas, aves espalham sementes, minhocas arejam o solo e formigas reciclam folhas. Cada ser do terreno influencia os outros.', cat: 'Ecossistema e estações' },
-  tempestade: { t: 'Pressa antes da tempestade', d: 'Pesquisadores observaram que, quando uma tempestade se aproxima, as cortadeiras aceleram o corte e o transporte de folhas para dentro do ninho.', cat: 'Ecossistema e estações' },
-  trilhas: { t: 'Manutenção das trilhas', d: 'Cortadeiras retiram galhos, pedrinhas e outros obstáculos das trilhas. Algumas operárias se dedicam a essa limpeza, o que deixa o transporte mais rápido para todo o grupo.', cat: 'Ecossistema e estações' },
-  seca: { t: 'Tempos de seca', d: 'Na estação seca a umidade do solo cai, as plantas crescem pouco e o jardim de fungos sofre. Câmaras mais fundas guardam melhor a umidade.', cat: 'Ecossistema e estações' },
-  reconstrucao: { t: 'Reconstruindo o ninho', d: 'Depois de chuvas fortes, trechos de túnel podem desabar. As formigas cavam de novo, abrem desvios e reencontram as companheiras que ficaram isoladas.', cat: 'Ecossistema e estações' },
+  estacoes: { t: 'Estações no Sudeste', d: 'No Sudeste do Brasil, o verão é quente e chuvoso. O inverno é mais ameno e seco. As revoadas costumam ocorrer no início das chuvas.', cat: 'Ecossistema e estações' },
+  minhoca: { t: 'Minhocas e a qualidade do solo', d: 'As minhocas abrem canais e misturam restos de plantas à terra. Isso deixa o solo mais arejado e fértil. Elas não caçam formigas. No jogo, as defensoras reagem se uma minhoca entra na câmara.', cat: 'Ecossistema e estações' },
+  grilo: { t: 'Grilos e a comunicação por som', d: 'Os grilos cantam ao esfregar as asas. As saúvas esfregam partes do abdômen e produzem vibrações. Esse processo se chama estridulação e pode ajudar uma operária presa a pedir ajuda.', cat: 'Ecossistema e estações' },
+  formigaleao: { t: 'A armadilha da formiga-leão', d: 'A larva da formiga-leão cava um funil e espera no fundo. Ela captura os insetos que escorregam. No jogo, as formigas aprendem a desviar do local.', cat: 'Ecossistema e estações' },
+  aranhalobo: {t:'Aranha-de-teia-dourada',d:'A aranha Trichonephila clavipes faz grandes teias de seda amarelada. No jogo, a maior delas é rara. As formigas precisam se defender em grupo.',cat:'Ecossistema e estações'},
+  aranha: { t: 'Aranhas perto das trilhas', d: 'Algumas aranhas caçam formigas isoladas perto das plantas. Andar em grupo e ter defensoras por perto reduz o risco.', cat: 'Ecossistema e estações' },
+  forideos: { t: 'Moscas parasitoides', d: 'Moscas chamadas forídeos põem ovos no corpo das cortadeiras. Algumas operárias param de cortar e voltam ao ninho. Outras, bem pequenas, viajam sobre as folhas e protegem as carregadoras.', cat: 'Ecossistema e estações' },
+  fungo_parasita: { t: 'Limpeza do jardim contaminado', d: 'Fungos do gênero Escovopsis podem atacar o jardim. As jardineiras limpam o cultivo e retiram as partes afetadas. Em algumas espécies, microrganismos também ajudam na defesa.', cat: 'Ecossistema e estações' },
+  dispersao: { t: 'Sementes que viajam', d: 'O vento leva sementes leves. Aves e formigas também carregam sementes. Assim, novas plantas brotam em outros lugares.', cat: 'Ecossistema e estações' },
+  decomposicao: { t: 'Nada se perde', d: 'Fungos, bactérias e pequenos animais decompõem galhos, folhas e restos de animais. Os nutrientes voltam ao solo e ajudam outras plantas a crescer.', cat: 'Ecossistema e estações' },
+  pulgoes: { t: 'Pulgões nos brotos', d: 'Pulgões sugam a seiva e podem enfraquecer os brotos. Algumas formigas protegem os pulgões para recolher o líquido doce que eles liberam. As saúvas do jogo usam folhas para cultivar fungos.', cat: 'Ecossistema e estações' },
+  controlebiologico: { t: 'Joaninhas e controle biológico', d: 'Muitas joaninhas comem pulgões desde a fase de larva. Flores oferecem alimento e abrigo. No jogo, preparar uma planta com pulgões aumenta a chance de receber joaninhas. Elas podem demorar a chegar.', cat: 'Ecossistema e estações' },
+  saltadores: {t:'Saltos entre folhas',d:'Grilos e gafanhotos saltam com as pernas de trás. Muitos adultos também voam. No jogo, eles usam saltos e voos curtos para chegar às plantas.',cat:'Ecossistema e estações'},
+  defesa_cooperativa: {t:'Defesa em equipe',d:'Saúvas de vários tamanhos defendem o ninho juntas. No jogo, as coletoras podem segurar um inseto até os soldados chegarem.',cat:'Ecossistema e estações'},
+  repouso_operarias: {t:'Descanso em turnos',d:'As formigas se revezam no descanso. Assim, parte da colônia fica ativa.',cat:'Vida da colônia'},
+  carona_folha: {t:'Uma pequena carona',d:'Algumas operárias pequenas do gênero Atta pegam carona nas folhas. Elas ajudam a afastar moscas que atacam as cortadeiras.',cat:'Vida da colônia'},
+  sentinelas: {t:'Sentinelas do olheiro',d:'Os soldados vigiam as entradas e percorrem as trilhas. Eles percebem sinais químicos e vibrações.',cat:'Vida da colônia'},
+  processamento_folhas: {t:'Uma força coletiva',d:'As operárias preparam pedaços de plantas. As jardineiras usam esses pedaços para cultivar o fungo.',cat:'Vida da colônia'},
+  seiva_vegetal: {t:'Água nas folhas',d:'As cortadeiras podem beber líquidos das plantas durante o corte. O fungo e a umidade também ajudam na hidratação.',cat:'Vida da colônia'},
+  corte_real: {t:'Corte real',d:'As operárias alimentam e limpam a rainha. Também recolhem os ovos que ela põe.',cat:'Vida da colônia'},
+  rainha_postura: {t:'Uma nova geração',d:'Dos ovos saem larvas. Elas viram pupas antes de se tornarem formigas adultas.',cat:'Vida da colônia'},
+  rainha_abrigo: {t:'Abrigo real',d:'A rainha costuma ficar na mesma câmara. Se as condições pioram, ela pode mudar de lugar.',cat:'Vida da colônia'},
+  borboleta_ovo: {t:'Pequeno começo',d:'Borboletas põem ovos nas plantas que vão alimentar as lagartas.',cat:'Ecossistema e estações'},
+  borboleta_lagarta: {t:'Uma lagarta faminta',d:'A lagarta come plantas e troca de pele ao crescer. No jogo, ela disputa folhas com as saúvas.',cat:'Ecossistema e estações'},
+  borboleta_pupa: {t:'Metamorfose silenciosa',d:'Dentro da crisálida, a lagarta se transforma em borboleta. Durante essa fase, ela fica sem comer.',cat:'Ecossistema e estações'},
+  borboleta_adulta: {t:'Primeiro voo',d:'Ao sair da crisálida, a borboleta abre as asas antes de voar. Algumas espécies visitam flores e ajudam na polinização.',cat:'Ecossistema e estações'},
+  borboletas: {t:'Asas coloridas',d:'As cores vêm dos pigmentos e das escamas das asas. Algumas borboletas buscam néctar nas flores. No jogo, elas completam seu ciclo sem ameaçar a colônia.',cat:'Ecossistema e estações'},
+  asas_joaninha: {t:'Asas escondidas',d:'Joaninhas são besouros. Uma cobertura rígida, formada pelos élitros, protege as asas finas. As asas se abrem no voo e se dobram no pouso.',cat:'Ecossistema e estações'},
+  reciclagem_fragmentos: {t:'Pequenos pedaços, grandes recursos',d:'Restos de animais devolvem nutrientes ao solo. No jogo, as formigas retiram pedaços de insetos e usam esse material no jardim. Essa coleta é uma adaptação do jogo.',cat:'Ecossistema e estações'},
+  sementes_sabia: {t:'Uma escolha para cada semente',d:'Aves que comem frutos espalham sementes. No jogo, a semente deixada pelo sabiá pode brotar. As operárias também podem levá-la ao jardim.',cat:'Ecossistema e estações'},
+  relacoes: { t: 'Uma rede de relações', d: 'Joaninhas comem pulgões. Aves espalham sementes. Minhocas arejam a terra. Formigas reciclam folhas. Todas ajudam a transformar o ambiente.', cat: 'Ecossistema e estações' },
+  tempestade: { t: 'Pressa antes da tempestade', d: 'Pesquisadores observaram que as cortadeiras aceleram o corte e o transporte de folhas antes de uma tempestade.', cat: 'Ecossistema e estações' },
+  trilhas: { t: 'Manutenção das trilhas', d: 'Algumas operárias retiram galhos e pedras das trilhas. O caminho livre ajuda as outras a transportar folhas mais rápido.', cat: 'Ecossistema e estações' },
+  seca: { t: 'Tempos de seca', d: 'Na seca, as plantas crescem menos e o jardim perde umidade. As câmaras mais fundas conservam melhor a umidade.', cat: 'Ecossistema e estações' },
+  reconstrucao: { t: 'Reconstruindo o ninho', d: 'A chuva forte pode derrubar partes dos túneis. As formigas voltam a cavar e abrem desvios até encontrar as companheiras isoladas.', cat: 'Ecossistema e estações' },
 };
 
 // Descobertas de observação prolongada; dias são marcos do jogo, não idades biológicas.
@@ -75,7 +75,7 @@ const DIARY_MILESTONES = [
     "day": 2,
     "cat": "Anatomia",
     "t": "Antenas que leem o mundo",
-    "d": "As antenas detectam odores, umidade e contatos. Com elas, as formigas reconhecem companheiras e encontram caminhos."
+    "d": "Com as antenas, as formigas percebem cheiros, umidade e toques. Isso ajuda a reconhecer companheiras e encontrar caminhos."
   },
   {
     "id": "seis_patas",
@@ -89,7 +89,7 @@ const DIARY_MILESTONES = [
     "day": 4,
     "cat": "Anatomia",
     "t": "Uma armadura por fora",
-    "d": "O exoesqueleto contém quitina e protege o corpo. Ao contrário dos vertebrados, as formigas não têm ossos internos."
+    "d": "As formigas têm um esqueleto por fora do corpo. Ele se chama exoesqueleto, contém quitina e protege os órgãos."
   },
   {
     "id": "espiraculos",
@@ -103,63 +103,63 @@ const DIARY_MILESTONES = [
     "day": 6,
     "cat": "Anatomia",
     "t": "Uma ferramenta natural",
-    "d": "As mandíbulas servem para cortar, transportar, escavar e defender. Sua forma varia conforme a espécie e a função."
+    "d": "As mandíbulas cortam, carregam, cavam e ajudam na defesa. A forma depende da espécie e da tarefa."
   },
   {
     "id": "peciolo",
     "day": 7,
     "cat": "Anatomia",
     "t": "A cintura da formiga",
-    "d": "O pecíolo liga a região central do corpo ao gáster e permite movimentos importantes durante o trabalho."
+    "d": "O pecíolo liga o centro do corpo ao gáster, a parte de trás. Essa ligação ajuda a formiga a se mover."
   },
   {
     "id": "olhos",
     "day": 8,
     "cat": "Anatomia",
     "t": "Olhos compostos",
-    "d": "Muitas formigas possuem olhos formados por numerosas unidades visuais. Algumas espécies subterrâneas têm olhos bastante reduzidos."
+    "d": "Em muitas formigas, o olho reúne várias unidades que captam luz. Algumas espécies subterrâneas têm olhos bem pequenos."
   },
   {
     "id": "gaster",
     "day": 9,
     "cat": "Anatomia",
     "t": "O gáster",
-    "d": "A parte posterior do corpo abriga órgãos digestivos e reprodutivos. Nas rainhas, pode ficar especialmente volumosa."
+    "d": "A parte de trás do corpo abriga órgãos da digestão e da reprodução. Nas rainhas, ela pode ser bem maior."
   },
   {
     "id": "eusocial",
     "day": 10,
     "cat": "Vida em colônia",
     "t": "Uma sociedade de gerações",
-    "d": "As formigas são eusociais: cooperam no cuidado da cria, dividem a reprodução e convivem em gerações sobrepostas."
+    "d": "Várias gerações vivem juntas. As formigas dividem as tarefas de reprodução e o cuidado das crias. Esse modo de vida se chama eussocialidade."
   },
   {
     "id": "superorganismo",
     "day": 12,
     "cat": "Vida em colônia",
     "t": "Um superorganismo",
-    "d": "A colônia funciona como um sistema integrado, com tarefas distribuídas entre milhares de indivíduos."
+    "d": "Milhares de formigas podem dividir as tarefas de uma única colônia."
   },
   {
     "id": "cooperacao",
     "day": 14,
     "cat": "Vida em colônia",
     "t": "Trabalho sem chefe",
-    "d": "Uma rainha não distribui ordens. O trabalho emerge das interações locais e das necessidades da colônia."
+    "d": "Cada formiga reage ao que acontece por perto. Assim, elas dividem o trabalho sem receber ordens da rainha."
   },
   {
     "id": "higiene",
     "day": 16,
     "cat": "Vida em colônia",
     "t": "Limpeza coletiva",
-    "d": "Formigas limpam o próprio corpo e o de companheiras, removendo partículas e possíveis agentes de doença."
+    "d": "As formigas limpam o próprio corpo e o das companheiras. A limpeza retira partículas e pode ajudar a evitar doenças."
   },
   {
     "id": "ninho_odor",
     "day": 18,
     "cat": "Vida em colônia",
     "t": "Uma assinatura química",
-    "d": "Hidrocarbonetos presentes na superfície do corpo contribuem para o reconhecimento entre integrantes de um ninho."
+    "d": "O corpo das formigas tem substâncias chamadas hidrocarbonetos. Elas ajudam a reconhecer as companheiras do mesmo ninho."
   },
   {
     "id": "micelio",
@@ -173,63 +173,63 @@ const DIARY_MILESTONES = [
     "day": 22,
     "cat": "Agricultura",
     "t": "Pequenos frutos do fungo",
-    "d": "O cultivo das cortadeiras produz estruturas nutritivas chamadas gongilídios, consumidas pelas formigas."
+    "d": "O fungo produz estruturas chamadas gongilídios. As formigas se alimentam delas."
   },
   {
     "id": "muda_fungo",
     "day": 24,
     "cat": "Agricultura",
     "t": "A primeira muda do jardim",
-    "d": "Uma futura rainha leva uma pequena porção do fungo da colônia de origem para iniciar seu próprio cultivo."
+    "d": "A futura rainha leva um pouco do fungo do seu ninho para começar o novo jardim."
   },
   {
     "id": "selecao_folhas",
     "day": 26,
     "cat": "Agricultura",
     "t": "Nem toda folha serve",
-    "d": "As cortadeiras podem aprender a evitar plantas que prejudicam seu fungo, inclusive a partir de informações obtidas no descarte."
+    "d": "As cortadeiras aprendem a evitar plantas que fazem mal ao fungo. Até o material descartado pode ajudar nessa escolha."
   },
   {
     "id": "compostagem",
     "day": 28,
     "cat": "Agricultura",
     "t": "Uma horta em miniatura",
-    "d": "As operárias preparam fragmentos vegetais antes de incorporá-los ao jardim, onde o fungo transforma parte dos nutrientes."
+    "d": "As operárias preparam pedaços de plantas e os levam ao jardim. Ali, o fungo transforma parte dos nutrientes."
   },
   {
     "id": "escovopsis",
     "day": 30,
     "cat": "Agricultura",
     "t": "Um inimigo microscópico",
-    "d": "Fungos do gênero Escovopsis podem parasitar cultivos de formigas agricultoras, ameaçando a produção de alimento."
+    "d": "Fungos do gênero Escovopsis podem atacar o jardim e reduzir a produção de alimento."
   },
   {
     "id": "bacterias",
     "day": 33,
     "cat": "Agricultura",
     "t": "Aliados invisíveis",
-    "d": "Em algumas formigas cultivadoras, bactérias associadas ajudam a limitar o crescimento de microrganismos prejudiciais."
+    "d": "Em algumas espécies, bactérias ajudam a proteger o jardim de outros microrganismos."
   },
   {
     "id": "simbiose",
     "day": 36,
     "cat": "Agricultura",
     "t": "Uma parceria antiga",
-    "d": "A agricultura das formigas surgiu há milhões de anos. O fungo e suas cultivadoras dependem da cooperação para prosperar."
+    "d": "As formigas cultivam fungos há milhões de anos. Nas saúvas, o fungo e as formigas dependem um do outro."
   },
   {
     "id": "lixo_externo",
     "day": 39,
     "cat": "Arquitetura",
     "t": "Lixeiras do lado de fora",
-    "d": "Nem todas as cortadeiras enterram seus resíduos. Algumas espécies depositam o descarte fora do ninho."
+    "d": "Algumas cortadeiras enterram os resíduos. Outras espécies deixam o material fora do ninho."
   },
   {
     "id": "microclima",
     "day": 42,
     "cat": "Arquitetura",
     "t": "Um clima dentro da terra",
-    "d": "A profundidade e a estrutura das câmaras ajudam a amortecer mudanças de temperatura e umidade."
+    "d": "A forma e a profundidade das câmaras ajudam a manter a temperatura e a umidade estáveis."
   },
   {
     "id": "ventilacao",
@@ -243,112 +243,112 @@ const DIARY_MILESTONES = [
     "day": 48,
     "cat": "Ecologia",
     "t": "Nutrientes em movimento",
-    "d": "Escavação e transporte de matéria orgânica redistribuem nutrientes no solo e modificam o ambiente ao redor do ninho."
+    "d": "Ao cavar e transportar matéria orgânica, as formigas espalham nutrientes pelo solo."
   },
   {
     "id": "hospedes",
     "day": 51,
     "cat": "Ecologia",
     "t": "Vizinhos subterrâneos",
-    "d": "Ninhos de formigas cultivadoras podem abrigar outros pequenos animais, como ácaros e besouros."
+    "d": "Ácaros e besouros também podem viver em ninhos de formigas que cultivam fungos."
   },
   {
     "id": "predacao",
     "day": 54,
     "cat": "Ecologia",
     "t": "Parte da cadeia alimentar",
-    "d": "Formigas são alimento de aves, aracnídeos, anfíbios e outros animais. A colônia também interage com plantas e microrganismos."
+    "d": "Aves, aracnídeos e anfíbios comem formigas. A colônia também interage com plantas e microrganismos."
   },
   {
     "id": "atta",
     "day": 57,
     "cat": "Diversidade",
     "t": "O gênero Atta",
-    "d": "As saúvas pertencem ao gênero Atta. São conhecidas por grandes ninhos e trilhas de coleta de vegetação."
+    "d": "As saúvas são formigas do gênero Atta. Elas constroem grandes ninhos e abrem trilhas até as plantas."
   },
   {
     "id": "acromyrmex",
     "day": 60,
     "cat": "Diversidade",
     "t": "As quenquéns",
-    "d": "As quenquéns são cortadeiras do gênero Acromyrmex. Embora parentes das saúvas, apresentam diferenças na forma do corpo e nos ninhos."
+    "d": "As quenquéns são cortadeiras do gênero Acromyrmex. São parentes das saúvas, com diferenças no corpo e nos ninhos."
   },
   {
     "id": "machos",
     "day": 64,
     "cat": "Ciclo de vida",
     "t": "O papel dos machos",
-    "d": "Os machos alados participam da reprodução. As operárias não se tornam machos nem mudam de casta ao longo da vida adulta."
+    "d": "Os machos com asas participam da reprodução. As operárias adultas mantêm sua casta ao longo da vida."
   },
   {
     "id": "reservas",
     "day": 68,
     "cat": "Ciclo de vida",
     "t": "Reservas da fundadora",
-    "d": "Na natureza: a fundadora utiliza reservas corporais e pode produzir ovos nutritivos para alimentar a cria e manter o fungo. No simulador: as reservas finitas pagam a postura, a alimentação inicial e parte do cultivo."
+    "d": "A rainha usa as reservas do corpo e pode pôr ovos nutritivos para as crias. No jogo, ela gasta parte dessas reservas para pôr ovos, alimentar as crias e cuidar do jardim."
   },
   {
     "id": "pupa",
     "day": 72,
     "cat": "Ciclo de vida",
     "t": "A transformação silenciosa",
-    "d": "Na fase de pupa, o corpo da larva se reorganiza para formar a futura formiga adulta."
+    "d": "Na fase de pupa, o corpo da larva se transforma no de uma formiga adulta."
   },
   {
     "id": "adulto",
     "day": 76,
     "cat": "Ciclo de vida",
     "t": "O tamanho não muda",
-    "d": "Depois da metamorfose, a formiga adulta não cresce como uma larva. Diferenças de tamanho surgem durante seu desenvolvimento."
+    "d": "O tamanho de uma formiga é definido durante seu desenvolvimento. Na fase adulta, ela já parou de crescer."
   },
   {
     "id": "geracoes",
     "day": 80,
     "cat": "Ciclo de vida",
     "t": "A renovação da colônia",
-    "d": "Operárias têm vidas individuais limitadas. Uma rainha fértil e o cuidado com a cria permitem a sucessão de gerações."
+    "d": "As operárias vivem por tempo limitado. A rainha põe ovos e as operárias cuidam das novas gerações."
   },
   {
     "id": "castas_continuas",
     "day": 85,
     "cat": "Vida em colônia",
     "t": "Tamanhos intermediários",
-    "d": "Nas saúvas, o tamanho das operárias varia bastante, com diferentes capacidades de corte, transporte e manutenção."
+    "d": "Há saúvas de vários tamanhos. Isso afeta a forma como cortam, carregam folhas e cuidam do ninho."
   },
   {
     "id": "resiliencia",
     "day": 90,
     "cat": "Vida em colônia",
     "t": "Uma rede de cooperação",
-    "d": "A distribuição das tarefas permite que uma colônia responda a mudanças no ambiente, mesmo quando perde parte de suas operárias."
+    "d": "A colônia pode redistribuir tarefas quando o ambiente muda ou quando perde operárias."
   },
   {
     "id": "ninho_vivo",
     "day": 95,
     "cat": "Arquitetura",
     "t": "Uma construção viva",
-    "d": "O ninho não é uma estrutura estática. Com o crescimento da colônia, novas câmaras e conexões podem ser construídas."
+    "d": "Conforme a colônia cresce, as formigas abrem câmaras e ligam os túneis."
   },
   {
     "id": "conservacao",
     "day": 100,
     "cat": "Ecologia",
     "t": "Pequenos seres, grandes efeitos",
-    "d": "Estudar formigas ajuda a compreender relações ecológicas, biodiversidade e os efeitos de mudanças no uso do solo."
+    "d": "Estudar formigas ajuda a entender a diversidade da vida e os efeitos das mudanças no uso do solo."
   },
   {
     "id": "observacao",
     "day": 110,
     "cat": "Ecologia",
     "t": "Ciência de observação",
-    "d": "Acompanhar trajetos, atividades e interações de uma colônia ajuda pesquisadores a investigar seu comportamento coletivo."
+    "d": "Pesquisadores observam caminhos, tarefas e encontros para entender como as formigas agem em grupo."
   },
   {
     "id": "legado",
     "day": 120,
     "cat": "Ciclo de vida",
     "t": "O legado da revoada",
-    "d": "Cada rainha que funda um ninho bem-sucedido pode iniciar uma nova linhagem de trabalhadoras e futuras reprodutoras."
+    "d": "Ao fundar um ninho, a rainha pode dar origem a novas gerações de operárias e reprodutores."
   }
 ];
 for (const {id, day, cat, t, d} of DIARY_MILESTONES) FACTS[id] = {t, d, cat, day};
@@ -383,7 +383,7 @@ GOALS.push(
 );
 
 // Descoberta por ação, não por tempo. Aterramento é uma adaptação do manejo sanitário.
-FACTS.higiene_subterranea={cat:'Arquitetura',t:'Higiene subterrânea',d:'Saúvas isolam resíduos em câmaras separadas do jardim de fungos, reduzindo riscos de contaminação. Ninhos também podem ter câmaras preenchidas com terra. No jogo, aterrar uma lixeira é uma forma simplificada de isolar os resíduos.'};
+FACTS.higiene_subterranea={cat:'Arquitetura',t:'Higiene subterrânea',d:'As saúvas afastam os resíduos do jardim para reduzir o risco de contaminação. Algumas câmaras ficam cheias de terra. No jogo, você pode isolar o lixo ao aterrar a lixeira.'};
 GOALS.push({id:'isolar_residuos',text:'<b>Higiene subterrânea</b>: isole resíduos aterrando uma lixeira usada',check:()=> (colony.buriedWaste||0)>0,prog:()=> (colony.buriedWaste||0)>0?'Concluído':'Construa outra lixeira antes de aterrar a usada',fact:'higiene_subterranea'});
 
 
@@ -466,16 +466,16 @@ for(const [id,seconds] of [['eco_garden_stable',DAY],['eco_year',YEAR_DAYS*DAY]]
 }
 
 Object.assign(FACTS,{
-  autolimpeza:{cat:'Comportamento',t:'Antenas sempre limpas',d:'Formigas limpam antenas e outras partes do corpo. A higiene ajuda a manter as estruturas sensoriais livres de partículas.'},
-  higiene_coletiva:{cat:'Comportamento',t:'Higiene coletiva',d:'A limpeza entre companheiras é chamada alolimpeza. Pode ajudar a remover partículas e agentes infecciosos. No jogo, melhora o indicador individual de higiene.'},
-  trofalaxia:{cat:'Comportamento',t:'Alimento compartilhado',d:'A trofalaxia é a troca de líquidos entre indivíduos em muitas espécies de formigas. Aqui é representada como uma redistribuição simplificada de nutrição e hidratação, não como criação de alimento.'},
-  necroforese:{cat:'Comportamento',t:'O último cuidado',d:'A necroforese é o transporte de indivíduos mortos para longe das áreas de convivência. No simulador, algumas operárias levam corpos até as lixeiras.'},
-  manutencao_trilhas:{cat:'Comportamento',t:'Trilhas bem cuidadas',d:'Cortadeiras podem retirar pequenos obstáculos dos caminhos de coleta. Trilhas livres facilitam o movimento coletivo.'},
-  transporte_cooperativo:{cat:'Comportamento',t:'Uma carga, várias formigas',d:'Cortadeiras podem cooperar em etapas de preparação e transporte do material vegetal. O jogo representa isso por uma transferência de carga entre operárias.'},
-  cuidados_nascimento:{cat:'Comportamento',t:'Primeiros cuidados',d:'Operárias cuidam das crias e podem auxiliar a emergência das adultas. No jogo, babás próximas podem limpar as formigas recém-nascidas.'},
-  comunicacao_antenas:{cat:'Comportamento',t:'Conversas de antenas',d:'Antenas detectam sinais químicos e táteis. No simulador, encontros próximos permitem compartilhar memórias de alimento e perigo.'},
-  inspecao_fungo:{cat:'Cultivo',t:'Inspeção do jardim',d:'As jardineiras cuidam do fungo simbionte. Pausas de inspeção representam o trabalho delicado de manutenção do jardim.'},
-  experiencia_individual:{cat:'Comportamento',t:'Aprendendo com a prática',d:'Experiência e idade podem influenciar tarefas. O simulador usa uma pontuação individual de experiência, que favorece atividades praticadas sem substituir prioridades coletivas.'}
+  autolimpeza:{cat:'Comportamento',t:'Antenas sempre limpas',d:'As formigas limpam o corpo e as antenas. Assim, retiram partículas que podem atrapalhar os sentidos.'},
+  higiene_coletiva:{cat:'Comportamento',t:'Higiene coletiva',d:'Uma formiga pode limpar outra. Esse cuidado se chama alolimpeza e ajuda a retirar sujeira e microrganismos. No jogo, ele melhora a higiene da formiga.'},
+  trofalaxia:{cat:'Comportamento',t:'Alimento compartilhado',d:'A troca de líquidos entre formigas se chama trofalaxia. No jogo, elas dividem a água e os nutrientes que já têm.'},
+  necroforese:{cat:'Comportamento',t:'O último cuidado',d:'As formigas levam as companheiras mortas para longe das áreas de convívio. Esse transporte se chama necroforese. No jogo, algumas operárias levam os corpos até as lixeiras.'},
+  manutencao_trilhas:{cat:'Comportamento',t:'Trilhas bem cuidadas',d:'As cortadeiras retiram obstáculos das trilhas. Assim, o grupo passa com mais facilidade.'},
+  transporte_cooperativo:{cat:'Comportamento',t:'Uma carga, várias formigas',d:'As cortadeiras dividem o preparo e o transporte das folhas. No jogo, uma operária pode passar a carga a outra.'},
+  cuidados_nascimento:{cat:'Comportamento',t:'Primeiros cuidados',d:'As operárias cuidam das crias e podem ajudar as adultas a sair da pupa. No jogo, as babás limpam as formigas recém-nascidas.'},
+  comunicacao_antenas:{cat:'Comportamento',t:'Conversas de antenas',d:'As antenas percebem toques e sinais químicos. No jogo, as formigas trocam informações sobre comida e perigo quando se encontram.'},
+  inspecao_fungo:{cat:'Cultivo',t:'Inspeção do jardim',d:'As jardineiras param para examinar o fungo. Essas pausas representam o cuidado com o jardim.'},
+  experiencia_individual:{cat:'Comportamento',t:'Aprendendo com a prática',d:'A idade e a experiência podem influenciar o trabalho. No jogo, cada formiga ganha pontos de experiência nas tarefas que pratica. As prioridades da colônia continuam valendo.'}
 });
 GOALS.push(
   ec('social_groom','Antenas impecáveis','Vida social','Complete 5 episódios de autolimpeza',5,metric('selfGrooming'),'cuidados','autolimpeza'),
@@ -491,10 +491,10 @@ GOALS.push(
 );
 
 Object.assign(FACTS,{
-  cuidado_corte:{cat:'Comportamento',t:'Pequenas cortadeiras',d:'As cortadeiras recortam material vegetal com as mandíbulas e o transportam ao ninho. No jogo, você pode ajudar sem multiplicar o alimento.'},
-  cuidado_cria:{cat:'Comportamento',t:'Cuidando das próximas gerações',d:'Na natureza: a fundadora e as operárias higienizam e protegem a cria; larvas recebem alimento. No simulador: os minigames são opcionais, melhoram a saúde e dão um pequeno avanço, sem eliminar estágios nem criar alimento.'},
-  cuidado_limpeza:{cat:'Arquitetura',t:'Organização dos resíduos',d:'As saúvas separam resíduos do jardim e da cria. No simulador, o cuidado manual encaminha resíduos reais a uma lixeira disponível.'},
-  cuidado_substrato:{cat:'Cultivo',t:'Preparando o alimento do fungo',d:'Jardineiras fragmentam e preparam material vegetal para o fungo simbionte. A ajuda manual acelera moderadamente um lote existente.'}
+  cuidado_corte:{cat:'Comportamento',t:'Pequenas cortadeiras',d:'As cortadeiras usam as mandíbulas para cortar partes de plantas e levá-las ao ninho. No jogo, você pode ajudar no corte. A quantidade de alimento continua igual.'},
+  cuidado_cria:{cat:'Comportamento',t:'Cuidando das próximas gerações',d:'A rainha e as operárias protegem e limpam as crias. As larvas também recebem alimento. No jogo, os minigames são opcionais. Eles ajudam as crias a crescer sem pular fases nem criar alimento.'},
+  cuidado_limpeza:{cat:'Arquitetura',t:'Organização dos resíduos',d:'As saúvas mantêm os resíduos longe do jardim e das crias. No jogo, você pode ajudar a levar o lixo para uma lixeira com espaço.'},
+  cuidado_substrato:{cat:'Cultivo',t:'Preparando o alimento do fungo',d:'As jardineiras picam pedaços de plantas para cultivar o fungo. No jogo, sua ajuda acelera o preparo do material que já está no jardim.'}
 });
 const manualBitCount=v=>{let n=0;for(let i=0;i<6;i++)n+=Number((v&(1<<i))!==0);return n;};
 GOALS.push(
@@ -507,22 +507,22 @@ GOALS.push(
   ec('manual_all','Parte da colônia','Cuidados com a colônia','Experimente os quatro tipos de cuidado',4,()=>manualBitCount(achievementMetric('manualKinds')&15),'atividades')
 );
 
-FACTS.cuidado_agua={cat:'Arquitetura',t:'Protegendo o ninho da água',d:'Câmaras profundas podem acumular água durante chuvas. Formigueiros possuem diferentes estratégias para reduzir alagamentos; neste jogo, o cuidado manual representa a remoção de água em pequenas porções, sem modificar os túneis.'};
+FACTS.cuidado_agua={cat:'Arquitetura',t:'Protegendo o ninho da água',d:'A chuva pode alagar as câmaras profundas. No jogo, você pode retirar a água aos poucos. Os túneis ficam como estão.'};
 GOALS.push(ec('manual_water','Caminho seco','Cuidados com a colônia','Ajude a retirar água acumulada pela primeira vez',1,metric('manualDrainSessions'),'cuidado','cuidado_agua'),ec('manual_water5','Mestre das gotinhas','Cuidados com a colônia','Realize 5 sessões de drenagem',5,metric('manualDrainSessions'),'sessões'));
 
-FACTS.cuidado_purificacao={cat:'Cultivo',t:'Protegendo o fungo simbionte',d:'Na natureza, jardineiras removem material contaminado. No jogo, combinar fragmentos do jardim representa esse cuidado e reduz a infecção existente; não cria alimento nem exige folhas novas.'};
-FACTS.cuidado_hidratacao={cat:'Arquitetura',t:'Umidade dentro do ninho',d:'O solo e o microclima das câmaras influenciam a umidade do jardim. No simulador, transportar gotas até o solo seco representa uma ajuda manual limitada à hidratação subterrânea, mesmo sem exploração externa.'};
+FACTS.cuidado_purificacao={cat:'Cultivo',t:'Protegendo o fungo simbionte',d:'As jardineiras retiram as partes contaminadas do jardim. No jogo, combine os pedaços para reduzir a infecção. Essa tarefa dispensa folhas novas e mantém a quantidade de alimento.'};
+FACTS.cuidado_hidratacao={cat:'Arquitetura',t:'Umidade dentro do ninho',d:'O solo e o clima de cada câmara afetam a umidade do jardim. No jogo, você pode levar gotas até a terra seca, mesmo com a exploração externa desligada.'};
 GOALS.push(ec('manual_purify','Jardim protegido','Cuidados com a colônia','Conclua um cuidado de purificação',1,metric('manualPurification'),'cuidado','cuidado_purificacao'),ec('manual_hydrate','Umidade equilibrada','Cuidados com a colônia','Ajude a hidratar o solo interno',1,metric('manualHydration'),'cuidado','cuidado_hidratacao'));
 
-FACTS.microclima_ninho={cat:'Arquitetura',t:'O microclima das câmaras',d:'A profundidade reduz a variação térmica do solo. Estudos de cortadeiras descrevem a transferência de crias e fungo para condições favoráveis. No jogo, a temperatura usa um modelo simplificado e a transferência das crias depende de câmaras secas e conectadas; os valores não são medições reais.'};
-FACTS.cuidado_higiene={cat:'Comportamento',t:'Cuidando da higiene das operárias',d:'As formigas limpam o próprio corpo e podem limpar companheiras. O minigame representa esse comportamento, com um pequeno benefício individual e sem gerar alimento ou curar doenças automaticamente.'};
+FACTS.microclima_ninho={cat:'Arquitetura',t:'O microclima das câmaras',d:'A temperatura varia menos no fundo do ninho. As formigas podem mover as crias e o fungo para áreas melhores. No jogo, a temperatura é uma estimativa. As crias precisam de caminhos livres até câmaras secas.'};
+FACTS.cuidado_higiene={cat:'Comportamento',t:'Cuidando da higiene das operárias',d:'As formigas limpam o próprio corpo e o das companheiras. No jogo, o cuidado melhora a higiene. Ele não cura doenças nem gera alimento.'};
 GOALS.push(ec('winter_brood_move','Abrigo para a próxima geração','Cuidados com a colônia','Transfira uma cria para um berçário termicamente mais favorável',1,metric('thermalBroodMoves'),'cria','microclima_ninho'),ec('manual_groom','Pequeno cuidado','Cuidados com a colônia','Ajude na higiene de uma operária',1,metric('manualGroom'),'cuidado','cuidado_higiene'));
 
-FACTS.cuidado_rainha={cat:'Comportamento',t:'Cuidado com a rainha',d:'As operárias alimentam e limpam a rainha. No simulador, ajudar na limpeza da câmara e na higiene da rainha é uma atividade opcional que melhora seu bem-estar. A colônia continua se desenvolvendo sem intervenção manual.'};
+FACTS.cuidado_rainha={cat:'Comportamento',t:'Cuidado com a rainha',d:'As operárias alimentam e limpam a rainha. No jogo, você pode ajudar a limpar a rainha e a câmara real. A colônia também faz isso sozinha.'};
 GOALS.push(ec('manual_royal_first','Cuidado real','Cuidados com a colônia','Ajude a cuidar da rainha pela primeira vez',1,metric('manualRoyalCare'),'cuidado','cuidado_rainha'),ec('manual_royal_five','Mãos cuidadosas','Cuidados com a colônia','Conclua cinco cuidados com a rainha',5,metric('manualRoyalCare'),'cuidados'));
 
 // Contexto educativo: tempos e auxílios são regras do jogo, não afirmações biológicas.
-FACTS.tempo_simulador={cat:'Ciclo de vida',t:'O tempo de uma colônia',d:'Na natureza, fundação e crescimento levam semanas, meses e anos. No simulador, um dia equivale a três minutos na velocidade normal. A primeira postura é planejada para o primeiro dia de jogo. Em condições favoráveis, a primeira operária emerge cerca de dois a três minutos após a postura; isso não corresponde a dias biológicos. Alimento, umidade e abrigo continuam importantes. O modo contínuo oferece um auxílio limitado se todas as operárias forem perdidas; isso é uma adaptação do jogo, não uma recuperação natural garantida.'};
+FACTS.tempo_simulador={cat:'Ciclo de vida',t:'O tempo de uma colônia',d:'Na natureza, a colônia leva semanas ou anos para crescer. No jogo, um dia dura cerca de 3 minutos em 1×. A rainha pode pôr ovos no primeiro dia. Em boas condições, a primeira operária aparece 2 a 3 minutos depois. No modo contínuo, o jogo ajuda a colônia se ela perder todas as operárias.'};
 
-FACTS.exploracao_sementes={cat:'Exploração',t:'Sementes raras',d:'Na natureza, formigas podem transportar sementes e participar da dispersão vegetal. No jogo, as sementes raras são recompensas fictícias de exploração e melhoram capacidades da colônia dentro de limites.'};
-FACTS.exploracao_tabuleiro={cat:'Exploração',t:'Mapeando o subsolo',d:'A busca em tabuleiro é uma mecânica lúdica: cada casa vizinha revela um trecho do caminho e pode conter uma semente. A exploradora recupera movimentos ao descansar, e suas descobertas ficam registradas.'};
+FACTS.exploracao_sementes={cat:'Exploração',t:'Sementes raras',d:'Na natureza, as formigas ajudam a espalhar sementes. No jogo, as sementes raras são prêmios de exploração. Elas melhoram algumas habilidades da colônia até certo limite.'};
+FACTS.exploracao_tabuleiro={cat:'Exploração',t:'Mapeando o subsolo',d:'No tabuleiro, cada casa vizinha revela um trecho do caminho e pode ter uma semente. Ao descansar, a exploradora recupera movimentos. As descobertas ficam registradas.'};

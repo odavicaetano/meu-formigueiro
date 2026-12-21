@@ -330,7 +330,7 @@
     try { audioInit(); sfx('uiDrop'); } catch (e) {}
     const el = document.createElement('div'); el.className = 'foto-visor';
     el.innerHTML = '<div class="visor-janela"><i></i><i></i><i></i><i></i></div>'
-      + '<p class="visor-dica">Arraste para mover · gire a rodinha para dar zoom</p>'
+      + '<p class="visor-dica">Arraste para mover. Use a roda do mouse para dar zoom.</p>'
       + '<div class="visor-formatos" role="group" aria-label="Formato da foto">' + FORMATOS.map(f => '<button type="button" data-fmt="' + f[0] + '" aria-pressed="false"' + (f[0] === '9:16' ? ' title="9:16, bom para os Stories: os textos ficam fora da área coberta pelo Instagram"' : '') + '><i style="--a:' + (f[0] === '9:16' ? .5625 : f[2] || 1.3) + '"></i>' + f[1] + '</button>').join('') + '</div>'
       + '<div class="visor-zoom"><span class="visor-x" aria-live="polite">1×</span><canvas class="visor-roda" role="slider" aria-label="Rodinha de zoom: arraste para os lados" tabindex="-1"></canvas></div>'
       + '<div class="visor-barra"><button type="button" class="visor-cancelar" aria-label="Cancelar foto" title="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>'

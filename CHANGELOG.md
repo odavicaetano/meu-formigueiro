@@ -10,7 +10,15 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.260 · 21 de dezembro de 2026 (atual)
+## 5.16.261 · 21 de dezembro de 2026 (atual)
+
+- As formigas da colônia caminham 25% mais devagar nas partidas que você controla. O Modo Observação mantém o ritmo anterior. A duração do dia continua igual.
+- A animação das patas acompanha a distância percorrida, inclusive em telas de 90 e 120 Hz. A partida começa em 1×. Ao reduzir a velocidade, as formigas deixam de acelerar para recuperar o tempo acumulado.
+- O zoom acompanha o ponto entre os dedos. Durante o gesto, o jogo reaproveita partes do cenário e os desenhos das formigas. Os detalhes voltam ao soltar a tela.
+- No celular, a barra superior fica em uma linha. Deslize os indicadores para ver mais. O degradê mostra para que lado você pode deslizar. O botão de menu fica à direita.
+- Os menus, os avisos e o livro **Como jogar** usam frases mais curtas. A página **Naturalizar formigueiro** explica como comparar os mapas, conferir o custo e manter ou desfazer a obra.
+
+## 5.16.260 · 21 de dezembro de 2026
 
 - **Naturalizar formigueiro** fica no menu da partida, logo abaixo de **Modo Observação**. Você pode usar a opção nos dois modos. Quando o ninho tem câmaras muito grandes ou compridas, espaços vazios ou túneis sem saída, o jogo pode mostrar uma sugestão uma única vez por colônia.
 - Abra **Ver antes e depois** para comparar os mapas. O jogo mostra o tempo estimado e o custo. Você pode acompanhar a obra, pausar ou pular a animação. O jogo espera você escolher **Manter** ou **Desfazer**.

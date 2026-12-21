@@ -54,7 +54,7 @@ const COLONY_CARE=(()=>{
     // Oportunidade de carinho, não sujeira real: nenhuma estatística é reduzida.
     colony.royalCareOfferUntil=colony.time+DAY;
     colony.royalCareOfferNext=colony.time+DAY*rr(1.7,2.8);
-    toast('<b>Um carinho para a rainha</b>Que tal ajudar as operárias a cuidar dela?','',8,{royalCare:true,queenId:queen.id},'royalHand');
+    toast('<b>Cuidados com a rainha</b>Você pode ajudar as operárias a cuidar dela.','',8,{royalCare:true,queenId:queen.id},'royalHand');
     saveSoon();
   }
   function royalSites(a){const i=a.ci,room=world.chambers[world.chamberAt[i]];return (room?.cells||[i]).filter(j=>cell(j)&&world.room[j]===ROOM_ROYAL&&world.water[j]<.2&&Math.abs(cx(j)-cx(i))<=4&&Math.abs(cy(j)-cy(i))<=3);}
@@ -342,7 +342,7 @@ const COLONY_CARE=(()=>{
     // Levar água/secar: entre 0,9 e 1,6 dias de jogo. Alagamento: 0,55 a 0,95.
     colony[key]=now+DAY*(a.kind==='water'?rr(.55,.95):rr(.9,1.6));
     colony.waterNoticeAnyAt=now+DAY*rr(.25,.45);
-    const html=a.kind==='water'?'<b>Água acumulada</b>As operárias estão lidando com a água. Quer ajudar?':a.kind==='dry'?'<b>Umidade elevada</b>Se quiser, ajude as operárias a secar o solo.':'<b>O solo precisa de água</b>Ajude as operárias a levar água até a terra seca.';
+    const html=a.kind==='water'?'<b>Água acumulada</b>Ajude as operárias a tirar a água.':a.kind==='dry'?'<b>Umidade elevada</b>Você pode ajudar a secar o solo.':'<b>O solo precisa de água</b>Leve água até a terra seca.';
     if(a.kind==='hydrate'){colony.waterNoticeLastGroup=a.group;colony.waterNoticeLastCell=a.i;}
     toast(html,'water-care',15,{eventCell:a.i,icon:'ant',waterEvent:a.kind},'ant');
     saveSoon();
@@ -357,7 +357,7 @@ const COLONY_CARE=(()=>{
     noticeAt=colony.time+12;
     const loose=(world.stats.looseTrashCells||[]).filter(i=>world.junk[i]>0),bins=world.stats.trashCells.filter(i=>world.junk[i]>0),garden=colony.waste>=1?world.stats.gardenCells:[];
     const i=[...bins,...loose,...garden.slice(0,80)].find(j=>cleanTargets(j).length);
-    if(i!==undefined){noticeAt=colony.time+DAY*.75;toast('<b>Uma pequena faxina</b>Ajude as formigas a limpar os resíduos.','',14,{eventCell:i,icon:'trash',cleanEvent:true},'trash');}
+    if(i!==undefined){noticeAt=colony.time+DAY*.75;toast('<b>Limpeza do ninho</b>Ajude a retirar os resíduos.','',14,{eventCell:i,icon:'trash',cleanEvent:true},'trash');}
   }
   function startClean(i){
     const targets=cleanTargets(i);if(!targets.length){toast('Não há resíduos disponíveis para limpar nesta região.','',4);return false;}
@@ -1072,9 +1072,9 @@ const COLONY_CARE=(()=>{
     if(colony.starveT>0||colony.time<(colony.manualTipAt||0))return;
     if(!Array.isArray(colony.manualTips))colony.manualTips=[];
     const opts=[
-      ['cut','<b>Uma pequena ajuda</b>Toque numa folha livre para ajudar as cortadeiras. Folhas com seres vivos ficam protegidas.','leaf',()=>plants.some(p=>p.leaves.some(L=>ECO.cuttableLeaf(p,L)))],
-      ['brood','<b>Uma nova geração</b>Toque em um ovo, larva ou pupa para ajudar as babás.','egg',()=>brood.some(b=>!b.dead&&!b.carried)],
-      ['garden','<b>Cultivando a vida</b>Toque no fungo para cuidar do jardim. Quando houver folhas, ajude a preparar o substrato.','fungus',()=>colony.leafCulture?.some(validBatch)||world.stats.gardenCells.some(fungusCareSite)]
+      ['cut','<b>Corte de folhas</b>Toque em uma folha sem animais para ajudar a cortá-la.','leaf',()=>plants.some(p=>p.leaves.some(L=>ECO.cuttableLeaf(p,L)))],
+      ['brood','<b>Cuidados no berçário</b>Toque em um ovo, uma larva ou uma pupa.','egg',()=>brood.some(b=>!b.dead&&!b.carried)],
+      ['garden','<b>Cuidado com o jardim</b>Toque no fungo. Se houver folhas, você pode picá-las.','fungus',()=>colony.leafCulture?.some(validBatch)||world.stats.gardenCells.some(fungusCareSite)]
     ];
     const tip=opts.find(([id,,,test])=>!colony.manualTips.includes(id)&&test());
     if(tip){colony.manualTips.push(tip[0]);colony.manualTipAt=colony.time+DAY*.75;toast(tip[1],'',7,null,tip[2]);saveSoon();}

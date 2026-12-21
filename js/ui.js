@@ -90,17 +90,17 @@ const mi = (k, cls = 'mi') => `<svg class="${cls}" viewBox="0 0 24 24" fill="non
 const statSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${Object.prototype.hasOwnProperty.call(STAT_ICON,k)&&STAT_ICON[k]||STAT_ICON.ant}</svg>`;
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
-const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'Remove a função da câmara sem fechar a escavação. O conteúdo é realocado quando houver espaço.'};
+const NATURAL_ROOM={id:0,name:'Terra natural',color:[172,124,81],tip:'A câmara continua aberta. As formigas levam o conteúdo para outra sala quando há espaço.'};
 const roomChoice=()=>ROOMS[S.roomType]||NATURAL_ROOM;
 const TOOLS = [
-  { id: 'hand', label: 'Mover', tip: 'Arraste para mover, role ou pince para zoom. Toque numa formiga para segui-la ou numa folha livre para cortá-la. Toque quatro vezes rapidamente no mesmo local livre para chamar operárias próximas.' },
-  { id: 'dig', label: 'Cavar', tip: 'Desenhe na terra: as escavadeiras cavam e levam a terra para fora.' },
-  { id: 'fill', label: 'Aterrar', tip: 'Fecha túneis e cancela planos. Bom para bloquear invasores.' },
-  { id: 'room', label: 'Câmara', tip: 'Pinte uma câmara ou selecione Terra natural para remover sua função.' },
+  { id: 'hand', label: 'Mover', tip: 'Arraste para mover. Use dois dedos ou a roda do mouse para dar zoom. Toque em uma formiga para segui-la ou em uma folha livre para cortá-la. Para chamar operárias, toque quatro vezes seguidas no mesmo ponto livre.' },
+  { id: 'dig', label: 'Cavar', tip: 'Desenhe o túnel. As formigas cavam e levam a terra para fora.' },
+  { id: 'fill', label: 'Aterrar', tip: 'Feche túneis ou cancele escavações para bloquear invasores.' },
+  { id: 'room', label: 'Câmara', tip: 'Pinte a área da câmara. Use Terra natural para retirar a função.' },
   { id: 'sep' },
-  { id: 'water', label: 'Regar', tip: 'Toque na superfície para umedecer o solo (o fungo agradece).' },
+  { id: 'water', label: 'Regar', tip: 'Toque na grama para umedecer o solo.' },
   { id: 'plant', label: 'Plantar', tip: 'Toque na superfície para plantar uma muda.' },
-  { id:'inspect',label:'Que é isso?',tip:'Observe animais, plantas, fungos, resíduos e câmaras sem interferir. Toque novamente para voltar ao modo normal.' },
+  { id:'inspect',label:'Que é isso?',tip:'Toque em um animal, planta ou câmara para saber mais. Toque na lupa de novo para sair.' },
 ];
 
 // ---------- inicialização ----------
@@ -111,7 +111,10 @@ return px<.85?0:px<1.65?1:2;}
 function spritePPU(px){const cap=qualityMode()==='eco'?8:16;const need=Math.max(1,px);return Math.min(cap,need<=1?1:need<=2?2:need<=3?3:need<=4?4:need<=6?6:need<=8?8:need<=12?12:16);}
 function resize() {
   SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'||qualityMode()==='eco'?(S.renderDprCap||2):2);
-  canvas.width = Math.round(SW * DPR); canvas.height = Math.round(SH * DPR);
+  // Alguns aparelhos disparam visualViewport.resize sem mudar a área do jogo.
+  const w=Math.round(SW*DPR),h=Math.round(SH*DPR);
+  if(canvas.width!==w)canvas.width=w;
+  if(canvas.height!==h)canvas.height=h;
   ctx.imageSmoothingQuality = qualityMode()==='high'?'high':'medium';
   S.vignette = null;
 }
@@ -510,8 +513,15 @@ function getRestZzzSprite(){
   g.font='600 11px Arial, sans-serif';g.fillText('Z',18,6);
   restZzzSprite=c;return c;
 }
+// Durante o gesto, a escala na tela muda continuamente. Mantenha a resolução
+// das texturas estável e retome os detalhes aos poucos quando a câmera parar.
+let zoomDrawing=false;
 function render(dt, photoCapture = false) {
-  antSpriteBudget = ANT_SPRITE_BUDGET; antQuickBudget = ANT_QUICK_BUDGET;
+  const now=performance.now(),interactive=!photoCapture&&!S.visorRect&&!S.naturalizing;
+  zoomDrawing=interactive&&now<zoomUntil;
+  const settling=interactive&&zoomUntil>0&&now<zoomUntil+240;
+  terrainUpgradeBudget=zoomDrawing?0:settling?1:Infinity;
+  antSpriteBudget = settling?12:ANT_SPRITE_BUDGET; antQuickBudget = ANT_QUICK_BUDGET;
   terrainRebuildBudget = colony.observationMode === true ? 1 : 2;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
   ECO.syncVisualSeason();
@@ -524,7 +534,7 @@ function render(dt, photoCapture = false) {
   if (ART.waterNeeds) { paintWater(); ART.waterNeeds = false; }
   flushArt();
   const sc = scale(), V = visibleRect(), lod=graphicsLOD(sc);
-  ctx.imageSmoothingQuality=lod===0?'low':qualityMode()==='high'?'high':'medium';
+  ctx.imageSmoothingQuality=zoomDrawing||lod===0?'low':qualityMode()==='high'?'high':'medium';
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
   // O visor mantém o zoom livre: só a fotografia troca as bordas técnicas por solo natural.
   const photoPadding=!!(S.visorRect||photoCapture)&&!!photoSoilTiles;
@@ -595,7 +605,7 @@ function render(dt, photoCapture = false) {
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
     else if(ANT_PLANT_STATES.has(a.state)&&!antSleeping(a))drawAntFast(a,type,sc,a.leafCol);
     // Contato social de perto usa o desenho animado; de longe (formiga pequenina na tela) o sprite pronto basta.
-    else if(a.socialActivity&&a.socialActivity.kind!=='body'&&a.socialActivity.kind!=='debris'&&!a.wp&&DPR*sc*antDrawScale(a,type)>=5&&!antWallPose(a,type)){
+    else if(!zoomDrawing&&a.socialActivity&&a.socialActivity.kind!=='body'&&a.socialActivity.kind!=='debris'&&!a.wp&&DPR*sc*antDrawScale(a,type)>=5&&!antWallPose(a,type)){
       ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));
       const h=Math.cos(a.h)<0?Math.PI:0;
       drawAnt(ctx,a.x,a.y,h,antDrawScale(a,type),t*4,true,a.carry,type,t+a.id,{tap:true,chew:a.chew,headOffset:Math.sin(t*5)*.15,leafCol:a.leafCol});
@@ -925,7 +935,7 @@ function plantSignature(p){
   return s;
 }
 function drawPlantFast(g,p,t,wind,sc){
-  const ppu=Math.pow(2,Math.ceil(Math.log2(Math.max(1,DPR*sc))));
+  const ppu=zoomDrawing?(plantCache.get(p)?.ppu||2):Math.pow(2,Math.ceil(Math.log2(Math.max(1,DPR*sc))));
   plantWobbleOn.set(p,ppu>2);
   if(ppu>2)return drawPlant(g,p,t,wind);
   const sig=plantSignature(p);let c=plantCache.get(p);
@@ -1179,7 +1189,7 @@ function antCacheLimit(){return (qualityMode()==='eco'?12:qualityMode()==='high'
 // Cria em sprites: poucas variações (tipo, fome, 6 quadros de respiração) por nível de zoom.
 const broodCache = new Map();
 function drawBroodFast(b, t, sc) {
-  const s = 1.15, ppu = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, DPR * sc * s)))));
+  const s = 1.15, ppu = zoomDrawing?2:Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(1, DPR * sc * s)))));
   const hungry = b.type === 'larva' && b.hunger > 1, fr = b.type === 'larva' ? ((Math.floor((t + (b.ox || 0)) * 2.9) % 6) + 6) % 6 : 0;
   const key = b.type + (hungry ? '!' : '') + fr + '|' + ppu;
   let c = broodCache.get(key);
@@ -1189,7 +1199,7 @@ function drawBroodFast(b, t, sc) {
     g.setTransform(ppu, 0, 0, ppu, 6 * ppu, 5.5 * ppu);
     drawBroodShape(g, b.type, 0, 0, 1, fr / 6 * TAU / 3, hungry); broodCache.set(key, c);
   }
-  const breath=b.type==='egg'||matchMedia('(prefers-reduced-motion: reduce)').matches?0:Math.sin(t*TAU/2.8+(b.ox||0))*.025;
+  const breath=b.type==='egg'||restReducedMotion.matches?0:Math.sin(t*TAU/2.8+(b.ox||0))*.025;
   const sx=s*(1+breath*.55),sy=s*(1+breath);
   if(b.type==='pupa'||b.type==='egg'){
     // Ângulo estável derivado dos offsets já salvos; não muda a biologia nem a posição da cria.
@@ -1224,10 +1234,11 @@ function antVisualGait(a) {
   if(careAntMotion()&&antLegsActive(a)){
     pose.phase+=dt*clamp(pose.rate||13,5,24);
   }else if(!S.paused&&antLegsActive(a)){
-    // Maintain the measured stride phase; bridge short waypoint pauses.
+    // Em telas de 60 a 120 Hz há quadros entre passos da simulação.
+    // Só a distância realmente percorrida deve avançar as pernas.
     const rate=delta>0&&dt>0?clamp(delta/dt,2,30):0;
     if(rate>0)pose.rate=rate;
-    pose.phase+=delta>0?delta:dt*(pose.rate||0)*.65;
+    pose.phase+=delta;
   }
   pose.last=now;pose.raw=raw;
   return ((pose.phase%TAU)+TAU)%TAU;
@@ -1268,6 +1279,13 @@ function antSprite(type, frame, carry, leafCol, ppu, morselPart=null, sleeping=f
   // em vez de expulsar o cache inteiro a cada quadro.
   const li=SPR_PPU_LEVELS.indexOf(ppu);
   if(li>1&&antCacheBytes>antCacheLimit()*.72){const low=SPR_PPU_LEVELS[li-1],k2=antSpriteKey(type,frame,carry,leafCol,low,morselPart,sleeping,fragmented),c2=antCache.get(k2);if(c2)return c2;ppu=low;cacheKey=k2;}
+  if(zoomDrawing||antSpriteBudget<=0){
+    // Se o mesmo desenho já está pronto em alta resolução, também serve.
+    for(let k=SPR_PPU_LEVELS.indexOf(ppu)+1;k<SPR_PPU_LEVELS.length;k++){
+      const ready=antCache.get(antSpriteKey(type,frame,carry,leafCol,SPR_PPU_LEVELS[k],morselPart,sleeping,fragmented));
+      if(ready)return ready;
+    }
+  }
   if(antSpriteBudget<=0){
     // Sem orçamento neste quadro: reaproveita a mesma pose numa resolução menor já pronta.
     for(let k=SPR_PPU_LEVELS.indexOf(ppu)-1;k>=0;k--){const c3=antCache.get(antSpriteKey(type,frame,carry,leafCol,SPR_PPU_LEVELS[k],morselPart,sleeping,fragmented));if(c3)return c3;}
@@ -1425,11 +1443,11 @@ function antPitchLevel(a,travel,wall,distant){
   return distant?(lvl>=2?3:0):lvl;
 }
 function drawAntFast(a,type,sc,leafCol,bodyScale){
-  const px=DPR*sc*(bodyScale??antDrawScale(a,type)),ppu=spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
-  const pxL=px*Math.max(1,DPR)/DPR,distant=graphicsLOD(sc)===0||(qualityMode()==='eco'&&pxL<2.3)||(pxL<2.3&&ants.length>700);
+  const px=DPR*sc*(bodyScale??antDrawScale(a,type)),ppu=zoomDrawing?2:spritePPU(px),gait=antVisualGait(a),active=antLegsActive(a),sleeping=antSleeping(a);
+  const pxL=px*Math.max(1,DPR)/DPR,distant=zoomDrawing||graphicsLOD(sc)===0||(qualityMode()==='eco'&&pxL<2.3)||(pxL<2.3&&ants.length>700);
   // Cache de sprites lotado (muitas formigas em poses variadas): poses e passos ficam um pouco
   // mais espaçados, para o cache parar de refazer sprites a cada quadro.
-  const tight=antCacheTight(),coarse=distant||tight;
+  const tight=zoomDrawing||antCacheTight(),coarse=distant||tight;
   const phase=active?Math.floor(gait/TAU*(coarse?4:8))*(coarse?2:1)%8:8;
   let wall=antWallPose(a,type);
   // Parte das operárias sobe pela parede de trás (vista dorsal), o que distribui o trânsito no poço.
@@ -1487,7 +1505,7 @@ function drawFungus(V,t,photoCapture=false){
   const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
   const rounded=!!(colony.roundedNest || colony.naturalGrowth || S.naturalizing?.done);
   const garden=world.stats.gardenCells,loose=world.stats.looseFungusCells||[];
-  if(garden.length+loose.length<450 || DPR*scale()>1.45 || S.visorRect || photoCapture || S.naturalizing){
+  if(garden.length+loose.length<450 || (!zoomDrawing&&DPR*scale()>1.45) || S.visorRect || photoCapture || S.naturalizing){
     for(const list of [garden,loose])for(const i of list){
       const f=world.fungus[i];if(f<.04)continue;
       const x=(cx(i)+.5)*CS,y=(cy(i)+.5)*CS;
@@ -1714,7 +1732,25 @@ function drawBrushPreview() {
 
 // ---------- entrada ----------
 const pointers = new Map();
-let gesture = null;
+let gesture=null,pinchDirty=false,zoomUntil=0;
+function resetZoom(){
+  pointers.clear();gesture=null;pinchDirty=false;zoomUntil=0;S.zoomTarget=0;
+}
+// Os dois dedos podem gerar vários eventos antes do próximo desenho.
+// Use o par mais recente e mantenha o mesmo ponto do mundo entre eles.
+function applyPinch(){
+  if(!pinchDirty||!gesture)return;
+  pinchDirty=false;
+  const g=pinchState();if(!g)return;
+  const before=toWorld(gesture.cx,gesture.cy),minZ=camZMin();
+  cam.z=clamp(cam.z*g.d/gesture.d,minZ,Math.max(minZ,4));
+  const sc=scale();
+  cam.x=before.x-(g.cx-SW/2)/sc;
+  cam.y=before.y-(g.cy-SH/2)/sc;
+  clampCam();
+  zoomUntil=performance.now()+140;
+  gesture=g;
+}
 canvas.addEventListener('pointerdown', e => {
   S.waterFollow=null;
   audioInit();
@@ -1723,7 +1759,8 @@ canvas.addEventListener('pointerdown', e => {
   S.eventCamera=null;clearEventFocus();
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), btn: e.button });
-  if (pointers.size === 2) { finishTerrainStroke();resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture = pinchState(); S.lastPaint = null; return; }
+  if (pointers.size > 2) { pointers.get(e.pointerId).consumed=true; return; }
+  if (pointers.size === 2) { finishTerrainStroke();resetHandTaps();for(const p of pointers.values())p.consumed=true;gesture=pinchState();pinchDirty=false;S.zoomTarget=0;S.lastPaint=null; return; }
   const w = toWorld(e.clientX, e.clientY);
   if(S.tool==='inspect')return;
   // Mover só executa ações ao soltar um toque, não ao começar a arrastar.
@@ -1742,14 +1779,7 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size >= 2) {
-    const g = pinchState(); if (gesture && g) {
-      const before = toWorld(gesture.cx, gesture.cy);
-      S.zoomTarget = 0; cam.z *= g.d / gesture.d; clampCam();
-      const after = toWorld(g.cx, g.cy);
-      cam.x += before.x - after.x; cam.y += before.y - after.y; clampCam();
-      S.follow = null;
-    }
-    gesture = g; return;
+    pinchDirty=true;S.follow=null;return;
   }
   if (p.consumed) return;
   if (p.paint) {
@@ -1767,8 +1797,10 @@ canvas.addEventListener('pointermove', e => {
 function endPointer(e) {
   if(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.cleanPointer(e,e.type==='pointerup'?'up':'cancel'))return;
   const p = pointers.get(e.pointerId); if (!p) return;
+  // Inclui o último movimento mesmo quando o toque termina antes do próximo quadro.
+  if(gesture)applyPinch();
   pointers.delete(e.pointerId);
-  if (pointers.size < 2) gesture = null;
+  gesture=pointers.size>=2?pinchState():null;
   if(e.type==='pointercancel')resetHandTaps();
   if (p.paint) { finishTerrainStroke();S.lastPaint = null; saveSoon(); return; }
   if (p.btn === 0 && !p.moved && !p.consumed && e.type === 'pointerup' && performance.now() - p.t < 500) {
@@ -1823,7 +1855,9 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 function camZMin() { const b=baseScale(),V=S.visorRect,w=V?V.w:SW,h=V?V.h:SH;return Math.max(w/((VIEW_RIGHT-VIEW_LEFT)*b),h/((VIEW_BOTTOM-SKY_TOP)*b))*1.002; }
 function zoomTo(z, sx, sy) { S.waterFollow=null;S.eventCamera=null;S.eventFocus=null; S.zoomTarget = clamp(z, camZMin(), Math.max(camZMin(), 4)); S.zoomAnchor = { x: sx, y: sy }; }
 function updateZoom(dt) {
+  applyPinch();
   if (!S.zoomTarget) return;
+  zoomUntil=performance.now()+140;
   const a = S.zoomAnchor, before = toWorld(a.x, a.y);
   cam.z = lerp(cam.z, S.zoomTarget, 1 - Math.exp(-dt * 10));
   if (Math.abs(cam.z - S.zoomTarget) < 0.001) { cam.z = S.zoomTarget; S.zoomTarget = 0; }
@@ -1891,7 +1925,7 @@ function tryHit(w, ptype) {
     rallyAt(invader.x, invader.y, 1);
     sfx('rally');
     const sol = ants.filter(a => a.caste === 'sol').length;
-    if (!S.rallyTip) { S.rallyTip = true; toast(sol ? 'Alarme! Os soldados estão a caminho dessa invasora.' : 'Alarme! Sem soldados ainda — as operárias vão defender.', 'alert', 4); }
+    if (!S.rallyTip) { S.rallyTip = true; toast(sol ? 'Os soldados vão defender a colônia.' : 'Ainda não há soldados. As operárias vão defender a colônia.', 'alert', 4); }
     return true;
   }
   if (ECO.hit(w, clamp((ptype === 'touch' ? 20 : 12) / scale() + 4,5,18))) { saveSoon(); return true; }
@@ -1976,7 +2010,7 @@ function openPlantEcology(p){
   const d=ECO.attractionInfo(p),names={arbusto:'Arbusto',muda:'Muda',flor:'Planta florida',arvore:'Árvore',capim:'Capim'};
   const title=names[p.kind]||'Planta',busy=d.cooldown>0;
   const status=d.count?'Infestação de pulgões':'Planta saudável';
-  const note=d.active?'Ambiente preparado. As joaninhas podem visitar a planta naturalmente.':busy?'A planta precisa de um intervalo antes de uma nova preparação.':'Favoreça uma visita natural, sem convocar insetos instantaneamente.';
+  const note=d.active?'Planta pronta para receber joaninhas. Elas podem chegar aos poucos.':busy?'Espere um pouco para preparar a planta de novo.':'Prepare a planta para atrair joaninhas. Elas podem demorar a chegar.';
   if(!S.paused){S.paused=true;S.modalPaused=true;}
   openModal(`<div class="plant-ecology"><div class="plant-ecology-head"><span class="plant-ecology-icon">${eventGlyph('leaf')}</span><div><h2>${esc(title)}</h2><p class="small-note">${status}</p></div></div>
     <div class="plant-ecology-row"><span>Saúde das folhas</span><b>${d.health}%</b></div>
@@ -1986,7 +2020,7 @@ function openPlantEcology(p){
     <button class="plant-attract" id="plantAttract" ${!d.count||busy?'disabled':''}>${eventGlyph('ladybug')}<span>${d.active?'Aguardando visita':busy?'Atração em recarga':'Atrair joaninhas'}</span></button>
     <p class="small-note">${esc(note)}${busy&&!d.active?' Disponível em '+Math.ceil(d.cooldown)+' s de jogo.':''}</p></div>
     <div class="actions"><button class="primary" id="mClose">Pronto</button></div>`,()=>{
-      $('plantAttract').onclick=()=>{if(ECO.attractLadybugs(p)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');openPlantEcology(p);}};
+      $('plantAttract').onclick=()=>{if(ECO.attractLadybugs(p)){sfx('uiDrop');toast('Planta pronta para receber joaninhas.','',4,null,'ladybug');openPlantEcology(p);}};
       $('mClose').onclick=closeModal;
     });
 }
@@ -2006,23 +2040,23 @@ function surfaceTool(w) {
   const gy = world.top[x] * CS;
   const now = colony.time;
   if (toolCharge(S.tool) < 1) { pulseTool(S.tool, 'tool-wait'); return; }
-  if (w.y > gy + 60) return rejectSurface(w, 'surface', 'Use essa ferramenta na superfície, sobre a grama.');
+  if (w.y > gy + 60) return rejectSurface(w, 'surface', 'Use esta ferramenta na grama.');
   
   if (S.tool === 'water') {
     const wasWet = colony.moist > 92;
     colony.moist = Math.min(100, colony.moist + 12); colony.waterToolT = now + TOOL_CD.water; sfx('rainpour');
     const watered = plants.filter(p => Math.abs(p.x - x) <= 7);
     for (const p of watered) { p.wetT = DAY * 0.6; for (let k = 0; k < 4; k++) addFx('sparkle', p.x * CS + rr(-10, 10), gy - rr(6, 30)); }
-    if (watered.length && !S.waterTip) { S.waterTip = true; toast('Plantas regadas crescem e rebrotam bem mais rápido por um tempo.', 'good'); }
+    if (watered.length && !S.waterTip) { S.waterTip = true; toast('A rega ajuda as plantas a crescer e brotar mais rápido.', 'good'); }
     const cl = addFx('raincloud', x * CS, gy - 110); cl.gy = gy;
     for (let k = -3; k <= 3; k++) { const c = idx(clamp(x + k, 1, GW - 2), world.top[clamp(x + k, 1, GW - 2)]); if (world.cell[c] === DUG) { setWater(c,world.water[c]+0.5); world.wet = true; } }
-    if (colony.moist > 92 && !wasWet) toast('Cuidado: solo encharcado pode alagar os túneis!', 'alert');
+    if (colony.moist > 92 && !wasWet) toast('O solo está encharcado. Os túneis podem alagar.', 'alert');
     COLONY_CARE.moistureNotice();
   } else if (S.tool === 'plant') {
-    if (plants.length >= plantCapacity()) return rejectSurface(w, 'plant-limit', 'O terreno já tem plantas demais. Espere as formigas cortarem algumas.');
+    if (plants.length >= plantCapacity()) return rejectSurface(w, 'plant-limit', 'Falta espaço. Espere as formigas cortarem algumas plantas.');
     const near = plants.find(p => Math.abs(p.x - x) < 4);
-    if (near) return rejectSurface(w, 'plant-near', 'Já tem uma planta bem aqui. Tente um pouco mais para o lado.');
-    if (!validPlantGround(x)) return rejectSurface(w, 'plant-hole', 'Plante sobre a grama, longe dos olheiros e do monte de terra.');
+    if (near) return rejectSurface(w, 'plant-near', 'Já há uma planta aqui. Tente um pouco ao lado.');
+    if (!validPlantGround(x)) return rejectSurface(w, 'plant-hole', 'Plante na grama, longe das entradas e do monte de terra.');
     plants.push(makePlant(x, 'muda', (Math.random() * 1e9) | 0)); colony.plantT = now + TOOL_CD.plant; sfx('sprout');
     ECO.ensureStats(); colony.stats.plantsPlanted++;
     addFx('poof', x * CS + CS / 2, gy - 2); for (let k = 0; k < 8; k++) addFx('sparkle', x * CS + rr(-10, 10), gy - rr(4, 22));
@@ -2066,7 +2100,7 @@ function applyTerrainHistory(reverse){
     if((geometry&&(contents||occupied.has(i)||world.block[i]||world.treasure.has(i)||cy(i)<=(world.naturalTop[cx(i)]||SURF)&&plants.some(p=>Math.abs(p.x-cx(i))<=1)||ECO.protects((cx(i)+.5)*CS,(cy(i)+.5)*CS,CS*.6)))||protectedRole){blocked.push(e);continue;}
     valid.push({e,current,target});
   }
-  if(!valid.length){toast('Esta edição já está ocupada ou foi alterada pelas formigas. Preserve a área antes de desfazer.','',5);return;}
+  if(!valid.length){toast('As formigas já usam ou alteraram a área. Não dá para desfazer a mudança agora.','',5);return;}
   from.pop();let geometry=false;
   for(const {e,current,target} of valid){const i=e.i;if(current[0]!==target[0]){world.cell[i]=target[0];geometry=true;recalcTop(cx(i));refreshWalkAround(i);}
     world.room[i]=target[1];world.plan[i]=target[2];if(current[2]!==target[2]||current[0]!==target[0])world.prog[i]=0;
@@ -2075,7 +2109,7 @@ function applyTerrainHistory(reverse){
   world.fieldsDirty=world.roomsDirty=world.planDirty=true;colony.fieldT=0;rebuildFields();
   // Reversão guarda os estados realmente aplicados, inclusive escavações já executadas.
   to.push(valid.map(({e,current,target})=>reverse?{i:e.i,before:target,after:current}:{i:e.i,before:current,after:target}));
-  if(to.length>30)to.shift();if(blocked.length)toast('Parte da edição foi preservada porque a região já estava em uso.','',4);
+  if(to.length>30)to.shift();if(blocked.length)toast('A parte que as formigas já usam ficou como estava.','',4);
   sfx('paint');saveSoon();refreshTerrainHistory();
 }
 function paintTerrainAt(wx, wy, ptype = 'mouse') {
@@ -2124,13 +2158,13 @@ function clearRoomRole(cells){
   for(const i of removed){world.room[i]=ROOM_NONE;if(world.cell[i]!==DUG){world.plan[i]=0;world.prog[i]=0;}}
   world.roomsDirty=world.fieldsDirty=true;colony.fieldT=0;
   sfx('paint');saveSoon();
-  if(result.fungus)toast('O fungo foi realocado para o jardim disponível.','good',4);
-  if(result.waste)toast('O lixo foi realocado para a lixeira disponível.','good',4);
-  if(result.brood)toast('A cria foi realocada para o berçário disponível.','good',4);
-  if(result.pendingWaste)toast(destinations[ROOM_TRASH].length?'O lixo restante foi preservado. As formigas o moverão quando houver mais espaço na lixeira.':'O lixo foi preservado. As formigas o moverão quando você construir outra lixeira.','',6);
-  if(result.pendingFungus)toast(destinations[ROOM_GARDEN].length?'O fungo restante foi preservado. As formigas o moverão quando houver mais espaço no jardim.':'O fungo foi preservado. As formigas o moverão quando você construir outro jardim de fungos.','',6);
-  if(result.pendingBrood)toast('As crias foram preservadas. As formigas as transferirão quando você construir outro berçário.','',6);
-  if(!result.pending&&!result.fungus&&!result.waste&&!result.brood)toast('Esta área voltou a ser uma câmara escavada comum.','good',3);
+  if(result.fungus)toast('O fungo foi para outro jardim.','good',4);
+  if(result.waste)toast('O lixo foi para outra lixeira.','good',4);
+  if(result.brood)toast('A cria foi para outro berçário.','good',4);
+  if(result.pendingWaste)toast(destinations[ROOM_TRASH].length?'O lixo restante está guardado até haver espaço na lixeira.':'O lixo está guardado. Construa outra lixeira para as formigas levarem o lixo.','',6);
+  if(result.pendingFungus)toast(destinations[ROOM_GARDEN].length?'O fungo restante está guardado até haver espaço no jardim.':'O fungo está guardado. Crie outro jardim para recebê-lo.','',6);
+  if(result.pendingBrood)toast('As crias estão protegidas. Construa outro berçário para recebê-las.','',6);
+  if(!result.pending&&!result.fungus&&!result.waste&&!result.brood)toast('A câmara continua aberta e está sem função.','good',3);
   return true;
 }
 // Transferências limitadas pela capacidade real. Sobras continuam nas células
@@ -2192,8 +2226,8 @@ terrainHooks.rooms=()=>{
   st.looseFungusCells=st.looseFungusCells.filter(i=>world.fungus[i]>0||world.infect[i]);
   st.looseTrashCells=st.looseTrashCells.filter(i=>world.junk[i]>0);
   if(S.mode==='play'&&(result.fungus||result.waste)){
-    if(result.fungus)toast(result.pendingFungus?'Parte do fungo foi transferida para o jardim. O restante continua preservado.':'As formigas transferiram o fungo preservado para o jardim!','good',5);
-    if(result.waste)toast(result.pendingWaste?'Parte do lixo foi transferida. O restante continua preservado.':'As formigas transferiram o lixo preservado para a lixeira!','good',5);
+    if(result.fungus)toast(result.pendingFungus?'Parte do fungo foi para o jardim. O restante está guardado.':'As formigas levaram o fungo para o jardim.','good',5);
+    if(result.waste)toast(result.pendingWaste?'As formigas levaram parte do lixo. O restante está guardado.':'As formigas levaram o lixo para a lixeira.','good',5);
     saveSoon();
   }
 };
@@ -2333,27 +2367,27 @@ function manualHudStatInfo(id){
   const m=colony.moist,si=ECO.seasonInfo(),n=ants.length;
   const info=(icon,value,status,tone,meaning,tip,extra='')=>({icon,value,status,tone,meaning,tip,extra});
   switch(id){
-    case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Mostra quantos dias se passaram desde a fundação da colônia. O ciclo de luz influencia o ambiente.','Observe o ritmo da colônia. Você pode acelerar ou pausar o tempo nos controles do jogo.');
-    case 'season':return info('season',si.season.name,seasonCountdown(si),'neutral',si.season.desc,'O calendário avança com o jogo aberto e sem pausa. Use 2× ou 4× para acelerar.','Dia '+(Math.floor(colony.time/DAY)+1)+' · Ano '+si.year+' · '+(S.paused?'Pausado':'Velocidade '+S.speed+'×')+' · Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');
-    case 'weather':{const w=ECO.snapshot(),glyph=w.weather==='Noite calma'?'moon':'sun';return info(glyph,Math.round(w.temp)+' °C',w.weather,'neutral','Clima e temperatura atuais na superfície. As condições mudam com a hora do dia e a estação.','A chuva e o frio influenciam a coleta de folhas e as atividades externas.','Ninho: '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C · Dia '+(Math.floor(colony.time/DAY)+1));}
-    case 'pop':return {...info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','Número de formigas da colônia, incluindo rainha, operárias e soldados. Não existe uma quantidade ideal fixa.','Mantenha alimento disponível, câmaras acessíveis e proteja as formigas de predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias'),born:Math.max(0,Math.floor(Number(colony.born)||0)),losses:Math.max(0,Math.floor(Number(colony.deaths)||0))};
+    case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Os dias contam desde o início da colônia. A luz muda ao longo do dia.','Use os controles no alto da tela para pausar ou acelerar o jogo.');
+    case 'season':return info('season',si.season.name,seasonCountdown(si),'neutral',si.season.desc,'Com o jogo aberto, use 2× ou 4× para acelerar. Ao pausar, o relógio também para.','Dia '+(Math.floor(colony.time/DAY)+1)+' · Ano '+si.year+' · '+(S.paused?'Pausado':'Velocidade '+S.speed+'×')+' · Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');
+    case 'weather':{const w=ECO.snapshot(),glyph=w.weather==='Noite calma'?'moon':'sun';return info(glyph,Math.round(w.temp)+' °C',w.weather,'neutral','O clima e a temperatura na superfície mudam com a hora e a estação.','Com chuva ou frio, as formigas saem menos para coletar folhas.','Ninho: '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C · Dia '+(Math.floor(colony.time/DAY)+1));}
+    case 'pop':return {...info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','O total inclui rainha, operárias e soldados. Cada colônia cresce no seu ritmo.','Mantenha os caminhos abertos. Garanta alimento e afaste os predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias'),born:Math.max(0,Math.floor(Number(colony.born)||0)),losses:Math.max(0,Math.floor(Number(colony.deaths)||0))};
     case 'fungus':{
       const reserve=Number(colony.reserve)||0;
-      if(isObservationMode()&&(!gc||(f<.01&&reserve>0)))return info('fungus',Math.round(reserve*10)/10+' un.',reserve>0?'Reserva nutritiva':'Sem reserva',reserve>0?'neutral':'care','Reserva nutritiva disponível para a colônia, especialmente durante a fundação.','As formigas administram a reserva e desenvolvem o jardim de fungos conforme a colônia cresce.');
+      if(isObservationMode()&&(!gc||(f<.01&&reserve>0)))return info('fungus',Math.round(reserve*10)/10+' un.',reserve>0?'Reserva nutritiva':'Sem reserva',reserve>0?'neutral':'care','A reserva alimenta a colônia enquanto o jardim cresce.','As formigas usam a reserva e cultivam o jardim.');
       const hungry=colony.starveT>0,low=gc&&f<1.5;
-      return info('fungus',gc?(f>0&&pct===0?'Menos de 1%':pct+'%'):'Sem jardim',hungry?'Falta de alimento':!gc?'Jardim necessário':low?'Reserva baixa':pct>=80?'Jardim bem abastecido':pct>=40?'Reserva moderada':'Jardim pouco preenchido',hungry||low?'warn':!gc||pct<40?'care':pct>=80?'good':'neutral','Percentual da capacidade dos jardins ocupado por fungo. O fungo é o alimento da colônia; 100% significa jardim cheio, não uma doença.',!gc?'Use Câmara para criar um jardim de fungos conectado aos túneis.':hungry||low||pct<40?'Ofereça folhas na superfície, mantenha o jardim acessível e cuide da umidade. Evite áreas alagadas.':'Continue oferecendo folhas e mantenha a umidade equilibrada. Amplie o jardim se faltar capacidade.',gc?f.toFixed(1).replace('.',',')+' de '+gc+' unidades de fungo · '+ants.filter(a=>a.job==='garden'&&!a.dead).length+' jardineiras':'Nenhum jardim escavado disponível.');
+      return info('fungus',gc?(f>0&&pct===0?'Menos de 1%':pct+'%'):'Sem jardim',hungry?'Falta de alimento':!gc?'Jardim necessário':low?'Reserva baixa':pct>=80?'Jardim bem abastecido':pct>=40?'Reserva moderada':'Jardim pouco preenchido',hungry||low?'warn':!gc||pct<40?'care':pct>=80?'good':'neutral','O fungo alimenta a colônia. A barra indica quanto do jardim tem fungo. Em 100%, o jardim está cheio.',!gc?'Use Câmara para criar um jardim ligado aos túneis.':hungry||low||pct<40?'Plante mudas. Deixe o caminho até o jardim livre e evite alagamentos.':'Mantenha o solo úmido. Se faltar espaço, amplie o jardim.',gc?f.toFixed(1).replace('.',',')+' de '+gc+' unidades de fungo · '+ants.filter(a=>a.job==='garden'&&!a.dead).length+' jardineiras':'Nenhum jardim escavado disponível.');
     }
-    case 'leaves':return info('leaf',String((colony.leaves||0)+(colony.leafCulture?.length||0)),colony.leaves===0?'Sem reserva':'Folhas disponíveis',colony.leaves===0?'care':'good','Quantidade de folhas já recolhidas que as jardineiras podem transformar em fungo. Não representa todas as folhas das plantas da superfície.',colony.leaves===0?'Use Folhas na superfície ou deixe as coletoras buscarem vegetação. Verifique se há um caminho até o jardim.':'Deixe as jardineiras processarem a reserva. Plante mudas para oferecer novas fontes de folhas.');
+    case 'leaves':return info('leaf',String((colony.leaves||0)+(colony.leafCulture?.length||0)),colony.leaves===0?'Sem reserva':'Folhas disponíveis',colony.leaves===0?'care':'good','São as folhas que as formigas já recolheram para cultivar o fungo.',colony.leaves===0?'Plante mudas e confira se existe um caminho até o jardim.':'As jardineiras usam as folhas guardadas. Plante mudas para renovar a reserva.');
     case 'moist':{
       const dry=m<22,wet=m>95,caution=m>92;
-      return info('drop',Math.round(m)+'%',dry?'Solo muito seco':wet?'Solo encharcado':caution?'Umidade elevada':'Sem alerta de umidade',dry||wet?'warn':caution?'care':'good','Umidade geral do solo, não a quantidade de água dentro de cada túnel. O fungo precisa de umidade, mas água acumulada nas câmaras pode prejudicar fungos e crias.',dry?'Use o cuidado de hidratação interno quando surgir o aviso, ou regue a superfície aos poucos.':wet||caution?'Evite regar por enquanto. Aguarde a secagem natural e, se houver água nos túneis, crie câmaras mais altas ou um poço de escoamento.':'Não é preciso regar agora. Observe a umidade durante mudanças de estação.','Abaixo de 22%: solo seco. Acima de 95%: alerta de excesso.');
+      return info('drop',Math.round(m)+'%',dry?'Solo muito seco':wet?'Solo encharcado':caution?'Umidade elevada':'Sem alerta de umidade',dry||wet?'warn':caution?'care':'good','O indicador mostra a umidade do solo. O fungo precisa de umidade. Água em excesso pode alagar as câmaras.',dry?'Regue aos poucos ou espere o aviso para hidratar o ninho.':wet||caution?'Espere o solo secar antes de regar. Se os túneis alagarem, cave um poço ou faça câmaras mais altas.':'O solo está úmido. Confira de novo quando a estação mudar.','Abaixo de 22%, o solo fica seco. Acima de 95%, fica encharcado.');
     }
     case 'brood':{
       const total=brood.length,c=broodCapacity(),full=ants.length>=MAX_ANTS,space=total>=c.space*.82,busy=total>=c.care*.85,food=fungusTotal()<Math.max(.6,ants.length*.012);
       const spaceNeeded=ants.length>=40&&world.stats.dug<ants.length*.65,gardenNeeded=ants.length>=40&&world.stats.gardenCells.length<ants.length*.4;
       const status=full?'Colônia gigantesca':spaceNeeded?'Mais espaço necessário':gardenNeeded?'Amplie o jardim':!c.dry?'Berçário necessário':space?'Berçário quase cheio':food?'Pouco alimento':busy?'Babás ocupadas':total?'Novas gerações':'Aguardando postura';
-      const tip=full?'A colônia chegou à capacidade de 10 mil adultas. As próximas crias reporão as perdas.':spaceNeeded?'Amplie os túneis e câmaras para acolher mais formigas.':gardenNeeded?'Amplie os jardins de fungos para sustentar novas gerações.':!c.dry?'Construa um berçário seco e conectado à câmara real.':space?'Amplie o berçário ou construa outro para dar espaço às novas gerações.':food?'Ofereça folhas e mantenha o jardim de fungos abastecido.':busy?'Aumente a prioridade do cuidado das crias na divisão de tarefas.':'Mantenha o berçário seco e conectado ao jardim. As babás alimentam e transportam as crias.';
-      return info('egg',String(total),status,full?'neutral':!c.dry||space||busy||food||spaceNeeded||gardenNeeded?'care':total?'good':'neutral','Soma de ovos, larvas e pupas. As larvas precisam de alimento e as crias crescem melhor em um berçário seco.',tip,brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas · '+c.nurses+' babás. Capacidade atual: '+c.cap+' crias.');
+      const tip=full?'A colônia tem 10 mil adultas. Novas formigas vão ocupar as vagas que surgirem.':spaceNeeded?'Amplie os túneis e as câmaras.':gardenNeeded?'Amplie o jardim para alimentar mais formigas.':!c.dry?'Ligue um berçário seco à câmara real.':space?'Amplie o berçário ou construa outro.':food?'Plante mudas para abastecer o jardim.':busy?'Em Divisão de tarefas, dê prioridade ao cuidado das crias.':'Mantenha o berçário seco e ligado ao jardim. As babás cuidam das crias.';
+      return info('egg',String(total),status,full?'neutral':!c.dry||space||busy||food||spaceNeeded||gardenNeeded?'care':total?'good':'neutral','O total inclui ovos, larvas e pupas. As crias precisam de um berçário seco. As larvas também precisam de alimento.',tip,brood.filter(b=>b.type==='egg').length+' ovos · '+brood.filter(b=>b.type==='larva').length+' larvas · '+brood.filter(b=>b.type==='pupa').length+' pupas · '+c.nurses+' babás. Capacidade atual: '+c.cap+' crias.');
     }
   }
 }
@@ -2363,27 +2397,27 @@ function hudStatInfo(id){
   if(!isObservationMode())return d;
   const season=ECO.seasonInfo().season.id;
   switch(id){
-    case 'day':d.tip='O tempo continuará avançando enquanto o jogo estiver aberto e não estiver pausado. A luz, a temperatura e as atividades da colônia acompanharão esse ciclo.';break;
+    case 'day':d.tip='A luz e a temperatura mudam ao longo do dia. Ao pausar, o relógio também para.';break;
     case 'season':{
       const copy={
-        primavera:['A vegetação volta a crescer, surgem flores e mais insetos.','As coletoras retomarão as saídas conforme o clima permitir. A colônia aproveitará a vegetação em crescimento.'],
-        verao:['Dias mais quentes, com chuvas e possibilidade de tempestades.','As formigas reduzirão as saídas durante chuvas fortes e retomarão a coleta quando as condições melhorarem.'],
-        outono:['As folhas caem e as chuvas diminuem antes do inverno.','As coletoras e jardineiras darão prioridade à formação de reservas para os dias frios.'],
-        inverno:['Período mais frio e seco, com menor atividade na superfície.','A colônia reduzirá o consumo e permanecerá mais abrigada. Se faltar alimento, poderá coletar em períodos mais seguros.']
+        primavera:['As plantas crescem. Surgem flores e mais insetos.','As coletoras voltam a buscar folhas quando o clima permite.'],
+        verao:['Os dias ficam mais quentes. Pode haver tempestades.','As formigas esperam a chuva forte passar para voltar a coletar.'],
+        outono:['As folhas caem e as chuvas diminuem antes do inverno.','As formigas guardam alimento para os dias frios.'],
+        inverno:['Com o frio e a seca, há menos atividade na superfície.','A colônia consome menos. As coletoras saem em horários mais seguros.']
       }[season];
-      if(copy){d.meaning=copy[0];d.tip=copy[1];}else d.tip='As atividades da colônia acompanharão as mudanças naturais do ambiente.';
+      if(copy){d.meaning=copy[0];d.tip=copy[1];}else d.tip='As formigas adaptam as tarefas ao clima.';
       break;
     }
-    case 'weather':d.tip='As formigas ajustarão a coleta e procurarão abrigo quando houver frio intenso ou chuva forte. Quando as condições forem favoráveis, as atividades externas poderão ser retomadas.';break;
-    case 'pop':d.tip='A rainha continuará produzindo crias conforme os recursos disponíveis. As operárias cuidarão da alimentação, da expansão e da proteção da colônia; baixas naturais ainda podem ocorrer.';break;
+    case 'weather':d.tip='As formigas se abrigam no frio intenso ou na chuva forte. A coleta volta quando o tempo melhora.';break;
+    case 'pop':d.tip='A rainha põe ovos conforme o alimento disponível. As operárias cuidam do ninho. Algumas formigas podem morrer.';break;
     case 'fungus':
-      d.tip=d.status==='Jardim necessário'||d.status==='Sem reserva'?'A colônia poderá planejar novos jardins conforme houver espaço, condições de escavação e operárias disponíveis.':d.status==='Reserva nutritiva'?'A reserva será consumida conforme a necessidade da colônia enquanto as crias se desenvolvem.':d.tone==='warn'||d.tone==='care'?'As coletoras e jardineiras intensificarão a reposição de alimento quando houver folhas e condições seguras. A recuperação dependerá dos recursos disponíveis.':'As jardineiras continuarão cultivando o fungo e as coletoras reabastecerão o estoque conforme a necessidade.';
+      d.tip=d.status==='Jardim necessário'||d.status==='Sem reserva'?'As formigas podem abrir novos jardins se houver espaço e operárias livres.':d.status==='Reserva nutritiva'?'A colônia usa a reserva para alimentar as crias.':d.tone==='warn'||d.tone==='care'?'A coleta aumenta quando há folhas e o caminho está seguro.':'As jardineiras cultivam o fungo. As coletoras repõem as folhas.';
       break;
-    case 'leaves':d.tip=d.status==='Sem reserva'?'As coletoras buscarão folhas quando houver vegetação e condições climáticas seguras.':'As jardineiras transformarão as folhas disponíveis em alimento, de acordo com a capacidade dos jardins.';break;
-    case 'moist':d.tip=d.status==='Solo muito seco'?'A umidade poderá se recuperar com as chuvas e a atividade natural da colônia. A seca prolongada ainda poderá afetar o jardim.':d.status==='Solo encharcado'||d.status==='Umidade elevada'?'A água poderá escoar ou secar naturalmente. As formigas procurarão locais mais secos para proteger as crias, quando acessíveis.':'A umidade acompanhará o clima e a profundidade do ninho. As formigas continuarão suas atividades conforme as condições.';break;
+    case 'leaves':d.tip=d.status==='Sem reserva'?'As coletoras saem quando há plantas e o clima permite.':'As jardineiras usam as folhas conforme o espaço no jardim.';break;
+    case 'moist':d.tip=d.status==='Solo muito seco'?'A chuva ajuda a umedecer o solo. A seca prolongada pode prejudicar o jardim.':d.status==='Solo encharcado'||d.status==='Umidade elevada'?'A água pode escoar ou secar. Se houver caminho, as formigas levam as crias para áreas secas.':'A umidade varia com o clima e a profundidade do ninho.';break;
     case 'brood':
       if(d.status==='Amplie o jardim')d.status='Jardim precisa de espaço';
-      d.tip=d.status==='Colônia gigantesca'?'As próximas crias poderão repor as baixas dentro do limite de população.':d.status==='Pouco alimento'?'A reposição de alimento terá prioridade, e as larvas serão alimentadas conforme a disponibilidade de fungo.':d.status==='Mais espaço necessário'||d.status==='Jardim precisa de espaço'||d.status==='Berçário necessário'||d.status==='Berçário quase cheio'?'A colônia poderá planejar ampliações e transportar as crias para locais adequados, conforme os recursos e os caminhos disponíveis.':'As babás continuarão alimentando e transportando as crias, e a rainha fará novas posturas conforme as condições.';
+      d.tip=d.status==='Colônia gigantesca'?'As crias ocupam as vagas que surgem na colônia.':d.status==='Pouco alimento'?'As formigas priorizam a coleta e alimentam as larvas com o fungo disponível.':d.status==='Mais espaço necessário'||d.status==='Jardim precisa de espaço'||d.status==='Berçário necessário'||d.status==='Berçário quase cheio'?'Se houver espaço e caminhos livres, as formigas ampliam o ninho e levam as crias para lá.':'As babás alimentam e levam as crias. A rainha põe ovos quando há condições.';
       break;
   }
   return d;
@@ -2491,10 +2525,9 @@ function buildHUD() {
     b.onclick = () => { audioInit();sfx('uiDrop'); S.roomType = r; refreshTools(); rp.hidden = true; positionToolOptions(); };
     rp.append(b);
   }
-  const note = document.createElement('p'); note.textContent = 'Pinte para criar câmaras. Terra natural remove a função e mantém os túneis abertos.'; rp.append(note);
+  const note = document.createElement('p'); note.textContent = 'Pinte a área da câmara. Terra natural tira a função e mantém o túnel aberto.'; rp.append(note);
   const statIcons = ['sun', 'season', 'ant', 'fungus', 'leaf', 'drop', 'egg'];
   document.querySelectorAll('.stats .stat > i').forEach((el, k) => { el.className = ''; el.innerHTML = statIcons[k] === 'season' ? '' : statSvg(statIcons[k]); });
-  const statsBar = document.querySelector('.stats');
   for(const el of document.querySelectorAll('.stats [data-stat],#observationStats [data-stat]')){
     const id=el.dataset.stat;
     el.setAttribute('aria-controls','hudStatPanel');el.setAttribute('aria-expanded','false');
@@ -2502,23 +2535,26 @@ function buildHUD() {
     el.onclick=()=>openHudStat(id);
     el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openHudStat(id);}};
   }
-  statsBar.addEventListener('scroll',()=>{statsFade();if(hudStatId&&!positionHudStat())closeHudStat(false);},{passive:true});
-  addEventListener('resize',()=>{if(hudStatId&&!positionHudStat())closeHudStat(false);});
-  addEventListener('resize', statsFade);
-  // No computador: arrastar com o mouse ou usar a roda também rola os indicadores.
-  let statsDrag = null;
-  statsBar.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0 || statsBar.scrollWidth <= statsBar.clientWidth + 2) return; statsDrag = { x: e.clientX, s: statsBar.scrollLeft, moved: false }; });
-  addEventListener('pointermove', e => { if (!statsDrag) return; const dx = e.clientX - statsDrag.x; if (!statsDrag.moved && Math.abs(dx) > 4) { statsDrag.moved = true; statsBar.classList.add('dragging'); } if (statsDrag.moved) statsBar.scrollLeft = statsDrag.s - dx; });
-  let statsDragEnd = 0;
-  addEventListener('pointerup', () => { if (statsDrag?.moved) statsDragEnd = performance.now(); statsDrag = null; statsBar.classList.remove('dragging'); });
-  statsBar.addEventListener('click', ev => { if (performance.now() - statsDragEnd < 80) { ev.stopPropagation(); ev.preventDefault(); } }, true);
-  statsBar.addEventListener('wheel', e => { if (statsBar.scrollWidth <= statsBar.clientWidth + 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; statsBar.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
+  addEventListener('resize',()=>{statsFade();if(hudStatId&&!positionHudStat())closeHudStat(false);});
+  const statsSize=typeof ResizeObserver==='function'?new ResizeObserver(statsFade):null;
+  for(const statsBar of [document.querySelector('.stats'),$('observationStats')]){
+    statsSize?.observe(statsBar);
+    statsBar.addEventListener('scroll',()=>{statsFade();if(hudStatId&&!positionHudStat())closeHudStat(false);},{passive:true});
+    // No computador: arrastar com o mouse ou usar a roda também rola os indicadores.
+    let statsDrag = null;
+    statsBar.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0 || statsBar.scrollWidth <= statsBar.clientWidth + 2) return; statsDrag = { x: e.clientX, s: statsBar.scrollLeft, moved: false }; });
+    addEventListener('pointermove', e => { if (!statsDrag) return; const dx = e.clientX - statsDrag.x; if (!statsDrag.moved && Math.abs(dx) > 4) { statsDrag.moved = true; statsBar.classList.add('dragging'); } if (statsDrag.moved) statsBar.scrollLeft = statsDrag.s - dx; });
+    let statsDragEnd = 0;
+    addEventListener('pointerup', () => { if (statsDrag?.moved) statsDragEnd = performance.now(); statsDrag = null; statsBar.classList.remove('dragging'); });
+    statsBar.addEventListener('click', ev => { if (performance.now() - statsDragEnd < 80) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+    statsBar.addEventListener('wheel', e => { if (statsBar.scrollWidth <= statsBar.clientWidth + 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; statsBar.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
+  }
   $('btnPause').innerHTML = svg('pause');
   $('btnTasks').innerHTML = svg('tasks');
   $('btnMenu').insertAdjacentHTML('afterbegin', svg('menu'));
   $('btnPause').onclick = togglePause;
   $('btnTasks').onclick = () => { closeQuickMenu(); sfx('click'); openTasks(); };
-  $('btnSpeed').onclick = () => { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; $('btnSpeed').textContent = S.speed + '×'; sfx('click'); };
+  $('btnSpeed').onclick = () => { setPlaySpeed(S.speed===1?2:S.speed===2?4:1); sfx('click'); };
   $('btnMenu').onclick = e => { e.stopPropagation(); setGoalPanel('closed'); toggleQuickMenu(); };
   $('btnAvisos').onclick = e => { e.stopPropagation(); closeQuickMenu(); setGoalPanel('closed'); audioInit(); sfx('click'); abrirAvisosPerdidos(); };
   // pincel fino/largo como opção das ferramentas de desenho
@@ -2763,7 +2799,8 @@ function syncObservationUI(){
   const indicator=$('observationIndicator');if(indicator)indicator.hidden=!active;
   const stats=$('observationStats');if(stats)stats.hidden=!active;
   if(active)refreshObservationStats(true);
-  const label=$('qmObserveStatus');if(label)label.textContent=active?'Ativo · retomar controle':'Deixe a natureza seguir seu curso';
+  statsFade();
+  const label=$('qmObserveStatus');if(label)label.textContent=active?'Ativo · retomar controle':'As formigas cuidam do ninho';
   $('btnRevoada').hidden=active||!reproductiveReady();
 }
 function setObservationMode(enabled){
@@ -2783,23 +2820,23 @@ function setObservationMode(enabled){
   if(!active&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.cancelar();
   selectTool('hand');hideInspect();resetEventMarkers();setGoalPanel('closed');closeHudStat(false);
   S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;
-  pointers.clear();gesture=null;toastQ.length=0;$('toast').replaceChildren();
-  if(active){S.paused=false;S.modalPaused=false;$('btnPause').innerHTML=svg('pause');$('btnPause').setAttribute('aria-label','Pausar');}
+  resetZoom();setPlaySpeed(1);toastQ.length=0;$('toast').replaceChildren();
+  if(active){S.paused=false;S.modalPaused=false;syncPauseButton();}
   syncObservationUI();refreshMenuNotices();saveGame();
 }
 function openObservation(){
   const active=isObservationMode();
-  openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">A natureza no seu ritmo.</p></div></div>
+  openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">Veja como as formigas organizam o ninho.</p></div></div>
     <div class="observe-state ${active?'is-active':''}"><span class="observe-dot ${active?'on':''}"></span><b>${active?'Observação ativa':'Modo normal'}</b></div>
-    <p class="observe-intro">${active?'As formigas estão cuidando da colônia.':'Deixe as formigas cuidarem da colônia por conta própria.'}</p>
+    <p class="observe-intro">${active?'Você pode pausar ou mudar a velocidade aqui.':'As formigas cuidam do ninho enquanto você observa.'}</p>
     <div class="observe-benefits">
-      <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Colônia autônoma</b><small>Sem tarefas manuais ou minigames.</small></span></div>
-      <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>O modo continua ativo ao retornar.</small></span></div>
+      <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small>As formigas fazem as tarefas.</small></span></div>
+      <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>Ao voltar, você continua neste modo.</small></span></div>
     </div>
-    <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
+    <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
     ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
-    <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Quando você volta, a colônia vive o tempo em que esteve fora (até 3 dias da colônia) num timelapse rápido, pelas mesmas regras do jogo: nascimentos, túneis, estações, visitas, tesouros e também perdas naturais. Com o jogo aberto, tudo segue normalmente. A colônia nunca desaparece.</p></details>`,()=>{
+    <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>Quando você volta, o jogo mostra o que mudou em ritmo acelerado. A colônia pode avançar até 6 dias do jogo por ausência. Depois, você vê um resumo.</p></details>`,()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
@@ -2953,7 +2990,26 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#hudStatPanel,.stats [data-stat],#observationStats [data-stat]')) closeHudStat();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
-function togglePause() { audioInit();sfx('uiDrop'); S.paused = !S.paused; $('btnPause').innerHTML = svg(S.paused ? 'play' : 'pause'); $('btnPause').setAttribute('aria-label', S.paused ? 'Continuar' : 'Pausar'); }
+function setPlaySpeed(speed){
+  S.speed=speed;
+  simAccumulator=0;
+  const b=$('btnSpeed');
+  b.textContent=speed+'×';
+  b.title='Velocidade do jogo · '+speed+'×';
+  b.setAttribute('aria-label','Velocidade do jogo em '+speed+'×. Toque para mudar.');
+}
+function syncPauseButton() {
+  const button=$('btnPause'), label=S.paused?'Continuar':'Pausar';
+  button.innerHTML=svg(S.paused?'play':'pause');
+  button.setAttribute('aria-label',label);
+  button.title=label+' (espaço)';
+}
+function togglePause() {
+  simAccumulator=0;
+  audioInit();sfx('uiDrop');
+  S.paused=!S.paused;
+  syncPauseButton();
+}
 function hudText(id,value){const el=$(id),next=String(value);if(el.textContent!==next)el.textContent=next;}
 function observationValues(snapshot, population, moisture, food, capacity, reserve){
   const weather=snapshot.weather||'Clima';
@@ -2975,6 +3031,7 @@ function refreshObservationStats(force=false){
   icon('obsWeather',x.glyph,icons[x.glyph]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[x.glyph]+'</svg>':statSvg(x.glyph));
   icon('obsPop','ant',statSvg('ant'));icon('obsMoist','drop',statSvg('drop'));icon('obsFood','fungus',statSvg('fungus'));
   hudText('obsSeasonValue',x.season);hudText('obsWeatherLabel',x.weather);hudText('obsWeatherValue',x.temperature);hudText('obsPopValue',x.population.toLocaleString('pt-BR'));hudText('obsMoistValue',x.moisture);hudText('obsFoodLabel',x.foodLabel);hudText('obsFoodValue',x.food);
+  if(!force)statsFade();
   $('obsFood').title=x.foodTitle;$('obsMoist').title='Umidade do ninho';$('obsWeather').title='Clima e temperatura na superfície';
 }
 function updateHUD() {
@@ -2996,7 +3053,7 @@ function updateHUD() {
     S.hudDetailAt=hudNow+1000;S.hudDetailOwner=colony;
     let gardeners=0;for(const a of ants)if(a.job==='garden'&&!a.dead)gardeners++;
     $('stFungus').title=gc?(`Jardim de fungos: ${f.toFixed(2)} de ${gc} unidades · ${gardeners} jardineiras`):'Construa um jardim de fungos';
-    statsFade();
+    if(!isObservationMode())statsFade();
   }
   hudText('vLeaves',(colony.leaves||0)+(colony.leafCulture?.length||0));
   hudText('vMoist',Math.round(colony.moist) + '%');
@@ -3015,7 +3072,8 @@ function updateHUD() {
 }
 // a barra de indicadores rola na horizontal; o esmaecido só aparece onde há mais conteúdo
 function statsFade() {
-  const el = document.querySelector('.stats'); if (!el) return;
+  const el = isObservationMode() ? $('observationStats') : document.querySelector('.stats');
+  if (!el || !el.clientWidth) return;
   const over = el.scrollWidth > el.clientWidth + 2;
   const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 3, atStart = el.scrollLeft <= 2;
   el.classList.toggle('fade-end', over && !atEnd);
@@ -3057,7 +3115,7 @@ function updateGoalList(completed){
     html += `<li class="${firstOpen ? 'current' : ''}"><span class="box"></span><span>${g.text}<span class="prog">${g.prog()}</span></span></li>`;
     shown++; firstOpen = false;
   }
-  if (!shown) html += `<li class="current"><span class="box"></span><span>Todos os marcos concluídos! Continue explorando, criando novas gerações e fazendo revoadas.</span></li>`;
+  if (!shown) html += `<li class="current"><span class="box"></span><span>Você atingiu todos os marcos. Pode continuar a explorar o ninho e acompanhar as revoadas.</span></li>`;
   if (list.innerHTML !== html) list.innerHTML = html;
   const progress = done.length + '/' + GOALS.length;
   if ($('goalsProgress').textContent !== progress) $('goalsProgress').textContent = progress;
@@ -3156,13 +3214,13 @@ function nestInfo(o){
   if(o.kind==='plantLeaf'){
     const p=o.plant,L=o.ref;if(!ECO.visibleLeaf(p,L)||!p.leaves.includes(L))return null;
     const occupied=ECO.leafOccupancy(p,L);
-    return {title:L.petal?'Pétala':'Folha',icon:'leaf',role:'Vegetação da superfície',action:occupied?'Habitat protegido':'Disponível para corte',desc:occupied?.kind==='aphids'?'Esta folha abriga pulgões. Favoreça a visita de joaninhas para controlar a população.':occupied?'Esta folha abriga um ser vivo. Preserve seu ciclo natural.':'Ajude as cortadeiras a remover a folha.',detail:occupied?.kind==='aphids'?occupied.count+' pulgão(ões) nesta folha':'Material da própria planta',metrics:[['Integridade',L.hp*100,'hygiene']],art:L.petal?'petal':'leaf',col:plantLeafDisplayColor(L),cutLeaf:occupied?null:L,plant:p,occupied};
+    return {title:L.petal?'Pétala':'Folha',icon:'leaf',role:'Vegetação da superfície',action:occupied?'Habitat protegido':'Disponível para corte',desc:occupied?.kind==='aphids'?'Há pulgões nesta folha. Atraia joaninhas para reduzir a quantidade de pulgões.':occupied?'Há um animal nesta folha. Deixe a folha no lugar.':'Ajude as cortadeiras a remover a folha.',detail:occupied?.kind==='aphids'?occupied.count+' pulgão(ões) nesta folha':'Material da própria planta',metrics:[['Integridade',L.hp*100,'hygiene']],art:L.petal?'petal':'leaf',col:plantLeafDisplayColor(L),cutLeaf:occupied?null:L,plant:p,occupied};
   }
   if(o.kind==='eco')return ECO.observeInfo(o.ref);
-  if(o.kind==='rock'){if(world.cell[o.i]!==ROCK)return null;return {title:'Pedra',icon:'dig',role:'Terreno',action:'Obstáculo natural',desc:'Parte rochosa do solo. Use a escavação ao redor para abrir uma passagem.',detail:depthCm(cy(o.i))+' cm de profundidade',metrics:[],art:'room'};}
-  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':p.kind==='petala'?'Pétalas':'Folhas',icon:'leaf',role:'Recurso da superfície',action:p.prepared?'Preparada para coleta':'Disponível para coleta',desc:p.prepared?'Este fragmento já foi preparado. As operárias podem transportá-lo ao jardim.':'As operárias podem aproveitar este material no cultivo.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':p.kind==='semente'||(colony.sprouts||[]).includes(p)?'seed':p.kind==='fruta'?'fruit':p.kind==='petala'?'petal':'leaf',col:p.col};}
-  if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'Ave que pode capturar formigas na superfície. Um toque fora da lupa a espanta.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
-  if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo, quase cega, guiada pelo cheiro. Pode atacar operárias e carregar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
+  if(o.kind==='rock'){if(world.cell[o.i]!==ROCK)return null;return {title:'Pedra',icon:'dig',role:'Terreno',action:'Obstáculo natural',desc:'Há uma rocha aqui. Cave ao redor dela.',detail:depthCm(cy(o.i))+' cm de profundidade',metrics:[],art:'room'};}
+  if(o.kind==='resource'){const p=o.ref,live=carcasses.includes(p)&&p.amount>0&&['falling','rest'].includes(p.state)||piles.includes(p)&&p.n>0||(colony.sprouts||[]).includes(p)&&!p.done;if(!live||p.done)return null;const remains=carcasses.includes(p);return {title:remains?'Restos de '+p.kind:p.kind==='semente'||(colony.sprouts||[]).includes(p)?'Semente':p.kind==='fruta'?'Fruto':p.kind==='petala'?'Pétalas':'Folhas',icon:'leaf',role:'Recurso da superfície',action:p.prepared?'Preparada para coleta':'Disponível para coleta',desc:p.prepared?'O pedaço está pronto para ir ao jardim.':'As formigas podem usar este material no jardim.',detail:remains?'Restam '+p.amount+' unidades':'Material orgânico',metrics:remains?[['Restante',p.amount/Math.max(1,p.max)*100,'nutrition']]:[],art:remains?'morsel':p.kind==='semente'||(colony.sprouts||[]).includes(p)?'seed':p.kind==='fruta'?'fruit':p.kind==='petala'?'petal':'leaf',col:p.col};}
+  if(o.kind==='bird'){const p=o.ref;if(!birds.includes(p))return null;return {title:p.kind==='sabia'?'Sabiá-laranjeira':'Bem-te-vi',icon:'bird',role:p.kind==='sabia'?'Dispersor de sementes':'Visitante da superfície',action:p.state==='leave'?'Indo embora':p.state==='fly'?'Voando':p.state==='peck'?'Bicando o chão':'Procurando alimento',desc:p.kind==='sabia'?'Come frutos e espalha sementes pelo terreno.':'A ave caça formigas. Saia da lupa e toque nela para afastá-la.',detail:'Predador natural',metrics:[],art:'bird',subject:p};}
+  if(o.kind==='invader'){const p=o.ref;if(!invaders.includes(p)||p.dead)return null;return {title:'Formiga-de-correição',icon:'ant',role:'Invasora (Eciton)',action:p.state==='flee'?'Recuando':p.carry?'Levando uma cria':'Invadindo o ninho',desc:'Caça em grupo e segue o cheiro. Pode atacar operárias e levar crias.',detail:'Ameaça à colônia',metrics:[['Saúde',p.hp/2.2*100,'energy']],art:'invader',subject:p};}
   const b=o.ref;if((o.kind==='brood'||o.kind==='reproPupa')&&b&&Number.isInteger(b.ci))o.i=b.ci;
   const i=o.i,depth=depthCm(cy(i)),loc=depth+' cm · '+ECO.temperatureAt(i).toFixed(1).replace('.',',')+' °C (solo)';
   if(i<0||i>=NCELL||world.cell[i]!==DUG)return null;
@@ -3172,32 +3230,32 @@ function nestInfo(o){
     const names={egg:'Ovo',larva:'Larva',pupa:'Pupa'},duration=broodDuration(b),speed=broodSpeed(b);
     const stalled=b.carried||b.type==='larva'&&(b.hunger>=1.2||b.t>=duration&&b.fed<2)||b.type==='pupa'&&ants.length>=MAX_ANTS;
     const left=Math.max(0,(duration-b.t)/speed,b.type==='pupa'?((colony.nextEmergenceAt||0)-colony.time):0);
-    return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?(b.type==='pupa'?'Aguardando espaço na colônia':'Aguardando alimentação'):b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?earlyBroodCare()?'Na fundação, recebe alimento das reservas da rainha, representando ovos nutritivos.':'Recebe alimento das cuidadoras até se transformar em pupa.':'Última etapa antes do nascimento de uma formiga adulta.',detail:loc+' · '+(stalled?'Tempo depende das condições':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
+    return {title:names[b.type],icon:'egg',role:'Desenvolvimento da cria',action:b.carried?'Sendo transportada':stalled?(b.type==='pupa'?'Aguardando espaço na colônia':'Aguardando alimentação'):b.type==='egg'?'Em incubação':b.type==='larva'?'Crescendo':'Formando a adulta',desc:b.type==='egg'?'O ovo dará origem a uma larva.':b.type==='larva'?earlyBroodCare()?'No início, a rainha usa suas reservas para alimentar as larvas.':'As babás alimentam a larva até ela virar pupa.':'Última fase antes da vida adulta.',detail:loc+' · '+(stalled?'Tempo depende das condições':nestTime(left)+' para '+(b.type==='egg'?'eclodir':b.type==='larva'?'virar pupa':'emergir')),metrics:[['Desenvolvimento',b.t/duration*100,'energy'],['Saúde',b.hp*100,'hygiene'],...(b.type==='larva'?[['Nutrição',(1-b.hunger/2)*100,'nutrition']]:[])],art:b.type};
   }
   if(o.kind==='reproPupa'){
     if(!reproductives.includes(b)||b.state!=='pupa')return null;
-    return {title:'Pupa reprodutiva',icon:'egg',role:b.sex==='M'?'Futuro bitu':'Futura içá',action:'Metamorfose',desc:'Está desenvolvendo o corpo e as asas para a próxima revoada.',detail:loc+' · '+nestTime(b.hatchAt-colony.time)+' para emergir',metrics:[['Desenvolvimento',clamp((colony.time-b.pupaAt)/Math.max(1,b.hatchAt-b.pupaAt),0,1)*100,'energy']],art:'pupa'};
+    return {title:'Pupa reprodutiva',icon:'egg',role:b.sex==='M'?'Futuro bitu':'Futura içá',action:'Metamorfose',desc:'O corpo e as asas se desenvolvem para a próxima revoada.',detail:loc+' · '+nestTime(b.hatchAt-colony.time)+' para emergir',metrics:[['Desenvolvimento',clamp((colony.time-b.pupaAt)/Math.max(1,b.hatchAt-b.pupaAt),0,1)*100,'energy']],art:'pupa'};
   }
   if(o.kind==='leaf'){
     if(!(colony.leafCulture||[]).includes(b))return null;
     const ready=b[0]<=colony.time,kind=b[6]||'leaf',fragment=!!b[10]||kind==='morsel';
-    return {title:fragment?'Fragmento de alimento':({leaf:'Folha do jardim',petal:'Pétala',seed:'Semente',fruit:'Fruto'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:gardenHelpPending(b)?'Aguardando jardineira':ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras processam este material para alimentar o fungo. O tempo final depende do espaço e dos cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
+    return {title:fragment?'Fragmento de alimento':({leaf:'Folha do jardim',petal:'Pétala',seed:'Semente',fruit:'Fruto'})[kind]||'Substrato',icon:'leaf',role:'Substrato do jardim',action:gardenHelpPending(b)?'Aguardando jardineira':ready?'Disponível para cultivo':'Em preparação',desc:'As jardineiras preparam o material para o fungo. O tempo varia com o espaço e os cuidados.',detail:loc+' · '+(ready?'Aguardando processamento':nestTime(b[0]-colony.time)+' para iniciar cultivo'),metrics:[['Processado',(1-b[1]/2.4)*100,'nutrition']],art:kind,col:b[4]};
   }
-  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:art?.[6]===1||kind==='morsel'?'Fragmento de alimento':({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Este material ainda precisa ser depositado no cultivo. Depois será preparado e processado pelas jardineiras.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
+  if(o.kind==='stock'){if((colony.leaves||0)<=b)return null;const art=colony.leafStockArt?.[b],kind=art?.[2]||'leaf';return {title:art?.[6]===1||kind==='morsel'?'Fragmento de alimento':({leaf:'Folha em reserva',petal:'Pétala em reserva',seed:'Semente em reserva',fruit:'Fruto em reserva'})[kind]||'Substrato em reserva',icon:'leaf',role:'Estoque do jardim',action:'Aguardando uma jardineira',desc:'Primeiro, as formigas levam o material ao jardim. Depois, as jardineiras o preparam.',detail:loc,metrics:[['Processado',0,'nutrition']],art:kind,col:art?.[0]};}
   if(o.kind==='fungus'){
     const f=world.fungus[i];if(f<.04&&!world.infect[i])return null;
-    return {title:world.infect[i]>0?'Jardim contaminado':'Fungo cultivado',icon:'fungus',role:world.infect[i]>0?'Fungo parasita no cultivo':'Leucoagaricus gongylophorus',action:world.infect[i]>0?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam este fungo com material vegetal. Ele nutre a colônia e suas larvas.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
+    return {title:world.infect[i]>0?'Jardim contaminado':'Fungo cultivado',icon:'fungus',role:world.infect[i]>0?'Fungo parasita no cultivo':'Leucoagaricus gongylophorus',action:world.infect[i]>0?'Contaminado':'Jardim de alimento',desc:'As saúvas cultivam o fungo em pedaços de plantas. Ele alimenta a colônia.',detail:loc,metrics:[['Preenchimento local',f*100,'nutrition'],['Contaminação',world.infect[i]/255*100,'energy'],['Umidade da colônia',colony.moist,'drop']],art:'fungus'};
   }
   if(o.kind==='junk'){
     if(!world.junk[i])return null;
-    return {title:'Resíduos orgânicos',icon:'dig',role:'Lixo da colônia',action:'Material descartado',desc:'Restos do cultivo e outros resíduos são separados do jardim para manter a higiene do ninho.',detail:loc+' · '+world.junk[i]+' unidade(s) acumulada(s)',metrics:[['Ocupação local',world.junk[i]/4*100,'energy']],art:'junk'};
+    return {title:'Resíduos orgânicos',icon:'dig',role:'Lixo da colônia',action:'Material descartado',desc:'As formigas separam os resíduos do jardim para manter o ninho limpo.',detail:loc+' · '+world.junk[i]+' unidade(s) acumulada(s)',metrics:[['Ocupação local',world.junk[i]/4*100,'energy']],art:'junk'};
   }
   if(o.kind==='water'){
     if(world.water[i]<.03)return null;
-    return {title:'Água acumulada',icon:'drop',role:'Umidade do solo',action:world.water[i]>.4?'Risco de alagamento':'Infiltração',desc:'A água pode reduzir o deslocamento das operárias e ameaçar crias em câmaras baixas.',detail:loc,metrics:[['Água na célula',world.water[i]*100,'drop']],art:'water'};
+    return {title:'Água acumulada',icon:'drop',role:'Umidade do solo',action:world.water[i]>.4?'Risco de alagamento':'Infiltração',desc:'A água atrasa as operárias e pode atingir as crias nas câmaras baixas.',detail:loc,metrics:[['Água na célula',world.water[i]*100,'drop']],art:'water'};
   }
   const room=world.room[i],r=ROOMS[room];
-  return {title:r?.name||'Galeria',icon:room===ROOM_GARDEN?'fungus':room===ROOM_NURSERY?'egg':room===ROOM_ROYAL?'crown':'dig',role:'Estrutura do formigueiro',action:room?'Câmara construída':'Passagem subterrânea',desc:r?.tip||'Túnel que conecta as áreas da colônia e permite o transporte de alimento e cria.',detail:loc,metrics:[['Umidade da colônia',colony.moist,'drop']],art:'room'};
+  return {title:r?.name||'Galeria',icon:room===ROOM_GARDEN?'fungus':room===ROOM_NURSERY?'egg':room===ROOM_ROYAL?'crown':'dig',role:'Estrutura do formigueiro',action:room?'Câmara construída':'Passagem subterrânea',desc:r?.tip||'As formigas usam o túnel para levar alimento e crias entre as câmaras.',detail:loc,metrics:[['Umidade da colônia',colony.moist,'drop']],art:'room'};
 }
 // Enquadra qualquer retrato: mede a silhueta desenhada e centraliza no círculo da ficha.
 const portraitFits=new Map(),portraitProbe=makeCanvas(160,160);
@@ -3300,7 +3358,7 @@ function refreshNestInspect(){
     if(!collect){collect=document.createElement('button');collect.className='inspect-plant-action inspect-collect-action';actions.prepend(collect);}
     const pending=nestInspect.kind==='leaf'&&gardenHelpPending(nestInspect.ref);
     actionIcon(collect,'ant',pending?'Ajuda solicitada':'Chamar ajuda');collect.disabled=pending;
-    collect.onclick=()=>{if(requestGardenHelp(nestInspect)){sfx('antWhistle');hideInspect();toast('As jardineiras vão ajudar com este material.','',4);}else toast('Não foi possível solicitar ajuda agora. Verifique o acesso ao jardim e tente novamente.','',4);};
+    collect.onclick=()=>{if(requestGardenHelp(nestInspect)){sfx('antWhistle');hideInspect();toast('As jardineiras vão ajudar com este material.','',4);}else toast('Confira se o caminho até o jardim está aberto e tente de novo.','',4);};
   }else collect?.remove();
   if(collect&&resource)collect.disabled=false;
   let cut=el.querySelector('.inspect-cut-action');
@@ -3310,7 +3368,7 @@ function refreshNestInspect(){
   }else cut?.remove();
   let btn=el.querySelector('.inspect-plant-action:not(.inspect-cut-action):not(.inspect-care-action):not(.inspect-collect-action):not(.inspect-drain-action)');if(d.plant&&d.occupied?.kind==='aphids'){
     if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';actions.append(btn);}
-    const attraction=ECO.attractionInfo(d.plant),label=attraction.active?'Aguardando visita':attraction.cooldown>0?'Atração em recarga':ECO.winterActive()?'Indisponível no inverno':'Atrair joaninhas';if(btn.dataset.attraction!==label){actionIcon(btn,'ladybug',label);btn.dataset.attraction=label;}btn.disabled=attraction.active||attraction.cooldown>0||!attraction.count||ECO.winterActive();btn.onclick=()=>{if(ECO.attractLadybugs(d.plant)){sfx('uiDrop');toast('Ambiente preparado. Joaninhas podem chegar naturalmente.','',4,null,'ladybug');refreshNestInspect();}};
+    const attraction=ECO.attractionInfo(d.plant),label=attraction.active?'Aguardando visita':attraction.cooldown>0?'Atração em recarga':ECO.winterActive()?'Indisponível no inverno':'Atrair joaninhas';if(btn.dataset.attraction!==label){actionIcon(btn,'ladybug',label);btn.dataset.attraction=label;}btn.disabled=attraction.active||attraction.cooldown>0||!attraction.count||ECO.winterActive();btn.onclick=()=>{if(ECO.attractLadybugs(d.plant)){sfx('uiDrop');toast('Planta pronta para receber joaninhas.','',4,null,'ladybug');refreshNestInspect();}};
   }else if(d.occupied?.ref){
     if(!btn){btn=document.createElement('button');btn.className='inspect-plant-action';actions.append(btn);}
     btn.disabled=false;delete btn.dataset.attraction;actionIcon(btn,d.occupied.kind==='ladybug'?'ladybug':'egg','Observar');btn.onclick=()=>openNestInspect({kind:'eco',ref:d.occupied.ref});
@@ -3365,7 +3423,7 @@ function showInspect(a) {
   if(royal||!a.dead){
     if(!hygiene){hygiene=document.createElement('button');hygiene.type='button';hygiene.className='inspect-plant-action inspect-groom-action'+(royal?' royal-hand-action':'');hygiene.innerHTML=inspectIcon('royalHand')+'<span></span>';el.querySelector('.inspect-metrics').append(hygiene);}
     hygiene.disabled=!care||!!a.carry;const label=royal?'Cuidar da rainha':'Ajudar na higiene';if(hygiene.querySelector('span').textContent!==label)hygiene.querySelector('span').textContent=label;
-    hygiene.title=care?(royal?(care.kind==='royalGroom'?'Higiene da rainha':'Limpar a câmara real')+' · Cuidado opcional.':'Ajudar na higiene'):'Disponível quando a formiga precisar de higiene e estiver em segurança.';
+    hygiene.title=care?(royal?(care.kind==='royalGroom'?'Higiene da rainha':'Limpar a câmara real')+' · Cuidado opcional.':'Ajudar na higiene'):'Disponível quando a formiga precisar de limpeza e estiver segura.';
     hygiene.onclick=()=>COLONY_CARE.open(COLONY_CARE.action({kind:'ant',ref:a}));
   }else hygiene?.remove();
   let sleep=el.querySelector('.inspect-sleep-action');
@@ -3374,8 +3432,8 @@ function showInspect(a) {
     sleep.disabled=!manualSleepEligible(a);
     sleep.classList.toggle('sleep-pending',!!a.sleepAfterWork);
     sleep.querySelector('span').textContent=a.restVisit?.arrived?'Descansando':a.restVisit?.manual?'Indo descansar':a.sleepAfterWork?'Descanso programado':'Colocar para dormir';
-    sleep.title=a.sleepAfterWork?'A formiga irá dormir após finalizar sua atividade.':canQueueAntSleep(a)?'Programar descanso após entregar a folha.':'Colocar para dormir';
-    sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast(a.sleepAfterWork?'A formiga irá dormir após finalizar sua atividade.':'A formiga vai procurar um lugar para descansar.','good',5);saveSoon();}else toast('Crie uma área escavada, seca e livre para ela descansar.','',4);};
+    sleep.title=a.sleepAfterWork?'A formiga vai descansar depois da tarefa.':canQueueAntSleep(a)?'Programar descanso após entregar a folha.':'Colocar para dormir';
+    sleep.onclick=()=>{if(requestAntSleep(a)){sfx('uiDrop');toast(a.sleepAfterWork?'A formiga vai descansar depois da tarefa.':'A formiga vai procurar um lugar para descansar.','good',5);saveSoon();}else toast('Cave uma área seca e livre para o descanso.','',4);};
   }else sleep?.remove();
   el.classList.toggle('inspect-two-care',!!(hygiene?.isConnected&&sleep?.isConnected));
   const portrait=el.querySelector('canvas');showPortrait(portrait,royal?'crown':repro?'wings':roleIcon,a,()=>antThumb(portrait,a),true);
@@ -3406,8 +3464,8 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
   // A sugestão de reforma e sua confirmação funcionam nos dois modos.
   if(isObservationMode() && kind!=='nat-hint' && kind!=='nat-result'){
     const plain=String(html).replace(/<[^>]+>/g,' ').trim();
-    const natural=/começou (?:a|o) (?:primavera|verão|outono|inverno)|chuva|tempestade|granizo|arco-íris|seca|revoada|invasão|invasoras|ataques?|minhoca|borboleta|joaninha|sabiá|germinou|floração|vento|desmoronamento|soterramento|perdas?|baix[a-z]+|morreu|morreram/i.test(plain);
-    if(taskHint||iconKey==='tasks'||/toque|utilize|\bcave\b|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare|minigame/i.test(plain)||(!natural&&kind!=='alert'))return;
+    const natural=/começou (?:a|o) (?:primavera|verão|outono|inverno)|chuva|tempestade|granizo|arco-íris|seca|revoada|invasão|invasoras|ataques?|minhoca|borboleta|joaninha|sabiá|germinou|brotou|floração|flores e folhas|vento|desmoronamento|soterramento|perdas?|baix[a-z]+|morreu|morreram/i.test(plain);
+    if(taskHint||iconKey==='tasks'||/toque|utilize|\bcave\b|ajude|replante|use regar|regue|plante|amplie|construa|crie |prioridade|divisão de tarefas|chamar|retorne|prepare|minigame/i.test(plain)||(!natural&&kind!=='alert'))return;
     if(kind==='achievement'||kind==='discovery')return;
     if(!/começou (?:a|o) (?:primavera|verão|outono|inverno)/i.test(plain)&&colony.time<(colony.observeNoticeAt||0))return;
     colony.observeNoticeAt=colony.time+12;taskHint=null;factId=null; // o alvo fica: o botão Ver leva a câmera até lá
@@ -3533,7 +3591,7 @@ function abrirAvisosPerdidos(){
     return '';};
   const lista=()=>avisosPerdidos.map(a=>{const act=acaoDe(a);
     return '<li class="aviso-item k-'+(a.q.kind||'info')+'" data-aviso="'+a.id+'"><span class="aviso-ic">'+eventToastIcon(a.q.kind,a.q.iconKey)+'</span><div class="aviso-txt">'+a.q.html+'<small>'+quando(a)+'</small></div>'+(act?'<button type="button" class="aviso-acao" data-ir="'+a.id+'">'+esc(act)+'</button>':'')+'<button type="button" class="aviso-x" data-tirar="'+a.id+'" aria-label="Dispensar aviso">'+toastCloseSVG+'</button></li>';}).join('');
-  openModal('<div class="modal-heading"><span class="modal-heading-icon">'+$('btnAvisos').querySelector('svg').outerHTML+'</span><div><h2>Avisos perdidos</h2><p class="small-note">Somem sozinhos quando deixam de valer</p></div></div><ul class="avisos-lista"></ul><div class="avisos-vazio" hidden><span>'+$('btnAvisos').querySelector('svg').outerHTML+'</span><b>Tudo em dia por aqui</b><small>Os avisos que passarem sem você ver aparecem nesta lista.</small></div><div class="actions"><button type="button" id="avisosLimpar">Limpar tudo</button></div>',()=>{
+  openModal('<div class="modal-heading"><span class="modal-heading-icon">'+$('btnAvisos').querySelector('svg').outerHTML+'</span><div><h2>Avisos perdidos</h2><p class="small-note">Os avisos saem da lista quando a situação muda.</p></div></div><ul class="avisos-lista"></ul><div class="avisos-vazio" hidden><span>'+$('btnAvisos').querySelector('svg').outerHTML+'</span><b>Nenhum aviso pendente</b><small>Aqui ficam os avisos que você perdeu.</small></div><div class="actions"><button type="button" id="avisosLimpar">Limpar tudo</button></div>',()=>{
     const ul=$('sheet').querySelector('.avisos-lista');
     const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;};
     pinta();
@@ -3692,7 +3750,7 @@ function revoada() {
   colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
   unlockFact('revoada', true);
   sfx('goal');
-  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial!</strong><span>Içás e bitus seguem para a superfície para o voo nupcial.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
+  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial</strong><span>Içás e bitus vão até a superfície para voar.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
 }
 
 // ---------- modais ----------
@@ -3883,7 +3941,7 @@ function taskRecommendations(){
   if(S.mode!=='play'||!colony.weights)return [];
   const w=colony.weights,st=world.stats,gc=st.gardenCells.length,f= fungusTotal(),pct=gc?f/gc:0,stock=(colony.leaves||0)+(colony.leafCulture?.length||0),n=ants.length,season=ECO.seasonInfo().season.id,r=[];
   const add=(job,target,text,icon)=>{const h=actionableTaskHint({job,target,text,icon});if(h&&!r.some(q=>q.job===job))r.push(h);};
-  if(gc&&stock>0&&(w.garden===0||pct<.35&&w.garden<3))add('garden',pct<.35?4:3,'Há material acumulado e o fungo precisa de jardineiras.','fungus');
+  if(gc&&stock>0&&(w.garden===0||pct<.35&&w.garden<3))add('garden',pct<.35?4:3,'Há material acumulado no jardim. Aumente a equipe de jardineiras.','fungus');
   if(brood.length&&w.nurse<TASK_PRIORITY_MAX){
     const nBrood=brood.length,nurses=ants.filter(a=>!a.dead&&a.job==='nurse').length;
     const care=Math.floor(6+nurses*3+ants.length*.30);
@@ -3892,7 +3950,7 @@ function taskRecommendations(){
       add('nurse',Math.min(TASK_PRIORITY_MAX,Math.max(3,w.nurse+1)),'Há crias que precisam de alimentação e cuidado.','egg');
   }
   if(st.plan>0&&w.dig===0)add('dig',2,'Existem escavações planejadas sem prioridade.','dig');
-  if(season==='inverno'){const v=stock+f>n*.6?0:1;if(w.forage>v)add('forage',v,'Reduza a coleta no inverno para proteger as cortadeiras.','leaf');}
+  if(season==='inverno'){const v=stock+f>n*.6?0:1;if(w.forage>v)add('forage',v,'No inverno, reduza a coleta para proteger as cortadeiras.','leaf');}
   else if(colony.rainLeft>0&&w.forage>0)add('forage',0,'A chuva chegou: recolha as cortadeiras.','drop');
   else if(colony.rainLeft<=0&&w.forage===0&&(season==='primavera'||stock<n*.15))add('forage',Math.max(1,Math.min(4,colony.winterForageWas||2)),'Retome a coleta para reabastecer o jardim.','leaf');
   return r;
@@ -3912,7 +3970,7 @@ function updateTaskBadge(force=false){
   if(toasts)for(const m of toasts.children)if(m._taskHint&&!m.classList.contains('out')&&(m._taskOwner!==colony||!actionableTaskHint(m._taskHint))){
     m.classList.add('out');setTimeout(()=>{m.remove();pumpToasts();},420);
   }
-  const b=$('btnTasks');if(!b)return;const n=taskRecommendations().length;b.classList.toggle('task-alert',n>0);b.setAttribute('aria-label',n?'Divisão de tarefas: '+n+' ajuste(s) recomendado(s)':'Divisão de tarefas');b.title=n?'Divisão de tarefas · ajustes recomendados':'Divisão de tarefas';
+  const b=$('btnTasks');if(!b)return;const n=taskRecommendations().length;b.classList.toggle('task-alert',n>0);b.setAttribute('aria-label',n?'Divisão de tarefas. '+n+(n===1?' sugestão':' sugestões'):'Divisão de tarefas');b.title=n?'Divisão de tarefas · ajustes recomendados':'Divisão de tarefas';
 }
 function openTasks(taskHint=null){
   if(isObservationMode())return openSubmenu(openObservation,returnToQuickMenu);
@@ -3924,10 +3982,10 @@ function openTasks(taskHint=null){
     const buttons=[0,1,2,3,4].map(j=>'<button data-job="'+k+'" data-v="'+j+'" aria-pressed="'+(v===j)+'" aria-label="'+n+': prioridade '+j+'" class="'+(v===j?'on':'')+(h&&h.target===j?' task-next':'')+'">'+j+'</button>').join('');
     return '<section class="task-row task-card'+(h?' task-suggested':'')+'" style="--task-color:'+color+'"><div class="task-card-head"><span class="task-symbol">'+icon(ic)+'</span><div><b>'+n+'</b><small>'+d+'</small></div><span class="task-count">'+(cnt[k]||0)+'</span></div><div class="task-priority"><span>Prioridade · <b>'+(label[v]||'Normal')+'</b></span><div class="dots">'+buttons+'</div></div>'+(h?'<p class="task-advice">'+esc(h.text||'Ajuste recomendado para esta tarefa.')+' <b>Prioridade '+h.target+'</b></p>':'')+'</section>';
   }).join('');
-  const guidance=hints.length?'<div class="task-guidance"><span class="task-guidance-icon">'+inspectIcon('energy')+'</span><div><strong>'+hints.length+' ajuste(s) recomendado(s)</strong><p>As prioridades continuam sob seu controle.</p></div></div>':'';
-  openModal('<div class="task-panel"><div class="task-heading"><span class="task-heading-icon">'+svg('tasks')+'</span><div><h2>Divisão de tarefas</h2><p class="small-note">Organize as prioridades da sua colônia.</p></div></div>'+guidance+'<div class="task-list">'+cards+'</div><div class="task-summary"><div>'+inspectIcon('shield')+'<span><b>'+soldiers+'</b> soldados<small>'+reserve+' na reserva</small></span></div><div>'+inspectIcon('ant')+'<span><b>'+(cnt.idle||0)+'</b> sem tarefa<small>Disponíveis para trabalho</small></span></div></div><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>',()=>{
+  const guidance=hints.length?'<div class="task-guidance"><span class="task-guidance-icon">'+inspectIcon('energy')+'</span><div><strong>'+hints.length+(hints.length===1?' sugestão':' sugestões')+'</strong><p>Você decide o que mudar.</p></div></div>':'';
+  openModal('<div class="task-panel"><div class="task-heading"><span class="task-heading-icon">'+svg('tasks')+'</span><div><h2>Divisão de tarefas</h2><p class="small-note">Escolha de 0 a 4. Quanto maior o número, maior a prioridade.</p></div></div>'+guidance+'<div class="task-list">'+cards+'</div><div class="task-summary"><div>'+inspectIcon('shield')+'<span><b>'+soldiers+'</b> soldados<small>'+reserve+' na reserva</small></span></div><div>'+inspectIcon('ant')+'<span><b>'+(cnt.idle||0)+'</b> sem tarefa<small>Disponíveis para trabalho</small></span></div></div><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>',()=>{
     const sheet=$('sheet');sheet.scrollTop=0;
-    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{const top=sheet.scrollTop;colony.weights[b.dataset.job]=+b.dataset.v;colony.assignT=0;colony.invT=0;colony.guardReserveAt=0;if(b.dataset.job==='forage'&&+b.dataset.v===0)toast('Exploração externa suspensa. As formigas retornam ao ninho e só saem sob ordem de ataque.','',5);saveSoon();updateTaskBadge(true);openTasks();$('sheet').scrollTop=top;sfx('click');};
+    for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{const top=sheet.scrollTop;colony.weights[b.dataset.job]=+b.dataset.v;colony.assignT=0;colony.invT=0;colony.guardReserveAt=0;if(b.dataset.job==='forage'&&+b.dataset.v===0)toast('As formigas voltam ao ninho. Só saem por ordem de ataque.','',5);saveSoon();updateTaskBadge(true);openTasks();$('sheet').scrollTop=top;sfx('click');};
     $('mClose').onclick=closeModal;
   });
 }
@@ -3941,13 +3999,13 @@ function openSlotImport(slot, autoPick = false) {
   const replacing=!info.empty;
   openModal(`<div class="restore-dialog">
     <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
-    ${replacing?`<div class="restore-warning"><strong>Substituição do progresso</strong><p>Se você importar o save, os dados atuais deste formigueiro serão substituídos pelo progresso do arquivo. Exporte uma cópia antes, caso queira preservar a versão atual.</p></div><button class="restore-export" id="restoreExport">${mi('download')} Exportar uma cópia do save atual</button>`:'<p>Escolha um backup do Meu Formigueiro para continuar sua colônia neste espaço.</p>'}
-    <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo de backup">
-    <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Importar save</b><small>Selecionar um backup neste aparelho</small></span></button>
+    ${replacing?`<div class="restore-warning"><strong>O progresso atual será substituído</strong><p>O jogo vai usar a partida do arquivo. Para guardar a partida atual, exporte uma cópia antes.</p></div><button class="restore-export" id="restoreExport">${mi('download')} Guardar uma cópia da partida atual</button>`:'<p>Escolha uma cópia do jogo para restaurar a colônia neste espaço.</p>'}
+    <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo da partida">
+    <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Importar partida</b><small>Escolha um arquivo neste aparelho.</small></span></button>
     <div id="restorePreview" class="restore-preview" hidden></div>
-    ${replacing?'<label class="restore-confirm" id="restoreConfirmRow" hidden><input type="checkbox" id="restoreConfirm"> <span>Confirmo que desejo substituir o progresso atual.</span></label>':''}
+    ${replacing?'<label class="restore-confirm" id="restoreConfirmRow" hidden><input type="checkbox" id="restoreConfirm"> <span>Quero substituir o progresso atual.</span></label>':''}
     <p id="restoreMsg" class="form-msg" role="status"></p>
-    <div class="actions"><button id="mClose">Cancelar</button><button class="primary" id="restoreApply" disabled>${replacing?'Substituir save':'Confirmar importação'}</button></div>
+    <div class="actions"><button id="mClose">Cancelar</button><button class="primary" id="restoreApply" disabled>${replacing?'Substituir partida':'Confirmar importação'}</button></div>
   </div>`,()=>{
     const file=$('restoreFile'), choose=$('restoreChoose'), apply=$('restoreApply'), msg=$('restoreMsg'), preview=$('restorePreview'), cancel=$('mClose'), confirm=$('restoreConfirm'), exp=$('restoreExport');
     let raw=null, seq=0, busy=false;
@@ -3965,7 +4023,7 @@ function openSlotImport(slot, autoPick = false) {
         const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
         const a=document.createElement('a'); a.href=url;a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-        say('Cópia do save atual preparada para download.',true);
+        say('Cópia da partida pronta para baixar.',true);
       }catch(e){say(e.message||'Não foi possível exportar.');}
       finally{exp.disabled=false;}
     };
@@ -3975,7 +4033,7 @@ function openSlotImport(slot, autoPick = false) {
       sync();say('');
       const f=file.files[0];if(!f)return;
       try{
-        if(f.size>2000000)throw Error('Arquivo de backup muito grande.');
+        if(f.size>2000000)throw Error('Arquivo da partida muito grande.');
         const data=await f.text();if(id!==seq||$('restoreFile')!==file)return;
         const p=SLOTS.parseBackup(data);raw=data;
         preview.innerHTML='<strong>'+esc(p.name)+'</strong><span>Dia '+p.day+' · '+p.ants+' formigas</span><small>'+esc(f.name)+'</small>';
@@ -3991,7 +4049,7 @@ function openSlotImport(slot, autoPick = false) {
         if(playing){
           previous=saveGame(); if(!previous)throw Error('Não foi possível salvar o progresso atual.');
           expected=SLOTS.list().find(s=>s.slot===slot)?.t;
-          if(expected==null)throw Error('Não foi possível identificar o save atual.');
+          if(expected==null)throw Error('Não foi possível identificar a partida atual.');
           S.restoreBusy=true; clearTimeout(saveSoonT);
           // Carrega primeiro para verificar o arquivo sem gravar o estado anterior por engano.
           if(!loadGame(SLOTS.parseBackup(raw).str))throw Error('Não foi possível abrir esse arquivo.');
@@ -4002,7 +4060,7 @@ function openSlotImport(slot, autoPick = false) {
         else MENU.render();
         S.restoreBusy=false;
         if($('restoreMsg')===msg){
-          openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('disk')}</span><div><h2>${replacing?'Save restaurado':'Save importado'}</h2><p class="small-note">${esc(result.name)}</p></div></div><p>${result.pending?'Progresso salvo neste aparelho. A sincronização com a nuvem está pendente.':'O formigueiro está pronto para continuar de onde o backup foi feito.'}</p><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>`,()=>{$('mClose').onclick=closeModal;});
+          openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('disk')}</span><div><h2>${replacing?'Partida restaurada':'Partida importada'}</h2><p class="small-note">${esc(result.name)}</p></div></div><p>${result.pending?'Salvo neste aparelho. Falta sincronizar com a nuvem.':'Você pode continuar a partir da cópia salva.'}</p><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>`,()=>{$('mClose').onclick=closeModal;});
         }
       }catch(e){
         if(playing && previous && !committed){try{loadGame(previous);S.follow=null;hideInspect();}catch{}}
@@ -4017,11 +4075,11 @@ function openSaveTransfer(preferredSlot=null) {
   const playing = S.mode === 'play';
   if(playing){
     if(!S.paused){S.paused=true;S.modalPaused=true;}
-    openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Saves</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
-      <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
-      <p class="small-note">O arquivo contém apenas o progresso do jogo, sem os dados da sua conta.</p>
-      <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
-      <div class="restore-warning"><strong>Atenção</strong><p>Ao importar um save, o progresso atual será substituído pelo progresso do arquivo.</p></div>
+    openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Partidas salvas</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
+      <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar partida</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
+      <p class="small-note">O arquivo guarda o progresso do jogo. Os dados da conta ficam de fora.</p>
+      <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar partida</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
+      <div class="restore-warning"><strong>Atenção</strong><p>Importar uma partida substitui o progresso atual pelo do arquivo.</p></div>
       <p class="form-msg" id="saveTransferMsg" role="status"></p><div class="actions"><button id="mClose">Fechar</button></div></div>`,()=>{
       installQuickTabs('account', 'saves');
       $('currentImport').onclick=()=>openNestedSubmenu(()=>openSlotImport(SLOTS.current,true),openSaveTransfer);
@@ -4039,11 +4097,11 @@ function openSaveTransfer(preferredSlot=null) {
   let selected=list.some(s=>s.slot===preferredSlot)?preferredSlot:occupied.find(s=>s.slot===SLOTS.current)?.slot||occupied[0]?.slot||list[0]?.slot||1;
   const statusText=info=>info.empty?'Disponível':'Ocupado';
   openModal(`<div class="restore-dialog backup-home">
-    <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Saves</h2><p class="small-note">Importar e exportar backups</p></div></div>
-    <p class="small-note">Selecione um espaço para importar ou exportar o progresso do seu formigueiro.</p>
+    <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Partidas salvas</h2><p class="small-note">Importar e exportar cópias</p></div></div>
+    <p class="small-note">Escolha um espaço para importar ou exportar uma partida.</p>
     <div class="backup-slots" role="group" aria-label="Escolha o espaço">${list.map(info=>`<button type="button" class="backup-slot ${info.empty?'available':'occupied'}" data-backup-slot="${info.slot}" aria-pressed="${info.slot===selected}" aria-label="Espaço ${info.slot}, ${statusText(info)}${info.empty?'':', '+esc(info.name)}"><span class="backup-slot-number">Espaço ${info.slot}</span><span class="backup-slot-symbol">${mi(info.empty?'folderOpen':'disk')}</span><span class="backup-slot-state"><i></i>${statusText(info)}</span><small class="backup-slot-name" title="${info.empty?'Vazio':esc(info.name)}"><span>${info.empty?'Vazio':esc(info.name)}</span></small></button>`).join('')}</div>
-    <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar save</b><small>Salvar uma cópia neste aparelho.</small></span></button>
-    <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Selecionar um backup neste aparelho.</small></span></button>
+    <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar partida</b><small>Salvar uma cópia neste aparelho.</small></span></button>
+    <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar partida</b><small>Escolha um arquivo neste aparelho..</small></span></button>
     <p id="backupSlotNote" class="small-note" aria-live="polite"></p>
     <p class="form-msg" id="saveTransferMsg" role="status"></p></div>`,()=>{
     const msg=$('saveTransferMsg'),b=$('currentExport'),imp=$('currentImport'),cards=Array.from($('sheet').querySelectorAll('[data-backup-slot]'));
@@ -4053,7 +4111,7 @@ function openSaveTransfer(preferredSlot=null) {
       const info=list.find(s=>s.slot===selected);
       cards.forEach(card=>{card.setAttribute('aria-pressed',String(+card.dataset.backupSlot===selected));card.disabled=exporting;});
       b.disabled=exporting||!info||info.empty;imp.disabled=exporting||!info;
-      $('backupSlotNote').textContent=info&&!info.empty?'Espaço ocupado: para importar, será necessário confirmar a substituição.':'Espaço disponível para receber um backup.';
+      $('backupSlotNote').textContent=info&&!info.empty?'Este espaço está ocupado. Confirme a troca antes de importar.':'Espaço livre para importar uma partida.';
     };
     cards.forEach(card=>card.onclick=()=>{if(exporting)return;selected=+card.dataset.backupSlot;say('');refresh();});
     b.onclick=async()=>{
@@ -4062,8 +4120,8 @@ function openSaveTransfer(preferredSlot=null) {
         const backup=await SLOTS.exportBackup(slot,null);
         const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
         const a=document.createElement('a');a.href=url;a.download='meu-formigueiro-'+backup.name.replace(/[^a-zA-Z0-9À-ÿ_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.json';
-        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say('Backup preparado para download.',true);
-      }catch(e){say(e.message||'Não foi possível exportar o save.');}finally{exporting=false;if($('saveTransferMsg')===msg)refresh();}
+        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say('Cópia pronta para baixar.',true);
+      }catch(e){say(e.message||'Não foi possível exportar a partida.');}finally{exporting=false;if($('saveTransferMsg')===msg)refresh();}
     };
     imp.onclick=()=>{if(!exporting)openNestedSubmenu(()=>openSlotImport(selected,true),()=>openSaveTransfer(selected));};
     refresh();watchBackupNames();
@@ -4086,7 +4144,7 @@ function openDiary(focusId=null) {
   const {ids,found,n}=diaryProgress();
   const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
   const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
-  openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('diary')}</span><div><h2>Descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas</p></div></div><p class="small-note">Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo. A sequência biológica é preservada; os tempos e algumas interações são adaptações lúdicas.</p>
+  openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('diary')}</span><div><h2>Descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas</p></div></div><p class="small-note">Explore o ninho e acompanhe as novas gerações. O jogo segue as fases da vida das formigas. A duração e algumas interações foram adaptadas.</p>
     <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
     ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary><div class="diary-facts">${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</div></details>`; }).join('')}
     <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Fundação e nutrição: <a href="https://www.scielo.br/j/bjb/a/JJRhMnGxwpPvQ5qTMkgJyFH/" target="_blank" rel="noopener">estudo de postura em Atta sexdens</a>, <a href="https://doi.org/10.3390/agriculture15060642" target="_blank" rel="noopener">revisão de biologia das cortadeiras</a>. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
@@ -4135,16 +4193,16 @@ function openSettings() {
   openModal(`<h2>Configurações</h2><div class="settings-panel">
   <section class="settings-section" aria-labelledby="settingsAudioTitle"><div class="settings-section-head"><h3 id="settingsAudioTitle">${settingsIcon('volume')} Áudio</h3><button type="button" class="settings-reset" id="sResetAudio">${settingsIcon('reset')} Restaurar</button></div>
   ${SETTINGS_AUDIO.map(settingsAudioRow).join('')}
-  ${settingsToggle('sMusicaMenu','Música no menu','Toca baixinho na tela inicial e some ao entrar no formigueiro.','music',S.musicaMenu!==false)}
+  ${settingsToggle('sMusicaMenu','Música no menu','A música toca no menu e para ao abrir o formigueiro.','music',S.musicaMenu!==false)}
   <a class="settings-musica-credito" href="https://suno.com/s/g2hYAY2DNxGVLGwN" target="_blank" rel="noopener noreferrer" aria-label="Ouvir Miniature Forest Morning no Suno (abre em nova aba)"><span class="smc-disco" aria-hidden="true">${settingsIcon('music')}</span><span class="smc-txt"><b>Miniature Forest Morning</b><small>Música do Meu Formigueiro</small></span><span class="smc-suno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Ouvir no Suno<svg class="smc-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
-  <p class="settings-note">Para ouvir a música enquanto joga, aumente “Música no jogo”. O volume geral controla todos os sons. Ajuste cada tipo de áudio separadamente. O ambiente fica mais suave durante os minigames.</p></section>
+  <p class="settings-note">O volume geral controla todos os sons. Ajuste “Música no jogo” para ouvir a trilha na partida. Nos minigames, os sons do ambiente ficam mais baixos.</p></section>
   <section class="settings-section" aria-labelledby="settingsDisplayTitle"><h3 id="settingsDisplayTitle">${settingsIcon('display')} Visual e desempenho</h3>
   <label class="settings-option settings-quality" for="sQuality"><span class="settings-option-icon">${settingsIcon('display')}</span><span class="settings-option-copy"><b>Qualidade gráfica</b><small>Resolução e desempenho</small></span><select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
   ${settingsToggle('sTrail','Trilhas de feromônios','Destacar os caminhos das formigas.','trail',S.showTrail)}
   ${settingsToggle('sLow','Modo leve','Reduzir efeitos visuais para melhorar o desempenho.','light',S.lowFx)}
   <details class="settings-performance"><summary>Informações de desempenho</summary><p class="settings-note">${perfLast?`${perfLast.fps} FPS · Simulação ${perfLast.simMs} ms · Desenho ${perfLast.renderMs} ms por quadro · ${perfLast.ants} formigas.`:'Disponível após alguns segundos de jogo.'}</p></details></section>
-  <section class="settings-section" aria-labelledby="settingsPlayTitle"><h3 id="settingsPlayTitle">${settingsIcon('shield')} Simulação</h3>${settingsToggle('sOfflineCombat','Ataques durante ausência','Permitir consequências de ataques enquanto você estiver fora.','shield',S.offlineCombat!==false)}</section>
-  <p class="settings-save-note">As preferências e o progresso são salvos automaticamente neste navegador.</p>
+  <section class="settings-section" aria-labelledby="settingsPlayTitle"><h3 id="settingsPlayTitle">${settingsIcon('shield')} Simulação</h3>${settingsToggle('sOfflineCombat','Ataques durante ausência','Permitir danos de ataques enquanto você estiver fora.','shield',S.offlineCombat!==false)}</section>
+  <p class="settings-save-note">Este navegador salva seu progresso e suas preferências.</p>
   </div>`, () => {
     const applyAudio=(key,value)=>{if(key==='musicaJogo'){S.musicaJogo=value;window.MF_MUSICA?.atualizar();}else if(key==='master'){S.volume=value;audioVolume(value);}else{S.audioMix[key]=value;audioMixVolume(S.audioMix);}};
     const refresh=([id,key,title])=>{const input=$(id),value=Math.round(settingsAudioValue(key)*100),muted=value===0,button=$(id+'Mute');input.value=value;input.style.setProperty('--level',value+'%');input.setAttribute('aria-valuetext',value+'%');$(id+'Value').textContent=value+'%';button.innerHTML=settingsIcon(settingsVolumeIcon(value/100));button.setAttribute('aria-label',(muted?'Restaurar ':'Silenciar ')+title.toLowerCase());button.setAttribute('aria-pressed',String(muted));};
@@ -4183,7 +4241,7 @@ function openPauseMenu() {
 // ---------- conta e nuvem ----------
 function refreshAccountBtn() {
   const on = CLOUD.enabled && CLOUD.loggedIn, st = SLOTS.status;
-  const txt = !CLOUD.enabled ? 'Importar e exportar saves' : !on ? 'Perfil, nuvem e saves' : st === 'offline' ? 'Sem conexão · Salvo no aparelho' : st === 'saving' ? 'Salvando…' : '@' + CLOUD.user + ' · Salvo na nuvem';
+  const txt = !CLOUD.enabled ? 'Importar e exportar partidas' : !on ? 'Perfil, nuvem e partidas' : st === 'offline' ? 'Sem conexão · Salvo no aparelho' : st === 'saving' ? 'Salvando…' : '@' + CLOUD.user + ' · Salvo na nuvem';
   const q = $('qmSync'); if (q) q.textContent = txt;
 }
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4220,12 +4278,12 @@ function openAccount(tab) {
     <label class="field"><span class="account-field-title">${mi('lock')} Senha</span><input id="fPass" type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
     <label class="field"><span class="account-field-title">${mi('lock')} Repita a senha</span><input id="fPass2" type="password" autocomplete="new-password"></label>
     <label class="field"><span class="account-field-title">${mi('mail')} E-mail de recuperação</span> <span class="opt">(opcional)</span><input id="fEmail" type="email" autocomplete="email" placeholder="seu e-mail"></label>
-    <p class="small-note">Sem e-mail, não é possível recuperar a senha.${CLOUD.loggedIn?'':' Seus formigueiros locais serão vinculados à nova conta.'}</p>
+    <p class="small-note">Sem e-mail, não é possível recuperar a senha.${CLOUD.loggedIn?'':' A nova conta vai incluir os formigueiros deste aparelho.'}</p>
     <p class="form-msg" id="accMsg" aria-live="polite"></p>
     <div class="actions"><button class="primary" id="fGo">${accountUserAnt()}<span>Criar conta</span></button></div>
     <div class="auth-alternative"><button type="button" data-t="login">${mi('back')}<span>${CLOUD.loggedIn?'Voltar à troca de conta':'Entrar'}</span></button></div>`;
   else body = `
-    <p class="account-sync">Digite seu usuário. Se houver um e-mail cadastrado, enviamos um código de 6 números.</p>
+    <p class="account-sync">Digite seu nome de usuário. Se a conta tiver e-mail, enviaremos um código de 6 dígitos.</p>
     <label class="field"><span class="account-field-title">${accountUserAnt(true)} Usuário</span><input id="fUser" autocapitalize="none" spellcheck="false" placeholder="seu @, sem espaços"></label>
     <div class="actions"><button id="fSend">${mi('send')}<span>Enviar código</span></button></div>
     <label class="field"><span class="account-field-title">${mi('code')} Código recebido</span><input id="fCode" inputmode="numeric" maxlength="6"></label>
@@ -4264,7 +4322,7 @@ function openAccount(tab) {
       });
     } else {
       $('fBack').onclick = () => {const user=$('fUser').value;if(!returnModalParent())openAccount('login');if($('fUser'))$('fUser').value=user;};
-      $('fSend').onclick = () => busy($('fSend'), async () => { await CLOUD.requestReset($('fUser').value); formMsg('Se essa conta tiver e-mail cadastrado, o código chega em instantes (veja também o spam).', 'good'); });
+      $('fSend').onclick = () => busy($('fSend'), async () => { await CLOUD.requestReset($('fUser').value); formMsg('Se a conta tiver e-mail, confira a caixa de entrada e o spam.', 'good'); });
       go.onclick = () => busy(go, async () => {
         await CLOUD.confirmReset($('fUser').value, $('fCode').value, $('fPass').value);
         formMsg('Senha trocada! Entrando…', 'good');
@@ -4279,7 +4337,7 @@ function openAccount(tab) {
 function openAccountInfo() {
   const st=SLOTS.status,offline=st==='offline',saving=st==='saving';
   const syncTitle=offline?'Sem conexão':saving?'Sincronizando…':'Nuvem conectada';
-  const syncText=offline?'O progresso permanece salvo neste aparelho.':saving?'Enviando progresso.':'Progresso salvo no aparelho e na nuvem.';
+  const syncText=offline?'O progresso permanece salvo neste aparelho.':saving?'Enviando progresso.':'Salvo no aparelho e na nuvem.';
   openModal(`<div class="account-info account-v2"><header class="account-heading"><div class="account-heading-icon"><canvas class="account-ant" width="96" height="64" aria-hidden="true"></canvas></div><div><h2>Minha conta</h2><p class="account-user-name">@${esc(CLOUD.user)}</p></div></header>
     <div class="account-context ${offline?'is-offline':''}"><span class="account-context-icon">${mi('cloud')}</span><div><strong>${syncTitle}</strong><span>${syncText}</span></div><span class="account-status-dot ${saving?'is-saving':''}" aria-hidden="true"></span></div>
     <section class="account-form-panel" aria-label="Recuperação de conta"><div class="account-section-title">${mi('mail')}<div><strong id="accountEmailLabel">E-mail de recuperação</strong></div></div>
@@ -4428,7 +4486,7 @@ async function goMenuInternal() {
     try{await SLOTS.flushLocal();}catch(e){await hideLoading(0);toast(e.message,'alert',8);return;}
     await withTimeout(SLOTS.pushNow().catch(()=>{}), 5000);
     await hideLoading(450);
-    toast(CLOUD.enabled && CLOUD.loggedIn && SLOTS.status === 'offline' ? 'Progresso salvo neste aparelho (vai para a nuvem quando a conexão voltar).' : 'Progresso salvo.', 'good');
+    toast(CLOUD.enabled && CLOUD.loggedIn && SLOTS.status === 'offline' ? 'Salvo neste aparelho. A sincronização volta com a conexão.' : 'Progresso salvo.', 'good');
   }
   // Fecha a interface somente após o salvamento, sem acionar retornos de submenus.
   stopMenuMotion($('sheet'));
@@ -4448,7 +4506,8 @@ async function goMenuInternal() {
 function enterPlay() {
   mfHistoryEnter('play');
   S.mode = 'play'; $('hud').hidden = false;
-  S.paused=false;S.modalPaused=false;simAccumulator=0;last=performance.now();$('btnPause').innerHTML=svg('pause');$('btnPause').setAttribute('aria-label','Pausar');
+  S.paused=false;S.modalPaused=false;setPlaySpeed(1);last=performance.now();
+  resetZoom();syncPauseButton();
   syncObservationUI();
   MENU.hide();
   titleExit();
@@ -4512,11 +4571,12 @@ function simulationBudget(dt,pop,speed){
   // Aceleração usa passos um pouco maiores, mas nunca acima de 1/30 s.
   // Assim a baixa taxa de quadros não prende o calendário em uma estação.
   const quantum=speed===4?1/30:speed===2?(pop>=1000?1/30:1/40):pop>=1000?1/30:pop>=500?1/40:1/60;
-  if(simOwner!==colony){simAccumulator=0;simOwner=colony;}
+  if(simOwner!==colony||simSpeed!==speed){simAccumulator=0;simOwner=colony;}
   simSpeed=speed;simQuantum=quantum;
-  // Limita a dívida acumulada: sob carga extrema, o relógio desacelera em vez de travar a interface.
-  simAccumulator=Math.min(.5*speed,simAccumulator+Math.max(0,Math.min(.5,dt))*speed);
-  const maxSteps=speed===4?12:speed===2?10:pop>=1000?6:8;
+  // Uma pausa longa no desenho não pode virar uma corrida no quadro seguinte.
+  // Até 1/15 s de atraso, preservando o resto fracionário nas cadências normais.
+  const maxSteps=Math.ceil(speed/(15*quantum));
+  simAccumulator=Math.min(maxSteps*quantum,simAccumulator+Math.max(0,dt)*speed);
   const steps=Math.min(maxSteps,Math.floor((simAccumulator+1e-9)/quantum));
   // O acumulador é debitado apenas pelos passos realmente executados.
   return {steps,dt:quantum};
@@ -4596,14 +4656,14 @@ function runFrame(now) {
       const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
       // Nunca tente recuperar toda a dívida de tempo em um único quadro pesado.
       // Ao menos um passo é permitido; os restantes cedem tempo à pintura e aos toques.
-      const simDeadline=simStart+8;
+      const simDeadline=simStart+(pinchDirty||S.zoomTarget||now<zoomUntil?4:8);
       for (let k = 0; k < steps; k++) {
         if(k>0&&performance.now()>=simDeadline)break;
         simAccumulator=Math.max(0,simAccumulator-dtSim);measuredSteps++;
         if (queen && queen.state === 'landing') { updateLanding(dtSim); colony.time += dtSim; }
         else if (queen && queen.state === 'shed') {
           queen.t -= dtSim;
-          if (queen.t <= 0) { queen.wings = false; queen.state = 'start'; for (let j = 0; j < 2; j++) addFx('feather', queen.x + rr(-6, 6), queen.y - 8); toast('Ela cortou as próprias asas e começa a cavar o ninho.', '', 5); }
+          if (queen.t <= 0) { queen.wings = false; queen.state = 'start'; for (let j = 0; j < 2; j++) addFx('feather', queen.x + rr(-6, 6), queen.y - 8); toast('A rainha soltou as asas e começou a cavar.', '', 5); }
         } else simStep(dtSim);
       }
     }else simAccumulator=0;

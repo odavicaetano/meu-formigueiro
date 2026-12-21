@@ -167,7 +167,7 @@ const COLONY_FIELDWORK=(()=>{
     if(!q.lastScreen){
       if(Math.hypot(w.x-point.x,w.y-point.y)<=tol*1.15){
         q.lastScreen=screen;q.started=true;q.credit=0;
-        $('fieldTrailHint').textContent='Siga a fumacinha. Você pode levantar o dedo e continuar.';
+        $('fieldTrailHint').textContent='Siga o rastro. Você pode levantar o dedo e continuar.';
       }
       return;
     }
@@ -185,9 +185,9 @@ const COLONY_FIELDWORK=(()=>{
     refreshTrace();
     if(q.cursor===q.points.length-1){closeTrace(true);return;}
     if(q.ink<=0){closeTrace(true,true,'empty');return;}
-    if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Pouco feromônio! Siga a fumacinha branca.';
+    if(q.ink/q.budget<.22)$('fieldTrailHint').textContent='Resta pouco feromônio. Siga o rastro branco.';
     else if(!advanced&&Math.hypot(w.x-point.x,w.y-point.y)>tol*1.1)$('fieldTrailHint').textContent='Volte à parte rosa e continue o caminho.';
-    else if(advanced)$('fieldTrailHint').textContent='Siga a fumacinha. Você pode levantar o dedo e continuar.';
+    else if(advanced)$('fieldTrailHint').textContent='Siga o rastro. Você pode levantar o dedo e continuar.';
   }
   function camera(dt){
     if(!trace||mode!=='trail')return false;
@@ -354,7 +354,7 @@ const COLONY_FIELDWORK=(()=>{
       // Usa a ferramenta que o jogador já conhece: seleciona Cavar e leva a câmera até a área.
       closeModal();closeHudStat(false);hideInspect();S.follow=null;S.waterFollow=null;selectTool('dig');
       S.eventCamera={x:m.x,y:m.y,z:Math.max(cam.z,2.8)};
-      toast(item.fieldEvent==='risk'?'Passe Cavar sobre a passagem marcada: as escavadeiras vêm reforçá-la.':'Cave a terra solta marcada: as escavadeiras reabrem a passagem e recuperam o que ficou soterrado.','',5,null,'dig');
+      toast(item.fieldEvent==='risk'?'Use Cavar na passagem marcada para chamar as escavadeiras.':'Use Cavar na terra marcada. As formigas reabrem o caminho e recuperam o que ficou sob a terra.','',5,null,'dig');
       return true;
     }
     begin(item.fieldEvent,item);return !!mode;
@@ -384,7 +384,7 @@ const COLONY_FIELDWORK=(()=>{
     riskTick(delta);
     const alertTool=$('tool-dig');if(alertTool)alertTool.classList.toggle('tool-alert',!!(colony.royalRisk||colony.fieldRescue.some(r=>valid(r[0]))));
     if(!mode&&bar){bar.hidden=true;bar.style.display='none';}
-    if(!S.paused&&!mode&&!COLONY_CARE.isCleaning()&&$('modal').hidden){const m=markers().find(m=>m.item.fieldEvent==='rescue');if(m&&colony.time>=(Number(colony.fieldRescueNoticeAt)||0)){colony.fieldRescueNoticeAt=colony.time+DAY*.65;toast('<b>'+m.label+'</b>Ainda há terra solta numa passagem. Cave a área marcada com Cavar para reabri-la.','alert',12,m.item,m.icon);saveSoon();}}
+    if(!S.paused&&!mode&&!COLONY_CARE.isCleaning()&&$('modal').hidden){const m=markers().find(m=>m.item.fieldEvent==='rescue');if(m&&colony.time>=(Number(colony.fieldRescueNoticeAt)||0)){colony.fieldRescueNoticeAt=colony.time+DAY*.65;toast('<b>'+m.label+'</b>Use Cavar na área marcada para reabrir a passagem.','alert',12,m.item,m.icon);saveSoon();}}
     if(mode==='trail'&&!marker(trailEvent))closeTrace(false);
   }
   function draw(V){
@@ -447,7 +447,7 @@ const COLONY_FIELDWORK=(()=>{
     for(const j of [c0-1,c0+1,c0-GW,c0+GW])if(cells.length<3&&world.cell[j]===DUG&&!world.room[j]&&!protectedCell(j)&&!journeyReserved(j))cells.push(j);
     colony.royalRisk={cells,until:colony.time+DAY*.8,prog:0,helped:false};
     riskEvent={fieldEvent:'risk'};saveSoon();
-    toast('<b>A câmara real está em risco!</b>A umidade do solo está comprometendo uma passagem próxima à rainha. Passe Cavar sobre a passagem marcada para chamar as escavadeiras e reforçá-la.','alert',14,riskEvent,'dig');
+    toast('<b>Passagem em risco</b>A terra perto da rainha está úmida. Use Cavar na área marcada para reforçar o túnel.','alert',14,riskEvent,'dig');
     ECO.log('uma passagem perto da câmara real ficou instável');
     return true;
   }
@@ -472,7 +472,7 @@ const COLONY_FIELDWORK=(()=>{
     world.planDirty=true;if(typeof rebuildFields==='function')rebuildFields();
     register(safe,'risk',payload,'risk:'+Math.round(colony.time));
     scanAt=0;const m=markers().find(m=>m.item.fieldEvent==='rescue');
-    toast('<b>Parte da passagem cedeu</b>A rainha está segura. Cave a terra solta marcada com Cavar para reabrir o caminho.','alert',10,m?.item||null,'dig');
+    toast('<b>Parte da passagem cedeu</b>A rainha está segura. Use Cavar na área marcada para abrir o caminho.','alert',10,m?.item||null,'dig');
     colony.fieldRescueNoticeAt=colony.time+DAY*.65;saveSoon();
   }
   function rescueTarget(){state();const m=markers().find(m=>m.item.fieldEvent==='rescue');return m?.item||null;}

@@ -57,7 +57,7 @@
     estado(); if (!colony.marcadas.length) { atualizarBarra(); return; }
     for (const nome of colony.marcadas) {
       const a = formigaPorNome(nome), r = rotinaDe(nome);
-      if (!a) { if (!r[2]) { r[2] = 1; registrar(nome, 'Chegou ao fim do seu ciclo'); toast(`<b>${esc(nome)}</b>A formiga que você acompanhava chegou ao fim do seu ciclo. A rotina dela fica guardada.`, '', 7); saveSoon(); } continue; }
+      if (!a) { if (!r[2]) { r[2] = 1; registrar(nome, 'Chegou ao fim do seu ciclo'); toast(`<b>${esc(nome)}</b>Esta formiga não está mais na colônia. A rotina dela ficou registrada.`, '', 7); saveSoon(); } continue; }
       if (!S.paused) registrar(nome, antVerb(a));
     }
     atualizarBarra();
@@ -138,7 +138,7 @@
     estado();
     const nomes = colony.marcadas.slice();
     openModal(`<h2>Formigas acompanhadas</h2>
-      <p class="small-note">Toque na ${estrelaSVG(false)} da ficha de uma formiga · até ${MAX}</p>
+      <p class="small-note">Toque na estrela ${estrelaSVG(false)} da ficha. Acompanhe até ${MAX} formigas.</p>
       <div class="acomp-lista">${nomes.length ? nomes.map(cartao).join('') : '<div class="acomp-vazio">' + estrelaSVG(false) + '<p>Nenhuma formiga acompanhada ainda.</p></div>'}</div>
       <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => {
       $('sheet').querySelectorAll('.acomp-card').forEach(c => {

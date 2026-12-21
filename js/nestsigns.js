@@ -6,15 +6,15 @@ const COLONY_SIGNS=(()=>{
   let scanAt=0,event=null,crowd=new Map();
   const TYPES={
     trash:{tool:'room',room:ROOM_TRASH,icon:'trash',label:'Lixeira quase cheia',project:'trash',
-      text:'<b>A lixeira está quase cheia</b>Uma nova câmara de descarte, longe do jardim, evita que o lixo volte aos túneis.'},
+      text:'<b>A lixeira está quase cheia</b>Crie outra lixeira longe do jardim.'},
     garden:{tool:'room',room:ROOM_GARDEN,icon:'fungus',label:'Jardim lotado',project:'garden',
-      text:'<b>O jardim de fungos está lotado</b>Ampliar o jardim dá espaço para o fungo crescer e alimentar mais operárias.'},
+      text:'<b>O jardim de fungos está lotado</b>Amplie o jardim ou crie outro perto dos túneis.'},
     nursery:{tool:'room',room:ROOM_NURSERY,icon:'egg',label:'Berçário apertado',project:'nursery',
-      text:'<b>O berçário está apertado</b>Há mais ovos, larvas e pupas do que espaço. Um berçário maior facilita o cuidado.'},
+      text:'<b>O berçário está apertado</b>Amplie o berçário para caberem mais crias.'},
     space:{tool:'dig',icon:'dig',label:'Falta espaço',
-      text:'<b>A colônia cresceu</b>As operárias estão sem espaço nos túneis. Novas galerias dão lugar para todas.'},
+      text:'<b>A colônia cresceu</b>Cave novos túneis para dar espaço às operárias.'},
     route:{tool:'dig',icon:'dig',label:'Túnel congestionado',
-      text:'<b>Trânsito intenso neste túnel</b>Muitas operárias disputam a mesma passagem. Uma rota alternativa alivia o fluxo.'}
+      text:'<b>Trânsito intenso neste túnel</b>Abra outro caminho para as operárias passarem.'}
   };
   function state(){
     if(!colony.nestSigns||typeof colony.nestSigns!=='object'||Array.isArray(colony.nestSigns))colony.nestSigns={};

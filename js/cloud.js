@@ -73,7 +73,7 @@ const CLOUD = (() => {
   async function signUp(username, password, recoveryEmail) {
     const u = normUser(username);
     if (/\s/.test(String(username).trim())) throw new Error('O usuário não pode ter espaços.');
-    if (!validUser(u)) throw new Error('Use de 3 a 20 letras minúsculas, números, ponto, hífen ou _ (sem espaços).');
+    if (!validUser(u)) throw new Error('Use de 3 a 20 caracteres sem espaços. Vale letra minúscula, número, ponto, hífen e _.');
     if ((password || '').length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
     const email = (recoveryEmail || '').trim();
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Esse e-mail não parece válido.');

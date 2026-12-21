@@ -82,7 +82,7 @@ button svg { width: 22px; height: 22px; flex: none; }
 html, body { background: #f2dc9b; }
 
 /* ---------- HUD ---------- */
-#hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+#hud { position: fixed; top:0; right:0; bottom:0; left:0; z-index: 5; pointer-events: none; }
 #hud > * { pointer-events: auto; }
 
 .top-left {
@@ -880,9 +880,12 @@ button.icon { width: var(--ctl); height: var(--ctl); border-radius: var(--radius
 
 /* ---------- barra de indicadores: rolagem com esmaecido só quando há mais conteúdo ---------- */
 .stats::after { content: ''; flex: 0 0 6px; }
-.stats.fade-end { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); }
-.stats.fade-start { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22px); mask-image: linear-gradient(90deg, transparent, #000 22px); }
-.stats.fade-start.fade-end { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); }
+#hudBar .fade-start { --fade-left:min(16px,16%); }
+#hudBar .fade-end { --fade-right:min(22px,19%); }
+#hudBar .fade-start, #hudBar .fade-end {
+  --edge-mask:linear-gradient(90deg,transparent 0,#000 var(--fade-left,0px),#000 calc(100% - var(--fade-right,0px)),transparent 100%);
+  -webkit-mask-image:var(--edge-mask); mask-image:var(--edge-mask);
+}
 .stat.season b { font-size: 13.5px; letter-spacing: .01em; }
 .stat.season.s-primavera i { color: #c06f8c; }
 .stat.season.s-verao i { color: #d39a1f; }
@@ -2188,14 +2191,59 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
 #sResetAudio{padding-right:14px!important}
 #fForgot{padding-right:12px!important;padding-left:10px!important}
 
-/* ===== Celular: HUD afastado das bordas (menu hambúrguer não fica colado no canto) ===== */
-@media(max-width:849px){
-  .top-right{top:calc(14px + var(--st))!important;right:calc(16px + var(--sr))!important}
-  body.observation-active #hud .top-right{right:calc(16px + var(--sr))!important}
-  .top-left{top:calc(14px + var(--st) + var(--bar-h) + 8px)!important;left:calc(16px + var(--sl))!important;right:calc(16px + var(--sr))!important}
-  #observationIndicator{left:calc(16px + var(--sl))!important;top:calc(14px + var(--st))!important}
-  #observationStats{top:calc(14px + var(--st) + var(--bar-h) + 7px)!important;left:calc(16px + var(--sl))!important;right:calc(16px + var(--sr))!important}
-  #quickMenu{right:calc(16px + var(--sr))!important}
+/* No celular, os indicadores usam o espaço que sobra entre os controles fixos. */
+#hudBar { display:contents; }
+@media (max-width:849px), (max-height:520px) and (pointer:coarse) {
+  #hud { --bar-h:44px; --hud-pad:clamp(8px,3vw,16px); --hud-gap:5px; }
+  #hud #hudBar {
+    display:flex; align-items:center; gap:0; position:absolute; z-index:7;
+    top:calc(12px + var(--st)); left:calc(var(--hud-pad) + var(--sl)); right:calc(var(--hud-pad) + var(--sr));
+    height:var(--bar-h); pointer-events:none;
+  }
+  #hudBar .top-left, #hudBar .top-right, #hudBar .goals-wrap,
+  #hudBar #observationIndicator, #hudBar #observationStats {
+    position:static; height:var(--bar-h); box-sizing:border-box; max-width:none;
+  }
+  #hudBar .top-left, #hudBar #observationStats { flex:1 1 0; min-width:0; }
+  #hudBar .top-right { flex:none; gap:0; align-items:center; margin-left:var(--hud-gap); }
+  #hudBar #observationIndicator { margin-right:var(--hud-gap); }
+  body:not(.observation-active) #hudBar .top-right > * + * { margin-left:var(--hud-gap); }
+  #hudBar .top-right .seg { gap:0; padding:1px; }
+  #hudBar .seg > button.icon { min-height:0; min-width:0; padding:0; width:calc(var(--bar-h) - 4px); height:calc(var(--bar-h) - 4px); }
+  #hudBar #btnMenu, #hudBar #btnAvisos, #hudBar #goalsToggle { height:var(--bar-h); min-height:0; flex:none; }
+  #hudBar #btnMenu, #hudBar #btnAvisos { width:var(--bar-h); }
+  #hudBar #goals { left:auto; right:0; top:calc(100% + 8px); max-width:100%; transform-origin:top right; }
+  #hud #quickMenu { right:calc(var(--hud-pad) + var(--sr)); top:calc(20px + var(--st) + var(--bar-h)); max-width:calc(100% - 2 * var(--hud-pad) - var(--sr) - var(--sl)); }
+  #hudBar #observationIndicator { flex:none; gap:0; border-radius:var(--radius); line-height:1.15; }
+  #hudBar #observationIndicator > span, #hudBar .stats .stat i, #hudBar .observe-pill i { margin-right:4px; }
+  #hudBar .stats .stat small { margin-left:4px; }
+  #hudBar .stats, #hudBar #observationStats {
+    display:flex; flex-flow:row nowrap; align-items:center; gap:0; height:var(--bar-h);
+    padding:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain;
+    touch-action:pan-x; pointer-events:auto!important; scroll-padding-inline:14px;
+  }
+  #hudBar .stats::-webkit-scrollbar, #hudBar #observationStats::-webkit-scrollbar { display:none; }
+  #hudBar .stats .stat + .stat, #hudBar .observe-pill + .observe-pill { margin-left:5px; }
+  #hudBar .stats .stat, #hudBar #observationStats .observe-pill {
+    flex:none; gap:0; white-space:nowrap; height:var(--bar-h); padding:0 10px!important; touch-action:pan-x;
+  }
+  #hudBar #observationStats .observe-pill { border-radius:var(--radius); }
+  #hudBar #observationStats .observe-pill small { font-size:11px; }
+  #hudBar #observationStats .observe-pill b { font-size:13px; }
+  #hudBar #observationStats .observe-pill:focus-visible { outline-offset:-2px; }
+}
+@media (max-width:560px) {
+  #hudBar #goalsToggle { width:var(--bar-h); padding:0; justify-content:center; }
+  #hudBar #goalsToggle > span:not(.goals-icon) { display:none; }
+  #hudBar #observationIndicator { width:108px; padding:0 8px; white-space:normal; }
+  #hudBar .stats .stat { padding:0 7px!important; }
+}
+@media (max-width:380px) {
+  #hud { --bar-h:40px; --hud-gap:3px; --hud-pad:8px; }
+  #hudBar .stats .stat small { display:none; }
+  #hudBar .stats .stat b { font-size:13px; }
+  #hudBar .stats .stat { padding:0 5px!important; }
+  #hudBar .seg > button.icon { width:34px; }
 }
 
 /* ===== Foto Polaroid do formigueiro ===== */

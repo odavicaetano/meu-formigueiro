@@ -131,9 +131,13 @@ const walkX = (t, x0, x1, speed) => { const L = x1 - x0, p = (t * speed) % (2 * 
 // ---------- páginas ----------
 const HOW_PAGES = [
   {
-    title: 'Bem-vindo ao seu formigueiro',
-    lead: 'Você cuida de uma colônia de saúvas: as formigas que cortam folhas para cultivar o próprio alimento.',
-    tips: [['crown', 'A <b>rainha</b> vive lá no fundo e põe todos os ovos.'], ['leaf', 'As <b>cortadeiras</b> sobem nas plantas e trazem pedaços de folha.'], ['fungus', 'As folhas são substrato para o <b>fungo</b>, a principal base alimentar da colônia.']],
+    title: 'Sua colônia de saúvas',
+    lead: 'As saúvas cortam folhas para cultivar o próprio alimento.',
+    tips: [
+      ['crown', 'A <b>rainha</b> põe os ovos na câmara real.'],
+      ['leaf', 'As <b>cortadeiras</b> levam folhas para o ninho.'],
+      ['fungus', 'Nas folhas cresce o <b>fungo</b> que alimenta a colônia.']
+    ],
     draw(g, W, H, t) {
       const gy = 58; hwSky(g, W, gy); hwSoil(g, W, H, gy);
       hwTunnel(g, [[210, gy], [205, 95], [160, 118], [120, 122]], 14); hwTunnel(g, [[205, 95], [280, 112]], 12);
@@ -146,9 +150,13 @@ const HOW_PAGES = [
     },
   },
   {
-    title: 'O ciclo da comida',
-    lead: 'Tudo gira em torno do jardim de fungo. Mais folhas → mais fungo → mais formigas.',
-    tips: [['leaf', '<b>Folha</b> cortada vai para o jardim.'], ['fungus', 'As <b>jardineiras</b> picam a folha e o fungo cresce.'], ['egg', 'As <b>babás</b> levam fungo às larvas, que viram formigas novas.']],
+    title: 'Como o jardim alimenta a colônia',
+    lead: 'O jardim é a câmara onde as formigas cultivam o fungo.',
+    tips: [
+      ['leaf', 'Mantenha um caminho aberto entre a <b>entrada</b> e o jardim.'],
+      ['fungus', 'As <b>jardineiras</b> picam as folhas. O fungo cresce nos pedaços.'],
+      ['egg', 'As <b>babás</b> levam o fungo até as larvas no berçário.']
+    ],
     draw(g, W, H, t) {
       g.fillStyle = '#f3e6c4'; g.fillRect(0, 0, W, H);
       const y = 78, xs = [40, 125, 210, 295, 380];
@@ -162,9 +170,13 @@ const HOW_PAGES = [
     },
   },
   {
-    title: 'Cave e organize o ninho',
-    lead: 'Você desenha, as formigas executam. Elas cavam e levam a terra para fora, formando o monte.',
-    tips: [['dig', '<b>Cavar</b>: desenhe túneis na terra (pincel fino ou largo).'], ['room', '<b>Câmara</b>: pinte jardim, berçário, câmara real ou lixeira.'], ['fill', '<b>Aterrar</b>: fecha túneis e cancela planos.']],
+    title: 'Túneis e câmaras',
+    lead: 'Você marca o caminho. As formigas cavam e levam a terra para fora.',
+    tips: [
+      ['dig', 'Escolha <b>Cavar</b> e desenhe o túnel com o pincel fino ou largo.'],
+      ['room', 'Use <b>Câmara</b> para marcar o jardim, o berçário, a câmara real ou a lixeira.'],
+      ['fill', 'Use <b>Aterrar</b> para fechar um túnel ou cancelar uma escavação.']
+    ],
     draw(g, W, H, t) {
       const gy = 46; hwSky(g, W, gy); hwSoil(g, W, H, gy);
       g.fillStyle = '#b8603a'; g.beginPath(); g.moveTo(150, gy); g.quadraticCurveTo(170, gy - 24, 192, gy); g.fill();
@@ -181,11 +193,11 @@ const HOW_PAGES = [
   },
   {
     title: 'Naturalizar formigueiro',
-    lead: 'Quer mudar o desenho do ninho? Abra o menu e escolha Naturalizar formigueiro. Funciona nos dois modos.',
+    lead: 'Nos dois modos, abra o menu e escolha <b>Naturalizar formigueiro</b>. As formigas arredondam as câmaras e refazem os túneis.',
     tips: [
-      ['eye', 'Abra <b>Ver antes e depois</b> para comparar os desenhos.'],
-      ['fungus', 'A primeira obra é grátis. Nas outras, confira o custo em alimento.'],
-      ['cycle', 'Toque em <b>Ver resultado</b>. Você pode pular a animação e escolher <b>Manter</b> ou <b>Desfazer</b>. Só gasta alimento se mantiver a mudança.']
+      ['eye', 'Em <b>Ver antes e depois</b>, compare os dois mapas. Alguns caminhos podem sumir.'],
+      ['fungus', 'A primeira obra é grátis. Depois, o custo em alimento depende do tamanho da obra.'],
+      ['cycle', 'Toque em <b>Ver resultado</b>. Só há gasto se escolher <b>Manter</b>. Para voltar ao ninho anterior, toque em <b>Desfazer</b>.']
     ],
     draw(g,W,H){
       hwSky(g,W,40);hwSoil(g,W,H,40);
@@ -203,9 +215,13 @@ const HOW_PAGES = [
     },
   },
   {
-    title: 'Dê uma ajuda lá de cima',
-    lead: 'Use as ferramentas da superfície. Elas recarregam com o tempo: o ícone vai enchendo até ficar pronto.',
-    tips: [['leaf', '<b>Folhas</b>: deixa um monte de folhas perto do ninho.'], ['water', '<b>Regar</b>: chuvinha que deixa o solo úmido (o fungo agradece).'], ['plant', '<b>Plantar</b>: uma muda que vira arbusto cheio de folhas.']],
+    title: 'Plantas e água',
+    lead: 'Quando o ícone estiver cheio, você pode usar a ferramenta de novo.',
+    tips: [
+      ['leaf', 'Com <b>Mover</b>, toque em uma folha livre para cortá-la.'],
+      ['water', 'Use <b>Regar</b> para umedecer o solo aos poucos.'],
+      ['plant', 'Escolha <b>Plantar</b> e toque na grama para colocar uma muda.']
+    ],
     draw(g, W, H, t) {
       const gy = 120; hwSky(g, W, gy); hwSoil(g, W, H, gy);
       // folhas caindo
@@ -222,9 +238,13 @@ const HOW_PAGES = [
     },
   },
   {
-    title: 'Fique de olho nos perigos',
-    lead: 'A colônia se vira sozinha, mas às vezes precisa de você.',
-    tips: [['drop', '<b>Chuva</b> entra pelos olheiros e escorre para o fundo: deixe a cria acima de um "poço".'], ['shield', '<b>Formigas-de-correição</b> querem roubar a cria: toque nelas para chamar os soldados.'], ['bird', '<b>Bem-te-vis</b> caçam cortadeiras: toque no pássaro para espantar.']],
+    title: 'Como proteger o ninho',
+    lead: 'Observe a entrada e as câmaras mais baixas.',
+    tips: [
+      ['drop', 'A <b>chuva</b> pode alagar o fundo. Faça o berçário em uma área mais alta.'],
+      ['shield', 'Toque nas <b>formigas-de-correição</b> para chamar os soldados.'],
+      ['bird', 'O <b>bem-te-vi</b> caça cortadeiras. Toque nele para afastá-lo.']
+    ],
     draw(g, W, H, t) {
       const gy = 80; hwSky(g, W, gy); hwSoil(g, W, H, gy);
       hwTunnel(g, [[70, gy], [70, 130]], 13); g.fillStyle = 'rgba(80,140,190,.75)'; g.fillRect(64, 130 - 12 - Math.sin(t) * 3, 12, 18);
@@ -240,8 +260,12 @@ const HOW_PAGES = [
   },
   {
     title: 'O tempo da colônia',
-    lead: 'O formigueiro tem o próprio calendário. No modo normal, ele avança com o jogo aberto e sem pausa. No Modo Observação, ele também vive o tempo em que você esteve fora.',
-    tips: [['cycle', 'Um <b>dia da colônia</b> dura cerca de 3 minutos na velocidade normal; em 2× ou 4× passa mais rápido.'], ['leaf', 'Cada <b>estação</b> tem 6 dias e um <b>ano</b> tem 24 dias: primavera, verão, outono e inverno.'], ['egg', 'Prazos do jogo, como crias e estações, aparecem em <b>dias e horas da colônia</b>. Sem pressa: pausar não faz perder nada.']],
+    lead: 'No modo normal, o tempo passa com o jogo aberto. Ao pausar, o relógio também para.',
+    tips: [
+      ['cycle', 'Em <b>1×</b>, um dia dura cerca de 3 minutos. Toque na velocidade para mudar para <b>2×</b> ou <b>4×</b>.'],
+      ['leaf', 'Cada <b>estação</b> dura 6 dias. O ano tem 24 dias.'],
+      ['egg', 'Os prazos usam <b>dias e horas da colônia</b>. Toque no dia para ver os detalhes.']
+    ],
     draw(g, W, H, t) {
       const gy = Math.round(H * .56), k = (t * .12) % 1, day = Math.sin(k * Math.PI * 2) > 0;
       const sky = g.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, day ? '#b9d6e3' : '#33385a'); sky.addColorStop(1, day ? '#f2e8c8' : '#6d6a86');
@@ -259,8 +283,13 @@ const HOW_PAGES = [
   },
   {
     title: 'Modo Observação',
-    lead: 'Ative o Modo Observação no menu para ver as formigas cuidarem do ninho.',
-    tips: [['eye', 'A colônia <b>se cuida sozinha</b>: cava túneis, abre jardins, coleta folhas, cuida da cria e enfrenta o clima.'], ['cycle', 'Ao <b>voltar</b>, ela vive o tempo em que você esteve fora (até 3 dias da colônia) num <b>timelapse</b> rápido, com um resumo do que aconteceu.'], ['crown', 'Ao chegar ao <b>tamanho maduro</b> para o seu aparelho, a rainha repõe as perdas e o excedente parte nas revoadas.'], ['star', 'Marque formigas com a <b>estrelinha</b> e reviva tudo no <b>Álbum e diário</b>.']],
+    lead: 'Abra o menu e escolha <b>Modo Observação</b>. Toque em <b>Iniciar observação</b>.',
+    tips: [
+      ['eye', 'As formigas cavam, coletam folhas e cuidam das crias por conta própria.'],
+      ['cycle', 'Ao voltar, você vê um resumo. A colônia pode avançar até <b>6 dias do jogo</b> por ausência.'],
+      ['star', 'Use a <b>estrela</b> para acompanhar uma formiga.'],
+      ['crown', 'Para jogar de novo, abra <b>Modo Observação</b> e toque em <b>Retomar o controle</b>.']
+    ],
     draw(g, W, H, t) {
       // Dia e noite passando depressa: é o timelapse de quando você volta.
       const gy = Math.round(H * .48), k = (t * .35) % 1, luz = .5 + .5 * Math.sin(k * Math.PI * 2 - Math.PI / 2);
@@ -288,8 +317,12 @@ const HOW_PAGES = [
   },
   {
     title: 'Controles',
-    lead: 'Tudo funciona com mouse ou com os dedos. O jogo salva sozinho a cada ação.',
-    tips: [['mouse', '<b>Mouse:</b> arraste para mover, rodinha para zoom, botão direito move com qualquer ferramenta.'], ['touch', '<b>Toque:</b> um dedo pinta ou move; dois dedos movem e dão zoom.'], ['key', '<b>Teclado:</b> 1 a 7 trocam a ferramenta, espaço pausa, + e − dão zoom.']],
+    lead: 'Deslize a barra de cima para ver mais indicadores. Toque em um deles para saber o que significa.',
+    tips: [
+      ['touch', 'No <b>celular</b>, arraste com um dedo para mover ou pintar. Afaste dois dedos para aproximar a imagem. Junte para afastar.'],
+      ['mouse', 'Use a roda do <b>mouse</b> para dar zoom. Arraste com o botão direito para mover a tela.'],
+      ['key', 'No <b>teclado</b>, use 1 a 4 e 6 a 8 para as ferramentas. Espaço pausa ou continua. Use + e − para o zoom.']
+    ],
     draw(g, W, H, t) {
       g.fillStyle = '#f3e6c4'; g.fillRect(0, 0, W, H);
       // mouse
@@ -314,13 +347,13 @@ let howPage = 0, howRAF = 0;
 // Como jogar em formato de livrinho: capa de couro, uma lição por página e a virada com som de papel.
 function openHow(start) {
   const n = HOW_PAGES.length;
-  const capa = `<div class="hbook-cover album-capa howto-capa"><span class="album-medalha"><img src="assets/album-medalha.webp" alt="" width="132" height="132" decoding="async" draggable="false"></span><strong class="album-ouro">Como jogar</strong><span class="album-nome album-ouro">Guia do formigueiro</span><small class="album-capa-info">${hsvg('cycle')} ${n} lições ilustradas</small><em>Deslize ou toque para abrir</em></div>`;
+  const capa = `<div class="hbook-cover album-capa howto-capa"><span class="album-medalha"><img src="assets/album-medalha.webp" alt="" width="132" height="132" decoding="async" draggable="false"></span><strong class="album-ouro">Como jogar</strong><span class="album-nome album-ouro">Guia do formigueiro</span><small class="album-capa-info">${hsvg('cycle')} ${n} temas ilustrados</small><em>Deslize ou toque para abrir</em></div>`;
   const paginas = [capa, ...HOW_PAGES.map((p, i) => `<article class="howto-folha"><div class="howto-folha-arte"><canvas data-how="${i}" aria-hidden="true"></canvas></div>
-    <span class="howto-step">Lição ${i + 1} de ${n}</span><h3 class="howto-title">${p.title}</h3><p class="howto-lead">${p.lead}</p>
+    <span class="howto-step">Tema ${i + 1} de ${n}</span><h3 class="howto-title">${p.title}</h3><p class="howto-lead">${p.lead}</p>
     <ul class="howto-tips">${p.tips.map(([ic, txt]) => `<li><i class="howto-ic">${hsvg(ic)}</i><span>${txt}</span></li>`).join('')}</ul>
-    ${i === n - 1 ? '<button type="button" class="primary howto-fim" data-how-fim>Vamos jogar!</button>' : ''}</article>`)];
+    ${i === n - 1 ? '<button type="button" class="primary howto-fim" data-how-fim>Fechar guia</button>' : ''}</article>`)];
   const livro = `<section class="hbook howto-livro" aria-label="Como jogar"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div></section>`;
-  openModal(`<div class="achievement-heading"><span class="achievement-badge">${hsvg('howto') || svg('howto')}</span><div><h2>Como jogar</h2><p class="small-note">Um guia rápido, uma lição por página.</p></div></div>${livro}`, () => {
+  openModal(`<div class="achievement-heading"><span class="achievement-badge">${hsvg('howto') || svg('howto')}</span><div><h2>Como jogar</h2><p class="small-note">Use as setas ou deslize para mudar de página.</p></div></div>${livro}`, () => {
     const sh = $('sheet'), stage = sh.querySelector('.hbook-stage');
     try { COLONY_HISTORY.openBook(paginas); } catch (e) { console.warn('Como jogar', e); }
     if (start > 0) setTimeout(() => stage.irPara?.(Math.min(n, start + 1)), 60);
@@ -329,15 +362,19 @@ function openHow(start) {
     stage.addEventListener('pointerup', e => { if (e.target.closest('[data-how-fim]')) e.stopPropagation(); }, true);
     // Anima as cenas das páginas visíveis (inclusive a que está virando).
     cancelAnimationFrame(howRAF);
+    const calm=matchMedia('(prefers-reduced-motion: reduce)');
     let lastHowFrame = -Infinity;
     const loop = (now) => {
       if (!stage.isConnected || $('modal').hidden) return;
       if (document.hidden || now - lastHowFrame < 31) { howRAF = requestAnimationFrame(loop); return; }
       lastHowFrame = now;
-      const t = now / 1000;
+      const t = calm.matches ? 1.4 : now / 1000;
       for (const cv of stage.querySelectorAll('canvas[data-how]')) {
         const w = cv.clientWidth; if (!w) continue;
         const dpr = Math.min(2, devicePixelRatio || 1), px = Math.round(w * dpr), py = Math.round(w * 160 / 420 * dpr);
+        if(calm.matches&&cv.dataset.still&&cv.width===px&&cv.height===py)continue;
+        if(calm.matches)cv.dataset.still='1';
+        else if(cv.dataset.still)delete cv.dataset.still;
         if (cv.width !== px || cv.height !== py) { cv.width = px; cv.height = py; }
         const g = cv.getContext('2d'); const k = px / 420; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 420, 160);
         g.save(); try { HOW_PAGES[+cv.dataset.how].draw(g, 420, 160, t); } catch (_) { } g.restore();
@@ -349,7 +386,7 @@ function openHow(start) {
 }
 function closeHow() { cancelAnimationFrame(howRAF); closeModal(); }
 addEventListener('keydown', e => {
-  if ($('modal').hidden || !$('sheet').querySelector('.howto-livro')) return;
+  if (e.defaultPrevented || $('modal').hidden || !$('sheet').querySelector('.howto-livro')) return;
   const b = $('sheet').querySelector('.hbook-btn[data-dir="' + (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) + '"]');
   if (b && !b.disabled) b.click();
 });

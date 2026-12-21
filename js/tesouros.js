@@ -325,7 +325,7 @@
     for (const m of [1, 5, 10, 20, 30, ITENS.length]) {
       const k = 'col' + m; if (n >= m && !colony.diarioMarcos.includes(k)) {
         colony.diarioMarcos.push(k);
-        anotar('marco', 'estrela', m === ITENS.length ? 'Coleção completa!' : m === 1 ? 'O primeiro tesouro' : `${m} tesouros na coleção`, m === ITENS.length ? 'Todos os tesouros do subsolo foram encontrados. Que colônia exploradora!' : m === 1 ? 'A colônia descobriu que a terra guarda segredos. Procure brilhos perto dos túneis.' : `A coleção já tem ${m} de ${ITENS.length} tesouros diferentes.`);
+        anotar('marco', 'estrela', m === ITENS.length ? 'Coleção completa!' : m === 1 ? 'O primeiro tesouro' : `${m} tesouros na coleção`, m === ITENS.length ? 'Todos os tesouros do subsolo foram encontrados. Que colônia exploradora!' : m === 1 ? 'Procure pontos de luz perto dos túneis para descobrir o que há na terra.' : `A coleção já tem ${m} de ${ITENS.length} tesouros diferentes.`);
       }
     }
     for (const c of Object.keys(CAT)) {
@@ -345,10 +345,10 @@
   let vis = null, proxVisita = -1, ultimaColonia = null;
   const NOMES_VIS = { vagalume: 'Noite de vaga-lumes', louva: 'Um louva-a-deus', besouro: 'Besouro-rinoceronte', morfo: 'Borboleta-morfo azul' };
   const TXT_VIS = {
-    vagalume: 'Luzinhas piscaram sobre o jardim a noite toda. Vaga-lumes são besouros que produzem luz fria para se comunicar.',
-    louva: 'Ele ficou paradinho numa folha, à espreita. O louva-a-deus caça outros insetos com as patas da frente.',
-    besouro: 'Um besouro enorme, com chifre, atravessou o terreno devagar. Ele é um dos insetos mais fortes do mundo.',
-    morfo: 'Um azul metálico cruzou o céu. As asas da morfo não têm pigmento azul: a cor vem da luz refletida.'
+    vagalume: 'Vaga-lumes apareceram no jardim. Esses besouros usam luz para se comunicar.',
+    louva: 'O louva-a-deus esperou sobre uma folha. Ele caça insetos com as patas da frente.',
+    besouro: 'Um besouro com chifre atravessou o terreno. Ele é um dos insetos mais fortes do mundo.',
+    morfo: 'Uma borboleta morfo passou pelo ninho. O azul das asas vem do reflexo da luz.'
   };
   function centroNinho() { const e = world.entrances && world.entrances[0]; const x = Number.isInteger(e) ? cx(e) : (GW / 2) | 0; return x; }
   function topoY(col) { col = Math.max(0, Math.min(GW - 1, col | 0)); return (world.top[col] || SURF) * CS; }

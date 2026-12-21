@@ -344,7 +344,7 @@ function blobPath(g, i, scale = 1) {
   }
   g.closePath();
 }
-let terrainRebuildBudget=1;
+let terrainRebuildBudget=1,terrainUpgradeBudget=Infinity;
 const TERRAIN_BLOCK=256,TERRAIN_GUTTER=24,terrainLODCache=new Map(),terrainDetailCache=new Map();
 let surfacePaintCache=null;
 // Não redimensionar o canvas descartado: o navegador pode ainda ter um drawImage
@@ -400,6 +400,15 @@ function recoverTerrainArt(){
 function terrainTile(tx,ty,low){
   const cache=low?terrainLODCache:terrainDetailCache,key=tx+':'+ty;
   let t=cache.get(key);
+  // Os dois níveis cobrem a mesma área. Nunca refaça um bloco só para encolher
+  // a imagem. Ao aproximar, use o bloco menor até haver tempo para refiná-lo.
+  if(!t&&(low||Number.isFinite(terrainUpgradeBudget))){
+    const other=(low?terrainDetailCache:terrainLODCache).get(key);
+    if(other&&!other.stale&&!other.c.getContext('2d')?.isContextLost?.()){
+      if(low||terrainUpgradeBudget<=0)return other;
+      terrainUpgradeBudget--;
+    }
+  }
   if(t){
     if(!t.c.getContext('2d')?.isContextLost?.()&&(!t.stale||terrainRebuildBudget<=0||(t.retryAt||0)>performance.now())){
       cache.delete(key);cache.set(key,t);return t;

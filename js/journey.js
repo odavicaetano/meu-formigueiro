@@ -222,7 +222,7 @@ const COLONY_JOURNEY=(()=>{
     if(activeEntrance===row)activeEntrance=null;if(readySignal?.row===row)readySignal=null;
     colony.journeyNext=colony.time+DAY*rr(.45,.8);
     recordEcoAchievement('journeyCollapses');
-    ECO.log('uma galeria de exploração desmoronou antes da coleta completa; a exploradora retornou em segurança');
+    ECO.log('uma galeria desmoronou durante a coleta. A exploradora voltou em segurança');
     if(fromGame){closeModal();if(returnTo)S.eventCamera={...returnTo};}
     toast('<b>Galeria soterrada</b>A exploradora voltou em segurança, mas '+(count?count+' sementes da expedição ficaram soterradas. ':'a expedição foi perdida. ')+'Aguarde outro ponto de exploração.','',10,null,'journey');
     saveSoon();return true;
@@ -230,7 +230,7 @@ const COLONY_JOURNEY=(()=>{
   function rest(){
     if(owner[11]===1){loseSite(owner,true);return;}
     saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};
-    toast('<b>Hora de descansar</b>A exploradora recupera energia. As sementes e os caminhos encontrados estão salvos. A galeria pode ficar instável se a busca se prolongar.','',8,null,'rest');
+    toast('<b>Hora de descansar</b>A exploradora recupera energia. As sementes e os caminhos estão salvos. A galeria pode ceder se a busca demorar.','',8,null,'rest');
   }
   function finish(){
     const row=boardRow(owner);if(busy||!row||owner[4].length!==model.seeds.length)return;
@@ -356,7 +356,7 @@ const COLONY_JOURNEY=(()=>{
     const i=chooseSite(rows);if(i==null){colony.journeyNext=now+DAY*.2;return;}
     const row=[i,now+DAY*rr(1.2,2.1)];entrances().push(row);colony.journeyCandidate=null;colony.journeyNext=now+DAY*rr(.45,.8);
     const item={journeyEvent:true,ref:row};offerCache.set(row,item);
-    toast('<b>Um novo ponto de exploração</b>Uma passagem escura surgiu na terra. Explore a galeria para buscar sementes.','',13,item,'journey');saveSoon();
+    toast('<b>Um novo ponto de exploração</b>Explore a nova passagem para procurar sementes.','',13,item,'journey');saveSoon();
   }
   function tap(w){const m=markers().find(m=>Math.hypot(w.x-m.x,w.y-m.y)<clamp(16/scale(),CS*1.15,CS*2));return !!m&&open(m.item);}
   const soilPatchCache=new Map();let soilPatchOwner=null;

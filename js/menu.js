@@ -35,7 +35,7 @@ const MENU = (() => {
       <div class="slot-tools"><button type="button" class="mini-ic slot-observation" data-act="observation-info" aria-label="Modo Observação ativo: detalhes" title="Modo Observação ativo" ${s.observationMode===true?'':'hidden'}>${mi('eye')}</button><button class="mini-ic slot-settings" data-act="slot-settings" title="Configurações do formigueiro" aria-label="Configurações do formigueiro" aria-expanded="false" aria-controls="slot-settings-${s.slot}">${svg('gear')}</button></div></div>
       <div class="slot-settings-panel" id="slot-settings-${s.slot}" aria-hidden="true" inert>
         <div class="slot-back-header"><span>Configurações</span><button class="mini-ic slot-back" data-act="slot-back" aria-label="Voltar ao formigueiro" title="Voltar">${mi('close')}</button></div>
-        <div class="slot-back-actions"><button data-act="rename">${mi('pencil')} <span>Renomear</span></button><button data-act="import">${mi('import')} <span>Importar save</span></button><button data-act="delete" class="slot-delete-action">${mi('trash')} <span>Excluir</span></button></div>
+        <div class="slot-back-actions"><button data-act="rename">${mi('pencil')} <span>Renomear</span></button><button data-act="import">${mi('import')} <span>Importar partida</span></button><button data-act="delete" class="slot-delete-action">${mi('trash')} <span>Excluir</span></button></div>
       </div></div></div>`;
   }
   function render() {
@@ -164,7 +164,7 @@ const MENU = (() => {
     c.innerHTML = `<div class="slot-form"><span class="slot-num">${slot}</span>
       <input class="slot-input" maxlength="24" value="Formigueiro ${slot}" aria-label="Nome do formigueiro">
       <div class="slot-choices"><button class="primary" data-act="start-found">${mi('crown')} Começar com uma rainha</button>
-      <button data-act="start-ready">${mi('ant')} Colônia já formada</button><button class="slot-import" data-act="import">${mi('import')} Importar save existente</button></div>
+      <button data-act="start-ready">${mi('ant')} Colônia já formada</button><button class="slot-import" data-act="import">${mi('import')} Importar partida</button></div>
       <button class="link" data-act="cancel">Cancelar</button></div>`;
     const i = c.querySelector('input'); i.focus(); i.select();
   }
@@ -181,7 +181,7 @@ const MENU = (() => {
     const c = card(slot), name = SLOTS.list()[slot - 1].name;
     c.classList.add('editing', 'danger');
     c.innerHTML = `<div class="slot-form"><span class="slot-num">${slot}</span>
-      <p>Apagar <b>${escH(name)}</b>? As formigas não voltam.</p>
+      <p>Apagar <b>${escH(name)}</b>? Essa ação apaga a partida e não pode ser desfeita.</p>
       <div class="slot-choices"><button class="danger-btn" data-act="confirm-delete">Apagar para sempre</button><button data-act="cancel">Cancelar</button></div></div>`;
   }
 
@@ -213,15 +213,15 @@ const MENU = (() => {
     const act = b.dataset.act, c = b.closest('.slot'), slot = c ? +c.dataset.slot : 0;
     audioInit(); if (act !== 'slot-settings' && act !== 'slot-back') sfx(({ how: 'menuHow', cfg: 'menuCfg', saves: 'menuSaves', account:'uiDrop', switch:'uiPaper', login:'uiDrop' })[act] || 'click');
     if(act==='observation-info'){
-      openModal(`<div class="modal-heading slot-observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">A natureza no seu ritmo.</p></div></div>
+      openModal(`<div class="modal-heading slot-observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">Acompanhe a colônia sem dar ordens.</p></div></div>
         <div class="observe-state is-active slot-observe-state"><span class="observe-dot on"></span><b>Observação ativa</b></div>
         <div class="observe-benefits slot-observe-benefits">
-          <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Colônia autônoma</b><small>Sem tarefas manuais ou minigames.</small></span></div>
-          <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>O modo continua ativo ao retornar.</small></span></div>
+          <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small>As formigas fazem as tarefas.</small></span></div>
+          <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>Ao voltar, você continua neste modo.</small></span></div>
         </div>
-        <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
-        <div class="slot-observe-return">${mi('back')}<span>Para voltar ao modo normal, abra o formigueiro e escolha <b>Retomar o controle</b> no menu.</span></div>
-        <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Quando você volta, a colônia vive o tempo em que esteve fora (até 3 dias da colônia) num timelapse rápido. Tudo acontece de verdade, pelas mesmas regras: nascimentos, túneis, visitas, tesouros e também perdas naturais. A colônia nunca desaparece.</p></details>`);
+        <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
+        <div class="slot-observe-return">${mi('back')}<span>Para jogar, abra o menu do ninho. Em <b>Modo Observação</b>, toque em <b>Retomar o controle</b>.</span></div>
+        <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>Quando você volta, o jogo mostra o que mudou em ritmo acelerado. A colônia pode avançar até 6 dias do jogo por ausência. Depois, você vê um resumo.</p></details>`);
       return;
     }
     if (act === 'slot-settings') {
@@ -244,7 +244,7 @@ const MENU = (() => {
     if (act === 'delete') return deleteForm(slot);
     busyNow = true;
     try {
-      if (act === 'save-name') { const synced=await SLOTS.rename(slot, c.querySelector('input').value); render(); if(!synced)toast('Nome salvo neste aparelho. Será sincronizado quando a conexão voltar.','',5); }
+      if (act === 'save-name') { const synced=await SLOTS.rename(slot, c.querySelector('input').value); render(); if(!synced)toast('Nome salvo no aparelho. A sincronização volta com a conexão.','',5); }
       else if (act === 'confirm-delete') { await SLOTS.remove(slot); render(); toast('Formigueiro apagado.'); }
       else if (act === 'start-found' || act === 'start-ready') {
         const name = c.querySelector('input').value.trim() || `Formigueiro ${slot}`;

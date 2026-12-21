@@ -52,7 +52,7 @@ const SLOTS = (() => {
   }
   async function flushLocal(o=owner()){
     await Promise.all([...writes].filter(([k])=>k.startsWith('mf-espaco-'+o+'-')).map(([,p])=>p));
-    if([...failed].some(k=>k.startsWith('mf-espaco-'+o+'-')))throw Error('Não foi possível salvar neste aparelho. Exporte um backup antes de sair.');
+    if([...failed].some(k=>k.startsWith('mf-espaco-'+o+'-')))throw Error('Não foi possível salvar aqui. Exporte uma cópia antes de sair.');
   }
   function emergencyLocal(){for(const [k,v] of records)if(v?.data&&(writes.has(k)||failed.has(k)))try{legacyWrite(k,v);failed.delete(k);}catch{}}
   async function hydrate(){
@@ -108,8 +108,8 @@ const SLOTS = (() => {
   async function dropLocal(o,s){
     const k=key(o,s);await writes.get(k);
     if(db)await tx('readwrite',store=>store.delete(k));
-    else if(legacyRead(marker(k)))throw Error('Banco de saves indisponível. Tente novamente antes de excluir.');
-    else if(typeof indexedDB!=='undefined'&&!legacy.has(k)&&records.get(k))throw Error('Banco de saves indisponível. Tente novamente.');
+    else if(legacyRead(marker(k)))throw Error('Os jogos salvos não estão disponíveis. Tente de novo antes de excluir.');
+    else if(typeof indexedDB!=='undefined'&&!legacy.has(k)&&records.get(k))throw Error('Os jogos salvos não estão disponíveis. Tente de novo.');
     localStorage.removeItem(k);localStorage.removeItem(marker(k));localStorage.removeItem(renameKey(o,s));records.delete(k);legacy.delete(k);failed.delete(k);
   }
   async function purgeOwner(o){await ready;for(let s=1;s<=N;s++)await dropLocal(o,s);}
@@ -159,7 +159,7 @@ const SLOTS = (() => {
       const r = await CLOUD.loadSlot(s);
       if(o!==owner())throw Error('A conta mudou.');if (r) { if(C)C.name=r.name;L = { name: resolvedName(o,s,L,{name:r.name}), t: r.t, ...metaOf(r.str), data: r.str }; if(C&&C.t===L.t)C.observationMode=L.observationMode;writeLocal(o, s, L); }
     }
-    if(L?.unavailable)throw Error('O armazenamento do formigueiro está indisponível. Reabra o jogo para recuperar seu progresso.');
+    if(L?.unavailable)throw Error('Seus jogos estão indisponíveis. Reabra o jogo para recuperar o progresso.');
     if(L)updateLocalName(o,s,resolvedName(o,s,L,metadata(o)[s]));
     current = s;
     return L ? L.data : null;
@@ -279,7 +279,7 @@ const SLOTS = (() => {
     if (!info || info.empty) throw Error('Não há formigueiro nesse espaço.');
     const rec = fresh ? {str:fresh,t:Date.now()} : await peek(s);
     if (o !== owner()) throw Error('A conta mudou. Abra o menu novamente.');
-    if (!rec || (!fresh && rec.t < info.t)) throw Error('Não foi possível baixar o save mais recente. Tente novamente com internet.');
+    if (!rec || (!fresh && rec.t < info.t)) throw Error('Não foi possível baixar a última partida. Confira a conexão e tente de novo.');
     return {format:'meu-formigueiro-save',version:1,name:info.name,exportedAt:new Date().toISOString(),data:JSON.parse(rec.str)};
   }
   // dados do ecossistema: o que não tiver o formato esperado é descartado (nunca inventado)
@@ -322,11 +322,11 @@ const SLOTS = (() => {
     if (!valid) delete p.eco;
   }
   function parseBackup(raw) {
-    let obj; try { obj = JSON.parse(raw); } catch { throw Error('Não foi possível ler esse arquivo de save.'); }
+    let obj; try { obj = JSON.parse(raw); } catch { throw Error('Não foi possível ler a partida.'); }
     const wrapped = obj && obj.format === 'meu-formigueiro-save';
-    if (wrapped && obj.version !== 1) throw Error('Versão de backup incompatível.');
+    if (wrapped && obj.version !== 1) throw Error('Esta versão do arquivo é incompatível.');
     const p = wrapped ? obj.data : obj;
-    const fail = () => { throw Error('Arquivo incompatível ou save danificado.'); };
+    const fail = () => { throw Error('O arquivo é incompatível ou está danificado.'); };
     if (!p || p.v !== 4 || !Number.isFinite(p.seed) || !p.colony || !Number.isFinite(p.colony.time) || p.colony.time < 0) fail();
     const w = p.gw ?? 220, h = p.gh ?? 132, n = w*h;
     if (!((w===360 && h===180)||(w===220 && h===132))) fail();
@@ -376,21 +376,21 @@ const SLOTS = (() => {
     if (!Number.isInteger(s)||s<1||s>N) throw Error('Escolha um espaço válido.');
     if (CLOUD.enabled && CLOUD.loggedIn) {
       await refresh();
-      if(status==='offline') throw Error('Conecte-se à internet para verificar o save na nuvem antes de importar.');
+      if(status==='offline') throw Error('Conecte-se à internet para conferir a cópia na nuvem antes de importar.');
     }
     if(o!==owner()) throw Error('A conta mudou. Abra o menu novamente.');
     if(typeof S!=='undefined'&&S.mode==='play' && !(active && s===current && S.restoreBusy && replaceExpected!==null)) throw Error('Não foi possível restaurar a partida atual.');
-    if(pushing) throw Error('A sincronização está em andamento. Tente novamente em instantes.');
+    if(pushing) throw Error('Sincronização em andamento. Tente de novo em instantes.');
     const info=list().find(x=>x.slot===s), occupied=!!info&&!info.empty;
     if(replaceExpected!==null) {
-      if(!occupied || info.t!==replaceExpected) throw Error('O save atual mudou. Feche e abra a importação para conferir novamente.');
-    } else if(occupied) throw Error('Esse espaço já está ocupado. Escolha um espaço vazio.');
+      if(!occupied || info.t!==replaceExpected) throw Error('A partida mudou. Feche e abra a importação para conferir.');
+    } else if(occupied) throw Error('Espaço ocupado. Escolha um espaço vazio.');
     // Uma restauração mantém o nome do formigueiro de destino e atualiza sua data.
     const record={name:occupied?info.name:rec.name,t:Math.max(Date.now(),(info?.t||0)+1),day:rec.day,ants:rec.ants,observationMode:rec.observationMode===true,data:rec.str,dirty:o!==GUEST};
     // Não usar writeLocal aqui: é necessário informar caso falhe por falta de espaço.
     const previous=readLocal(o,s);
     if(previous?.unavailable)throw Error('Armazenamento indisponível. Reabra o jogo antes de restaurar.');
-    if(!await writeLocal(o,s,record)){records.set(key(o,s),previous);failed.delete(key(o,s));throw Error('Não foi possível salvar o backup neste aparelho.');}
+    if(!await writeLocal(o,s,record)){records.set(key(o,s),previous);failed.delete(key(o,s));throw Error('Não foi possível salvar a cópia neste aparelho.');}
     if(active) { clearTimeout(pushTimer); pending=false; }
     if (o!==GUEST) {
       try {

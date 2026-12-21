@@ -35,7 +35,7 @@ function popChartSvg(hist) {
   const today = Math.floor(colony.time / DAY) + 1;
   if (!pts.length || pts[pts.length - 1][0] !== today) pts.push([today, ants.length, brood.length]);
   else pts[pts.length - 1] = [today, ants.length, brood.length];
-  if (pts.length < 2) return `<p class="rp-empty">O gráfico aparece a partir do segundo dia registrado.</p>`;
+  if (pts.length < 2) return `<p class="rp-empty">O gráfico aparece após dois dias de registro.</p>`;
   const W = 320, H = 96, pad = 4;
   const d0 = pts[0][0], d1 = pts[pts.length - 1][0], max = Math.max(4, ...pts.map(p => p[1]));
   const X = d => pad + (d - d0) / Math.max(1, d1 - d0) * (W - pad * 2), Y = v => H - pad - v / max * (H - pad * 2 - 8);
@@ -109,8 +109,8 @@ function openReport() {
       ${card('heart','pausas para descanso',nf(st.journeyRests||0))}
     </section>
     <h3>Acontecimentos recentes</h3>
-    <section class="rp-card">${logRows ? `<ul class="rp-log">${logRows}</ul>` : '<p class="rp-empty">Os próximos acontecimentos aparecem aqui.</p>'}</section>
-    ${st.since > 1 ? `<p class="small-note">Os números de história detalhada são registrados desde o dia ${st.since}; nascimentos, mortes e revoadas vêm desde a fundação.</p>` : ''}
+    <section class="rp-card">${logRows ? `<ul class="rp-log">${logRows}</ul>` : '<p class="rp-empty">Os próximos eventos vão aparecer aqui.</p>'}</section>
+    ${st.since > 1 ? `<p class="small-note">Os detalhes começam no dia ${st.since}. Os totais de nascimentos, mortes e revoadas contam desde a fundação.</p>` : ''}
   </div>`, () => {
     $('sheet').classList.add('rp-sheet');
     installQuickTabs('progress', 'report');

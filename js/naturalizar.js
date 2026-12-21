@@ -995,7 +995,7 @@ const MF_NATURALIZAR = (() => {
       line('Berçários',q.rooms[ROOM_NURSERY])+line('Lixeiras',q.rooms[ROOM_TRASH])+
       line('Trechos de túnel a fechar',q.tunnels)+'</ul>'+
       (p.unreachable||p.unplaced?'<p>As partes sem passagem ou sem espaço ficam como estão.</p>':'')+
-      (q.free?'<p>A partir da próxima vez, o custo depende do tamanho da obra.</p>':
+      (q.free?'<p>Nas próximas vezes, o custo varia com o tamanho da obra.</p>':
         '<p>É uma obra '+q.size+'. Ela usa '+q.percent+'% do alimento que as formigas comem em um dia.</p>'+
         '<p>As formigas guardam pelo menos '+foodUnits(q.reserve)+' para o dia seguinte.</p>')+
       '</details>';
@@ -1003,15 +1003,15 @@ const MF_NATURALIZAR = (() => {
   function confirmar() {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy)return;
     let p,reason='';
-    if(colony.founding || !ants.some(canWork)) reason='As primeiras operárias precisam chegar. Você pode voltar aqui mais tarde.';
+    if(colony.founding || !ants.some(canWork)) reason='Espere as primeiras operárias nascerem. Depois, volte aqui.';
     else {
       try {
         p=plan();makeStages(p);
-        if(!p.stages.length)reason='Ainda não há espaço para a obra. Espere o ninho crescer um pouco.';
+        if(!p.stages.length)reason='Falta espaço para a obra. Espere o ninho crescer.';
         else p.quote=estimate(p);
       } catch(error) {
         console.warn('Naturalização indisponível',error);
-        reason='As formigas precisam de um caminho seguro. O seu ninho continua igual.';
+        reason='Não há um caminho seguro para a obra. O ninho continua igual.';
       }
     }
     if(colony.natHint===1 || (!reason && colony.natHint!==2))readMenuNotice('naturalize');
@@ -1204,15 +1204,14 @@ const MF_NATURALIZAR = (() => {
     simAccumulator=0;last=performance.now();
     $('natHUD')?.remove();
     document.body.classList.remove('naturalizing');$('hud').inert=false;
-    $('btnPause').innerHTML=svg(S.paused?'play':'pause');
-    $('btnPause').setAttribute('aria-label',S.paused?'Continuar':'Pausar');
+    syncPauseButton();
     syncObservationUI();S.hudT=0;
     $('btnMenu').focus({preventScroll:true});
     const saved=saveGame();
-    if(error || insufficient)toast((insufficient?'Falta alimento. ':'A obra parou. ')+'O ninho voltou a ser como antes. Nenhum alimento foi gasto.','nat-result',7);
+    if(error || insufficient)toast((insufficient?'Falta alimento. ':'A obra parou. ')+'O ninho voltou ao desenho anterior. Você não gastou alimento.','nat-result',7);
     else if(accept && !saved)toast('O ninho mudou. Confira se a partida foi salva no menu.','nat-result',6);
     else toast(accept?'Você manteve o novo ninho. '+(p.quote.free?'A obra foi grátis.':'Gasto de '+foodUnits(p.quote.cost)+'.'):
-      'Seu ninho voltou a ser como antes. Nenhum alimento foi gasto.','nat-result',5);
+      'O ninho voltou ao desenho anterior. Você não gastou alimento.','nat-result',5);
   }
   function cancelar() {finish(false);}
   function quadro(dt) {

@@ -432,7 +432,7 @@
     g.globalAlpha = .45; g.drawImage(textura(T).img, 0, 0, W, H); g.globalAlpha = 1;
     if (imgs.paisagem) { const w = W - 2 * M, h = w * imgs.paisagem.height / imgs.paisagem.width; g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 40; rr(g, M, 260, w, h, 34); g.fillStyle = '#fff'; g.fill(); g.restore(); g.save(); rr(g, M, 260, w, h, 34); g.clip(); g.drawImage(imgs.paisagem, M, 260, w, h); g.restore(); g.strokeStyle = T.ouro; g.lineWidth = 8; rr(g, M, 260, w, h, 34); g.stroke(); }
     g.fillStyle = '#fbf2d8'; g.textAlign = 'center'; g.font = 'italic 44px ' + SERIF;
-    texto(g, 'Cada túnel, cada folha e cada formiga desta história existiram de verdade, aqui dentro.', W / 2, 860, W - 2 * M - 80, 60, 4);
+    texto(g, 'Este livro reúne os acontecimentos da sua colônia.', W / 2, 860, W - 2 * M - 80, 60, 4);
     g.font = '64px ' + DISPLAY; g.fillText(ctx.titulo, W / 2, 1150);
     g.font = '28px ' + SANS; g.globalAlpha = .85; g.fillText('Gerado no dia ' + ctx.dia + ' da colônia · ' + new Date().toLocaleDateString('pt-BR'), W / 2, 1210); g.globalAlpha = 1;
     solo(g, T, 1380, ['rgba(40,25,12,.55)', 'rgba(30,18,8,.65)', 'rgba(20,12,5,.75)', 'rgba(12,8,3,.85)']);
@@ -532,7 +532,7 @@
     const tipos = Object.entries(TIPOS).map(([k, t]) => `<button type="button" class="pdf-tipo${k === op.tipo ? ' on' : ''}" data-tipo="${k}">${t.nome}</button>`).join('');
     if (voltar && typeof pendingModalParent !== 'undefined') pendingModalParent = voltar;
     let podeCompartilhar = false; try { podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] })); } catch (e) { }
-    openModal(`<div class="achievement-heading"><span class="achievement-badge">${ic(IPDF)}</span><div><h2>Exportar em PDF</h2><p class="small-note">Um livrinho com capa, ilustrações e a história da sua colônia.</p></div></div>
+    openModal(`<div class="achievement-heading"><span class="achievement-badge">${ic(IPDF)}</span><div><h2>Exportar em PDF</h2><p class="small-note">Um livro ilustrado com a história da sua colônia.</p></div></div>
       <div class="pdf-box">
         <canvas class="pdf-previa" width="248" height="351" aria-label="Prévia da capa"></canvas>
         <div class="pdf-opts">
@@ -563,7 +563,7 @@
           if (meu !== token) return;
           atual = { ...r, url: URL.createObjectURL(r.blob), arq: new File([r.blob], r.nome, { type: 'application/pdf' }) };
           status(`Pronto · ${r.paginas} páginas · ${(r.blob.size / 1048576).toFixed(1).replace('.', ',')} MB`, 1); pronto(true); sfx('goal');
-        } catch (e) { if (meu === token && e.message !== 'cancelado') { console.warn('PDF', e); status('Não deu para montar o PDF. Verifique a conexão e mude qualquer opção para tentar de novo.', 0); } }
+        } catch (e) { if (meu === token && e.message !== 'cancelado') { console.warn('PDF', e); status('O PDF não ficou pronto. Confira a conexão e mude uma opção para tentar de novo.', 0); } }
       };
       const agendar = (ms = 700) => { token++; pronto(false); status('Atualizando o PDF…', 0); clearTimeout(tGerar); tGerar = setTimeout(gerarAgora, ms); };
       const atualizarPrevia = () => { clearTimeout(tPrev); tPrev = setTimeout(() => previaCapa(prev, op).catch(e => console.warn('PDF prévia', e)), 180); };

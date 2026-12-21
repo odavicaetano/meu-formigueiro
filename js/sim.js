@@ -218,7 +218,7 @@ function spreadRoomWork(a,dt,type){
   if(best<0||(depth>=3&&bestScore>count*4+(4-depth)*3+2))return true;
   const f=roomDistance(c,best);if(f[i]===UNREACH||f[i]>32)return true;
   load.set(best,(load.get(best)||0)+1);
-  a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(12,f[i]*CS/Math.max(5,a.spd)*2+5)};
+  a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(12,f[i]*CS/Math.max(5,antWalkSpeed(a))*2+5)};
   a.wp=false;a.pause=0;const r=follow(a,dt,f,.88);if(r!==0){a.workSpread=null;return true;}return false;
 }
 function followRoomWork(a,dt,c,f,type){
@@ -603,10 +603,15 @@ function setWp(a, j) {
 }
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
 function canAntStep(i,j){const dx=cx(j)-cx(i),dy=cy(j)-cy(i);return i===j||Math.abs(dx)<=1&&Math.abs(dy)<=1&&!(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]));}
+// O ritmo de caminhada depende do modo atual. O save guarda a velocidade base
+// de cada formiga. O calendário, a produção e a duração das tarefas não mudam.
+function antWalkSpeed(a){
+  return a.spd * (colony.observationMode || a.caste==='army' ? 1 : .75);
+}
 function stepMove(a, dt, mul = 1) {
   if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)||!canAntStep(a.ci,a.nci)){a.wp=false;a.moving=false;return false;}
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
-  let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * ((a.caste==='min'||a.caste==='med')&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
+  let v = antWalkSpeed(a) * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * ((a.caste==='min'||a.caste==='med')&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
   a.moving = d>.01;if(!a.moving)a.headOffset=0;
   if(d>.01){
     const want=Math.atan2(dy,dx),err=angDiff(a.h,want);
@@ -1054,7 +1059,7 @@ function callAntsAt(wx,wy,preferred=null){
   const count=Math.min(3,Math.max(1,Math.floor((ants.length-1)/12)),options.length);
   for(const a of ants)if(a.playerCall)a.playerCall=null;
   for(const a of options.slice(0,count)){
-    a.playerCall={cell:i,until:colony.time+Math.max(12,field[a.ci]*CS/Math.max(9,a.spd)*2+8),stay:rr(1.2,2.4)};
+    a.playerCall={cell:i,until:colony.time+Math.max(12,field[a.ci]*CS/Math.max(9,antWalkSpeed(a))*2+8),stay:rr(1.2,2.4)};
     a.wp=false;a.pause=0;
   }
   return {x:cx(i)*CS+CS/2,y:antFloorY(i),count};
@@ -1099,7 +1104,7 @@ function requestAntSleep(a,queued=false){if(!queued&&canQueueAntSleep(a)){a.slee
   if(a.caste==='queen')best=a.ci;else for(const i of world.stats.dugCells){if(!manualRestCell(a,i)||taken.has(i)||!sameWalkRegion(a.ci,i))continue;const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci)),cost=d+(restCenter(i)?0:18)+(nestTraffic[i]||0)*5;if(cost<score){best=i;score=cost;}}
   if(best<0)return false;const f=travelField(best);if(!f||f[a.ci]===UNREACH)return false;
   if(!['queen','ica','bitu'].includes(a.caste)){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.guardReserve=false;a.reserveHidden=false;a.exitCol=null;a.state='start';}
-  a.wp=false;a.pause=0;a.sleepAfterWork=false;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/a.spd*3+20)};return true;
+  a.wp=false;a.pause=0;a.sleepAfterWork=false;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/antWalkSpeed(a)*3+20)};return true;
 }
 function restAI(a,dt){
   const v=a.restVisit;if(!v)return false;
@@ -1155,7 +1160,7 @@ function updateRestVisits(){
     if(count>=limit||!cells.length)break;
     if(field[a.ci]===UNREACH||field[a.ci]>45)continue;
     const cell=cells.shift();
-    a.restVisit={center,cell,arrived:false,until:colony.time+Math.max(18,field[a.ci]*CS/a.spd*2+12)};a.wp=false;a.pause=0;a.exitCol=null;
+    a.restVisit={center,cell,arrived:false,until:colony.time+Math.max(18,field[a.ci]*CS/antWalkSpeed(a)*2+12)};a.wp=false;a.pause=0;a.exitCol=null;
     count++;
   }
 }
@@ -1658,7 +1663,7 @@ function queenAI(a, dt) {
       // A reserva permite renovar a geração mesmo quando o limite foi alcançado.
       colony.layT=plano.interval*rr(.95,1.15);
       if(!healthy&&pop>4)colony.layT*=1.6;
-      if(pop>=limiteObs*.95&&!colony.tetoAvisado){colony.tetoAvisado=1;ECO.log('a colônia chegou à maturidade: a rainha passa a repor as perdas');try{window.MF_TESOUROS?.anotar('marco','formiga','Uma colônia madura','O formigueiro chegou ao seu tamanho de equilíbrio. A rainha passa a repor as perdas.');}catch(_){}}
+      if(pop>=limiteObs*.95&&!colony.tetoAvisado){colony.tetoAvisado=1;ECO.log('a colônia chegou à maturidade: a rainha passa a repor as perdas');try{window.MF_TESOUROS?.anotar('marco','formiga','Uma colônia madura','A colônia atingiu seu tamanho de equilíbrio. A rainha repõe as perdas.');}catch(_){}}
       if(pop>limiteObs||brood.length>=Math.min(cap,Math.max(0,plano.target-pop)+plano.nurseryReserve))return;
     }
   }
@@ -1683,15 +1688,15 @@ function queenAI(a, dt) {
 function broodGrowthNotice(){
   if(colony.founding||ants.length<5||colony.time<(colony.broodNoticeT||0))return;
   const c=broodCapacity(),f=fungusTotal(),n=brood.length;
-  let msg='';
-  if(ants.length>=MAX_ANTS)msg='A colônia chegou a 10 mil formigas adultas. As crias continuarão renovando a população.';
-  else if(!c.dry)msg='As crias precisam de um berçário seco e conectado aos túneis para crescer melhor.';
-  else if(world.stats.dug<ants.length*.65)msg='A colônia precisa de mais espaço para crescer. Amplie os túneis e as câmaras.';
-  else if(world.stats.gardenCells.length<ants.length*.4)msg='A população está crescendo. Amplie os jardins de fungos para sustentar mais formigas.';
-  else if(n>=c.space*.82)msg='O berçário está ficando cheio. Amplie-o ou construa outro para acolher mais crias.';
-  else if(f<Math.max(.6,ants.length*.012))msg='A reprodução precisa de alimento. Ofereça folhas e mantenha o jardim de fungos abastecido.';
-  else if(colony.weights.nurse<4&&(n>=c.care*.85||brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length>Math.max(3,n*.25)))msg='As babás estão ocupadas. Aumente a prioridade do cuidado das crias na divisão de tarefas.';
-  if(msg){const needsCare=msg.includes('divisão de tarefas');toast(msg,'',6,null,needsCare?'tasks':null,null,needsCare?'nurse':null);colony.broodNoticeT=colony.time+DAY*.85;}
+  let msg='',needsCare=false;
+  if(ants.length>=MAX_ANTS)msg='A colônia tem 10 mil adultas. Novas formigas vão ocupar as vagas que surgirem.';
+  else if(!c.dry)msg='Crie um berçário seco e ligado aos túneis.';
+  else if(world.stats.dug<ants.length*.65)msg='Falta espaço no ninho. Amplie os túneis e as câmaras.';
+  else if(world.stats.gardenCells.length<ants.length*.4)msg='A colônia cresceu. Amplie os jardins de fungos.';
+  else if(n>=c.space*.82)msg='O berçário está quase cheio. Amplie ou crie outro.';
+  else if(f<Math.max(.6,ants.length*.012))msg='Falta alimento para as crias. Plante mudas para abastecer o jardim.';
+  else if(colony.weights.nurse<4&&(n>=c.care*.85||brood.filter(b=>b.type==='larva'&&b.hunger>1.1).length>Math.max(3,n*.25))){needsCare=true;msg='As babás estão ocupadas. Em Divisão de tarefas, dê prioridade às crias.';}
+  if(msg){toast(msg,'',6,null,needsCare?'tasks':null,null,needsCare?'nurse':null);colony.broodNoticeT=colony.time+DAY*.85;}
   else colony.broodNoticeT=colony.time+15;
 }
 function repairFoundingPlan(a){
@@ -1858,7 +1863,7 @@ function forageAI(a, dt) {
     const L = a.leaf, p = a.plant;
     if (!p || !L || !plants.includes(p)) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); return; }
     const route=plantClimbRoute(p,L),len=route.length;
-    a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * a.spd * 0.8 / len, 0, 1);
+    a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * antWalkSpeed(a) * 0.8 / len, 0, 1);
     const q=plantClimbPoint(p,route,a.pt),lane=foodSlot(a,L,2),side=lane===1?1:-1;
     const px=q.x-Math.sin(q.h)*side*1.4,py=q.y+Math.cos(q.h)*side*1.4;
     const ang=q.h+(st==='down'?Math.PI:0);a.surfaceSide=side;a.supportTangent=q.h;
@@ -2874,7 +2879,7 @@ function spawnBird() {
   if (foragers.length < 3) return;
   const tgt = pick(foragers), dir = Math.random() < 0.5 ? 1 : -1;
   birds.push({ x: tgt.x - dir * 500, y: -120, dir, state: 'fly', tx: clamp(tgt.x-dir*birdBeakOffset({}),CS,WW-CS), t: 0, pecks: 0 });
-  toast('Um bem-te-vi está caçando formigas! Toque nele para espantar.', 'alert', 5,birds[birds.length-1]);
+  toast('O bem-te-vi caça formigas. Toque nele para afastá-lo.', 'alert', 5,birds[birds.length-1]);
   sfx('bird');
   unlockFact('passaro');
 }
@@ -2912,7 +2917,7 @@ function updateBirds(dt) {
         b.t = 0; b.pecks++;
         if(b.kind==='sabia'){
           const fruit=b.fruit;
-          if(fruit&&piles.includes(fruit)&&fruit.n>0&&b.pecks<=2){fruit.n--;addFx('leafdrop',fruit.x*CS+CS/2,world.top[fruit.x]*CS-3,.6);if(b.pecks===1){toast('O sabiá está comendo frutos caídos e ajudará a espalhar sementes.','',5,b);ECO.log('um sabiá se alimentou de frutos');}}
+          if(fruit&&piles.includes(fruit)&&fruit.n>0&&b.pecks<=2){fruit.n--;addFx('leafdrop',fruit.x*CS+CS/2,world.top[fruit.x]*CS-3,.6);if(b.pecks===1){toast('O sabiá come os frutos e espalha sementes.','',5,b);ECO.log('um sabiá se alimentou de frutos');}}
           if(b.pecks>=2||!fruit||fruit.n<=0){b.fruit=null;b.state='seedRise';b.t=0;b.dir=b.sx*CS>b.x?1:-1;}
           continue;
         }
@@ -3041,7 +3046,7 @@ function consumeFood(dt) {
     if(colony.starveT>20){
       colony.starveT=8;
       const victims=ants.filter(a=>!a.dead&&a.caste!=='queen').sort((p,q)=>(q.age/q.life)-(p.age/p.life));
-      if(victims.length){victims[0].dead=true;victims[0].cause='fome';toast('Uma operária morreu de fome. O jardim de fungos precisa de folhas!','alert');}
+      if(victims.length){victims[0].dead=true;victims[0].cause='fome';toast('Uma operária morreu de fome. Plante mudas para abastecer o jardim.','alert');}
     }
   }
   // fungo resseca ou apodrece
@@ -3050,7 +3055,7 @@ function consumeFood(dt) {
   // Folhas cortadas não duram: o excedente além do que as jardineiras dão conta apodrece aos poucos
   // e vira lixo. Impede estoques gigantes sem punir a coleta normal.
   const fresh=14+ants.length*.08;
-  if(colony.leaves>fresh&&Math.random()<dt*Math.min(.6,(colony.leaves-fresh)/60)){colony.leaves--;colony.waste+=.1;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.length=Math.max(0,colony.leaves);if(!colony.spoilTip&&colony.leaves>fresh+10){colony.spoilTip=1;toast('Folhas demais no estoque estão apodrecendo. Mais jardineiras ou jardins maiores aproveitam melhor a colheita.','alert',6);}}
+  if(colony.leaves>fresh&&Math.random()<dt*Math.min(.6,(colony.leaves-fresh)/60)){colony.leaves--;colony.waste+=.1;if(Array.isArray(colony.leafStockArt)&&colony.leafStockArt.length>colony.leaves)colony.leafStockArt.length=Math.max(0,colony.leaves);if(!colony.spoilTip&&colony.leaves>fresh+10){colony.spoilTip=1;toast('As folhas guardadas estão apodrecendo. Aumente a equipe de jardineiras ou amplie o jardim.','alert',6);}}
   // folhas sem jardineiras se decompõem devagar
   if(cells.length&&Math.random()<dt*.04){const ci=pick(cells);if(!processLeafCulture(ci,.25)&&colony.leaves>0)depositLeafCulture(ci,true);}
 }
@@ -3083,7 +3088,7 @@ function updateBrood(dt) {
   for (const b of brood) {
     if (b.dead||b.carried) continue;
     const duration=broodDuration(b),speed=broodSpeed(b),early=earlyBroodCare();
-    if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; ECO.ensureStats(); colony.stats.deathsBy['alagamento'] = (colony.stats.deathsBy['alagamento'] || 0) + 1; toast('A água afogou parte da cria. Cave câmaras mais altas ou um poço de escoamento.', 'alert'); continue; } }
+    if (world.water[b.ci] > 0.4) { b.hp -= dt * 0.05; if (b.hp <= 0) { b.dead = true; colony.lostBrood++; ECO.ensureStats(); colony.stats.deathsBy['alagamento'] = (colony.stats.deathsBy['alagamento'] || 0) + 1; toast('Algumas crias se afogaram. Faça câmaras mais altas ou cave um poço.', 'alert'); continue; } }
     if (b.type === 'egg') { b.t += dt * speed; if (b.t > duration) { b.type = 'larva'; b.t = 0; b.hunger = 0.6; } }
     else if (b.type === 'larva') {
       b.hunger = Math.min(2, b.hunger + dt / 46);
@@ -3140,7 +3145,7 @@ function updateFx(dt) {
         f.x=f.sx*CS+CS/2;
         const seed={x:f.sx,at:colony.time+rr(35,55),readyAt:colony.time,src:'sabia'};
         (colony.sprouts=colony.sprouts||[]).push(seed);
-        toast('O sabiá deixou uma semente. Toque nela para chamar uma operária maior ou deixe-a germinar.','',5,seed);
+        toast('O sabiá deixou uma semente. Toque nela para chamar uma operária ou deixe a semente brotar.','',5,seed);
       }
     }
   }
@@ -3193,7 +3198,7 @@ function collectLandedSeed(seed){
   seed.done=true;
   fx=fx.filter(f=>!((f.type==='dropping'&&f.sx===seed.x)||(f.type==='seedfly'&&Math.round((f.tx-CS/2)/CS)===seed.x)));
   const p={x:seed.x,n:1,kind:'semente'};piles.push(p);
-  const ok=prioritizeFood(p);if(ok)toast('Coleta solicitada. Uma operária disponível irá buscar a semente.','',4,p);saveSoon();return ok;
+  const ok=prioritizeFood(p);if(ok)toast('Uma operária livre vai buscar a semente.','',4,p);saveSoon();return ok;
 }
 function updateEvents(dt) {
   if (colony.founding) return;
@@ -3214,8 +3219,8 @@ function updateEvents(dt) {
         for (let k = 0; k < 8; k++) addFx('sparkle', s.x * CS + rr(-10, 10), world.top[s.x] * CS - rr(4, 20));
         sfx('sprout');
         ECO.ensureStats(); colony.stats.sprouts++;
-        if (s.src === 'tesouro') { toast('A semente encontrada no subsolo germinou: nasceu uma muda!', 'good',0,plants[plants.length-1]); ECO.log('uma semente do subsolo germinou'); }
-        else if (s.src === 'vento') { toast('Uma semente trazida pelo vento germinou: nasceu uma muda espontânea!', 'good',0,plants[plants.length-1]); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
+        if (s.src === 'tesouro') { toast('A semente do subsolo brotou.', 'good',0,plants[plants.length-1]); ECO.log('uma semente do subsolo germinou'); }
+        else if (s.src === 'vento') { toast('Uma semente trazida pelo vento brotou.', 'good',0,plants[plants.length-1]); unlockFact('dispersao'); ECO.log('nasceu uma muda espontânea'); }
         else { toast('A sementinha do sabiá germinou: nasceu uma muda nova!', 'good',0,plants[plants.length-1]); unlockFact('ornitocoria'); ECO.log('a sementinha do sabiá germinou'); }
       }
     }
@@ -3303,7 +3308,7 @@ function autoPlan(dt) {
   if(activeBuild() || world.stats.plan || (!observe && !(colony.weights.dig>0)))return;
   if(pop>=90 && world.entrances.length<Math.min(6,1+Math.floor(pop/110)) &&
      colony.time-(colony.entrancePlannedAt??-1e9)>DAY*1.5 && planEntrance()){
-    toast('A colônia está movimentada. As operárias começaram a abrir um novo olheiro.','good');
+    toast('As operárias começaram a abrir outra entrada.','good');
     return;
   }
   const need=roomDemand();
@@ -3316,7 +3321,7 @@ function autoPlan(dt) {
       // Um terço de dia de jogo para o jogador escolher onde construir.
       colony.buildRequest=[type,colony.time+DAY/3];
       colony.autoT=DAY/3;
-      toast('A colônia precisa de '+names[type]+'. Você pode construir agora ou deixar as operárias cuidarem disso.','',6);
+      toast('A colônia precisa de '+names[type]+'. Você pode construir agora ou esperar pelas operárias.','',6);
       colony.broodNoticeT=colony.time+DAY/3;
       return;
     }
@@ -3465,7 +3470,7 @@ function updateDigConnections(){
   if(planDigConnection(workers)){
     rebuildFields();colony.fieldT=.25;colony.assignT=0;
     if(colony.time>=(colony.digConnectNoticeAt||0)){
-      toast('As escavadoras traçaram um pequeno túnel para alcançar a área planejada.','good',4);
+      toast('As escavadeiras abriram um caminho até a área marcada.','good',4);
       colony.digConnectNoticeAt=colony.time+DAY*.5;
     }
   }
@@ -3545,7 +3550,7 @@ function recoverColony(dt){
   if(!queen||!ants.includes(queen)){
     const home=world.stats.royalCells.find(i=>world.walk[i]&&world.water[i]<.25)??world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25)??surfCell(world.entrances[0]??(GW>>1));
     queen=spawnAntAtCell('queen',home);colony.founding=false;colony.foundStep=2;colony.recoveryT=0;
-    toast('Modo contínuo: uma nova rainha chegou. Cuide das próximas crias.','good',5);
+    toast('Uma nova rainha chegou. Cuide das próximas crias.','good',5);
   }
   queen.hp=Math.min(40,Math.max(1,queen.hp)+(invaders.length?0:dt*.1));
   let workers=0;for(const a of ants)if(!a.dead&&a.caste!=='queen'&&++workers>=4)break;
@@ -3557,10 +3562,10 @@ function recoverColony(dt){
   // A single limited, explicit game-mode aid after total worker loss, not an integrity repair.
   colony.recoveryBrood=true;colony.recoveryT=DAY;colony.reserve=Math.max(colony.reserve,8);
   colony.recoveryCount=(colony.recoveryCount||0)+1;
-  if(colony.observationMode===true)ECO.log('a colônia entrou em recuperação após perder todas as operárias; a rainha inicia uma nova geração');
+  if(colony.observationMode===true)ECO.log('a colônia perdeu todas as operárias. A rainha inicia uma nova geração');
   const garden=world.stats.gardenCells.find(i=>world.walk[i]&&world.water[i]<.25&&sameWalkRegion(i,queen.ci));
   if(garden!==undefined&&fungusTotal()<.005){world.fungus[garden]=.35;fungusDelta(.35);}
   colony.layT=0;
-  toast('Modo contínuo: a rainha recebeu uma reserva limitada para recomeçar. As novas operárias ainda precisam se desenvolver.','',7);
+  toast('A rainha recebeu uma reserva para recomeçar. As novas operárias precisam de tempo para crescer.','',7);
   saveSoon();
 }
