@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.271 · 21 de dezembro de 2026 (atual)
+## 5.16.272 · 21 de dezembro de 2026 (atual)
+
+- **Formiga do tabuleiro:** vista de cima, menor e com as patinhas mexendo. Ela anda de uma casa para a outra e vira para o lado certo.
+- **Tabuleiro equilibrado:** as casas têm tamanho máximo, e o placar e as casas ficam na mesma peça de madeira.
+- **Galeria no celular:** o túnel ficou maior e ocupa o espaço que sobra.
+
+## 5.16.271 · 21 de dezembro de 2026
 
 - **Crie seu rastro:** tocar nas folhas coloridas espalha elas pelo papel. As formigas vêm, pegam cada folha e devolvem ao lugar certo.
 

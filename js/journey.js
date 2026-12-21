@@ -219,11 +219,11 @@ const COLONY_JOURNEY=(()=>{
     g.imageSmoothingEnabled=true;g.drawImage(tunnelBuffer,0,0,W,H);
   }
   // Sprite em perspectiva traseira: mesmas cores da operária, anatomia e seis patas articuladas.
-  function drawRearAnt(g,x,y,gait,moving,yaw=0){
+  function drawRearAnt(g,x,y,gait,moving,yaw=0,ground=true){
     const pal=ANT_PAL.worker,phase=moving?gait:0,bob=moving?Math.sin(phase*2)*.9:0;
     g.save();g.translate(x,y+bob);g.scale(.76,.76);
     const c=Math.cos(yaw),s=Math.sin(yaw),P=(px,py)=>[px*c+(py+12)*s*.9,(py+12)*(.62+.38*Math.abs(c))-px*s*.46-12];
-    g.fillStyle='rgba(22,14,9,.38)';g.beginPath();g.ellipse(0,15,29,9,0,0,TAU);g.fill();
+    if(ground){g.fillStyle='rgba(22,14,9,.38)';g.beginPath();g.ellipse(0,15,29,9,0,0,TAU);g.fill();}
     const stroke=(pts,width,col)=>{g.strokeStyle=col;g.lineWidth=width;g.lineCap='round';g.lineJoin='round';g.beginPath();pts.forEach(([px,py],i)=>{const [X,Y]=P(px,py);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();};
     for(const side of [-1,1]){
       for(let k=0;k<3;k++){
@@ -259,6 +259,7 @@ const COLONY_JOURNEY=(()=>{
     const began=performance.now();
     drawTunnel(x,y,a);
     drawRearAnt(g,W/2,H*.85,gait,moving,yaw);
+    walkerAt=[x,y,a,gait,moving];drawWalker();
     // Foco da passagem e foco da exploradora, fundidos com o fundo da tela.
     if(!lightMask)lightMask=makeLightMask();
     // Fora da luz o quadro fica transparente e se mistura ao fundo da tela.
@@ -277,13 +278,23 @@ const COLONY_JOURNEY=(()=>{
   }
   function adjacentTile(a,b,n){return Math.abs(a%n-b%n)+Math.abs(Math.floor(a/n)-Math.floor(b/n))===1;}
   // Peças do tabuleiro: a própria operária do jogo, a pedra do túnel e a semente.
-  let antTile=null,rockTile='';
-  function antIcon(dir){
-    if(!antTile){
-      const lay=antPortraitLayout('worker');antTile=[];
-      for(let d=0;d<4;d++){const c=makeCanvas(112,112),p=c.getContext('2d'),s=50/lay.r;p.translate(56,56);p.rotate(d===2?0:d*Math.PI/2);if(d===2)p.scale(-1,1);drawAnt(p,-lay.x*s,-lay.y*s,0,s,.7,true,null,'worker',0,{});antTile.push(c.toDataURL());}
-    }
-    return '<img class="journey-ant" alt="" draggable="false" src="'+antTile[dir]+'">';
+  let rockTile='';
+  // A formiga do tabuleiro é vista de cima e anda de casa em casa junto com o túnel.
+  let walkerAt=null,walkerBox=null;
+  function measureBoard(){
+    const el=$('journeyBoard'),a=el?.children[0],b=el?.children[model.n+1];
+    walkerBox=a&&b&&a.offsetWidth?{x:a.offsetLeft+a.offsetWidth/2,y:a.offsetTop+a.offsetHeight/2,dx:b.offsetLeft-a.offsetLeft,dy:b.offsetTop-a.offsetTop,tile:a.offsetWidth}:null;
+  }
+  function drawWalker(){
+    const el=$('journeyBoard')?.querySelector('.journey-walker');if(!el||!walkerAt)return;
+    if(!walkerBox)measureBoard();if(!walkerBox)return;
+    const [x,y,a,gait,moving]=walkerAt,m=walkerBox,len=clamp(m.tile*.66,19,40),size=Math.ceil(len*1.7),k=Math.min(3,window.devicePixelRatio||1),px=Math.round(size*k);
+    if(el.width!==px){el.width=el.height=px;el.style.width=el.style.height=size+'px';}
+    const p=el.getContext('2d'),s=px/size*len/58;p.setTransform(1,0,0,1,0,0);p.clearRect(0,0,px,px);
+    p.translate(px/2,px/2);
+    p.save();p.translate(0,2.4*s);p.rotate(a);p.fillStyle='rgba(60,30,10,.24)';p.beginPath();p.ellipse(0,0,25*s,13*s,0,0,TAU);p.fill();p.restore();
+    p.rotate(a+Math.PI/2);p.scale(s,s);drawRearAnt(p,0,9,gait,moving,0,false);
+    el.style.transform='translate('+(m.x+(x-1.5)/2*m.dx-size/2)+'px,'+(m.y+(y-1.5)/2*m.dy-size/2)+'px)';
   }
   function rockIcon(){
     if(!rockTile){
@@ -301,15 +312,17 @@ const COLONY_JOURNEY=(()=>{
   const homeIcon='<svg class="journey-door" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28C4 13 10 5 16 5s12 8 13 23Z" fill="#a4683a" stroke="#6b3f20" stroke-width="1.600" stroke-linejoin="round"/><path d="M10 28c0-8 2.500-12.500 6-12.500S22 20 22 28Z" fill="#2f1b0f"/></svg>';
   const stepsIcon='<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><ellipse cx="11" cy="19" rx="4.200" ry="6.200" transform="rotate(-12 11 19)"/><circle cx="6.500" cy="10.500" r="1.900"/><circle cx="10.500" cy="8.800" r="1.900"/><circle cx="14.300" cy="10.600" r="1.700"/><ellipse cx="22.500" cy="24" rx="3.300" ry="4.700" transform="rotate(14 22.500 24)"/><circle cx="20.500" cy="16.800" r="1.500"/><circle cx="23.800" cy="16" r="1.500"/><circle cx="26.800" cy="17.800" r="1.400"/></svg>';
   function board(){
-    const el=$('journeyBoard');if(!el)return;const n=model.n,visited=new Set(owner[3]),found=new Set(owner[4]),rocks=new Set(owner[14].filter(i=>model.stones.has(i))),broken=new Set(owner[15]);el.style.setProperty('--journey-size',n);
-    if(el.children.length!==n*n){el.replaceChildren();for(let i=0;i<n*n;i++){const b=document.createElement('button');b.type='button';b.onclick=()=>press(i);el.append(b);}}
+    const el=$('journeyBoard');if(!el)return;const n=model.n,visited=new Set(owner[3]),found=new Set(owner[4]),rocks=new Set(owner[14].filter(i=>model.stones.has(i))),broken=new Set(owner[15]);(el.closest('.journey-game')||el).style.setProperty('--journey-size',n);
+    if(el.querySelectorAll('button').length!==n*n){el.replaceChildren();for(let i=0;i<n*n;i++){const b=document.createElement('button');b.type='button';b.onclick=()=>press(i);el.append(b);}
+      const w=document.createElement('canvas');w.className='journey-walker';w.setAttribute('aria-hidden','true');el.append(w);walkerBox=null;}
     for(let i=0;i<n*n;i++){
       const b=el.children[i],name='journey-tile'+(visited.has(i)?' visited':'')+(found.has(i)?' found':'')+(i===owner[2]?' current':'')+(i===0?' home':'')+((i%n+Math.floor(i/n))%2?' alt':'')+(rocks.has(i)?' stone':'')+(broken.has(i)&&!visited.has(i)?' cleared':'')+(i===aimed?' aimed':'')+(i===queued?' queued':'');
       const allowed=adjacentTile(owner[2],i,n)&&owner[5]>0&&owner[6]<=colony.time&&(!busy||walking);
       const full=name+(allowed?' reachable':'');if(b.className!==full)b.className=full;b.disabled=!allowed;b.setAttribute('aria-label','Linha '+(Math.floor(i/n)+1)+', coluna '+(i%n+1)+(rocks.has(i)?', pedra':found.has(i)?', semente encontrada':visited.has(i)?', explorada':', desconhecida')+(i===owner[2]?', posição atual':''));
-      const art=i===owner[2]?'ant'+owner[8]:rocks.has(i)?'rock':found.has(i)?'seed':i===0?'home':'';
-      if(b.dataset.art!==art){b.dataset.art=art;b.innerHTML=i===owner[2]?antIcon(owner[8]):rocks.has(i)?rockIcon():found.has(i)?seedIcon:i===0?homeIcon:'';}
+      const art=i===owner[2]?'':rocks.has(i)?'rock':found.has(i)?'seed':i===0?'home':'';
+      if(b.dataset.art!==art){b.dataset.art=art;b.innerHTML=i===owner[2]?'':rocks.has(i)?rockIcon():found.has(i)?seedIcon:i===0?homeIcon:'';}
     }
+    drawWalker();
   }
   // Um toque durante o passo vale para o passo seguinte.
   function press(i){
@@ -492,7 +505,7 @@ const COLONY_JOURNEY=(()=>{
       const preserve=()=>{clearTimeout(noticeTimer);cancelAnimationFrame(raf);raf=0;busy=walking=false;saveGame();};
       // Prepara a peça da pedra antes do primeiro encontro, para não prender o quadro.
       if(model.stones.size)rockIcon();
-      if(typeof ResizeObserver!=='undefined')new ResizeObserver(placeChoice).observe(cv);
+      if(typeof ResizeObserver!=='undefined'){const watch=new ResizeObserver(()=>{placeChoice();walkerBox=null;drawWalker();});watch.observe(cv);watch.observe($('journeyBoard'));}
       const [x,y]=pos(tileCell(owner[2],model.n));render(x+.5,y+.5,owner[8]*Math.PI/2);status(model.stones.size?'Cuidado: pedras escondidas!':'Toque em uma casa ao lado.');
       $('mClose').onclick=()=>{preserve();closeModal();if(returnTo)S.eventCamera={...returnTo};};
       if(owner[4].length===model.seeds.length)finish();saveSoon();

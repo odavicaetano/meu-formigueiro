@@ -3256,7 +3256,6 @@ body.naturalizing #hud { display:none!important; }
 #sheet .journey-spotlight .journey-tile.reachable.visited:hover { background:#f4d9a6; }
 #sheet .journey-spotlight .journey-tile.current.found:after { content:none; }
 #sheet .journey-spotlight .journey-tile img { display:block; pointer-events:none; user-select:none; }
-#sheet .journey-spotlight .journey-ant { width:96%; height:96%; object-fit:contain; }
 #sheet .journey-spotlight .journey-rock { width:92%; height:92%; object-fit:contain; }
 #sheet .journey-spotlight .journey-tile svg { width:66%; height:66%; }
 @media (max-width:420px) {
@@ -3307,6 +3306,42 @@ body.naturalizing #hud { display:none!important; }
   #sheet .journey-spotlight .journey-score span { column-gap:6px; padding:6px 9px; }
   #sheet .journey-spotlight .journey-score span svg { width:24px; height:24px; }
   #sheet .journey-spotlight .journey-x { width:44px; min-width:44px; }
+}
+
+/* Placar e casas ficam na mesma peça de madeira. A casa tem tamanho máximo: tabuleiro pequeno não vira quadradão. */
+#sheet .journey-spotlight { --tile-max:64px; --area-pad:10px; --tile-gap:4px; --tile:min(var(--tile-max),calc((var(--jw) - 2*var(--area-pad) - 4px - (var(--journey-size,5) - 1)*var(--tile-gap))/var(--journey-size,5))); }
+#sheet .journey-spotlight .journey-board-area { box-sizing:border-box; width:var(--jw); max-width:100%; padding:var(--area-pad); gap:var(--area-pad); border-radius:20px; background:#8a5630; border:2px solid #b97c47; border-bottom:6px solid #55321a; box-shadow:0 9px 22px #1c0f0766; }
+#sheet .journey-spotlight .journey-board { position:relative; box-sizing:content-box; width:calc(var(--journey-size,5)*var(--tile) + (var(--journey-size,5) - 1)*var(--tile-gap)); max-width:none; margin:0 auto; padding:0; gap:var(--tile-gap); border:0; border-radius:0; background:none; box-shadow:none; }
+#sheet .journey-spotlight .journey-score { max-width:none; grid-template-columns:minmax(0,1fr) auto auto; }
+.journey-score b { white-space:nowrap; }
+.journey-walker { position:absolute; left:0; top:0; z-index:3; pointer-events:none; will-change:transform; }
+#sheet .journey-spotlight .journey-tile.current { box-shadow:0 0 0 2px #e2702f; }
+#sheet .journey-spotlight .journey-tile.reachable { outline-width:2px; outline-offset:-2px; }
+#sheet .journey-spotlight .journey-tile svg { width:58%; height:58%; }
+#sheet .journey-spotlight .journey-rock { width:84%; height:84%; }
+@media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px) {
+  #sheet .journey-spotlight { --tile-max:76px; }
+  #sheet .journey-spotlight .journey-board-area { width:max(var(--jw),352px); }
+}
+/* Celular em pé: o túnel usa o espaço que o tabuleiro deixa livre. */
+@media (max-width:700px) and (orientation:portrait) {
+  #sheet:has(.journey-spotlight) .journey-spotlight { --jw:min(350px,41dvh,92vw); height:100%; padding-top:calc(var(--st) + var(--bar-h) + 26px); justify-content:center; gap:8px; }
+  /* Tela baixa: a peça não estreita a ponto de cortar o placar. */
+  #sheet .journey-spotlight .journey-board-area { width:max(var(--jw),min(316px,92vw)); }
+  #sheet .journey-spotlight .journey-stage { flex:0 1 calc(100vw*.5625); min-height:120px; margin:0 -16px; width:calc(100% + 32px); max-width:none; }
+  #sheet .journey-spotlight #journeyView { height:100%; max-height:none; }
+  #sheet .journey-spotlight .journey-talk { min-height:44px; }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #sheet .journey-spotlight { --area-pad:6px; --tile-gap:3px; --tile-max:44px; --jw:min(290px,calc(100dvh - var(--st) - var(--bar-h) - 116px)); }
+  #sheet .journey-spotlight .journey-board-area { border-bottom-width:4px; min-width:210px; }
+}
+
+@media (max-width:350px) and (orientation:portrait) {
+  #sheet .journey-spotlight .journey-stage { min-height:90px; }
+  #sheet .journey-spotlight .journey-score span { grid-template:auto/auto auto; justify-content:center; }
+  #sheet .journey-spotlight .journey-score svg { grid-row:1; }
+  #sheet .journey-spotlight .journey-score small { display:none; }
 }
 
 /* Naturalizar: desenho e frases curtas. */
