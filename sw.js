@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='mf-5.16.269-volta';
+const CACHE='mf-5.16.270-sino';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{

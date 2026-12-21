@@ -2159,6 +2159,7 @@ body.observation-active #inspect .inspect-plant-action,body.observation-active #
   #hudBar .top-right { flex:none; gap:0; align-items:center; margin-left:var(--hud-gap); }
   #hudBar #observationIndicator { margin-right:var(--hud-gap); }
   body:not(.observation-active) #hudBar .top-right > * + * { margin-left:var(--hud-gap); }
+  body.observation-active #hudBar #btnAvisos:not([hidden]) + #btnMenu { margin-left:var(--hud-gap); }
   #hudBar .top-right .seg { gap:0; padding:1px; }
   #hudBar .seg > button.icon { min-height:0; min-width:0; padding:0; width:calc(var(--bar-h) - 4px); height:calc(var(--bar-h) - 4px); }
   #hudBar #btnMenu, #hudBar #btnAvisos { height:var(--bar-h); min-height:0; flex:none; }

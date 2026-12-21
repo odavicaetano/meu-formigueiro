@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.269 · 21 de dezembro de 2026 (atual)
+## 5.16.270 · 21 de dezembro de 2026 (atual)
+
+- **Não perturbe:** o texto só explica o que o botão faz. Quem mostra se está ligado é a chave verde.
+- **Modo Observação no celular:** o sino não fica mais colado no menu.
+
+## 5.16.269 · 21 de dezembro de 2026
 
 - **Recarregar volta ao formigueiro:** quem estava jogando não passa mais pelo menu. A conta é conferida sem aparecer na tela.
 - Se a conta saiu ou o formigueiro não abre, o menu aparece normalmente.
