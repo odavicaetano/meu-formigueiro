@@ -4,11 +4,12 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.254 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.255 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
 - **Modo Observação.** A colônia cresce, cava e passa pelas estações sozinha, inclusive com o jogo fechado: ao voltar, o tempo fora é recuperado em blocos acelerados (até seis dias virtuais por ausência, com compressão de períodos longos). O tempo agendado ainda não processado é salvo e o resumo é calculado depois da recuperação.
+- **Naturalizar formigueiro.** Em Menu › Modo Observação, peça às operárias para remodelar o ninho a partir do desenho atual. Confira o aviso, acompanhe a obra a 1×, 2× ou 4× e escolha se quer manter ou desfazer a mudança. O relógio da colônia fica pausado até a decisão.
 - **Inverno contemplativo.** No modo Observação, as formigas se recolhem, soldados patrulham internamente e novas escavações aguardam a primavera. Uma equipe de até 12 coletoras pode sair em emergência alimentar e clima seguro.
 - **Equilíbrio da colônia.** No modo Observação, nascimentos espaçados, baixas naturais e limite adaptativo de 200 a 500 adultas; colônias acima do limite diminuem naturalmente, sem corte de população. Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.
 - **Cuidados, exploração e trilhas.** Faxina, água, alimento das larvas, expedições em tabuleiro e trilhas de feromônio desenháveis.
@@ -72,6 +73,7 @@ js/eco.js         estações, diretor de eventos, criaturas, obstáculos e estat
 js/content.js     curiosidades e objetivos
 js/intro.js       tela de abertura: formigas que formam o título
 js/ui.js          render, câmera, entrada, HUD, avisos e salvamento
+js/naturalizar.js planejamento das galerias, obra visível e revisão antes de salvar
 js/menu.js        menu principal estilo videogame
 js/slots.js       os 3 espaços de formigueiro (aparelho + nuvem)
 js/cloud.js       contas e acesso ao Supabase (sem bibliotecas)

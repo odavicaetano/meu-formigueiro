@@ -249,6 +249,7 @@ function finishVisit(before){
   visitAway=null;
 }
 function saveGame() {
+  if (S.naturalizing) return; // Só o ninho original ou a obra aprovada entram no save.
   if (S.restoreBusy || !S.loaded || !ants.length || !SLOTS.current) return;
   try {
     const fq = new Uint8Array(NCELL); for (let i = 0; i < NCELL; i++) fq[i] = Math.round(clamp(world.fungus[i],0,1) * 255);
@@ -514,7 +515,7 @@ function render(dt, photoCapture = false) {
   terrainRebuildBudget = colony.observationMode === true ? 1 : 2;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
   ECO.syncVisualSeason();
-  drawEnvironmentalMarkers(t);
+  if(!S.naturalizing) drawEnvironmentalMarkers(t);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.imageSmoothingEnabled = true;
   drawSky(day, rain);
@@ -580,7 +581,8 @@ function render(dt, photoCapture = false) {
   // formigas
   // Correções de posição da simulação (terra depositada, rota refeita) aparecem como um deslize curto, não um salto.
   const nowR=performance.now(),dtR=Math.min(.1,Math.max(0,(nowR-(S.antRenderAt||nowR))/1000));S.antRenderAt=nowR;
-  for (const a of ants) {
+  for (const original of ants) {
+    const a=S.naturalizing?.workers.get(original) || original;
     const sx0=a.x,sy0=a.y;
     if(a.rx===undefined||Math.abs(a.x-a.rx)+Math.abs(a.y-a.ry)>70||a.state==='landing'||a.wings){a.rx=a.x;a.ry=a.y;}
     else if(Math.abs(a.x-a.rx)+Math.abs(a.y-a.ry)<5){a.rx=a.x;a.ry=a.y;}
@@ -636,7 +638,7 @@ function render(dt, photoCapture = false) {
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
 
   // Trio pequeno/médio/grande, subindo em conjunto e com fade contínuo.
-  if(sc>=.65){
+  if(sc>=.65 && !S.naturalizing){
     const reduced=restReducedMotion.matches;
     ctx.save();
     for(const a of [...ants,...reproductives]){
@@ -662,13 +664,13 @@ function render(dt, photoCapture = false) {
     ctx.fillStyle = '#d6332a'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('!', a.x, a.y - 14 * a.s);
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));
-  if (S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) {
+  if (!S.naturalizing && S.follow && (ants.includes(S.follow)||reproductives.includes(S.follow))) {
     const a = S.follow;
     drawSelectionRing(ctx,a.x,a.y-2,9*antDrawScale(a,a.caste==='queen'?'queen':a.caste==='sol'?'soldier':'worker')+3,sc,.85);
   }
   for (const b of birds) {const r=22*birdDrawScale(b);if(b.x>V.x0-r&&b.x<V.x1+r&&b.y>V.y0-r&&b.y<V.y1+r)drawFocusedObject(ctx,b,g=>drawBird(g,b,t));}
-  drawFx(t);
-  drawBrushPreview();
+  if(S.naturalizing) MF_NATURALIZAR.desenhar();
+  else {drawFx(t);drawBrushPreview();}
   // céu noturno e vaga-lumes (coordenadas de mundo)
   if (day < 0.4 && !S.lowFx && V.y0<SURF*CS) {
     ctx.globalCompositeOperation = 'lighter';
@@ -694,6 +696,7 @@ function render(dt, photoCapture = false) {
   if (rain > 0.02) drawRain(rain, dt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(screenOverlay(), 0, 0);
+  if(S.naturalizing) return;
   drawHandPulse();
   drawCollectionAttention(performance.now());
   drawThreatReticle();
@@ -1209,10 +1212,11 @@ function antSleeping(a){
   return !!(a.reserveHidden||a.restVisit?.arrived||a.brain?.microRestUntil>colony.time);
 }
 function careAntMotion(){return S.paused&&!restReducedMotion.matches&&((typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())||(typeof PASTIMES!=='undefined'&&PASTIMES.isGardenCut()));}
-function antLegsActive(a){return (!S.paused||careAntMotion())&&!a.webTrap&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
+function antLegsActive(a){return (a.working||!S.paused||careAntMotion())&&!a.webTrap&&!a.hitchHost&&!antSleeping(a)&&(a.moving||a.turning||colony.time-(a.lastStepAt??-Infinity)<.12);}
 // Movimento só de apresentação: não altera posição, rotas, relógio ou save.
 function careAntOffset(a){return careAntMotion()&&a.moving&&antLegsActive(a)?Math.sin(S.t*3.1+(a.id||0)*.7)*.8:0;}
 function antVisualGait(a) {
+  if(a.working) return a.gait||0;
   const now=S.t, raw=Number.isFinite(a.gait)?a.gait:0;
   let pose=antVisualGaits.get(a);
   if(!pose){pose={phase:raw,last:now,raw};antVisualGaits.set(a,pose);}
@@ -2115,6 +2119,7 @@ function relocateRoomContents(sources,destinations,pendingOnly=false){
 // Quando uma nova câmara compatível é escavada, aproveita o conteúdo
 // que ficou preservado em áreas desativadas. Sem alterar células DUG.
 terrainHooks.rooms=()=>{
+  if(S.naturalizing)return;
   const st=world.stats,loose=[...new Set([...st.looseFungusCells,...st.looseTrashCells])];
   if(!loose.length)return;
   const safe=i=>world.walk[i]&&world.water[i]<.4;
@@ -2716,7 +2721,9 @@ function openObservation(){
     <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
     ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
+    <button type="button" id="observeNatural" aria-haspopup="dialog">${svg('dig')}Naturalizar formigueiro</button>
     <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Quando você volta, a colônia vive o tempo em que esteve fora (até 3 dias da colônia) num timelapse rápido, pelas mesmas regras do jogo: nascimentos, túneis, estações, visitas, tesouros e também perdas naturais. Com o jogo aberto, tudo segue normalmente. A colônia nunca desaparece.</p></details>`,()=>{
+    $('observeNatural').onclick=()=>{sfx('uiPaper');openNestedSubmenu(MF_NATURALIZAR.confirmar,openObservation);};
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
@@ -2827,6 +2834,7 @@ function buildQuickMenu() {
 function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }
 let quickCloseTimer=null, lastQuickItem=null;
 function openQuickMenu(returning = false) {
+  if(S.naturalizing)return;
   clearTimeout(quickCloseTimer);quickCloseTimer=null;
   audioInit();sfx('uiDrop');refreshAccountBtn();MF_ACOMP.atualizarMenu();syncObservationUI();refreshMenuNotices();
   const m=$('quickMenu'),wasHidden=m.hidden;
@@ -3680,9 +3688,58 @@ function installPasswordEyes(sheet){
     wrap.append(button);sync();
   }
 }
+// A mesma janela troca de conteúdo. Captura a posição atual, inclusive se o
+// jogador tocar em outra aba antes do fim da transição.
+let sheetMotion=null;
+function measureMenu(sheet) {
+  const tab=sheet.querySelector('.quick-tabs [aria-current]');
+  const rect=sheet.getBoundingClientRect(), pill=tab?.getBoundingClientRect();
+  return {w:rect.width,h:rect.height,group:tab?.parentElement.dataset.group,
+    id:tab?.dataset.tab,x:pill?pill.left-rect.left:0,pillWidth:pill?.width||0};
+}
+function stopMenuMotion(sheet) {
+  sheetMotion?.cancel();sheetMotion=null;
+  sheet.classList.remove('menu-resizing');
+}
+function morphMenu(sheet,before) {
+  if(!before || !sheet.animate || restReducedMotion.matches || sheet.inert) return;
+  const after=measureMenu(sheet);
+  if(!after.w || !after.h || !before.w || !before.h) return;
+  const switching=before.group && before.group===after.group && before.id!==after.id;
+  if(!switching && !sheet.querySelector('#observeNatural,#natWarning,#natBack,.quick-tabs') && !before.group) return;
+  if(before.id && before.id===after.id) return;
+  const tab=sheet.querySelector('.quick-tabs [aria-current]');
+  const dx=before.x-after.x;
+  if(switching && tab && after.pillWidth) {
+    tab.style.setProperty('--tab-offset',dx+'px');
+    tab.style.setProperty('--tab-ratio',String(before.pillWidth/after.pillWidth));
+    tab.classList.add('sliding');
+  }
+  const change=Math.abs(after.h-before.h)+Math.abs(after.w-before.w);
+  const duration=Math.min(460,330+change*.35);
+  if(change>1) {
+    sheet.classList.add('menu-resizing');
+    sheetMotion=sheet.animate([
+      {width:before.w+'px',height:before.h+'px'},
+      {width:after.w+'px',height:after.h+'px'}
+    ],{duration,easing:'cubic-bezier(.22,1.11,.36,1)'});
+    const animation=sheetMotion;
+    animation.onfinish=()=>{if(sheetMotion===animation)stopMenuMotion(sheet);};
+  }
+  const head=sheet.querySelector('.cozy-modal-head,.rp-head');
+  const children=Array.from(head?.parentElement?.children||sheet.children);
+  const offset=switching?(dx>0?-9:9):0;
+  for(const el of children.slice(0,28)) {
+    if(el===head || el.hidden || el.matches('script,style')) continue;
+    el.animate([{opacity:.22,translate:offset+'px 6px'},{opacity:1,translate:'0 0'}],
+      {duration:Math.min(310,duration),easing:'cubic-bezier(.18,.8,.23,1)'});
+  }
+}
 function openModal(html, onReady) {
   closeHudStat(false);resetHandTaps();releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
+  const before=!opening && S.mode==='play' && !restReducedMotion.matches ? measureMenu(sheet) : null;
+  stopMenuMotion(sheet);
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
   sheet.classList.remove('wide','rp-sheet');
@@ -3693,10 +3750,12 @@ function openModal(html, onReady) {
   {const cs=getComputedStyle(sheet);sheet.style.setProperty('--spt',cs.paddingTop);sheet.style.setProperty('--spl',cs.paddingLeft);sheet.style.setProperty('--spr',cs.paddingRight);}
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
+  morphMenu(sheet,before);
 }
 function closeModal(){
   const modal=$('modal'),sheet=$('sheet');
   if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing')||$('mClose')?.disabled)return;
+  stopMenuMotion(sheet);
   modalParent=null;audioInit();sfx('menuWood');
   for(const input of sheet.querySelectorAll('.password-wrap input'))input.type='password';
   modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
@@ -4215,6 +4274,7 @@ function mfHistoryLeave(screen){
 try{if(mfHistoryScreen())history.replaceState(mfHistoryState(null),'');}catch(e){}
 window.addEventListener('popstate',async ()=>{
   if(historyReturning)return;
+  if(S.naturalizing){MF_NATURALIZAR.cancelar();mfHistoryEnter('play');return;}
   // Voltar com a câmera aberta só fecha a câmera; o jogo continua na tela.
   if(S.mode==='play'&&window.MF_MJ?.ativo()){
     historyReturning=true;
@@ -4245,6 +4305,7 @@ window.addEventListener('popstate',async ()=>{
   if(mfHistoryScreen())try{history.replaceState(mfHistoryState(null),'');}catch(e){}
 });
 function goMenu(){
+  if(S.naturalizing)MF_NATURALIZAR.cancelar();
   if(menuReturnTask)return menuReturnTask;
   if(S.restoreBusy){toast('Aguarde a conclusão da importação.','',3);return Promise.resolve();}
   menuReturnTask=goMenuInternal().finally(()=>{menuReturnTask=null;});
@@ -4267,6 +4328,7 @@ async function goMenuInternal() {
     toast(CLOUD.enabled && CLOUD.loggedIn && SLOTS.status === 'offline' ? 'Progresso salvo neste aparelho (vai para a nuvem quando a conexão voltar).' : 'Progresso salvo.', 'good');
   }
   // Fecha a interface somente após o salvamento, sem acionar retornos de submenus.
+  stopMenuMotion($('sheet'));
   clearTimeout(modalCloseTimer);modalCloseTimer=null;releaseBackupNames();modalParent=null;pendingModalParent=null;
   $('modal').hidden=true;$('modal').classList.remove('cozy-opening','cozy-closing');$('sheet').inert=false;S.modalPaused=false;
   clearTimeout(menuHideTimer);
@@ -4409,6 +4471,11 @@ function runFrame(now) {
   const elapsed=Math.max(0,(now-last)/1000);
   const dtR = Math.min(0.05, elapsed); last = now;
   updateRenderBudget(elapsed,now);
+  if(S.naturalizing){
+    simAccumulator=0;
+    if(!document.hidden){MF_NATURALIZAR.quadro(Math.min(.25,elapsed));render(0);}
+    return;
+  }
   // Relógio visual: com o jogo pausado (pausa, câmera, menus) o mundo congela de verdade —
   // plantas, nuvens, chuva, água e brilhos. Os cuidados que pausam mas animam continuam vivos.
   const visualVivo=S.mode!=='play'||!S.paused||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())||(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isTracing())||(typeof PASTIMES!=='undefined'&&PASTIMES.isGardenCut?.());
@@ -4474,7 +4541,7 @@ function runFrame(now) {
 }
 document.addEventListener('visibilitychange', () => {
   last=performance.now();simAccumulator=0;
-  if(S.mode!=='play')return;
+  if(S.mode!=='play'||S.naturalizing)return;
   if(document.hidden){
     if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.escondeu();
     visitAway=visitAway||populationSnapshot();saveGame();SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});
@@ -4484,11 +4551,11 @@ document.addEventListener('visibilitychange', () => {
     else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
   }
 });
-addEventListener('pagehide',()=>{if(S.mode==='play'){
+addEventListener('pagehide',()=>{if(S.mode==='play'&&!S.naturalizing){
   if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.escondeu();
   visitAway=visitAway||populationSnapshot();saveGame();
 }SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});});
-addEventListener('pageshow',e=>{if(e.persisted&&S.mode==='play'&&!document.hidden){
+addEventListener('pageshow',e=>{if(e.persisted&&S.mode==='play'&&!document.hidden&&!S.naturalizing){
   const recuperando=typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.voltou(visitAway);
   if(recuperando){visitAway=null;saveSoon();}
   else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}

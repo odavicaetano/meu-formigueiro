@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.254 · 21 de dezembro de 2026 (atual)
+## 5.16.255 · 21 de dezembro de 2026 (atual)
+
+- O Modo Observação ganhou a opção Naturalizar formigueiro. Um aviso em vermelho-claro explica a reforma antes da confirmação.
+- As operárias adaptam os túneis e as câmaras existentes. Quando há espaço, dividem grandes jardins e transferem fungos, crias e reservas antes de fechar as passagens antigas.
+- O jogo pausa durante a obra. É possível mudar a velocidade, mover a câmera, acompanhar o progresso e o tempo estimado ou cancelar. No fim, o jogador escolhe entre desfazer e manter as alterações.
+- Os menus ganham uma abertura mais suave. O destaque desliza entre as abas e a janela acompanha as mudanças de tamanho. A interface respeita a preferência por movimento reduzido.
+
+## 5.16.254 · 21 de dezembro de 2026
 
 - O menu da partida passou de 13 para 8 opções. A câmera fica ao lado do X e o Menu principal continua no rodapé.
 - O Diário da colônia reúne fotos, notas, tesouros, memórias e projetos. O Progresso da colônia reúne conquistas, descobertas e o relatório com gráficos e PDF.
