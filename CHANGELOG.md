@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.268 · 21 de dezembro de 2026 (atual)
+## 5.16.269 · 21 de dezembro de 2026 (atual)
+
+- **Recarregar volta ao formigueiro:** quem estava jogando não passa mais pelo menu. A conta é conferida sem aparecer na tela.
+- Se a conta saiu ou o formigueiro não abre, o menu aparece normalmente.
+
+## 5.16.268 · 21 de dezembro de 2026
 
 - **Pedra à vista:** o botão **Quebrar** fica embaixo da formiga. A pedra ganha um brilho leve, que aparece, some e espera um pouco, com três exclamações em cima e um aviso sonoro suave.
 - **Sons de conquista nas galerias:** notas mais agudas a cada semente, batida e rachadura da pedra, aviso do último movimento, descanso, desabamento e música de vitória.

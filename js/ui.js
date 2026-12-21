@@ -4590,6 +4590,7 @@ function mfHistoryLeave(screen){
   try{history.back();}catch(e){console.warn('Histórico do jogo:',e);}
 }
 // Recarregar uma tela não deve ressuscitar uma partida antiga no histórico.
+const navAntes=mfHistoryScreen();
 try{if(mfHistoryScreen())history.replaceState(mfHistoryState(null),'');}catch(e){}
 window.addEventListener('popstate',async ()=>{
   if(historyReturning)return;
@@ -4627,6 +4628,45 @@ window.addEventListener('popstate',async ()=>{
   // Avançar no navegador não reabre uma partida já encerrada.
   if(mfHistoryScreen())try{history.replaceState(mfHistoryState(null),'');}catch(e){}
 });
+// Recarregou a página jogando? Guarda qual formigueiro estava aberto, só nesta aba.
+const VOLTA_KEY='mf-volta-formigueiro';
+const donoAtual=()=>CLOUD.enabled&&CLOUD.loggedIn&&CLOUD.userId||'convidado';
+function marcarVolta(){
+  try{
+    if(S.mode==='play'&&SLOTS.current)sessionStorage.setItem(VOLTA_KEY,JSON.stringify({slot:SLOTS.current,dono:donoAtual()}));
+    else sessionStorage.removeItem(VOLTA_KEY);
+  }catch(e){}
+}
+addEventListener('pagehide',marcarVolta);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)marcarVolta();});
+// A marca vale uma vez: se a abertura falhar ou travar, a próxima carga mostra o menu.
+function lerVolta(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem(VOLTA_KEY));sessionStorage.removeItem(VOLTA_KEY);
+    return v&&[1,2,3].includes(v.slot)&&v.dono===donoAtual()?v:null;
+  }catch(e){return null;}
+}
+// Confere a conta sem mostrar nada e reabre o formigueiro. Devolve false quando o menu deve aparecer.
+async function voltarAoFormigueiro(v){
+  title.stage='abrindo';
+  try{
+    showLoading('Abrindo '+SLOTS.nameOf(v.slot)+'…');
+    // Sem internet, ou com ela lenta, abre a cópia do aparelho.
+    if(v.dono!=='convidado')await withTimeout(SLOTS.refresh(),4000);
+    if(donoAtual()!==v.dono)throw Error('A conta mudou.');
+    const str=await SLOTS.load(v.slot);
+    if(donoAtual()!==v.dono||!str||!loadGame(str))throw Error('Formigueiro indisponível.');
+    // Reaproveita a entrada do histórico: recarregar várias vezes não acumula "voltar".
+    if(navAntes==='play')try{history.replaceState(mfHistoryState('play'),'');}catch(e){}
+    title.lastW=SW;title.lastH=SH;paperBackground();
+    resumeColony();hideLoading();
+    return true;
+  }catch(e){
+    console.warn('Volta ao formigueiro:',e);
+    SLOTS.current=null;S.loaded=false;S.mode='menu';resetColony();hideLoading(0);
+    return false;
+  }
+}
 function goMenu(){
   if(S.naturalizing)MF_NATURALIZAR.cancelar();
   if(menuReturnTask)return menuReturnTask;
@@ -4663,6 +4703,7 @@ async function goMenuInternal() {
   hideInspect();
   titleReturn();
   cam.tx = null;
+  marcarVolta();
   mfHistoryLeave('play');
 }
 function enterPlay() {
@@ -4925,9 +4966,13 @@ function boot() {
   resetColony();
   MENU.init();
   SLOTS.onStatus(refreshAccountBtn);
-  const go = () => { titleInit(); requestAnimationFrame(t => { last = t; frame(t); }); };
+  const rodar = () => requestAnimationFrame(t => { last = t; frame(t); });
+  const go = () => { titleInit(); rodar(); };
   // A fonte do título formado pelas formigas é a mesma em qualquer aparelho (incluída no projeto).
   const titleFont=document.fonts?.load?Promise.race([document.fonts.load('400 100px "Archivo Black"','Meu, Formigueiro').catch(()=>{}),new Promise(r=>setTimeout(r,1800))]):Promise.resolve();
-  Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve(),titleFont]).then(go);
+  const abrirMenu=()=>Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve(),titleFont]).then(go);
+  const volta=lerVolta();
+  if(volta)SLOTS.ready.then(()=>voltarAoFormigueiro(volta)).then(ok=>ok?rodar():abrirMenu());
+  else abrirMenu();
 }
 boot();
