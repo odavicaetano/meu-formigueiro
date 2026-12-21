@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.261 · 21 de dezembro de 2026 (atual)
+## 5.16.262 · 21 de dezembro de 2026 (atual)
+
+- Em **1×**, as formigas voltam a andar no mesmo ritmo nos dois modos. O jogo normal recuperou a velocidade anterior à versão 5.16.261.
+- A barra do **Modo Observação** mostra a velocidade atual ou a pausa. O botão **Pausar** agora mantém a partida em pausa depois de fechar o menu.
+- Ao voltar de uma ausência, o mapa fica parado enquanto o jogo atualiza a colônia. Toque em **Ver ao vivo** ou feche o aviso para voltar à velocidade escolhida. O jogo guarda o tempo que falta para a próxima volta.
+
+## 5.16.261 · 21 de dezembro de 2026
 
 - As formigas da colônia caminham 25% mais devagar nas partidas que você controla. O Modo Observação mantém o ritmo anterior. A duração do dia continua igual.
 - A animação das patas acompanha a distância percorrida, inclusive em telas de 90 e 120 Hz. A partida começa em 1×. Ao reduzir a velocidade, as formigas deixam de acelerar para recuperar o tempo acumulado.

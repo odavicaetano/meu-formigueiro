@@ -218,7 +218,7 @@ function spreadRoomWork(a,dt,type){
   if(best<0||(depth>=3&&bestScore>count*4+(4-depth)*3+2))return true;
   const f=roomDistance(c,best);if(f[i]===UNREACH||f[i]>32)return true;
   load.set(best,(load.get(best)||0)+1);
-  a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(12,f[i]*CS/Math.max(5,antWalkSpeed(a))*2+5)};
+  a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(12,f[i]*CS/Math.max(5,a.spd)*2+5)};
   a.wp=false;a.pause=0;const r=follow(a,dt,f,.88);if(r!==0){a.workSpread=null;return true;}return false;
 }
 function followRoomWork(a,dt,c,f,type){
@@ -603,15 +603,12 @@ function setWp(a, j) {
 }
 function waterSlow(i) { const w = world.water[i]; return w > 0.25 ? 0.45 : 1; }
 function canAntStep(i,j){const dx=cx(j)-cx(i),dy=cy(j)-cy(i);return i===j||Math.abs(dx)<=1&&Math.abs(dy)<=1&&!(dx&&dy&&isSolidT(world.cell[i+dx])&&isSolidT(world.cell[i+dy*GW]));}
-// O ritmo de caminhada depende do modo atual. O save guarda a velocidade base
-// de cada formiga. O calendário, a produção e a duração das tarefas não mudam.
-function antWalkSpeed(a){
-  return a.spd * (colony.observationMode || a.caste==='army' ? 1 : .75);
-}
+// A troca de modo só muda a divisão do trabalho. A velocidade escolhida
+// já está no tempo da simulação, tanto nas trilhas quanto nas subidas.
 function stepMove(a, dt, mul = 1) {
   if(!world.walk[a.nci]||!exteriorEdgeAllowed(a,a.nci)||!canAntStep(a.ci,a.nci)){a.wp=false;a.moving=false;return false;}
   const dx = a.wx - a.x, dy = a.wy - a.y, d = Math.hypot(dx, dy);
-  let v = antWalkSpeed(a) * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * ((a.caste==='min'||a.caste==='med')&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
+  let v = a.spd * mul * waterSlow(a.ci) * ecoSpeed(a) * dt * ((a.caste==='min'||a.caste==='med')&&typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('speed'):1);
   a.moving = d>.01;if(!a.moving)a.headOffset=0;
   if(d>.01){
     const want=Math.atan2(dy,dx),err=angDiff(a.h,want);
@@ -1059,7 +1056,7 @@ function callAntsAt(wx,wy,preferred=null){
   const count=Math.min(3,Math.max(1,Math.floor((ants.length-1)/12)),options.length);
   for(const a of ants)if(a.playerCall)a.playerCall=null;
   for(const a of options.slice(0,count)){
-    a.playerCall={cell:i,until:colony.time+Math.max(12,field[a.ci]*CS/Math.max(9,antWalkSpeed(a))*2+8),stay:rr(1.2,2.4)};
+    a.playerCall={cell:i,until:colony.time+Math.max(12,field[a.ci]*CS/Math.max(9,a.spd)*2+8),stay:rr(1.2,2.4)};
     a.wp=false;a.pause=0;
   }
   return {x:cx(i)*CS+CS/2,y:antFloorY(i),count};
@@ -1104,7 +1101,7 @@ function requestAntSleep(a,queued=false){if(!queued&&canQueueAntSleep(a)){a.slee
   if(a.caste==='queen')best=a.ci;else for(const i of world.stats.dugCells){if(!manualRestCell(a,i)||taken.has(i)||!sameWalkRegion(a.ci,i))continue;const d=Math.abs(cx(i)-cx(a.ci))+Math.abs(cy(i)-cy(a.ci)),cost=d+(restCenter(i)?0:18)+(nestTraffic[i]||0)*5;if(cost<score){best=i;score=cost;}}
   if(best<0)return false;const f=travelField(best);if(!f||f[a.ci]===UNREACH)return false;
   if(!['queen','ica','bitu'].includes(a.caste)){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.guardReserve=false;a.reserveHidden=false;a.exitCol=null;a.state='start';}
-  a.wp=false;a.pause=0;a.sleepAfterWork=false;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/antWalkSpeed(a)*3+20)};return true;
+  a.wp=false;a.pause=0;a.sleepAfterWork=false;a.restVisit={manual:true,center:best,cell:best,arrived:false,until:colony.time+Math.max(35,f[a.ci]*CS/a.spd*3+20)};return true;
 }
 function restAI(a,dt){
   const v=a.restVisit;if(!v)return false;
@@ -1160,7 +1157,7 @@ function updateRestVisits(){
     if(count>=limit||!cells.length)break;
     if(field[a.ci]===UNREACH||field[a.ci]>45)continue;
     const cell=cells.shift();
-    a.restVisit={center,cell,arrived:false,until:colony.time+Math.max(18,field[a.ci]*CS/antWalkSpeed(a)*2+12)};a.wp=false;a.pause=0;a.exitCol=null;
+    a.restVisit={center,cell,arrived:false,until:colony.time+Math.max(18,field[a.ci]*CS/a.spd*2+12)};a.wp=false;a.pause=0;a.exitCol=null;
     count++;
   }
 }
@@ -1863,7 +1860,7 @@ function forageAI(a, dt) {
     const L = a.leaf, p = a.plant;
     if (!p || !L || !plants.includes(p)) { a.state = 'home'; releaseClaim(a); placeOnSurface(a); return; }
     const route=plantClimbRoute(p,L),len=route.length;
-    a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * antWalkSpeed(a) * 0.8 / len, 0, 1);
+    a.pt = clamp(a.pt + (st === 'climb' ? 1 : -1) * dt * a.spd * 0.8 / len, 0, 1);
     const q=plantClimbPoint(p,route,a.pt),lane=foodSlot(a,L,2),side=lane===1?1:-1;
     const px=q.x-Math.sin(q.h)*side*1.4,py=q.y+Math.cos(q.h)*side*1.4;
     const ang=q.h+(st==='down'?Math.PI:0);a.surfaceSide=side;a.supportTangent=q.h;

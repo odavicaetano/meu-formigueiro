@@ -4,11 +4,11 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.261 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.262 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
-- **Modo Observação.** A colônia cresce, cava e passa pelas estações sozinha, inclusive com o jogo fechado: ao voltar, o tempo fora é recuperado em blocos acelerados (até seis dias virtuais por ausência, com compressão de períodos longos). O tempo agendado ainda não processado é salvo e o resumo é calculado depois da recuperação.
+- **Modo Observação.** A colônia cuida do ninho sozinha. Em 1×, o relógio e a caminhada seguem o ritmo do jogo normal. Ao voltar de uma ausência, o mapa fica parado enquanto o jogo calcula até seis dias da colônia. Espere o resumo ou escolha **Ver ao vivo**. O tempo restante fica salvo para a próxima volta.
 - **Naturalizar formigueiro.** Em Menu › Modo Observação, peça às operárias para remodelar o ninho a partir do desenho atual. Confira o aviso, acompanhe a obra a 1×, 2× ou 4× e escolha se quer manter ou desfazer a mudança. O relógio da colônia fica pausado até a decisão.
 - **Inverno contemplativo.** No modo Observação, as formigas se recolhem, soldados patrulham internamente e novas escavações aguardam a primavera. Uma equipe de até 12 coletoras pode sair em emergência alimentar e clima seguro.
 - **Equilíbrio da colônia.** No modo Observação, nascimentos espaçados, baixas naturais e limite adaptativo de 200 a 500 adultas; colônias acima do limite diminuem naturalmente, sem corte de população. Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.

@@ -9,14 +9,14 @@
 const MF_AUSENCIA = (() => {
   const CAP=DAY*6,MIN=45,PASSO=.1,ORCAMENTO=10;
   const CAMPOS=['ants','born','deaths','col','notas','revoadas','cavado','dia','vistos','raids','raidsWon','raidLosses'];
-  let ultimaUI=0,escondidoEm=0,ativo=false,el=null,antes=null;
+  let ultimaUI=0,escondidoEm=0,agendado=false,ativo=false,el=null,antes=null;
   const restante=()=>Number.isFinite(colony.absenceRemaining)?Math.max(0,colony.absenceRemaining):0;
   const avancado=()=>Number.isFinite(colony.absenceDone)?Math.max(0,colony.absenceDone):0;
   const pendente=()=>restante()>1e-6;
   function apagarRegistro(){
     for(const k of ['absenceRemaining','absenceDone','absenceBefore','absenceOrigin','absenceRaidExtra'])delete colony[k];
   }
-  function reset(){ativo=false;S.timelapse=false;escondidoEm=0;antes=null;fechar();}
+  function reset(){agendado=false;ativo=false;S.timelapse=false;escondidoEm=0;antes=null;fechar();}
 
   const nf = n => Math.round(n || 0).toLocaleString('pt-BR');
   function diasTxt(s){const d=s/DAY;if(d<.95){const h=Math.max(1,Math.round(d*24));return h+(h===1?' hora':' horas');}const n=Math.round(d*10)/10;return n.toLocaleString('pt-BR')+(n===1?' dia':' dias');}
@@ -63,13 +63,16 @@ const MF_AUSENCIA = (() => {
       const curto=Math.min(DAY*3,seg),longo=Math.max(0,seg-DAY*3)*DAY/(8*3600);
       colony.absenceRemaining=restante()+Math.min(CAP,curto+longo);
     }
-    return pendente()||ativo;
+    // Só o carregamento da partida ou uma ausência real inicia a atualização.
+    // O saldo salvo, sozinho, não acelera os quadros ao vivo.
+    agendado=pendente()||ativo;
+    return agendado;
   }
   function escondeu(){if(!escondidoEm)escondidoEm=Date.now();}
   function voltou(origem){
-    if(!escondidoEm)return pendente()||ativo;
+    if(!escondidoEm)return agendado;
     const seg=(Date.now()-escondidoEm)/1000;escondidoEm=0;
-    return S.mode==='play'&&pedir(seg,origem);
+    return S.mode==='play'&&(seg<MIN?agendado:pedir(seg,origem));
   }
   function retrato() {
     return { ants: ants.filter(a => !a.dead).length, born: colony.born || 0, deaths: colony.deaths || 0, col: new Set((colony.colecao || []).map(r => r[0])).size, notas: (colony.diario || []).length, revoadas: colony.revoadas || 0, cavado: world.stats.dugCells.length, dia: Math.floor(colony.time / DAY) + 1, vistos: (colony.vistos || []).length, raids: colony.stats?.raids || 0, raidsWon: colony.raidsWon || 0, raidLosses: colony.stats?.raidLosses || 0 };
@@ -79,29 +82,56 @@ const MF_AUSENCIA = (() => {
     el.innerHTML = `<div class="ausencia-card"><span class="ausencia-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7.2 5.2h9.6c0 3.4-3.3 4.9-4.1 6.8.8 1.9 4.1 3.4 4.1 6.8H7.2c0-3.4 3.3-4.9 4.1-6.8-.8-1.9-4.1-3.4-4.1-6.8z" fill="rgba(225,240,250,.75)"/><path class="aus-areia-cima" d="M8.8 7.1h6.4c-.7 1.6-2.1 2.6-3.2 3.7-1.1-1.1-2.5-2.1-3.2-3.7z" fill="#e2a33a"/><path d="M12 12.1v4.4" stroke="#e2a33a" stroke-width=".9" class="aus-fio"/><path class="aus-areia-baixo" d="M8.3 18.8c.7-2 2.3-2.9 3.7-2.9s3 .9 3.7 2.9z" fill="#e2a33a"/><path d="M7.2 5.2h9.6c0 3.4-3.3 4.9-4.1 6.8.8 1.9 4.1 3.4 4.1 6.8H7.2c0-3.4 3.3-4.9 4.1-6.8-.8-1.9-4.1-3.4-4.1-6.8z" fill="none" stroke="#6d4220" stroke-width="1"/><path d="M8.7 6.4c.2 2 1.5 3.2 2.6 4.3" stroke="#fff" stroke-width=".8" fill="none" stroke-linecap="round"/><rect x="5.6" y="5" width="1.3" height="14" rx=".6" fill="#8a5a2e"/><rect x="17.1" y="5" width="1.3" height="14" rx=".6" fill="#8a5a2e"/><rect x="4.4" y="3.2" width="15.2" height="2.6" rx="1.2" fill="#9a6532"/><rect x="4.4" y="18.2" width="15.2" height="2.6" rx="1.2" fill="#7a4a22"/></svg></span>
       <div class="ausencia-txt"><small>Enquanto você esteve fora</small><b class="ausencia-titulo">Atualizando sua colônia…</b><span class="ausencia-linha"></span></div>
       <button type="button" class="ausencia-x" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      <ul class="ausencia-lista"></ul>
-      <div class="ausencia-barra" aria-hidden="true"><i></i></div></div>`;
+      <ul class="ausencia-lista" hidden></ul>
+      <div class="ausencia-barra" aria-hidden="true"><i></i></div>
+      <div class="ausencia-acoes"><span>O tempo restante fica salvo para a próxima volta.</span><button type="button" class="ausencia-btn">Ver ao vivo</button></div></div>`;
     document.body.append(el);
-    el.querySelector('.ausencia-x').onclick = () => { try { audioInit(); sfx('click'); } catch (_) { } fechar(); };
-    requestAnimationFrame(() => el?.classList.add('on'));
-    // Tocar ou clicar fora do card fecha o aviso (a colônia segue normalmente).
-    const meu = el, fora = e => { if (el !== meu) { document.removeEventListener('pointerdown', fora, true); return; } if (meu.contains(e.target)) return; document.removeEventListener('pointerdown', fora, true); fechar(); };
-    setTimeout(() => { if (el === meu) document.addEventListener('pointerdown', fora, true); }, 400);
+    const meu=el;
+    const sair=()=>{
+      if(meu!==el)return;
+      aoVivo();
+      try{audioInit();sfx('click');}catch(_){}
+    };
+    el.querySelector('.ausencia-x').onclick=sair;
+    el.querySelector('.ausencia-btn').onclick=sair;
+    requestAnimationFrame(()=>{if(el===meu)meu.classList.add('on');});
+    document.addEventListener('pointerdown',fora,true);
   }
-  function fechar(){if(!el)return;el.classList.remove('on');const e=el;el=null;setTimeout(()=>e.remove(),350);}
+  function fora(e){if(el&&!el.contains(e.target))aoVivo();}
+  function fechar(){
+    document.removeEventListener('pointerdown',fora,true);
+    if(!el)return;
+    const e=el;el=null;
+    e.classList.remove('on');e.inert=true;
+    setTimeout(()=>e.remove(),350);
+  }
+  function aoVivo(){
+    if(agendado){
+      // Encerra o trecho já processado. Na próxima volta, o saldo começa
+      // com um retrato novo, sem contar os nascimentos da partida ao vivo.
+      const saldo=restante(),origem=colony.absenceOrigin;
+      if(Array.isArray(origem))finishVisit(origem);
+      agendado=false;ativo=false;S.timelapse=false;antes=null;
+      apagarRegistro();
+      if(saldo>1e-6)colony.absenceRemaining=saldo;
+      syncObservationStatus();
+      saveSoon();
+    }
+    fechar();
+  }
   function comecar(){
     if(!registroValido())iniciarRegistro(populationSnapshot());
     antes=Object.fromEntries(CAMPOS.map((k,i)=>[k,colony.absenceBefore[i]]));
-    ultimaUI=performance.now();ativo=true;S.timelapse=true;S.eventCamera=null;montarUI();atualizarUI();
+    ultimaUI=performance.now();ativo=true;S.timelapse=true;S.absenceRedraw=false;S.eventCamera=null;montarUI();atualizarUI();syncObservationStatus();
   }
   function atualizarUI() {
     if (!el) return; const agora = retrato();
     el.querySelector('.ausencia-barra i').style.width = Math.min(100,avancado()/Math.max(PASSO,avancado()+restante())*100) + '%';
     el.querySelector('.ausencia-linha').textContent = `Dia ${agora.dia} · ${nf(agora.ants)} formigas`;
-    renderLinhas(agora);
   }
-  function terminar(cedo) {
-    ativo=false;S.timelapse=false;
+  function terminar() {
+    agendado=false;ativo=false;S.timelapse=false;
+    syncObservationStatus();
     const depois = retrato(), dF = depois.ants - antes.ants;
     const nasc = depois.born - antes.born, mortes = depois.deaths - antes.deaths;
     const baixasInv = Math.max(0, Math.min(mortes, depois.raidLosses - antes.raidLosses));
@@ -113,26 +143,24 @@ const MF_AUSENCIA = (() => {
     try { ECO.log(`a colônia viveu ${tempo} enquanto você esteve fora`); } catch (_) { }
     if (el) {
       el.classList.add('fim');
-      el.querySelector('.ausencia-titulo').textContent = cedo ? `Observação encerrada · ${tempo}` : `Sua colônia avançou ${tempo}`;
+      el.querySelector('.ausencia-acoes').remove();
+      el.querySelector('.ausencia-titulo').textContent = `Sua colônia avançou ${tempo}`;
       el.querySelector('.ausencia-linha').textContent = `Dia ${depois.dia} · ${nf(depois.ants)} formigas`;
       renderLinhas(depois);
-      if(!cedo)el.querySelector('.ausencia-barra i').style.width='100%';
+      el.querySelector('.ausencia-barra i').style.width='100%';
     }
     try { audioInit(); sfx('goal'); } catch (_) { }
     try { saveGame(); } catch (_) { }
   }
   // Chamado a cada quadro pelo laço principal, antes da simulação normal.
-  function cancelar(){
-    if(ativo&&antes)terminar(true);
-    else if(pendente()){apagarRegistro();fechar();}
-  }
   function quadro(){
-    if(S.mode!=='play')return;
-    if(!obs()){cancelar();return;}
+    if(!agendado||S.mode!=='play')return;
+    if(!obs()){aoVivo();return;}
     if(!ativo){
       if(pendente()&&!S.paused&&!S.restoreBusy&&!document.hidden&&S.loaded&&$('modal').hidden&&!(queen&&['landing','shed'].includes(queen.state)))comecar();
       return;
     }
+    if(!el?.isConnected){aoVivo();return;}
     if(S.paused||document.hidden||S.restoreBusy)return;
     const t0=performance.now(),budget=ants.length>=1000?6:ORCAMENTO;
     let passos=0;
@@ -150,7 +178,7 @@ const MF_AUSENCIA = (() => {
       colony.absenceRaidExtra=(Number(colony.absenceRaidExtra)||0)+extra;
       colony.absenceRemaining=extra;return;
     }
-    if(!pendente())terminar(false);
+    if(!pendente())terminar();
   }
-  return {pedir,escondeu,voltou,quadro,reset,cancelar,pendente,ativo:()=>ativo,CAP};
+  return {pedir,escondeu,voltou,quadro,reset,aoVivo,pendente,ativo:()=>ativo,CAP};
 })();

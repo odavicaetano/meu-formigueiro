@@ -285,8 +285,8 @@ const HOW_PAGES = [
     title: 'Modo Observação',
     lead: 'Abra o menu e escolha <b>Modo Observação</b>. Toque em <b>Iniciar observação</b>.',
     tips: [
-      ['eye', 'As formigas cavam, coletam folhas e cuidam das crias por conta própria.'],
-      ['cycle', 'Ao voltar, você vê um resumo. A colônia pode avançar até <b>6 dias do jogo</b> por ausência.'],
+      ['eye', 'As formigas cuidam do ninho sozinhas. Em <b>1×</b>, elas andam no mesmo ritmo do jogo normal.'],
+      ['cycle', 'Ao voltar, espere o resumo ou toque em <b>Ver ao vivo</b>. O tempo restante fica salvo. O limite é de 6 dias do jogo por ausência.'],
       ['star', 'Use a <b>estrela</b> para acompanhar uma formiga.'],
       ['crown', 'Para jogar de novo, abra <b>Modo Observação</b> e toque em <b>Retomar o controle</b>.']
     ],
@@ -306,7 +306,7 @@ const HOW_PAGES = [
       hwRoom(g, 132, gy + 48, 30, 13); hwRoom(g, 282, gy + 44, 30, 13, 'rgba(236,236,214,.35)');
       for (let n = 0; n < 5; n++) hwFungus(g, 268 + n * 7, gy + 48, 13);
       drawAnt(g, 132, gy + 48, 0, 1.6, 0, false, null, 'queen', t, {});
-      for (let n = 0; n < 4; n++) { const [x, a] = walkX(t + n * 2.1, 20, 400, 70); hwAnt(g, x, gy - 3, a, 1.7, t * 26, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' }); }
+      for (let n = 0; n < 4; n++) { const [x, a] = walkX(t + n * 2.1, 20, 400, 24); hwAnt(g, x, gy - 3, a, 1.7, t * 14, true, a ? 'leaf' : null, 'worker', t, { leafCol: '#6f9a3c' }); }
       // Selo do timelapse
       const p = (t * .18) % 1; g.fillStyle = 'rgba(251,245,228,.94)'; g.beginPath(); g.roundRect(W - 132, 10, 120, 34, 17); g.fill();
       hwAmpulheta(g, W - 114, 27, 1, p);

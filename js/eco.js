@@ -397,7 +397,7 @@ const ECO = (() => {
     }else{
       if(h.perch.mode!=='eat'){a.hopperGrip=null;placeOnSurface(a);a.state='out';return false;}
       const base=plantBase(G.p),lw=leafWorld(G.p,G.leaf),length=Math.max(10,Math.hypot(lw.x-base.x,lw.y-base.y));
-      G.u=Math.min(1,G.u+dt*Math.max(8,antWalkSpeed(a)*.95)/length);
+      G.u=Math.min(1,G.u+dt*Math.max(8,a.spd*.95)/length);
       const u=G.u,midX=lerp(base.x,lw.x,.18),px=u<.5?lerp(base.x,midX,u*2):lerp(midX,h.x+(G.slot%2?3:-4)*hopperDrawScale(h.kind),(u-.5)*2);
       a.x=px;a.y=lerp(base.y-2,h.y-2*hopperDrawScale(h.kind),u);
       if(u>=1)G.stage='hold';

@@ -113,6 +113,7 @@ function resize() {
   SW = canvas.clientWidth || innerWidth; SH = canvas.clientHeight || innerHeight; DPR = Math.min(devicePixelRatio || 1, QUALITY_CAP[qualityMode()], qualityMode()==='auto'||qualityMode()==='eco'?(S.renderDprCap||2):2);
   // Alguns aparelhos disparam visualViewport.resize sem mudar a área do jogo.
   const w=Math.round(SW*DPR),h=Math.round(SH*DPR);
+  if(S.timelapse&&(canvas.width!==w||canvas.height!==h))S.absenceRedraw=true;
   if(canvas.width!==w)canvas.width=w;
   if(canvas.height!==h)canvas.height=h;
   ctx.imageSmoothingQuality = qualityMode()==='high'?'high':'medium';
@@ -366,7 +367,7 @@ function loadGame(str) {
   // Saves anteriores usam os totais antes da avaliação de ataques offline.
   const departure=Array.isArray(checkpoint)?checkpoint:prior;
   applyOfflineCombat(data);
-  // Modo Observação: o tempo fora vira um timelapse real ao voltar.
+  // O tempo fora é calculado separadamente da observação ao vivo.
   const recuperando=!S.restoreBusy&&colony.observationMode===true&&typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.pedir(Number.isFinite(data.offlineSince)?(Date.now()-data.offlineSince)/1000:0,departure);
   if(S.restoreBusy){colony.visitSummary=[];visitAway=null;}
   else if(recuperando){visitAway=null;}
@@ -2817,7 +2818,7 @@ function setObservationMode(enabled){
   colony.observationMode=active;colony.assignT=0;
   colony.buildRequest=null;
   if(active)colony.autoT=Math.min(colony.autoT??DAY*.9,DAY*.65/Math.min(5,Math.max(1,Math.sqrt(ants.length/250))));
-  if(!active&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.cancelar();
+  if(!active&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.aoVivo();
   selectTool('hand');hideInspect();resetEventMarkers();setGoalPanel('closed');closeHudStat(false);
   S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;
   resetZoom();setPlaySpeed(1);toastQ.length=0;$('toast').replaceChildren();
@@ -2825,6 +2826,7 @@ function setObservationMode(enabled){
   syncObservationUI();refreshMenuNotices();saveGame();
 }
 function openObservation(){
+  if(S.timelapse)MF_AUSENCIA.aoVivo();
   const active=isObservationMode();
   openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">Veja como as formigas organizam o ninho.</p></div></div>
     <div class="observe-state ${active?'is-active':''}"><span class="observe-dot ${active?'on':''}"></span><b>${active?'Observação ativa':'Modo normal'}</b></div>
@@ -2834,11 +2836,21 @@ function openObservation(){
       <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>Ao voltar, você continua neste modo.</small></span></div>
     </div>
     <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
-    ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
+    ${active?'<div class="observe-controls"><button type="button" id="observePause">'+observationPauseLabel()+'</button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
-    <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>Quando você volta, o jogo mostra o que mudou em ritmo acelerado. A colônia pode avançar até 6 dias do jogo por ausência. Depois, você vê um resumo.</p></details>`,()=>{
+    <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>Ao voltar, o mapa fica parado enquanto o jogo atualiza a colônia. Você pode esperar pelo resumo ou tocar em <b>Ver ao vivo</b>. O tempo restante fica salvo para a próxima volta. O limite é de 6 dias do jogo por ausência.</p></details>`,()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
-    if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
+    if(active){
+      $('observePause').onclick=()=>{
+        // A janela já suspendeu a simulação. Mude apenas o estado ao fechar.
+        S.modalPaused=!S.modalPaused;
+        simAccumulator=0;
+        syncPauseButton();
+        $('observePause').innerHTML=observationPauseLabel();
+        sfx('uiDrop');
+      };
+      $('observeSpeed').onclick=()=>$('btnSpeed').click();
+    }
   });
 }
 // As abas usam as telas originais. Voltar sai do grupo sem refazer o caminho entre abas.
@@ -2950,6 +2962,7 @@ function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true'
 let quickCloseTimer=null, lastQuickItem=null;
 function openQuickMenu(returning = false) {
   if(S.naturalizing)return;
+  if(S.timelapse)MF_AUSENCIA.aoVivo();
   clearTimeout(quickCloseTimer);quickCloseTimer=null;
   audioInit();sfx('uiDrop');refreshAccountBtn();MF_ACOMP.atualizarMenu();syncObservationUI();refreshMenuNotices();
   const m=$('quickMenu'),wasHidden=m.hidden;
@@ -2990,21 +3003,40 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#hudStatPanel,.stats [data-stat],#observationStats [data-stat]')) closeHudStat();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeQuickMenu(); setGoalPanel('closed'); closeHudStat(); } });
+function playerPaused(){return S.paused&&!S.modalPaused;}
+function observationPauseLabel(){
+  const paused=playerPaused();
+  return svg(paused?'play':'pause')+'<span>'+(paused?'Continuar':'Pausar')+'</span>';
+}
+function syncObservationStatus(){
+  if(!isObservationMode())return;
+  const indicator=$('observationIndicator'),paused=playerPaused();
+  const label=S.timelapse?'Atualizando…':paused?'Observação pausada':'Observação '+S.speed+'×';
+  hudText('obsModeLabel',label);
+  indicator.setAttribute('aria-label',label);
+  indicator.classList.toggle('is-paused',paused||S.timelapse);
+}
 function setPlaySpeed(speed){
+  if(S.timelapse)MF_AUSENCIA.aoVivo();
   S.speed=speed;
   simAccumulator=0;
   const b=$('btnSpeed');
   b.textContent=speed+'×';
   b.title='Velocidade do jogo · '+speed+'×';
   b.setAttribute('aria-label','Velocidade do jogo em '+speed+'×. Toque para mudar.');
+  const observationButton=$('observeSpeed');
+  if(observationButton)observationButton.querySelector('span').textContent='Velocidade · '+speed+'×';
+  syncObservationStatus();
 }
 function syncPauseButton() {
-  const button=$('btnPause'), label=S.paused?'Continuar':'Pausar';
-  button.innerHTML=svg(S.paused?'play':'pause');
+  const button=$('btnPause'),paused=playerPaused(),label=paused?'Continuar':'Pausar';
+  button.innerHTML=svg(paused?'play':'pause');
   button.setAttribute('aria-label',label);
   button.title=label+' (espaço)';
+  syncObservationStatus();
 }
 function togglePause() {
+  if(S.timelapse)MF_AUSENCIA.aoVivo();
   simAccumulator=0;
   audioInit();sfx('uiDrop');
   S.paused=!S.paused;
@@ -3024,7 +3056,7 @@ function refreshObservationStats(force=false){
   const now=performance.now();if(!force&&now<observeStatsAt)return;observeStatsAt=now+500;
   const snapshot=ECO.snapshot();
   const x=observationValues(snapshot,ants.filter(a=>!a.dead).length,colony.moist,fungusTotal(),world.stats.gardenCells.length,Number(colony.reserve)||0);
-  hudText('obsModeLabel',S.paused?'Observação pausada':'Modo Observação');$('observationIndicator').classList.toggle('is-paused',S.paused);
+  syncObservationStatus();
   const icons={rain:'<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 15Zm2 3-1 3m5-3-1 3m5-3-1 3"/>',wind:'<path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3"/>'};
   const icon=(id,key,html)=>{const node=$(id).querySelector('i');if(node.dataset.icon!==key){node.dataset.icon=key;node.innerHTML=html;}};
   icon('obsSeason',x.seasonId,seasonSvg(x.seasonId));$('obsSeason').dataset.season=x.seasonId;
@@ -4630,10 +4662,14 @@ function frame(now){
     requestAnimationFrame(frame);
   }
 }
+function tickAutoSave(dt){
+  S.saveT-=dt;
+  if(S.saveT<=0){queueAutoSave();S.saveT=10;}
+}
 function runFrame(now) {
   const elapsed=Math.max(0,(now-last)/1000);
   const dtR = Math.min(0.05, elapsed); last = now;
-  updateRenderBudget(elapsed,now);
+  if(!S.timelapse)updateRenderBudget(elapsed,now);
   if(S.naturalizing){
     simAccumulator=0;
     if(!document.hidden){MF_NATURALIZAR.quadro(Math.min(.25,elapsed));render(0);}
@@ -4642,7 +4678,7 @@ function runFrame(now) {
   // Relógio visual: com o jogo pausado (pausa, câmera, menus) o mundo congela de verdade —
   // plantas, nuvens, chuva, água e brilhos. Os cuidados que pausam mas animam continuam vivos.
   const visualVivo=S.mode!=='play'||!S.paused||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isCleaning())||(typeof COLONY_FIELDWORK!=='undefined'&&COLONY_FIELDWORK.isTracing())||(typeof PASTIMES!=='undefined'&&PASTIMES.isGardenCut?.());
-  const dtV=visualVivo?dtR:0;
+  const dtV=visualVivo&&!S.timelapse?dtR:0;
   S.t += dtV;
   if (S.mode === 'menu') {
     simAccumulator=0;updateTitle(dtR); drawTitleScreen();
@@ -4651,7 +4687,14 @@ function runFrame(now) {
     const catchingUp=typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.ativo();
     if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.quadro();
     const catchupFrame=catchingUp||(typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.ativo());
-    // O timelapse já chama simStep: nunca rodar a simulação normal no mesmo quadro.
+    // Mostre o mapa uma vez ao abrir o resumo. Enquanto o cálculo avança,
+    // só o painel muda. O último quadro da atualização não conta como tempo ao vivo.
+    if(catchingUp&&S.timelapse){
+      simAccumulator=0;
+      if(S.absenceRedraw){S.absenceRedraw=false;clampCam();render(0);}
+      tickAutoSave(dtR);
+      return;
+    }
     if (!catchupFrame&&!S.paused&&!document.hidden&&!S.restoreBusy) {
       const budget=simulationBudget(elapsed,ants.length,S.speed),steps=budget.steps,dtSim=budget.dt;
       // Nunca tente recuperar toda a dívida de tempo em um único quadro pesado.
@@ -4695,10 +4738,12 @@ function runFrame(now) {
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
     render(dtV);COLONY_CARE.drawClean(dtR);if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.drawSpotlight();if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
-    if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
+    // Não deixe a animação do menu reaparecer depois da atualização.
+    if(S.timelapse){title.exitT=0;title.ants.length=0;}
+    else if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
-    S.saveT -= dtR; if (S.saveT <= 0) { queueAutoSave(); S.saveT = 10; }
+    tickAutoSave(dtR);
   }
   if (SND.ctx) audioAmbient(dayFactor(), colony.rain || 0, clamp((cam.y - SURF * CS) / 300, 0, 1), colony.windPow || 0, S.mode === 'play' && !S.fotoSilencio);
 }
