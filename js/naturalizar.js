@@ -34,16 +34,19 @@ const MF_NATURALIZAR = (() => {
     // Uma obstrução vazia de minhoca não deve chamar as escavadeiras
     // de volta ao trecho recém-fechado. Resgates com carga ficam intactos.
     const wormMarks=new Set((colony.fieldRescue||[]).filter(r=>r?.[1]==='worm' && !r[3] && !r[4] && !r[5]).map(r=>r[0]));
+    const construction=new Set(activeBuild()?.slice(2)||[]);
     for(const {type,cells} of groups(marks)) {
       const shape=footprint(cells);
       const reusable=type===ROOM_GARDEN || type===ROOM_NURSERY || type===ROOM_TRASH;
       const partial=type!==ROOM_NONE && cells.some(i=>steps.some(d=>world.cell[i+d]===DUG && world.room[i+d]===type));
-      const remove=cells.length>=72 || partial || (type!==ROOM_NONE && shape.line) ||
+      const isolated=reusable && !cells.some(i=>steps.some(d=>world.cell[i+d]===DUG ||
+        (world.plan[i+d] && world.room[i+d]!==type)));
+      const remove=isolated || cells.length>=72 || partial || (type!==ROOM_NONE && shape.line) ||
         (type===ROOM_NONE && cells.length>=24 && !cells.some(i=>steps.some(d=>world.cell[i+d]===DUG)));
-      if(!remove && !cells.some(i=>wormMarks.has(i))) continue;
+      if(!remove && !cells.some(i=>wormMarks.has(i)||construction.has(i))) continue;
       let removed=0;
       for(const i of cells) {
-        if(!remove && !wormMarks.has(i)) continue;
+        if(!remove && !wormMarks.has(i) && !construction.has(i)) continue;
         if(journeyReserved(i) || world.block[i] || hasStock(i) || world.water[i]) continue;
         erase.push(i);cleared[i]=1;removed++;
       }
@@ -285,6 +288,10 @@ const MF_NATURALIZAR = (() => {
     jobs.sort((a,b)=>b.size-a.size);
     for(const job of jobs) {
       job.count=Math.min(1+slots,job.parts,40);
+      // No limite de salas ainda cabe arredondar um berçário muito
+      // grande, conservando vagas para todas as crias que já estão nele.
+      if(job.type===ROOM_NURSERY && job.count<job.parts)
+        job.size=Math.min(job.size,Math.max(100*job.count,job.old.filter(i=>young.has(i)).length));
       slots-=job.count-1;
     }
     jobs.sort((a,b)=>Number(b.royal)-Number(a.royal) || b.size/b.count-a.size/a.count);
@@ -1016,6 +1023,7 @@ const MF_NATURALIZAR = (() => {
       refreshTerrainHistory();
       if(Array.isArray(colony.fieldRescue)) colony.fieldRescue=colony.fieldRescue.filter(r=>
         r?.[1]!=='worm' || !p.cleared[r[0]] || r[3] || r[4] || r[5]);
+      colony.autoWork=null;colony.buildRequest=null;
       colony.fieldT=0;colony.planWatch=null;
       for(const i of p.close) {nestTraffic[i]=0;occ[i]=0;}
       resetCrowding();

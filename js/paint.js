@@ -184,13 +184,24 @@ function paintSoil() {
     const t = world.cell[i];
     if (t === MOUND || (t === SOIL && cy(i) < (world.naturalTop[cx(i)] || SURF))) moundVisual(i, true);
   }
-  if(colony.roundedNest || S.naturalizing?.done) paintNaturalGalleries();
+  if(colony.roundedNest || colony.naturalGrowth || S.naturalizing?.done) paintNaturalGalleries();
   else for (let i = 0; i < NCELL; i++) if (world.cell[i] === DUG) carveVisual(i, true);
 }
 // Segue a fronteira real da área escavada com o solo à esquerda. Os dois
 // lados da mesma galeria recebem a mesma curva no recorte e na sombra.
 // Só roda ao recompor o terreno, nunca por formiga ou quadro da animação.
-function paintNaturalGalleries() {
+function finishGalleryArt(job){
+  // Só o trecho construído precisa de novo recorte e novos blocos de sombra.
+  const patch=new Path2D();
+  for(let k=2;k<job.length;k++){
+    const i=job[k];
+    patch.rect(cx(i)*CS-CS,cy(i)*CS-CS,3*CS,3*CS);
+    markDirty(i,20);
+  }
+  colony.naturalGrowth=true;
+  paintNaturalGalleries(patch);
+}
+function paintNaturalGalleries(patch=null) {
   const stride=GW+1,edges=new Uint8Array(stride*(GH+1)),delta=[1,stride,-1,-stride];
   const cell=world.cell;
   for(let i=0;i<NCELL;i++) if(cell[i]===DUG) {
@@ -237,6 +248,7 @@ function paintNaturalGalleries() {
   }
   for(const g of [ART.sg,ART.mg]) {
     g.save();
+    if(patch)g.clip(patch);
     g.globalCompositeOperation=g===ART.sg?'destination-out':'source-over';
     g.fillStyle=g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=CS*.46;
     g.fill(outline);g.stroke(outline);
@@ -544,10 +556,11 @@ function markDirty(i, pad = 16) {
 }
 function carveVisual(i, bulk = false) {
   const sg = ART.sg, mg = ART.mg;
+  const size=!bulk && activeBuild()?.includes(i,2) ? .72 : 1;
   sg.globalCompositeOperation = 'destination-out';
-  blobPath(sg, i); sg.fillStyle = '#000'; sg.fill();
+  blobPath(sg, i, size); sg.fillStyle = '#000'; sg.fill();
   sg.globalCompositeOperation = 'source-over';
-  mg.fillStyle = '#fff'; blobPath(mg, i, 1.02); mg.fill();
+  mg.fillStyle = '#fff'; blobPath(mg, i, size*1.02); mg.fill();
   if (!bulk) { markDirty(i, cy(i) < (world.naturalTop[cx(i)] || SURF) ? MOUND_VIS_PAD : 16); markGrassDirty(i); }
 }
 function fillVisual(i) {
@@ -830,6 +843,13 @@ function paintRooms() {
     const r = world.room[i]; if (!r) continue;
     const c = ROOMS[r].color, p = i * 4;
     d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; d[p + 3] = world.cell[i] === DUG ? 70 : 120;
+  }
+  // A área futura aparece como uma marcação, sem atrair depósitos.
+  const job=activeBuild();
+  if(job)for(let k=job[1];k<job.length;k++){
+    const i=job[k];if(!world.plan[i]||world.room[i])continue;
+    const c=ROOMS[job[0]].color,p=i*4;
+    d[p]=c[0];d[p+1]=c[1];d[p+2]=c[2];d[p+3]=120;
   }
   g.putImageData(img, 0, 0);
   world.roomsDirty = false;

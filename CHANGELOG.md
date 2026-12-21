@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.258 · 21 de dezembro de 2026 (atual)
+## 5.16.259 · 21 de dezembro de 2026 (atual)
+
+- As operárias conferem o espaço disponível antes de ampliar o ninho. Elas planejam um caminho contínuo até uma câmara arredondada e só começam a usá-la quando toda a sala está acessível. O plano fica salvo se você sair durante a obra.
+- No modo de jogo, a colônia avisa e espera um terço de dia, cerca de um minuto em 1×. Se você já resolveu a falta de espaço, as operárias dispensam a obra. O Modo Observação mantém o ritmo automático.
+- As babás e jardineiras dão preferência ao interior das câmaras. Ao naturalizar, as formigas também limpam marcações isoladas que poderiam atrair escavações sem saída.
+- As operárias compartilham rotas até as câmaras e os soldados reaproveitam os caminhos até seus postos. Com a câmera afastada, o jogo reaproveita o desenho dos trechos de jardim que continuam iguais.
+
+## 5.16.258 · 21 de dezembro de 2026
 
 - A naturalização fecha marcas abandonadas de minhocas, inclusive os pequenos buracos isolados. As passagens necessárias para chegar a uma câmara continuam abertas.
 - A coluna da rainha acompanha o olheiro mais alinhado à câmara real. As operárias arredondam os jardins, berçários e depósitos perto de suas posições originais e refazem os caminhos entre eles.

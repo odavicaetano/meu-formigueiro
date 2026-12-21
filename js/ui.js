@@ -551,7 +551,7 @@ function render(dt, photoCapture = false) {
   ctx.globalAlpha = 1;
   drawPlanOutline(V);
   // fungo
-  drawFungus(V, t);
+  drawFungus(V, t, photoCapture);
   drawRoomStuff(t,V);
   ECO.drawUnder(ctx, V, t);
   // água
@@ -1463,33 +1463,79 @@ function drawPlanOutline(V) {
   }
   ctx.globalAlpha = 1;
 }
-function drawFungus(V, t) {
-  const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
-  const rounded=colony.roundedNest || S.naturalizing?.done;
-  const cells = world.stats.gardenCells.concat(world.stats.looseFungusCells||[]);
-  for (const i of cells) {
-    const f = world.fungus[i]; if (f < 0.04) continue;
-    const x = cx(i) * CS + CS / 2, y = cy(i) * CS + CS / 2;
-    if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
-    const s=(7+f*13)*(.91+hash1(i*71)*.22),w=s*(.86+hash1(i*107)*.25),h=s*(.82+hash1(i*137)*.24);
-    const n=set.length,k=Math.floor(hash1(i*293+7)*n)%n;
-    // Variação fixa por célula e por fileira. Os tufos não se alinham à
-    // grade e tampouco mudam de lugar a cada quadro ou ao reabrir o save.
-    const ox=(hash1(i*13)-.5)*4.2+(hash1(cy(i)*211)-.5)*1.8;
-    const oy=(hash1(i*31)-.5)*4+(hash1(cx(i)*313)-.5)*2;
-    // Na borda de um jardim remodelado o tufo cresce para dentro da
-    // câmara. Isso deixa a passagem livre e não pinta por cima da terra.
-    if(rounded && world.room[i]===ROOM_GARDEN) {
-      const dx=Number(world.room[i-1]!==ROOM_GARDEN)-Number(world.room[i+1]!==ROOM_GARDEN);
-      const dy=Number(world.room[i-GW]!==ROOM_GARDEN)-Number(world.room[i+GW]!==ROOM_GARDEN);
-      if(dx || dy) {
-        const a=w*.78,b=h*.78;
-        ctx.drawImage(set[k],x-a*.5+dx*1.8+ox*.47,y-b*.5+dy*1.8+oy*.47,a,b);
-        continue;
-      }
-    }
-    ctx.drawImage(set[k],x-w*.5+ox,y-h*.55+oy,w,h);
+// Com a câmera afastada, reaproveitar os tufos já desenhados. Cada bloco
+// inclui a margem das folhas e só é atualizado quando o cultivo muda.
+const GARDEN_TILE=16;
+let gardenTiles=new Map(), gardenList=null, looseList=null;
+function groupFungus(garden,loose){
+  const blocks=new Map(),side=GARDEN_TILE*CS;
+  for(const list of [garden,loose])for(const i of list){
+    const x=Math.floor(cx(i)/GARDEN_TILE),y=Math.floor(cy(i)/GARDEN_TILE),key=y*GW+x;
+    let b=blocks.get(key);
+    if(!b){b={x:x*side-16,y:y*side-16,cells:[]};blocks.set(key,b);}
+    b.cells.push(i);
   }
+  // Recalcular rotas ou cavar longe de um jardim não muda a sua imagem.
+  for(const [key,b] of blocks){
+    const prev=gardenTiles.get(key);
+    if(prev && prev.cells.length===b.cells.length && b.cells.every((i,j)=>i===prev.cells[j]))blocks.set(key,prev);
+    else b.sizes=new Uint8Array(b.cells.length);
+  }
+  gardenList=garden;looseList=loose;gardenTiles=blocks;
+}
+function drawFungus(V,t,photoCapture=false){
+  const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
+  const rounded=!!(colony.roundedNest || colony.naturalGrowth || S.naturalizing?.done);
+  const garden=world.stats.gardenCells,loose=world.stats.looseFungusCells||[];
+  if(garden.length+loose.length<450 || DPR*scale()>1.45 || S.visorRect || photoCapture || S.naturalizing){
+    for(const list of [garden,loose])for(const i of list){
+      const f=world.fungus[i];if(f<.04)continue;
+      const x=(cx(i)+.5)*CS,y=(cy(i)+.5)*CS;
+      if(x>=V.x0&&x<=V.x1&&y>=V.y0&&y<=V.y1)paintFungusTuft(ctx,set,rounded,i,x,y,f);
+    }
+    return;
+  }
+  if(garden!==gardenList || loose!==looseList)groupFungus(garden,loose);
+  const size=GARDEN_TILE*CS+32;
+  for(const b of gardenTiles.values()){
+    if(b.x>V.x1||b.y>V.y1||b.x+size<V.x0||b.y+size<V.y0)continue;
+    let dirty=b.set!==set||b.rounded!==rounded,live=false;
+    for(let j=0;j<b.cells.length;j++){
+      const i=b.cells[j],f=world.fungus[i],v=f<.04?0:Math.round(f*48);
+      if(v)live=true;
+      if(b.sizes[j]!==v){b.sizes[j]=v;dirty=true;}
+    }
+    if(!live){b.set=null;continue;}
+    if(dirty){
+      if(!b.canvas)b.canvas=makeCanvas(size,size);
+      const g=b.canvas.getContext('2d');
+      g.clearRect(0,0,size,size);
+      for(const i of b.cells)if(world.fungus[i]>=.04)
+        paintFungusTuft(g,set,rounded,i,(cx(i)+.5)*CS-b.x,(cy(i)+.5)*CS-b.y,world.fungus[i]);
+      b.set=set;b.rounded=rounded;
+    }
+    ctx.drawImage(b.canvas,b.x,b.y);
+  }
+}
+function paintFungusTuft(g,set,rounded,i,x,y,f){
+  const s=(7+f*13)*(.91+hash1(i*71)*.22),w=s*(.86+hash1(i*107)*.25),h=s*(.82+hash1(i*137)*.24);
+  const n=set.length,k=Math.floor(hash1(i*293+7)*n)%n;
+  // Variação fixa por célula e por fileira. Os tufos não se alinham à
+  // grade e tampouco mudam de lugar a cada quadro ou ao reabrir o save.
+  const ox=(hash1(i*13)-.5)*4.2+(hash1(cy(i)*211)-.5)*1.8;
+  const oy=(hash1(i*31)-.5)*4+(hash1(cx(i)*313)-.5)*2;
+  // Na borda de um jardim remodelado o tufo cresce para dentro da
+  // câmara. Isso deixa a passagem livre e não pinta por cima da terra.
+  if(rounded && world.room[i]===ROOM_GARDEN) {
+    const dx=Number(world.room[i-1]!==ROOM_GARDEN)-Number(world.room[i+1]!==ROOM_GARDEN);
+    const dy=Number(world.room[i-GW]!==ROOM_GARDEN)-Number(world.room[i+GW]!==ROOM_GARDEN);
+    if(dx || dy) {
+      const a=w*.78,b=h*.78;
+      g.drawImage(set[k],x-a*.5+dx*1.8+ox*.47,y-b*.5+dy*1.8+oy*.47,a,b);
+      return;
+    }
+  }
+  g.drawImage(set[k],x-w*.5+ox,y-h*.55+oy,w,h);
 }
 function substrateSeed(art,fallback){return Number.isFinite(art?.[3])?art[3]:hash1(fallback);}
 function substratePosition(i,seed){
@@ -2720,6 +2766,8 @@ function setObservationMode(enabled){
     delete colony.observationStartedAt;
   }
   colony.observationMode=active;colony.assignT=0;
+  colony.buildRequest=null;
+  if(active)colony.autoT=Math.min(colony.autoT??DAY*.9,DAY*.65/Math.min(5,Math.max(1,Math.sqrt(ants.length/250))));
   if(!active&&typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.cancelar();
   selectTool('hand');hideInspect();resetEventMarkers();setGoalPanel('closed');closeHudStat(false);
   S.eventCamera=null;S.handPulse=null;S.invalidToolTap=null;S.hover=null;S.lastPaint=null;

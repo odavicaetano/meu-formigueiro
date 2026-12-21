@@ -167,6 +167,28 @@ function roomWorkTargets(c){
   const targets=all.length<=20?all:Array.from({length:20},(_,k)=>all[Math.round(k*(all.length-1)/19)]);
   roomWorkCache.rooms.set(c,targets);return targets;
 }
+// A viagem longa usa o mapa da câmara. Só depois de entrar é preciso
+// localizar uma vaga. Este mapa de trabalho dura uma chamada a follow e
+// toca apenas as células da sala, mesmo com milhares de operárias.
+const localDistance=new Uint16Array(NCELL).fill(UNREACH), localQueue=new Int32Array(NCELL);
+let localCount=0;
+function roomDistance(c,target) {
+  for(let k=0;k<localCount;k++) localDistance[localQueue[k]]=UNREACH;
+  localCount=0;
+  if(world.chamberAt[target]!==c.id || !world.walk[target])return localDistance;
+  localQueue[localCount++]=target;
+  localDistance[target]=0;
+  for(let head=0;head<localCount;head++){
+    const i=localQueue[head],next=localDistance[i]+1;
+    let mask=navMask(i);
+    while(mask){
+      const bit=mask&-mask,j=i+navOffsets[31-Math.clz32(bit)];mask^=bit;
+      if(world.chamberAt[j]!==c.id || localDistance[j]!==UNREACH)continue;
+      localQueue[localCount++]=j;localDistance[j]=next;
+    }
+  }
+  return localDistance;
+}
 function spreadRoomWork(a,dt,type){
   const i=a.ci,c=world.chambers[world.chamberAt[i]];
   if(world.cell[i]!==DUG||world.room[i]!==type||!c){a.workSpread=null;return true;}
@@ -174,7 +196,7 @@ function spreadRoomWork(a,dt,type){
   let w=a.workSpread;
   if(w&&w.key===key&&w.chamber===c&&w.until>colony.time&&world.walk[w.target]&&world.water[w.target]<=.25&&world.chamberAt[w.target]===c.id){
     if(i===w.target){a.workSpread=null;return true;}
-    const f=travelField(w.target),r=f?follow(a,dt,f,.88):2;
+    const f=roomDistance(c,w.target),r=follow(a,dt,f,.88);
     if(r===0)return false;
     a.workSpread=null;return true;
   }
@@ -193,50 +215,20 @@ function spreadRoomWork(a,dt,type){
     const score=(nestTraffic[j]||0)*4+(load.get(j)||0)*3+Math.min(8,reserved)*.6+d*.19+(4-interiorScore(j,type))*2+Math.random()*1.5;
     if(score<bestScore){bestScore=score;best=j;}
   }
-  if(best<0||bestScore>count*4+(4-depth)*3+2)return true;
-  const f=travelField(best);if(!f||f[i]===UNREACH||f[i]>32)return true;
+  if(best<0||(depth>=3&&bestScore>count*4+(4-depth)*3+2))return true;
+  const f=roomDistance(c,best);if(f[i]===UNREACH||f[i]>32)return true;
   load.set(best,(load.get(best)||0)+1);
   a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(12,f[i]*CS/Math.max(5,a.spd)*2+5)};
   a.wp=false;a.pause=0;const r=follow(a,dt,f,.88);if(r!==0){a.workSpread=null;return true;}return false;
 }
 function followRoomWork(a,dt,c,f,type){
-  // Decide o ponto de trabalho antes da entrada: os destinos são compartilhados
-  // e reservados, sem gerar um campo de navegação exclusivo por operária.
-  if(!validChamber(c)||c.type!==type)return follow(a,dt,f);
-  const key=a.job+':'+a.state+':'+type;
-  let w=a.workSpread;
-  if(w&&(w.key!==key||w.chamber!==c)){
-    a.workSpread=null;a.wp=false;w=null;
+  if(!validChamber(c)||c.type!==type||f!==c.field)return follow(a,dt,f);
+  if(world.chamberAt[a.ci]!==c.id){
+    if(a.workSpread){a.workSpread=null;a.wp=false;}
+    const result=follow(a,dt,f);
+    if(result!==1 || world.chamberAt[a.ci]!==c.id)return result;
   }
-  if(w&&(!world.walk[w.target]||world.water[w.target]>.25||world.chamberAt[w.target]!==c.id||w.until<=colony.time)){
-    a.workSpread=null;a.wp=false;
-    return follow(a,dt,f);
-  }
-  if(!w){
-    const inside=world.chamberAt[a.ci]===c.id;
-    if(inside&&interiorScore(a.ci,type)===4&&(nestTraffic[a.ci]||0)<=1)return follow(a,dt,f);
-    const load=populationIndex().workLoad;
-    let best=-1,score=Infinity;
-    for(const j of roomWorkTargets(c)){
-      if(!world.walk[j]||world.water[j]>.25||!sameWalkRegion(a.ci,j))continue;
-      const d=Math.abs(cx(j)-cx(a.ci))+Math.abs(cy(j)-cy(a.ci));
-      const cost=(nestTraffic[j]||0)*4+(load.get(j)||0)*4+d*.12+(4-interiorScore(j,type))*2+Math.random()*2;
-      if(cost<score){best=j;score=cost;}
-    }
-    if(best<0)return follow(a,dt,f);
-    const route=travelField(best);
-    if(!route||route[a.ci]===UNREACH)return follow(a,dt,f);
-    load.set(best,(load.get(best)||0)+1);
-    w=a.workSpread={key,chamber:c,target:best,until:colony.time+Math.max(18,route[a.ci]*CS/Math.max(5,a.spd)*2.5+8)};
-    a.wp=false;a.pause=0;
-  }
-  const route=travelField(w.target);
-  const result=route?follow(a,dt,route):2;
-  if(result===0)return 0;
-  a.workSpread=null;
-  if(result===1)return 1;
-  a.wp=false;
-  return follow(a,dt,f);
+  return spreadRoomWork(a,dt,type)?1:0;
 }
 // Vagas por recurso, com liberação automática quando o alvo muda ou a coleta termina.
 function foodSlot(a,item,limit){
@@ -397,6 +389,16 @@ function newAnt(caste, x, y, named=caste==='queen') {
     age: 0, life: DAY * rr(18, 26) * (caste === 'sol' ? 1.4 : 1), name: named?nextAntName():'Correição '+(nextId-1),
     spd: ({ min: 17, med: 24, sol: 18, queen: 9 }[caste]) * rr(0.9, 1.12),
     pause: 0, target: -1, tx: 0, plant: null, leaf: null, leafCol: null, pt: 0, alarmT: 0,
+    // Mesma disposição dos campos frequentes, independentemente da tarefa.
+    brain:null, crowdSlot:-1, crowdX:0, crowdY:0, chew:false, turning:false, tap:false, headOffset:0,
+    sepAt:0, sepX:0, sepY:0, lastStepAt:-Infinity, laneAt:0, escapeCheckAt:0, wdAt:0,
+    decisionKind:null, decisionJob:null, decisionAt:0, wanderPrev:null, fearT:0,
+    exitCol:null, dest:null, workSpread:null, foodApproach:null, carc:null, pile:null, lastFood:null,
+    investigateTarget:null, investigateUntil:0, task:null, evacCheckAt:0, thermalCheckAt:0,
+    patrolCell:null, patrolUntil:0, lastPatrolCell:null, patrolPauseUntil:0, bin:null, broodRoute:null,
+    guardReserve:false, guardPath:null, reserveHidden:false, reserveCell:-1, postX:undefined,
+    socialActivity:null, hitchHost:null, hitchRider:null, waterTrip:null, royalVisit:null,
+    restVisit:null, playerCall:null, chore:null, rx:undefined, ry:undefined,
   };
   a.brain=makeBrain();
   if(caste==='min'||caste==='med')a.s*=.94+brainTrait(a.brain.seed,417)*.12;
@@ -1768,6 +1770,16 @@ function broodSpeed(b){
   if(!b.timing)return (early&&royal?1.30:(nursery?1:.6)*(early?1.6:1))*comfort;
   return (nursery||b.timing===1&&royal||early&&royal?1:.65)*comfort;
 }
+// Distribuir do miolo para as bordas, sem empilhar quando existir
+// uma vaga livre. A seleção já vem filtrada por umidade e temperatura.
+function broodSpot(spots,load,fallback){
+  let best=fallback,score=Infinity;
+  for(const i of spots){
+    const cost=(load.get(i)||0)*6+4-interiorScore(i,world.room[i])+Math.random();
+    if(cost<score){best=i;score=cost;}
+  }
+  return best;
+}
 function placeBrood(b,i){b.ci=i;b.ox=rr(-3.3,3.3);b.oy=rr(-2.7,2.1);b.x=cx(i)*CS+CS/2+b.ox;b.y=antFloorY(i)+b.oy;}
 function newBrood(type, ci) {
   const b = { type, ci, t: 0, fed: 0, hunger: 0, hp: 1, ox: rr(-3, 3), oy: rr(-1, 1), carried: false,timing:earlyBroodCare()?1:2 };
@@ -2149,6 +2161,11 @@ function depositLeafCulture(ci,fromStock=false,carrier=null){
       else colony.leaves++;
     }return false;
   }
+  if(interiorScore(ci,ROOM_GARDEN)<3){
+    const c=world.chambers[world.chamberAt[ci]];
+    const inner=c?.type===ROOM_GARDEN?roomWorkTargets(c).filter(i=>world.water[i]<.25&&sameWalkRegion(ci,i)):[];
+    if(inner.length)ci=pick(inner);
+  }
   if(fromStock){if(!(colony.leaves>0))return false;colony.leaves--;art=colony.leafStockArt.shift()||art;}
   q.push([colony.time+rr(45,65),art[5]===.8?.8:2.4,ci,0,...art.slice(0,5),0,art[6]===1?1:0]);return true;
 }
@@ -2248,7 +2265,9 @@ function gardenAI(a, dt) {
     const r = followRoomWork(a,dt,a.bin,f,ROOM_TRASH);
     if (r === 1) {
       if (useRoom) {
-        const free = a.bin.cells.filter(i => world.junk[i] < 4);
+        const available=a.bin.cells.filter(i=>world.junk[i]<4 && world.walk[i] && world.water[i]<.3);
+        const inner=available.filter(i=>interiorScore(i,ROOM_TRASH)>=3);
+        const free=inner.length?inner:available;
         if (free.length) { const i = pick(free); world.junk[i]++; colony.trash++; recordEcoAchievement('wasteDelivered'); a.carry = null; a.state = 'go'; a.bin = null; }
         else { a.bin = null; }
       }
@@ -2331,7 +2350,7 @@ function settleRoyalBrood(max=Infinity){
   if(!pilha.length)return 0;
   const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);
   let n=0;
-  for(const b of pilha){if(n>=max)break;let best=ok[0],bl=Infinity;for(let k=0;k<12;k++){const i=ok[(Math.random()*ok.length)|0],l=load.get(i)||0;if(l<bl){bl=l;best=i;}}
+  for(const b of pilha){if(n>=max)break;let best=ok[0],bl=Infinity;for(let k=0;k<12;k++){const i=ok[(Math.random()*ok.length)|0],l=(load.get(i)||0)*6+4-interiorScore(i,ROOM_NURSERY);if(l<bl){bl=l;best=i;}}
     load.set(b.ci,(load.get(b.ci)||1)-1);load.set(best,(load.get(best)||0)+1);placeBrood(b,best);n++;}
   royalPileCache.t=-1;return n;
 }
@@ -2412,10 +2431,10 @@ function nurseAI(a, dt) {
         // Na câmara real, a cria fica fora do espaço da rainha.
         if(home&&home.type===ROOM_ROYAL&&queen&&!queen.dead&&spots.length){const longe=spots.filter(i=>Math.abs(cx(i)-cx(queen.ci))+Math.abs(cy(i)-cy(queen.ci))>3);if(longe.length)spots=longe;}
         if(a.task.thermal&&spots.length){let score=0;for(const i of spots)score=Math.max(score,ECO.thermalComfort(i));spots=spots.filter(i=>ECO.thermalComfort(i)>=score-.025);}
-        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=b.ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);ci=pick(pool);}if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;
+        const load=new Map();for(const b of brood)if(!b.dead&&!b.carried)load.set(b.ci,(load.get(b.ci)||0)+1);let ci=broodSpot(spots,load,b.ci);if(world.cell[ci]!==DUG&&world.cell[a.ci]===DUG)ci=a.ci;
         if(a.task.rescue&&r===1&&world.water[ci]<.2)recordEcoAchievement('broodRescued');
         placeBrood(b,ci);load.set(ci,(load.get(ci)||0)+1);b.carried = false; b.claim = 0;
-        if(a.task.extra){for(const o of a.task.extra){if(o.dead)continue;let cj=ci;if(spots.length){const min=Math.min(...spots.map(i=>load.get(i)||0));const pool=spots.filter(i=>(load.get(i)||0)<=min);cj=pick(pool);}load.set(cj,(load.get(cj)||0)+1);placeBrood(o,cj);o.carried=false;o.claim=0;}a.task.extra=null;}
+        if(a.task.extra){for(const o of a.task.extra){if(o.dead)continue;const cj=broodSpot(spots,load,ci);load.set(cj,(load.get(cj)||0)+1);placeBrood(o,cj);o.carried=false;o.claim=0;}a.task.extra=null;}
         if(a.task.thermal){b.thermalMovedAt=colony.time+DAY;if(r===1&&home===dest){recordEcoAchievement('thermalBroodMoves');unlockFact('microclima_ninho',false);saveSoon();}}
         if(a.task.fromUnassigned&&world.room[ci]===ROOM_NURSERY){toast('As formigas transferiram crias preservadas para o berçário!','good',5);saveSoon();}
       }
@@ -2537,18 +2556,57 @@ function updateSoldierReserve(){
   for(const a of soldiers){
     const reserve=!a.restVisit?.manual&&!active.has(a)&&cells.length>0&&!a.webTrap&&!a.hopperGrip&&!a.chore&&!a.playerCall&&!a.carry;
     if(!reserve){if(a.guardReserve){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';used.delete(a.reserveCell);}if(target&&active.has(a))a.alarmT=Math.max(a.alarmT||0,4);continue;}
-    if(!a.guardReserve){a.guardReserve=true;a.reserveHidden=false;a.wp=false;a.state='reserve';a.reserveCell=-1;}
+    if(!a.guardReserve){a.guardReserve=true;a.guardPath=null;a.reserveHidden=false;a.wp=false;a.state='reserve';a.reserveCell=-1;}
     if(!valid.has(a.reserveCell)){const i=freeStation();if(i<0){a.guardReserve=false;a.state='start';continue;}a.reserveCell=i;a.wp=false;a.reserveHidden=false;}
     a.alarmT=0;
   }
+}
+// Os postos são individuais. Guardar só os passos até o posto evita
+// expulsar do cache as rotas comuns de coleta e patrulha. O caminho é
+// conferido célula a célula para reagir a aterros e mudanças de acesso.
+const guardPrev=new Int32Array(NCELL).fill(-1);
+let guardRouteBudget=0;
+function guardPath(a,target){
+  const start=a.ci,closed=exteriorClosedFor(a);
+  let head=0,tail=1;
+  BFSQ[0]=start;guardPrev[start]=start;
+  while(head<tail && guardPrev[target]===-1){
+    const i=BFSQ[head++];let mask=navMask(i);
+    while(mask){
+      const bit=mask&-mask,j=i+navOffsets[31-Math.clz32(bit)];mask^=bit;
+      if(guardPrev[j]!==-1 || (closed && world.cell[i]===DUG && world.cell[j]!==DUG))continue;
+      guardPrev[j]=i;BFSQ[tail++]=j;
+    }
+  }
+  const cells=[];
+  if(guardPrev[target]!==-1)for(let j=target;j!==start;j=guardPrev[j])cells.push(j);
+  for(let k=0;k<tail;k++)guardPrev[BFSQ[k]]=-1;
+  return {target,at:start,cells};
+}
+function toGuardStation(a,dt){
+  let path=a.guardPath;
+  if(!path || path.target!==a.reserveCell || path.at!==a.ci){
+    a.wp=false;
+    if(!guardRouteBudget)return true;
+    guardRouteBudget--;
+    path=a.guardPath=guardPath(a,a.reserveCell);
+  }
+  const j=path.cells[path.cells.length-1];
+  if(j==null){a.guardPath=null;return false;}
+  if(!world.walk[j]||!canAntStep(a.ci,j)||!exteriorEdgeAllowed(a,j)){
+    a.wp=false;a.guardPath=null;return true;
+  }
+  if(!a.wp||a.nci!==j)setWp(a,j);
+  if(stepMove(a,dt,.8)){onCellEnter(a);path.at=a.ci;path.cells.pop();}
+  return true;
 }
 function soldierReserveAI(a,dt){
   if(!a.guardReserve)return false;
   if(!world.walk[a.reserveCell]||!sameWalkRegion(a.ci,a.reserveCell)||world.water[a.reserveCell]>.3||a.hopperGrip||a.playerCall||a.chore||a.carry){a.guardReserve=false;a.reserveHidden=false;a.wp=false;a.state='start';return false;}
   a.alarmT=0;a.moving=false;a.turning=false;a.tap=false;
-  if(a.ci===a.reserveCell){a.wp=false;a.reserveHidden=true;a.chew=false;a.headOffset=0;a.lastStepAt=-Infinity;return true;}
-  a.reserveHidden=false;const f=travelField(a.reserveCell);
-  if(!f||f[a.ci]===UNREACH||follow(a,dt,f,.8)===2){a.guardReserve=false;a.wp=false;a.state='start';}
+  if(a.ci===a.reserveCell){a.guardPath=null;a.wp=false;a.reserveHidden=true;a.chew=false;a.headOffset=0;a.lastStepAt=-Infinity;return true;}
+  a.reserveHidden=false;
+  if(!toGuardStation(a,dt)){a.guardReserve=false;a.wp=false;a.state='start';}
   return true;
 }
 function guardAI(a, dt) {
@@ -2904,7 +2962,14 @@ function fungusTotal() {
   if(fungusSnapshot&&fungusSnapshot.time===colony.time&&fungusSnapshot.ver===world.fieldsVer)return fungusSnapshot.total;
   let s=0;for(const i of world.stats.gardenCells)s+=world.fungus[i];fungusSnapshot={time:colony.time,ver:world.fieldsVer,total:s};return s;
 }
-function fungusDelta(d){gardenLoadCache=new WeakMap();if(fungusSnapshot&&fungusSnapshot.time===colony.time&&fungusSnapshot.ver===world.fieldsVer)fungusSnapshot.total=Math.max(0,fungusSnapshot.total+d);}
+function fungusDelta(d){
+  // Uma chuva pode afetar milhares de células de uma vez. Recalcular a
+  // lotação só na próxima consulta, sem alocar um mapa por célula.
+  if(!d)return;
+  gardenLoadCacheVer=-1;
+  if(fungusSnapshot&&fungusSnapshot.time===colony.time&&fungusSnapshot.ver===world.fieldsVer)
+    fungusSnapshot.total=Math.max(0,fungusSnapshot.total+d);
+}
 let gardenIndex=null;
 function gardenFreeCells(){
   if(gardenIndex&&gardenIndex.time===colony.time&&gardenIndex.ver===world.fieldsVer)return gardenIndex;
@@ -2915,21 +2980,23 @@ function gardenFreeCells(){
     const j=Math.floor(hash1(world.seed+k*337)*(k+1));
     const tmp=cells[k];cells[k]=cells[j];cells[j]=tmp;
   }
-  return gardenIndex={time:colony.time,ver:world.fieldsVer,cells};
+  const inner=[],edge=[];
+  for(const i of cells)(interiorScore(i,ROOM_GARDEN)>=3?inner:edge).push(i);
+  return gardenIndex={time:colony.time,ver:world.fieldsVer,inner,edge};
 }
 function growFungus(amount,near){
   if(!(amount>0))return 0;
   const m=clamp((colony.moist-12)/45,.15,1.2)*(colony.waste>4?.6:1);
   let left=amount*m,initial=left;
-  const cells=gardenFreeCells().cells;
+  const {inner,edge}=gardenFreeCells();
   const suitable=i=>world.cell[i]===DUG&&world.room[i]===ROOM_GARDEN&&world.walk[i]&&world.water[i]<.35&&world.fungus[i]<.9999&&(near==null||sameWalkRegion(near,i));
   const place=i=>{if(!suitable(i))return;const health=(1-.65*(world.infect[i]||0)/255)*ECO.fungusTemp(i);const add=Math.min(1-world.fungus[i],left*health);if(add>0){world.fungus[i]+=add;fungusDelta(add);left-=add/health;}};
-  if(near!=null)place(near);
-  if(cells.length&&left>.00001){
+  if(near!=null && interiorScore(near,ROOM_GARDEN)>=3)place(near);
+  for(const cells of [inner,edge])if(cells.length&&left>.00001){
     const offset=Math.floor(Math.random()*cells.length);
     let k=0;
     while(k<cells.length&&left>.00001){const pos=(offset+k)%cells.length,i=cells[pos];
-      if(i!==near)place(i);
+      place(i);
       if(world.fungus[i]>=.9999){cells[pos]=cells[cells.length-1];cells.pop();if(pos>=cells.length)k++;}else k++;
     }
   }
@@ -3175,35 +3242,89 @@ function updateEvents(dt) {
   piles = piles.filter(p => p.n > 0);
 }
 
+// A obra da colônia fica no save como [função, início da sala, ...túnel, ...sala].
+// Enquanto houver terra para tirar, só existe uma frente de escavação.
+// A cria e o cultivo não podem ocupar um pedaço do futuro berçário/jardim.
+function activeBuild(){
+  const b=colony.autoWork;
+  return Array.isArray(b) && b.length>=5 && b.length<=240 && [ROOM_GARDEN,ROOM_NURSERY,ROOM_TRASH].includes(b[0]) &&
+    Number.isInteger(b[1]) && b[1]>=3 && b[1]<b.length ? b:null;
+}
+function updateBuild(){
+  const b=activeBuild();
+  if(!b)return;
+  let ready=true;
+  for(let k=2;k<b.length;k++){
+    const i=b[k];
+    if(!Number.isInteger(i)||i<0||i>=NCELL||world.room[i]||(!world.plan[i] && world.cell[i]!==DUG)){
+      // Uma edição manual tem prioridade sobre o restante da obra.
+      for(let j=2;j<b.length;j++){
+        const q=b[j];
+        if(world.plan[q]&&!world.room[q]){world.plan[q]=0;world.prog[q]=0;}
+      }
+      colony.autoWork=null;world.roomsDirty=world.planDirty=world.fieldsDirty=true;
+      return;
+    }
+    if(world.cell[i]!==DUG||!world.walk[i])ready=false;
+  }
+  if(!ready || world.fieldsDirty)return;
+  for(let k=2;k<b.length;k++)if(world.fields.out[b[k]]===UNREACH && world.fields.r1[b[k]]===UNREACH)return;
+  for(let k=b[1];k<b.length;k++)world.room[b[k]]=b[0];
+  colony.autoWork=null;
+  world.roomsDirty=world.planDirty=world.fieldsDirty=true;
+  colony.fieldT=0;colony.planWatch=null;
+  if(typeof finishGalleryArt==='function')finishGalleryArt(b);
+}
+function roomDemand(){
+  const st=world.stats, pop=ants.length,need=[];
+  // Contar espaço que as operárias realmente podem usar. A população
+  // adulta por si só não exige outro berçário se ainda há vagas.
+  const connected=i=>world.walk[i] && (!queen || sameWalkRegion(i,queen.ci));
+  let garden=0,food=0,beds=0,bins=0,junk=0;
+  for(const i of st.gardenCells)if(connected(i) && world.water[i]<.35){garden++;food+=world.fungus[i];}
+  for(const i of st.nurseryCells)if(connected(i) && world.water[i]<.2)beds++;
+  for(const i of st.trashCells)if(connected(i) && world.water[i]<.3){bins++;junk+=world.junk[i];}
+  const days=food/Math.max(1,dailyFungusNeed());
+  const waiting=(colony.leaves||0)+(colony.leafCulture?.length||0)>6;
+  if(!garden || (food>=garden*.85 && days<2 && (waiting||days<.6)))need.push(ROOM_GARDEN);
+  if(!beds || brood.length>=beds*.9)need.push(ROOM_NURSERY);
+  if(bins ? junk>bins*4*.6:pop>=20)need.push(ROOM_TRASH);
+  return need;
+}
 function autoPlan(dt) {
-  if(winterShelterActive())return; // adia novas obras até a primavera
-  if (colony.autoT === undefined) colony.autoT = DAY * 0.9;
-  colony.autoT -= dt;
-  if (colony.autoT > 0) return;
-  colony.autoT = DAY * rr(.9,1.5)/Math.min(5,Math.max(1,Math.sqrt(ants.length/250)))*(colony.observationMode===true?.65:1);
-  if (colony.founding || ants.length < 14) return;
-  const st = world.stats, pop = ants.length, need = [];
-  // Novo olheiro tem prioridade sobre o limite de planos: trânsito intenso precisa de saída.
-  if (pop >= 90 && world.entrances.length < Math.min(6, 1 + Math.floor(pop / 110)) && colony.time - (colony.entrancePlannedAt ?? -1e9) > DAY * 1.5 && planEntrance()) {
-    toast('A colônia está movimentada: as operárias começaram a abrir um novo olheiro para aliviar o trânsito.', 'good');
+  if(winterShelterActive()||colony.founding||ants.length<14)return;
+  const observe=colony.observationMode===true,pop=ants.length;
+  if(colony.autoT===undefined)colony.autoT=DAY*.9;
+  colony.autoT-=dt;
+  if(colony.autoT>0 || world.fieldsDirty)return;
+  colony.autoT=DAY*rr(.9,1.5)/Math.min(5,Math.max(1,Math.sqrt(pop/250)))*(observe ? .65 : 1);
+  // Uma obra por vez. Não duplicar uma solicitação do jogador, nem usar
+  // como ponto de partida uma galeria que ainda está em construção.
+  if(activeBuild() || world.stats.plan || (!observe && !(colony.weights.dig>0)))return;
+  if(pop>=90 && world.entrances.length<Math.min(6,1+Math.floor(pop/110)) &&
+     colony.time-(colony.entrancePlannedAt??-1e9)>DAY*1.5 && planEntrance()){
+    toast('A colônia está movimentada. As operárias começaram a abrir um novo olheiro.','good');
     return;
   }
-  if (world.stats.plan > 40) return;
-  let junk = 0; for (const i of st.trashCells) junk += world.junk[i];
-  if (!st.trashCells.length && pop >= 20) need.push(ROOM_TRASH);
-  else if (st.trashCells.length && junk / (st.trashCells.length * 4) > 0.6) need.push(ROOM_TRASH);
-  if (!st.nurseryCells.length || brood.length > st.nurseryCells.length * 0.9 || st.nurseryCells.length < Math.min(pop*.12, 24+pop*.025)) need.push(ROOM_NURSERY);
-  // Jardim novo só quando falta espaço de verdade: os jardins estão cheios, há folhas esperando e,
-  // mesmo assim, a reserva de fungo não chega a ~2 dias de consumo. Jardim cheio com reserva farta é
-  // fartura, não falta de espaço (antes isso fazia a colônia cavar jardins sem parar).
-  const fill = fungusTotal() / Math.max(1, st.gardenCells.length), reserveDays = fungusTotal() / Math.max(1, dailyFungusNeed());
-  const waiting = (colony.leaves||0) + (colony.leafCulture?.length||0) > 6;
-  if (!st.gardenCells.length || (fill > 0.85 && waiting && reserveDays < 2) || reserveDays < .6 && fill > .6) need.push(ROOM_GARDEN);
-  if (!need.length) return;
-  const type = colony.observationMode===true&&need.includes(ROOM_GARDEN)&&reserveDays<1?ROOM_GARDEN:need[(Math.random() * need.length) | 0];
-  if (planChamber(type)) {
-    const nm = { 2: 'um novo jardim de fungos', 3: 'um novo berçário', 4: 'uma nova lixeira' }[type];
-    toast(`A colônia cresceu: as operárias começaram a cavar ${nm} por conta própria.`, 'good');
+  const need=roomDemand();
+  if(!need.length || world.chambers.length>=MAX_CHAMBERS){colony.buildRequest=null;return;}
+  const request=colony.buildRequest;
+  const type=request && need.includes(request[0])?request[0]:need[0];
+  const names={2:'um jardim de fungos',3:'um berçário',4:'uma lixeira'};
+  if(!observe){
+    if(!request||request[0]!==type){
+      // Um terço de dia de jogo para o jogador escolher onde construir.
+      colony.buildRequest=[type,colony.time+DAY/3];
+      colony.autoT=DAY/3;
+      toast('A colônia precisa de '+names[type]+'. Você pode construir agora ou deixar as operárias cuidarem disso.','',6);
+      colony.broodNoticeT=colony.time+DAY/3;
+      return;
+    }
+    if(colony.time<request[1]){colony.autoT=request[1]-colony.time;return;}
+  }
+  if(planChamber(type)){
+    colony.buildRequest=null;
+    toast('As operárias começaram a cavar '+names[type]+'.','good');
   }
 }
 // Modo Observação: uma escavação planejada que ninguém consegue avançar (acesso bloqueado,
@@ -3216,6 +3337,8 @@ function obsPlanWatchdog(){
   if(!st.plan||winterShelterActive()||(colony.coldOut||0)>.4){colony.planWatch=null;return;}
   if(!w||n>w.dug+2){colony.planWatch={dug:n,t:colony.time};return;}
   if(colony.time-w.t<DAY*1.2)return;
+  // Não apagar a continuação de uma obra que ainda tem frente acessível.
+  if(activeBuild() && (world.fieldsDirty || stagedDigAvailable(ants)))return;
   let n0=0;for(let i=0;i<NCELL;i++)if(world.plan[i]){world.plan[i]=0;n0++;if(world.cell[i]!==DUG&&world.room[i])world.room[i]=0;}
   world.planDirty=world.roomsDirty=world.fieldsDirty=true;colony.planWatch=null;colony.autoT=Math.min(colony.autoT||0,8);
   colony.stats&&(colony.stats.stalledPlans=(colony.stats.stalledPlans||0)+1);
@@ -3225,13 +3348,13 @@ function obsPlanWatchdog(){
 function planEntrance() {
   const ents = world.entrances, far = x => ents.every(e => Math.abs(e - x) >= 14);
   const anchors = [];
-  for (let i = 0; i < NCELL; i += 2) { const x = cx(i), y = cy(i); if (world.cell[i] === DUG && y > SURF + 3 && y < SURF + 26 && x > 8 && x < GW - 9) anchors.push(i); }
+  for (let i = 0; i < NCELL; i += 2) { const x = cx(i), y = cy(i); if (world.cell[i] === DUG && world.walk[i] && world.fields.r1[i]!==UNREACH && y > SURF + 3 && y < SURF + 26 && x > 8 && x < GW - 9) anchors.push(i); }
   for (let tries = 0; tries < 40 && anchors.length; tries++) {
     const a0 = pick(anchors), ax = cx(a0), ay = cy(a0), tx = clamp(ax + Math.round(rr(-6, 6)), 6, GW - 7);
     if (!far(tx) || plants.some(p => Math.abs(p.x - tx) < 3)) continue;
     const top = world.top[tx]; if (world.cell[idx(tx, top)] === DUG) continue;
     const path = lineCells(ax, ay, tx, top, 2);
-    if (path.some(i => world.cell[i] === ROCK || world.room[i])) continue;
+    if (path.some(i => world.cell[i] === ROCK || world.room[i] || journeyReserved(i) || world.block[i] || world.plan[i] || world.treasure.has(i))) continue;
     let n = 0; for (const i of path) if (diggable(i)) { world.plan[i] = 1; n++; }
     if (!n) continue;
     world.planDirty = world.fieldsDirty = true; colony.entrancePlannedAt = colony.time;
@@ -3239,46 +3362,76 @@ function planEntrance() {
   }
   return false;
 }
-function planChamber(type) {
-  const anchors = [];
-  for (let i = 0; i < NCELL; i += 3) if (world.cell[i] === DUG && !world.room[i] && cy(i) > SURF + 6 && cy(i) < GH - 12) anchors.push(i);
-  if (!anchors.length) for (const c of world.chambers) anchors.push(c.cells[0]);
-  // Câmaras pequenas perto de onde são usadas: jardim perto dos jardins e das entradas (folha chega
-  // rápido), berçário perto da rainha e dos berçários, lixeira afastada das crias. Menos caminhada.
-  const st=world.stats,cent=list=>{if(!list?.length)return null;let x=0,y=0;for(const i of list){x+=cx(i);y+=cy(i);}return [x/list.length,y/list.length];};
-  const royal=[];for(const c of world.chambers||[])if(world.room[c.cells?.[0]]===ROOM_ROYAL)royal.push(...c.cells);
-  const alvo=type===ROOM_GARDEN?(cent(st.gardenCells)||[world.entrances[0]??GW/2,SURF+12]):type===ROOM_NURSERY?(cent(royal)||cent(st.nurseryCells)):null;
-  const longe=type===ROOM_TRASH?cent(st.nurseryCells):null;
-  const nota=i=>{const x=cx(i),y=cy(i);let v=Math.random()*6;if(alvo)v+=Math.hypot(x-alvo[0],(y-alvo[1])*1.4);if(longe)v-=Math.min(40,Math.hypot(x-longe[0],y-longe[1]));return v;};
-  const melhores=anchors.length>40?[...Array(40)].map(()=>pick(anchors)):anchors.slice();
-  melhores.sort((p,q)=>nota(p)-nota(q));
-  for (let tries = 0; tries < 30 && anchors.length; tries++) {
-    const a0 = tries<12&&melhores[tries]!=null?melhores[tries]:pick(anchors), ax = cx(a0), ay = cy(a0), dir = Math.random() < 0.5 ? -1 : 1;
-    const size=clamp(Math.sqrt(ants.length/250),1,1.5);
-    const rx = (type === ROOM_GARDEN ? rr(4, 6) : rr(3, 4.5))*size, ry = Math.max(1.6, rx * (colony.observationMode===true?rr(.36,.57):.45));
-    const ccx = Math.round(ax + dir * (rx+rr(5,11))), ccy = Math.round(ay + (type === ROOM_TRASH ? rr(4, 12) : rr(1, 7)));
-    if (ccx - rx < 3 || ccx + rx > GW - 4 || ccy + ry > GH - 5) continue;
-    const room = ellipseCells(ccx, ccy, rx, ry), ring = ellipseCells(ccx, ccy, rx + 2, ry + 2);
-    if (room.some(i => journeyReserved(i)||(world.cell[i] !== SOIL && world.cell[i] !== MOUND))) continue;
-    if (ring.some(i => world.cell[i] === DUG || world.cell[i] === ROCK || world.room[i] || world.plan[i])) continue;
-    const endX=Math.round(ccx-dir*(rx-1));
-    let tunnel=lineCells(ax,ay,endX,ccy,2);
-    if(colony.observationMode===true){
-      const mx=Math.round((ax+endX)/2),my=Math.round((ay+ccy)/2+rr(-2,2));
-      const curved=[...new Set([...lineCells(ax,ay,mx,my,1),...lineCells(mx,my,endX,ccy,2)])];
-      if(curved.length&&!curved.some(i=>journeyReserved(i)||world.cell[i]===ROCK||world.room[i]&&i!==a0))tunnel=curved;
+// Uma única boca numa galeria acessível, com terra livre dos dois lados.
+// O desvio lateral também entra no traço, pois as escavadeiras só alcançam
+// as quatro células vizinhas. A última célula toca a sala pelo meio.
+const buildDirs=[1,GW,-1,-GW];
+function planChamber(type){
+  if(activeBuild() || world.chambers.length>=MAX_CHAMBERS)return false;
+  const st=world.stats,starts=[];
+  const clear=i=>world.cell[i]===SOIL && !world.block[i] && !world.plan[i] && !world.room[i] &&
+    !world.water[i] && !world.treasure.has(i) && !journeyReserved(i);
+  const center=list=>{
+    let x=0,y=0;
+    for(const i of list){x+=cx(i);y+=cy(i);}
+    return list.length?[x/list.length,y/list.length]:[GW/2,SURF+16];
+  };
+  const [tx,ty]=center(type===ROOM_GARDEN && st.gardenCells.length?st.gardenCells:
+    type===ROOM_TRASH && st.nurseryCells.length?st.nurseryCells:st.royalCells);
+  for(const i of st.dugCells){
+    if(!world.walk[i] || world.cell[i]!==DUG || world.water[i]>.2 || world.plan[i] ||
+       (world.fields.r1[i]===UNREACH && world.fields.out[i]===UNREACH) ||
+       (queen && !sameWalkRegion(i,queen.ci)) ||
+       world.room[i]===ROOM_ROYAL || cy(i)<SURF+5 || cx(i)<2 || cx(i)>=GW-2)continue;
+    for(const d of buildDirs){
+      const j=i+d;
+      if(!clear(j) || buildDirs.some(e=>e!==-d && world.cell[j+e]===DUG))continue;
+      const distance=Math.hypot(cx(i)-tx,(cy(i)-ty)*1.2);
+      const bias=type===ROOM_TRASH?-Math.min(50,distance):distance;
+      const penalty=world.room[i]===ROOM_NONE?0:world.room[i]===type?14:36;
+      starts.push({i,d,score:bias+penalty+Math.random()*16});
     }
-    if (tunnel.some(i => world.cell[i] === ROCK||journeyReserved(i))) continue;
-    for (const i of tunnel) if (diggable(i)) world.plan[i] = 1;
-    for (const i of room) { world.plan[i] = 1; world.room[i] = type; }
-    world.planDirty = world.roomsDirty = world.fieldsDirty = true;
+  }
+  starts.sort((a,b)=>a.score-b.score);
+  if(!starts.length)return false;
+  const fauna=ECO.surveyProtection(),safe=i=>!fauna((cx(i)+.5)*CS,(cy(i)+.5)*CS,CS*.6);
+  const size=clamp(Math.sqrt(ants.length/250),1,1.4);
+  const count=Math.min(128,starts.length);
+  for(let k=0;k<count;k++){
+    // Também experimentar a periferia quando o miolo estiver cheio.
+    const pos=k<64?k:64+Math.floor((k-64)*(starts.length-64)/64);
+    const {i,d}=starts[pos],perp=Math.abs(d)===1?GW:1;
+    const rx=Math.round((type===ROOM_GARDEN?rr(3.4,4.5):rr(2.8,3.7))*size);
+    const ry=Math.max(3,Math.round(rx*rr(.83,1))),radius=perp===GW?rx:ry;
+    const len=Math.floor(rr(5,11)),shift=Math.round(rr(-.55,.55)*len),bend=Math.random()<.5?-1:1;
+    const x=cx(i)+(perp===GW?d*(len+radius+1):shift);
+    const y=cy(i)+(perp===GW?shift:Math.sign(d)*(len+radius+1));
+    if(x-rx<3||x+rx>=GW-3||y-ry<SURF+5||y+ry>=GH-4)continue;
+    const ring=ellipseCells(x,y,rx+2,ry+2);
+    if(!ring.every(clear))continue;
+    const room=ellipseCells(x,y,rx,ry),path=[];
+    let offset=0;
+    for(let n=1;n<=len;n++){
+      const t=(n-1)/(len-1),next=Math.round(shift*t*t*(3-2*t)+bend*.85*Math.sin(t*Math.PI));
+      const j=i+n*d;
+      path.push(j+perp*offset);
+      while(offset!==next){offset+=Math.sign(next-offset);path.push(j+perp*offset);}
+    }
+    if(path.some(j=>cx(j)<2||cx(j)>=GW-2||cy(j)<SURF+4||cy(j)>GH-4||!clear(j)||!safe(j)||
+      buildDirs.some(e=>j+e!==i && (world.cell[j+e]===DUG || world.plan[j+e] || world.room[j+e]))))continue;
+    if(!room.every(safe))continue;
+    const job=[type,2+path.length,...path,...room];
+    colony.autoWork=job;
+    for(let q=2;q<job.length;q++)world.plan[job[q]]=1;
+    world.planDirty=world.roomsDirty=world.fieldsDirty=true;
+    colony.assignT=0;colony.planWatch=null;
     return true;
   }
   return false;
 }
 // Conecta uma escavação isolada ao ninho por um caminho curto, sem remover câmaras.
 function planDigConnection(workers,maxLength=32){
-  const starts=new Set(workers.filter(a=>!a.dead&&world.walk[a.ci]).map(a=>a.ci));
+  const starts=new Set(workers.filter(a=>!a.dead&&world.walk[a.ci]&&(world.fields.r1[a.ci]!==UNREACH||world.fields.out[a.ci]!==UNREACH)).map(a=>a.ci));
   if(!starts.size||[...starts].some(i=>world.fields.dig[i]!==UNREACH))return 0;
   const reach=new Uint16Array(NCELL);bfs(reach,i=>starts.has(i));
   const parent=new Int32Array(NCELL).fill(-2),depth=new Uint8Array(NCELL),queue=new Int32Array(NCELL);
@@ -3290,7 +3443,9 @@ function planDigConnection(workers,maxLength=32){
     for(const [dx,dy] of [[0,1],[-1,0],[1,0],[0,-1]]){
       const nx=x+dx,ny=y+dy;if(nx<1||nx>=GW-1||ny<1||ny>=GH-2||ny<=world.top[nx])continue;
       const j=idx(nx,ny);
-      if(parent[j]!==-2||world.block[j]||(!diggable(j)&&world.cell[j]!==DUG))continue;
+      if(parent[j]!==-2||world.block[j]||world.treasure.has(j)||(!diggable(j)&&world.cell[j]!==DUG))continue;
+      if(world.plan[j] && world.room[j] && world.chambers.length>=MAX_CHAMBERS &&
+        !buildDirs.some(d=>world.cell[j+d]===DUG && world.room[j+d]===world.room[j]))continue;
       parent[j]=i;depth[j]=depth[i]+1;queue[t++]=j;
       if(world.plan[j]&&diggable(j)){goal=j;break;}
     }
@@ -3331,9 +3486,11 @@ function simStep(dt) {
   if(colony.time>=(colony.plantGroundAt||0)){colony.plantGroundAt=colony.time+8;repairPlantGrounds();}
   ECO.step(dt); ecoFoes = ECO.foes();
   dispatchCarcassCrews();
+  if(colony.autoWork)updateBuild();
   autoPlan(dt);
   obsPlanWatchdog();
   updateRaid(dt);
+  guardRouteBudget=6;
   updateSoldierReserve();
   if(colony.spiderLossNotice>0&&colony.time>=(colony.spiderNoticeAt||0)){const n=colony.spiderLossNotice;colony.spiderLossNotice=0;colony.spiderNoticeAt=colony.time+8;ECO.log(`${n} formiga(s) morreram em ataques de aranha`);toast(`${n} formiga(s) perdidas em ataques de aranha. Consulte o relatório.`,'alert',5);}
   colony.alarm = Math.max(0, colony.alarm - dt);
