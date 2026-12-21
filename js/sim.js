@@ -2909,6 +2909,12 @@ let gardenIndex=null;
 function gardenFreeCells(){
   if(gardenIndex&&gardenIndex.time===colony.time&&gardenIndex.ver===world.fieldsVer)return gardenIndex;
   const cells=world.stats.gardenCells.filter(i=>world.cell[i]===DUG&&world.room[i]===ROOM_GARDEN&&world.walk[i]&&world.water[i]<.35&&world.fungus[i]<.9999);
+  // A varredura do terreno é por linhas. Alternar os lugares de crescimento
+  // evita recriar faixas retas quando uma colheita ocupa várias células.
+  for(let k=cells.length-1;k>0;k--) {
+    const j=Math.floor(hash1(world.seed+k*337)*(k+1));
+    const tmp=cells[k];cells[k]=cells[j];cells[j]=tmp;
+  }
   return gardenIndex={time:colony.time,ver:world.fieldsVer,cells};
 }
 function growFungus(amount,near){

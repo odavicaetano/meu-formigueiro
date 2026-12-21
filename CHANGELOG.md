@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.256 · 21 de dezembro de 2026 (atual)
+## 5.16.257 · 21 de dezembro de 2026 (atual)
+
+- A naturalização procura jardins em fileiras horizontais e verticais, inclusive nas bordas do mapa e em áreas parcialmente escavadas. As operárias redistribuem o fungo em grupos arredondados.
+- A obra fecha escavações vazias afastadas e remove grandes marcações pendentes. Áreas ocupadas ganham um caminho quando há passagem segura. As que não têm saída segura são preservadas.
+- A distribuição dos novos tufos de fungo acompanha o formato do jardim e evita o alinhamento das fileiras.
+- Para aplicar a correção a uma colônia existente, use Naturalizar formigueiro novamente e confira o resultado antes de manter as alterações.
+
+## 5.16.256 · 21 de dezembro de 2026
 
 - A naturalização arredonda as curvas entre bifurcações e acompanha as diagonais das galerias. As passagens continuam ligadas mesmo nos trechos com pedras e áreas protegidas.
 - A rainha ganha espaço no centro da câmara real remodelada. O título da confirmação segue o padrão do Modo Observação.

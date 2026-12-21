@@ -1472,7 +1472,11 @@ function drawFungus(V, t) {
     if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) continue;
     const s=(7+f*13)*(.91+hash1(i*71)*.22),w=s*(.86+hash1(i*107)*.25),h=s*(.82+hash1(i*137)*.24);
     const n=set.length,k=Math.floor(hash1(i*293+7)*n)%n;
-    ctx.drawImage(set[k],x-w*.5+(hash1(i*13)-.5)*2,y-h*.55+(hash1(i*31)-.5)*2,w,h);
+    // Variação fixa por célula e por fileira. Os tufos não se alinham à
+    // grade e tampouco mudam de lugar a cada quadro ou ao reabrir o save.
+    const ox=(hash1(i*13)-.5)*4.2+(hash1(cy(i)*211)-.5)*1.8;
+    const oy=(hash1(i*31)-.5)*4+(hash1(cx(i)*313)-.5)*2;
+    ctx.drawImage(set[k],x-w*.5+ox,y-h*.55+oy,w,h);
   }
 }
 function substrateSeed(art,fallback){return Number.isFinite(art?.[3])?art[3]:hash1(fallback);}

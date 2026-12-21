@@ -1,7 +1,7 @@
 'use strict';
 
-// A prévia não altera o mundo. Cada galeria é tratada separadamente para não
-// atravessar rocha, unir ninhos isolados ou abrir outra saída na superfície.
+// A prévia não altera o mundo. O levantamento considera tanto as
+// galerias abertas quanto os desenhos pendentes, mesmo sem saída própria.
 const MF_NATURALIZAR = (() => {
   const steps = [1, GW, -1, -GW];
   const dist2 = (i,j) => (cx(i)-cx(j))**2 + (cy(i)-cy(j))**2;
@@ -11,13 +11,99 @@ const MF_NATURALIZAR = (() => {
   const canWork = a => (a.caste==='min'||a.caste==='med') && !a.dead && !a.webTrap && !a.hitchHost;
   const sameNest = (i,zone) => world.cell[i]===DUG && !world.block[i] && zone[i]>0;
 
+  const cropAt = i => world.fungus[i]>0 || world.infect[i]>0;
+  const hasStock = i => cropAt(i) || world.junk[i]>0;
+  function footprint(cells) {
+    let left=GW,top=GH,right=0,bottom=0;
+    for(const i of cells) {
+      left=Math.min(left,cx(i)); right=Math.max(right,cx(i));
+      top=Math.min(top,cy(i)); bottom=Math.max(bottom,cy(i));
+    }
+    const w=right-left+1,h=bottom-top+1;
+    const long=Math.max(w,h),short=Math.min(w,h);
+    return {w,h,line:long>=6 && (short<=2 || long>=short*2.8),
+      center:idx(Math.round((left+right)/2),Math.round((top+bottom)/2))};
+  }
+
+  // A tinta das ferramentas fica na terra antes de haver qualquer túnel.
+  // Retirar os planos antigos faz parte da prévia e também pode ser desfeito.
+  function inspectPlans() {
+    const marks=[],erase=[],cleared=new Uint8Array(NCELL),seeds=[];
+    for(let i=0;i<NCELL;i++) if(inside(i) && (world.plan[i] || world.room[i]) &&
+      (world.cell[i]===SOIL || world.cell[i]===MOUND)) marks.push(i);
+    for(const {type,cells} of groups(marks)) {
+      const shape=footprint(cells);
+      const garden=type===ROOM_GARDEN;
+      const partial=garden && cells.some(i=>steps.some(d=>world.cell[i+d]===DUG && world.room[i+d]===type));
+      if(cells.length<72 && !(garden && (shape.line || partial)) &&
+        !(type===ROOM_NONE && cells.length>=24 && !cells.some(i=>steps.some(d=>world.cell[i+d]===DUG)))) continue;
+      let removed=0;
+      for(const i of cells) {
+        if(journeyReserved(i) || world.block[i] || hasStock(i) || world.water[i]) continue;
+        erase.push(i);cleared[i]=1;removed++;
+      }
+      if(garden && !partial && removed && shape.line) seeds.push(shape.center);
+    }
+    return {erase,cleared,seeds};
+  }
+
+  // Busca em toda a grade, inclusive nas pontas do mapa. Uma ilha ocupada
+  // recebe uma ligação até a galeria acessível mais próxima, se houver uma
+  // rota de terra livre. Uma escavação vazia não ganha um túnel artificial.
+  function reconnect(areas,zone,depth,queue,protectedAt,occupied) {
+    const retired=[],islands=new Set(),roots=queue.slice();
+    for(const a of areas) {
+      if(a.active) continue;
+      if(a.cells.some(i=>occupied.has(i) || hasStock(i))) islands.add(a.id);
+      else if(a.cells.length>=8 || a.cells.some(i=>world.room[i])) {
+        for(const i of a.cells) if(!protectedAt(i) && !steps.some(d=>world.cell[i+d]===AIR))
+          retired.push(i);
+      }
+    }
+    if(!islands.size || !roots.length) return {retired,unreachable:islands.size};
+    const prev=new Int32Array(NCELL).fill(-1),source=new Int32Array(NCELL);
+    for(const i of roots) {prev[i]=i;source[i]=zone[i];}
+    for(let k=0;k<roots.length && islands.size;k++) {
+      const i=roots[k];
+      for(const d of steps) {
+        const j=i+d;
+        if(!inside(j) || prev[j]!==-1) continue;
+        if(islands.has(zone[j])) {
+          const a=areas[zone[j]-1],parent=areas[source[i]-1];
+          islands.delete(a.id);
+          // Um destino real na ilha garante acesso à origem até a última
+          // transferência, mesmo se todas as novas câmaras ficarem ao lado.
+          parent.anchors.add(j);
+          for(let t=i;zone[t]===0;t=prev[t]) {
+            zone[t]=parent.id;depth[t]=1;queue.push(t);
+          }
+          for(const t of a.cells) {
+            zone[t]=parent.id;parent.cells.push(t);queue.push(t);
+            prev[t]=t;source[t]=parent.id;roots.push(t);
+          }
+          a.cells=[];
+        } else if(!zone[j] && world.cell[j]===SOIL && !protectedAt(j)) {
+          prev[j]=i;source[j]=source[i];roots.push(j);
+        }
+      }
+    }
+    return {retired,unreachable:islands.size};
+  }
+
   function mapNest() {
+    const {erase,cleared,seeds}=inspectPlans();
     const zone = new Int32Array(NCELL), fixed = new Uint8Array(NCELL);
     const depth = new Uint8Array(NCELL), areas = [], queue = [];
     const {cell,plan,room,water,block} = world;
+    const occupied=new Set();
+    for(const a of [...ants,...reproductives,...invaders,...brood]) {
+      occupied.add(a.ci);
+      if(Number.isFinite(a.x) && Number.isFinite(a.y)) occupied.add(cellAt(a.x,a.y));
+    }
+    for(const batch of colony.leafCulture||[]) occupied.add(batch[2]);
     for(let start=0;start<NCELL;start++) {
       if(cell[start]!==DUG || block[start] || zone[start] || !inside(start)) continue;
-      const id=areas.length+1, cells=[start];
+      const id=areas.length+1,cells=[start];
       zone[start]=id;
       let entrance=-1;
       for(let k=0;k<cells.length;k++) {
@@ -26,43 +112,55 @@ const MF_NATURALIZAR = (() => {
           const j=i+d;
           if(cell[j]===AIR && world.walk[j]) entrance=i;
           if(cell[j]===DUG && !block[j] && !zone[j] && inside(j)) {
-            cells.push(j); zone[j]=id;
+            cells.push(j);zone[j]=id;
           }
         }
       }
-      const active=entrance>=0 && cells.length>=8;
-      areas.push({id,cells,entrance,active,anchors:new Set()});
+      const active=entrance>=0;
+      areas.push({id,cells,entrance,active,anchors:new Set(),sites:[]});
       if(active) for(const i of cells) queue.push(i);
     }
+    const pending=i=>plan[i] && !cleared[i];
     const protectedAt = i => cy(i)<=Math.max(world.top[cx(i)],world.naturalTop[cx(i)])+2 ||
-      water[i]>0 || block[i] || plan[i] || world.treasure.has(i) || journeyReserved(i) ||
+      water[i]>0 || block[i] || pending(i) || world.treasure.has(i) || journeyReserved(i) ||
       ECO.protects(centerX(i),centerY(i),CS*.6);
-    // Limita a obra à vizinhança das galerias que o jogador já traçou.
+    const accessible=queue.slice();
+    // Um jardim só desenhado e distante ganha um local perto de um acesso
+    // real, em vez de continuar como uma faixa impossível de escavar.
+    for(const center of seeds) {
+      if(!accessible.length) break;
+      const nearest=accessible.reduce((a,b)=>dist2(a,center)<dist2(b,center)?a:b);
+      areas[zone[nearest]-1].sites.push(nearest);
+    }
+    const {retired,unreachable}=reconnect(areas,zone,depth,queue,protectedAt,occupied);
+    // A margem é de cada galeria, não do centro da câmera ou do mapa.
     for(let k=0;k<queue.length;k++) {
       const i=queue[k];
-      if(cell[i]===DUG && (protectedAt(i) || steps.some(d=>plan[i+d] || cell[i+d]===AIR) ||
-        (room[i]!==ROOM_GARDEN && (world.fungus[i] || world.infect[i])) ||
+      if(cell[i]===DUG && (protectedAt(i) || steps.some(d=>pending(i+d) || cell[i+d]===AIR) ||
         (room[i]!==ROOM_TRASH && world.junk[i]))) fixed[i]=1;
       if(depth[i]>=14) continue;
       for(const d of steps) {
         const j=i+d;
-        if(!inside(j) || zone[j] || cell[j]!==SOIL || room[j]) continue;
-        if(protectedAt(j)) { zone[j]=-1; continue; }
-        zone[j]=zone[i]; depth[j]=depth[i]+1; queue.push(j);
+        if(!inside(j) || zone[j] || cell[j]!==SOIL || (room[j] && !cleared[j])) continue;
+        if(protectedAt(j)) {zone[j]=-1;continue;}
+        zone[j]=zone[i];depth[j]=depth[i]+1;queue.push(j);
       }
     }
-    for(const i of queue) if(depth[i] && steps.some(d=>zone[i+d]>0 && zone[i+d]!==zone[i])) fixed[i]=1;
+    for(const i of queue) if(depth[i] && steps.some(d=>{
+      const neighbor=zone[i+d];
+      return neighbor>0 && neighbor!==zone[i] && areas[neighbor-1].active;
+    })) fixed[i]=1;
     for(const a of [...invaders,...reproductives,...ants]) {
       if(a.webTrap || a.hitchHost || a.hitchRider || a.wings || a===queen || a.caste==='sol' || !a.caste)
         if(cell[a.ci]===DUG && !room[a.ci]) fixed[a.ci]=1;
     }
-    return {areas,zone,depth,fixed,queue};
+    return {areas,zone,depth,fixed,queue,erase,cleared,retired,occupied,accessible,unreachable};
   }
 
   // Cresce o contorno a partir de uma semente. Os recortes seguem a parede,
   // sem células soltas, e cada câmara deixa terra para separar as vizinhas.
-  function growRoom(start,n,free,seed) {
-    const aspect=.43+hash1(seed)*.22, tilt=hash1(seed+14)*.48-.24;
+  function growRoom(start,n,free,seed,garden=false) {
+    const aspect=(garden ? .63:.43)+hash1(seed)*.22, tilt=hash1(seed+14)*.48-.24;
     const open=[start], seen=new Set(open), cells=[];
     const score=i=>{
       const x=cx(i)-cx(start), y=cy(i)-cy(start)-tilt*x;
@@ -82,14 +180,14 @@ const MF_NATURALIZAR = (() => {
 
   // Um traço recém-feito pode ainda não estar nos campos de navegação.
   // Ler a grade atual também permite contar porções protegidas de uma sala.
-  function groups(cells) {
+  function groups(cells,labels=world.room) {
     const pending=new Set(cells), result=[];
     for(const start of pending) {
-      const part=[start],type=world.room[start];
+      const part=[start],type=labels[start];
       pending.delete(start);
       for(let k=0;k<part.length;k++) for(const d of steps) {
         const i=part[k]+d;
-        if(world.room[i]===type && pending.delete(i)) part.push(i);
+        if(labels[i]===type && pending.delete(i)) part.push(i);
       }
       result.push({cells:part,type,id:result.length});
     }
@@ -113,6 +211,15 @@ const MF_NATURALIZAR = (() => {
       if(!area?.active || c.cells.some(i=>zone[i]!==area.id)) continue;
       const royal=c.type===ROOM_ROYAL, garden=c.type===ROOM_GARDEN;
       const locked=c.cells.filter(i=>fixed[i]);
+      const fullRoom=c.cells.some(i=>hasStock(i) || p.occupied.has(i));
+      // Grandes marcações vazias não precisam ser recriadas com a mesma
+      // área. Se a colônia usa a sala, sua capacidade acompanha as reservas.
+      if(c.cells.length>=100 && !fullRoom && !royal && !footprint(c.cells).line) {
+        for(const i of c.cells) rooms[i]=ROOM_NONE;
+        mark(c.cells,-1);available++;area.prune=true;
+        continue;
+      }
+      if(garden && (locked.length || c.cells.length<12 || footprint(c.cells).line)) continue;
       if(locked.length && (royal || c.cells.length<90)) continue;
       const reserved=new Set(locked);
       for(const i of locked) for(let y=-2;y<=2;y++) for(let x=-2;x<=2;x++) {
@@ -126,14 +233,17 @@ const MF_NATURALIZAR = (() => {
 
       const limit=garden?56:42;
       const full=old.filter(i=>world.fungus[i] || world.infect[i] || world.junk[i]).length;
-      const target=Math.max(royal?38:garden?22:14,full,Math.min(n,1600));
-      const count=royal || n<=limit*1.25 ? 1 : Math.min(1+available-extra,Math.ceil(target/limit),40);
+      const usage=old.reduce((v,i)=>v+Number(p.occupied.has(i)),0);
+      const capacity=n<110 ? n : Math.min(n,Math.max(48,Math.ceil((full+usage)*1.2)));
+      const target=Math.max(royal?38:garden?22:14,full,royal?Math.min(64,capacity):capacity);
+      if(n>=110) area.prune=true;
+      const count=royal || target<=limit*1.25 ? 1 : Math.min(1+available-extra,Math.ceil(target/limit),40);
       const per=Math.ceil(target/count);
       if(per>130) continue;
       const blobs=[], seeds=[], occupied=new Set();
       mark(old,-1);
       const free=i=>zone[i]===area.id && !fixed[i] && !spacing[i] &&
-        (!original[i] || p.owner[i]===c.id) && !occupied.has(i);
+        (!original[i] || p.owner[i]===c.id || p.cleared[i]) && !occupied.has(i) && (!cropAt(i) || garden && p.owner[i]===c.id);
       const origin=old.filter(free);
       if(!origin.length) {mark(old,1);continue;}
       const scoreOrigin=i=>(cx(i)-x0)**2+(cy(i)-y0)**2;
@@ -172,7 +282,7 @@ const MF_NATURALIZAR = (() => {
         }
         for(const {i:start} of options.slice(0,16)) {
           if(!free(start)) continue;
-          const cells=growRoom(start,size,free,seed+23*k);
+          const cells=growRoom(start,size,free,seed+23*k,garden);
           if(cells.length===size) {chosen=cells;break;}
         }
         if(!chosen) break;
@@ -195,6 +305,90 @@ const MF_NATURALIZAR = (() => {
       changes.push({old,type:c.type,order,count});
     }
     return changes;
+  }
+
+  // Reunir fileiras e fragmentos antes de escolher o formato. Assim uma
+  // sequência de quadradinhos separados também vira jardins, e não uma
+  // câmara por quadradinho. Somente o fungo de fato presente ocupa vagas.
+  function regroupGardens(p,changes) {
+    const {rooms,zone,keep,fixed,areas}=p;
+    const handled=new Set();
+    for(const c of changes) if(c.type===ROOM_GARDEN) for(const i of c.old) handled.add(i);
+    const reserved=new Uint8Array(NCELL);
+    const halo=cells=>{
+      for(const i of cells) for(let y=-2;y<=2;y++) for(let x=-2;x<=2;x++)
+        if(x*x+y*y<=5) reserved[i+y*GW+x]=1;
+    };
+    const pending=new Set();
+    for(const a of areas) if(a.active) {
+      a.repot=a.cells.filter(i=>!handled.has(i) && ((world.room[i]===ROOM_GARDEN && rooms[i]===ROOM_GARDEN) || cropAt(i)));
+      for(const i of a.repot) pending.add(i);
+    }
+    const retained=[],retiring=new Uint8Array(NCELL);
+    for(const i of p.retired) retiring[i]=1;
+    for(let i=0;i<NCELL;i++) if(rooms[i] && !pending.has(i) && (world.cell[i]===DUG || keep[i]) && !retiring[i]) retained.push(i);
+    halo(retained);
+    let slots=Math.max(0,MAX_CHAMBERS-groups(retained,rooms).length);
+    for(const area of areas) {
+      if(!area.active) continue;
+      const old=area.repot,stock=old.filter(cropAt);
+      if(!old.length && !area.sites.length) continue;
+      const sites=stock.length?stock.slice():old.slice();
+      sites.push(...area.sites);
+      const {w,h}=footprint(sites);
+      sites.sort(w>=h?(a,b)=>cx(a)-cx(b)||cy(a)-cy(b):(a,b)=>cy(a)-cy(b)||cx(a)-cx(b));
+      const target=Math.max(stock.length,Math.min(100,old.length),30,Math.min(area.sites.length,4)*30);
+      const count=Math.min(slots,Math.ceil(target/48));
+      const per=Math.ceil(target/count);
+      if(!count || per>165) {p.unplaced=true;continue;}
+      // As posições anteriores orientam a escolha, mas o centro pode sair
+      // do traço para evitar uma parede, a borda ou uma região alagada.
+      const eligible=p.queue.filter(i=>zone[i]===area.id && !fixed[i] && !reserved[i] &&
+        (!rooms[i] || (pending.has(i) && rooms[i]===ROOM_GARDEN)) &&
+        (!world.room[i] || pending.has(i) || p.cleared[i]));
+      const garden=new Set(eligible),free=i=>garden.has(i) && !reserved[i];
+      const blobs=[];
+      for(let k=0;k<count;k++) {
+        const at=sites[Math.floor((k+.5)*sites.length/count)];
+        const size=Math.floor(target/count)+(k<target%count?1:0);
+        const seed=p.seed+at+k*47, offset=(hash1(seed)-.5)*10;
+        const x=cx(at)+(h>w?offset:0),y=cy(at)+(w>=h?offset:0);
+        const best=[];
+        for(const i of eligible) {
+          if(reserved[i]) continue;
+          const distance=(cx(i)-x)**2+(cy(i)-y)**2;
+          if(best.length===36 && distance>=best[35].score) continue;
+          // Deslocar o centro para dentro quando o traço raspa uma borda.
+          const cramped=steps.some(d=>!free(i+d) || !free(i+2*d));
+          const score=distance+(cramped?120:0)+hash1(seed+i)*10;
+          if(best.length===36 && score>=best[35].score) continue;
+          let j=best.length;
+          while(j && best[j-1].score>score) {best[j]=best[j-1];j--;}
+          best[j]={i,score};
+          if(best.length>36) best.pop();
+        }
+        let chosen=null;
+        for(const {i} of best) {
+          const cells=growRoom(i,size,free,seed,true);
+          if(cells.length!==size) continue;
+          const shape=footprint(cells);
+          if(Math.min(shape.w,shape.h)>=3 && !shape.line) {chosen=cells;break;}
+        }
+        if(!chosen) break;
+        blobs.push(chosen);halo(chosen);
+      }
+      if(blobs.length!==count) {p.unplaced=true;continue;}
+      slots-=count;
+      for(const i of old) if(rooms[i]===ROOM_GARDEN) rooms[i]=ROOM_NONE;
+      const order=[];
+      for(const cells of blobs) {
+        area.anchors.add(cells[0]);
+        for(const i of cells) {rooms[i]=ROOM_GARDEN;keep[i]=1;}
+      }
+      for(let k=0;k<per;k++) for(const cells of blobs) if(k<cells.length) order.push(cells[k]);
+      changes.push({old,order,count,type:ROOM_GARDEN,regrouped:true});
+      area.prune=true;
+    }
   }
 
   // Desenha cada ramo de ponta a bifurcação. A curva perde amplitude nas
@@ -275,20 +469,31 @@ const MF_NATURALIZAR = (() => {
         if(rooms[i] || fixed[i]) keep[i]=1;
         if(fixed[i] || (rooms[i] && p.owner[i]>=0 && !p.changed.has(p.owner[i]))) anchors.add(i);
       }
-      // Conservar os destinos de galerias longas, inclusive as sem câmara.
-      const near=new Set();
-      const cover=i=>{
-        const x=Math.floor(cx(i)/10),y=Math.floor(cy(i)/10);
-        for(let a=x-1;a<=x+1;a++) for(let b=y-1;b<=y+1;b++) near.add(b*GW+a);
-      };
-      for(const i of anchors) cover(i);
-      let end=entrance;
-      for(const i of cells) {
-        if(world.room[i]) continue;
-        if(dist2(i,entrance)>dist2(end,entrance)) end=i;
-        if(!near.has(Math.floor(cy(i)/10)*GW+Math.floor(cx(i)/10))) {anchors.add(i);cover(i);}
+      // Uma sala vazia larga não deve gerar destinos a cada dez células.
+      // Mantêm-se os acessos, as câmaras usadas e os pontos protegidos.
+      const wide=area.prune || cells.some(i=>{
+        if(world.room[i] || fixed[i]) return false;
+        for(let y=-2;y<=2;y++) for(let x=-2;x<=2;x++) {
+          const j=i+y*GW+x;
+          if(zone[j]!==id || world.cell[j]!==DUG || world.room[j]) return false;
+        }
+        return true;
+      });
+      if(!wide) {
+        const near=new Set();
+        const cover=i=>{
+          const x=Math.floor(cx(i)/10),y=Math.floor(cy(i)/10);
+          for(let a=x-1;a<=x+1;a++) for(let b=y-1;b<=y+1;b++) near.add(b*GW+a);
+        };
+        for(const i of anchors) cover(i);
+        let end=entrance;
+        for(const i of cells) {
+          if(world.room[i]) continue;
+          if(dist2(i,entrance)>dist2(end,entrance)) end=i;
+          if(!near.has(Math.floor(cy(i)/10)*GW+Math.floor(cx(i)/10))) {anchors.add(i);cover(i);}
+        }
+        if(!p.changes.some(c=>zone[c.old[0]]===id) && dist2(end,entrance)>16) anchors.add(end);
       }
-      if(!p.changes.some(c=>zone[c.old[0]]===id) && dist2(end,entrance)>16) anchors.add(end);
 
       // Fila de prioridade local. As entradas superadas são descartadas.
       const heap=[];
@@ -368,8 +573,10 @@ const MF_NATURALIZAR = (() => {
     const roots=areas.filter(a=>a.active).map(a=>a.entrance);
     const connected=flood(roots,i=>keep[i]);
     if(connected.length!==queue.filter(i=>keep[i]).length) throw new Error('O novo traçado não tem saída.');
-    p.open=flood(queue.filter(before),i=>keep[i]).filter(i=>!before(i));
+    p.open=flood(p.accessible,i=>keep[i] || before(i)).filter(i=>!before(i));
     p.close=flood(connected,before).filter(i=>!keep[i]).reverse();
+    if(p.close.length!==queue.filter(i=>before(i) && !keep[i]).length)
+      throw new Error('Há uma escavação sem acesso para o aterro.');
     p.nearest=new Int32Array(NCELL).fill(-1);
     for(const i of connected) p.nearest[i]=i;
     for(let k=p.close.length-1;k>=0;k--) {
@@ -380,12 +587,13 @@ const MF_NATURALIZAR = (() => {
   }
 
   function inventory(p) {
-    const moves=[],relocate=new Map();
+    const moves=[],relocate=new Map(),cultures=new Map();
     for(const {old,type,order} of p.changes) {
       const available=new Set(order);
       for(let k=0;k<old.length;k++) {
         const i=old[k];
-        relocate.set(i,available.has(i)?i:order[k%order.length]);
+        if(type!==ROOM_GARDEN || !world.room[i] || world.room[i]===ROOM_GARDEN)
+          relocate.set(i,available.has(i)?i:order[k%order.length]);
       }
       // Origem e destino de cada transferência são disjuntos. Nada é
       // arredondado, inclusive infecção, pilhas parciais e substrato.
@@ -399,7 +607,8 @@ const MF_NATURALIZAR = (() => {
         for(let k=0;k<origins.length;k++) {
           const from=origins[k],to=dest[k];
           moves.push({from,to,carry:garden?'fungus':'waste'});
-          relocate.set(from,to);
+          if(garden) cultures.set(from,to);
+          if(world.room[from]===type) relocate.set(from,to);
         }
       }
     }
@@ -410,23 +619,33 @@ const MF_NATURALIZAR = (() => {
     }
     p.leaves=[];
     for(const batch of colony.leafCulture || []) {
-      const to=getDest(batch[2]);
+      const to=cultures.get(batch[2]) ?? getDest(batch[2]);
       if(to!==batch[2]) p.leaves.push({batch,from:batch[2],to});
     }
     p.moves=moves;
     p.relocate=getDest;
-    p.retag=p.queue.filter(i=>world.room[i]!==p.rooms[i]).sort((a,b)=>Number(!p.rooms[a])-Number(!p.rooms[b]));
+    p.retag=p.queue.filter(i=>(p.cleared[i]?ROOM_NONE:world.room[i])!==p.rooms[i]).sort((a,b)=>Number(!p.rooms[a])-Number(!p.rooms[b]));
   }
 
   function plan() {
     const p=mapNest();
     p.seed=(Math.random()*1e7)|0;
     p.rooms=world.room.slice(); p.keep=new Uint8Array(NCELL);
+    for(const i of p.erase) p.rooms[i]=ROOM_NONE;
     p.changes=designRooms(p);
-    p.changed=new Set(p.changes.map(c=>p.owner[c.old[0]]));
+    regroupGardens(p,p.changes);
+    p.changed=new Set();
+    for(const c of p.changes) for(const i of c.old) if(p.owner[i]>=0 && world.room[i]===c.type) p.changed.add(p.owner[i]);
     tunnels(p);
     construction(p);
     inventory(p);
+    for(const i of p.retired) p.close.push(i);
+    // Sem uma célula segura, preservar o fungo em vez de aterrar a origem.
+    if(p.unplaced) {
+      const moving=new Set(p.moves.filter(m=>m.carry==='fungus').map(m=>m.from));
+      if(p.close.some(i=>cropAt(i) && !moving.has(i)))
+        throw new Error('Não há espaço seguro para todos os fungos.');
+    }
     return p;
   }
 
@@ -479,6 +698,12 @@ const MF_NATURALIZAR = (() => {
       else {dest=item.from; a.delivery=item; a.carry=null;}
     } else {
       const area=p.areas[p.zone[item]-1];
+      if(!area?.active) {
+        // O aterro de um vazio sem acesso é acompanhado desde o ninho.
+        const access=p.accessible[Math.floor(hash1(a.id+cursor)*p.accessible.length)];
+        a.path=pathTo(p,a.ci,access);a.carry='soil';a.delay=.24;
+        return;
+      }
       if(a.returning) {
         dest=area.entrance; a.returning=false;
         a.carry=kind==='close'?null:'soil';
@@ -544,9 +769,14 @@ const MF_NATURALIZAR = (() => {
     const stages=[];
     const add=(kind,label,items,apply)=>{
       if(!items.length) return;
-      const duration=Math.min(24,(kind==='move'?3.6:2.2)+Math.sqrt(items.length)*.69);
+      const duration=kind==='clear' ? Math.min(5,.65+Math.sqrt(items.length)*.09) :
+        Math.min(24,(kind==='move'?3.6:2.2)+Math.sqrt(items.length)*.69);
       stages.push({kind,label,items,apply,duration,elapsed:0,cursor:0});
     };
+    add('clear','Retirando marcações antigas',p.erase,i=>{
+      world.room[i]=ROOM_NONE;world.plan[i]=0;world.prog[i]=0;
+      world.roomsDirty=world.planDirty=world.fieldsDirty=true;
+    });
     add('open','Abrindo novos caminhos',p.open,i=>{
       if(!digCell(i) || world.cell[i]!==DUG) throw new Error('Escavação interrompida.');
     });
@@ -600,6 +830,9 @@ const MF_NATURALIZAR = (() => {
       if(!p.keep[i] && world.cell[i]!==DUG) continue;
       l=Math.min(l,cx(i));r=Math.max(r,cx(i));t=Math.min(t,cy(i));b=Math.max(b,cy(i));
     }
+    for(const cells of [p.erase,p.retired]) for(const i of cells) {
+      l=Math.min(l,cx(i));r=Math.max(r,cx(i));t=Math.min(t,cy(i));b=Math.max(b,cy(i));
+    }
     p.bounds={x:(l+r+1)*CS/2,y:(t+b+1)*CS/2,width:(r-l+6)*CS,height:(b-t+6)*CS};
   }
 
@@ -625,12 +858,14 @@ const MF_NATURALIZAR = (() => {
         ()=>$('natBack').onclick=returnModalParent);
       return;
     }
-    const gardens=p.changes.filter(c=>c.type===ROOM_GARDEN && c.count>1);
+    const gardens=p.changes.filter(c=>c.type===ROOM_GARDEN && (c.count>1 || c.regrouped));
     const count=gardens.reduce((s,c)=>s+c.count,0);
-    const detail=count ? '<p class="nat-detail">O fungo '+(gardens.length===1?'da câmara maior':'das câmaras maiores')+' será distribuído por <b>'+count+' jardins próximos</b>.</p>' : '';
+    const detail=(count ? '<p class="nat-detail">As operárias vão reorganizar <b>'+count+(count===1?' jardim':' jardins')+' de fungos</b>.</p>' : '')+
+      (p.unreachable?'<p class="nat-detail">Áreas ocupadas sem passagem segura serão preservadas.</p>':'')+
+      (p.unplaced?'<p class="nat-detail">Alguns jardins ficarão como estão por falta de espaço seguro.</p>':'');
     openModal(title+
       '<div class="nat-warning" id="natWarning"><b>Parte do que você construiu será desfeita.</b>'+
-      '<p>As formigas vão usar o desenho atual como base para dar ao ninho uma forma mais natural. Elas podem fechar túneis, abrir caminhos e dividir câmaras grandes.</p></div>'+
+      '<p>As formigas vão usar o desenho atual como base para dar ao ninho uma forma mais natural. Elas podem fechar túneis, dividir câmaras e remover áreas vazias e marcações antigas, inclusive as distantes.</p></div>'+
       detail+'<p class="nat-detail">O jogo ficará pausado durante a obra. Você poderá desfazer tudo antes de continuar.</p>'+
       '<div class="nat-estimate">Tempo estimado <b>'+tempo(p.duration)+'</b></div>'+
       '<div class="actions nat-actions"><button id="natBack">Voltar</button>'+
@@ -740,12 +975,12 @@ const MF_NATURALIZAR = (() => {
     if(!p || (accept && !p.done)) return;
     if(!accept) restore(p);
     else {
-      const edited=new Set([...p.close,...p.open,...p.retag]);
+      const edited=new Set([...p.close,...p.open,...p.retag,...p.erase]);
       for(const k of ['undo','redo']) {
         terrainHistory[k]=terrainHistory[k].map(stroke=>stroke.filter(e=>!edited.has(e.i))).filter(stroke=>stroke.length);
       }
       refreshTerrainHistory();
-      colony.fieldT=0;
+      colony.fieldT=0;colony.planWatch=null;
       for(const i of p.close) {nestTraffic[i]=0;occ[i]=0;}
       resetCrowding();
       for(const a of ants) {
@@ -792,8 +1027,8 @@ const MF_NATURALIZAR = (() => {
             if(p.dust.length>18) p.dust.shift();
           }
         }
-        if(ratio>=1 && phase.kind==='room') rebuildStats();
-        march(p,phase,step);
+        if(ratio>=1 && (phase.kind==='room' || phase.kind==='clear')) rebuildStats();
+        if(phase.kind!=='clear') march(p,phase,step);
         if(ratio>=1) {
           p.index++;
           for(const a of p.workers.values()) {a.path=[];a.returning=false;a.delivery=null;a.carry=null;}
