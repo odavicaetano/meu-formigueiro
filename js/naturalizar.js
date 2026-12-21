@@ -230,6 +230,14 @@ const MF_NATURALIZAR = (() => {
     return result;
   }
 
+  // Abaixo de cada olheiro a chuva cai direto e o invasor chega primeiro.
+  // As câmaras ficam ao lado dessa coluna, e a da rainha fica mais longe.
+  const SHAFT_DROP=46;
+  function rainColumn(area,margin,royal) {
+    if(!margin) return ()=>false;
+    return i=>area.mouths.some(m=>Math.abs(cx(m)-cx(i))<=margin && (royal || cy(i)-cy(m)<=SHAFT_DROP));
+  }
+
   function designRooms(p) {
     const {zone,areas,fixed,keep,rooms}=p;
     const jobs=[],untouched=[],young=new Set(brood.map(b=>b.ci));
@@ -257,11 +265,7 @@ const MF_NATURALIZAR = (() => {
       const parts=royal || (!thin && n<=115) ? 1 : Math.max(1,Math.ceil(size/limit));
       const sum=sites.reduce((s,i)=>{s.x+=cx(i);s.y+=cy(i);return s;},{x:0,y:0});
       let x=sum.x/sites.length,y=sum.y/sites.length;
-      if(royal && area.mouths.length) {
-        const col=area.mouths.reduce((a,b)=>Math.abs(cx(a)-x)<Math.abs(cx(b)-x)?a:b);
-        x+=clamp((cx(col)-x)*.42,-3,3);
-      }
-      jobs.push({id,area,type,old,sites,size,parts,x,y,shape,royal,thin});
+      jobs.push({id,area,type,old,sites,size,parts,x,y,shape,royal,thin,margin:royal?6:3});
     }
     const labels=rooms.slice(),retiring=new Set(p.retired);
     for(const a of areas) {
@@ -310,7 +314,8 @@ const MF_NATURALIZAR = (() => {
       for(const job of jobs) {
         if(held.has(job)) continue;
         const {area,old,sites,id,x,y,type,size,count,shape,royal,thin}=job;
-        const free=i=>zone[i]===area.id && !fixed[i] && !halo[i] && (!hasStock(i) || owner[i]===id);
+        const wet=rainColumn(area,job.margin,royal);
+        const free=i=>zone[i]===area.id && !fixed[i] && !halo[i] && !wet(i) && (!hasStock(i) || owner[i]===id);
         const blobs=[],per=Math.ceil(size/count),seed=p.seed+sites[0];
         const horizontal=shape.w>=shape.h;
         if(count>1 && thin) sites.sort(horizontal?(a,b)=>cx(a)-cx(b):(a,b)=>cy(a)-cy(b));
@@ -330,6 +335,8 @@ const MF_NATURALIZAR = (() => {
           blobs.push(cells);mark(cells);
         }
         if(blobs.length!==count) {
+          // Sem espaço ao lado da coluna, aproximar aos poucos antes de desistir.
+          if(job.margin) {job.margin=job.margin>3?3:0;retry=true;break;}
           if(count>1 && Math.ceil(size/(count-1))<=180) job.count--;
           else held.add(job);
           retry=true;break;
@@ -463,38 +470,85 @@ const MF_NATURALIZAR = (() => {
       }
       const valid=i=>zone[i]===id && weight[i]>0;
       const roots=new Set([entrance]);
-      // Primeiro, ligamos o olheiro mais alinhado ao centro da câmara
-      // real. A faixa de menor custo acompanha o eixo e contorna rochas.
-      if(royal!=null && royal!==entrance) {
-        const dx=cx(royal)-cx(entrance),dy=cy(royal)-cy(entrance);
-        const length=dx*dx+dy*dy,scale=Math.sqrt(length);
-        const touched=[entrance];
-        cost[entrance]=0;push(entrance,0);
+      // O poço desce com curvas suaves ao lado da câmara real e termina em um
+      // bolsão. A galeria da rainha sai de lado e sobe um pouco antes de
+      // entrar: a água da chuva para no bolsão, não na câmara.
+      function route(from,to,sway) {
+        if(from===to) return [from];
+        const dx=cx(to)-cx(from),dy=cy(to)-cy(from);
+        const length=dx*dx+dy*dy,scale=Math.sqrt(length),touched=[from];
+        cost[from]=0;push(from,0);
         while(heap.length) {
           const {i,v}=pop();
           if(cost[i]!==v) continue;
-          if(i===royal) break;
+          if(i===to) break;
           for(const d of steps) {
             const j=i+d;
             if(!valid(j)) continue;
-            const x=cx(j)-cx(entrance),y=cy(j)-cy(entrance);
+            const x=cx(j)-cx(from),y=cy(j)-cy(from);
             const along=(dx*x+dy*y)/length;
-            const side=(dy*x-dx*y)/scale-.85*Math.sin(TAU*along);
+            const side=(dy*x-dx*y)/scale-sway*Math.sin(TAU*along);
             const next=v+1+Math.abs(side)*.48+(rooms[j] && rooms[j]!==ROOM_ROYAL?5:0);
             if(next>=cost[j]) continue;
             if(previous[j]===-1) touched.push(j);
             cost[j]=next;previous[j]=i;push(j,next);
           }
         }
-        if(previous[royal]!==-1) {
-          const path=[royal];
-          while(path[path.length-1]!==entrance) path.push(previous[path[path.length-1]]);
-          const axis=new Uint8Array(NCELL);
-          curveBranch(path,valid,axis,rooms,p.seed,true);
-          for(const i of queue) if(axis[i]) {keep[i]=1;roots.add(i);}
+        let path=null;
+        if(previous[to]!==-1) {
+          path=[to];
+          while(path[path.length-1]!==from) path.push(previous[path[path.length-1]]);
+          path.reverse();
         }
         for(const i of touched) {cost[i]=Infinity;previous[i]=-1;}
         heap.length=0;
+        return path;
+      }
+      const near=(x,y)=>{
+        for(let r=0;r<4;r++) for(let v=-r;v<=r;v++) for(let u=-r;u<=r;u++) {
+          const i=idx(clamp(Math.round(x)+u,1,GW-2),clamp(Math.round(y)+v,1,GH-3));
+          if(Math.max(Math.abs(u),Math.abs(v))===r && valid(i) && !rooms[i]) return i;
+        }
+        return -1;
+      };
+      if(royal!=null && royal!==entrance) {
+        const side=Math.sign(cx(royal)-cx(entrance))||1,gap=Math.abs(cx(royal)-cx(entrance));
+        const axis=new Uint8Array(NCELL),lane=new Uint8Array(NCELL);
+        let done=false;
+        if(gap>=9 && cy(royal)-cy(entrance)>=9) {
+          const turn=near(cx(entrance),cy(royal)+1);
+          const crest=near(cx(entrance)+side*Math.min(5,gap*.4),cy(royal)-3);
+          const down=turn>=0 && route(entrance,turn,1.7);
+          const rise=down && crest>=0 && route(turn,crest,0),into=rise && route(crest,royal,0);
+          if(into) {
+            curveBranch(down,valid,axis,rooms,p.seed,true);
+            curveBranch(rise,valid,lane,rooms,p.seed,true);
+            curveBranch(into,valid,lane,rooms,p.seed,true);
+            // A câmara real fica no fim de uma galeria só dela: as outras
+            // salas saem do poço e não usam a rainha como corredor.
+            anchors.delete(royal);
+            for(const i of queue) {
+              if(lane[i] && !axis[i]) {keep[i]=1;weight[i]+=5;}
+              else if(rooms[i]===ROOM_ROYAL && zone[i]===id) weight[i]+=5;
+            }
+            done=true;
+            // O bolsão não serve de origem para outros ramos.
+            p.sumps=p.sumps||[];
+            let last=turn;
+            for(let y=1;y<=6;y++) for(let x=-1;x<=1;x++) {
+              const i=turn+y*GW+x;
+              if(!valid(i) || rooms[i] || (y===6 && x)) continue;
+              if(!steps.some(d=>axis[i+d] || lane[i+d] || p.sumps.includes(i+d))) continue;
+              p.sumps.push(i);weight[i]+=8;if(!x)last=i;
+            }
+            if(last!==turn) p.sumpEnds=[...(p.sumpEnds||[]),{area,i:last}];
+          }
+        }
+        if(!done) {
+          const path=route(entrance,royal,1.7);
+          if(path) {curveBranch(path,valid,axis,rooms,p.seed,true);done=true;}
+        }
+        if(done) for(const i of queue) if(axis[i]) {keep[i]=1;roots.add(i);}
       }
       // Cada ramo sai da parte mais próxima da coluna. Um ramo já
       // conectado também serve de origem para a próxima câmara.
@@ -534,6 +588,8 @@ const MF_NATURALIZAR = (() => {
       }
       keep[entrance]=1;
     }
+    for(const i of p.sumps||[]) keep[i]=1;
+    for(const {area,i} of p.sumpEnds||[]) area.anchors.add(i);
   }
 
   // Aparar pontas desocupadas até chegar à junção útil. Preencher só

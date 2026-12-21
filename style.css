@@ -3193,16 +3193,10 @@ body.naturalizing #hud { display:none!important; }
 
 /* Galerias: tabuleiro de terra e madeira, placar com peças e cabeçalho em três colunas. */
 #modal:has(.journey-spotlight),#sheet:has(.journey-spotlight) { background:#3a2415 radial-gradient(ellipse at 50% 38%,#6b4426 0,#4a2e1a 48%,#2e1b0f 100%); }
-#sheet:has(.journey-spotlight) .journey-spotlight .journey-head { position:static; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; min-height:44px; background:none; }
-#sheet .journey-spotlight .journey-head>div:not(.journey-nav) { grid-column:2; grid-row:1; align-items:center; text-align:center; gap:1px; }
+#sheet:has(.journey-spotlight) .journey-spotlight .journey-head { position:static; display:grid; grid-template-columns:minmax(0,1fr); align-items:center; min-height:0; background:none; }
+#sheet .journey-spotlight .journey-head>div:not(.journey-nav) { align-items:center; text-align:center; gap:1px; }
 #sheet .journey-spotlight .journey-head b { color:#ffe9bf; font-size:18px; line-height:1.2; }
 #sheet .journey-spotlight .journey-head small { color:#f0d3a6; font-size:13px; line-height:1.25; }
-#sheet .journey-spotlight .journey-head>.journey-return { grid-column:1; grid-row:1; justify-self:start; width:auto; height:44px; min-height:44px; padding:0 16px 0 11px; gap:7px; border:1px solid #f0cf94; border-bottom:3px solid #a8733a; border-radius:14px; background:#f3dcae; color:#553114; font-size:15px; font-weight:750; }
-#sheet .journey-spotlight .journey-head .journey-return:hover { background:#ffebc4; border-color:#f0cf94; border-bottom-color:#a8733a; }
-#sheet .journey-spotlight .journey-head .journey-return:active { transform:translateY(1px); border-bottom-width:2px; }
-#sheet .journey-spotlight .journey-head .journey-return svg { width:19px; height:19px; }
-
-/* Túnel mais claro e quente que o fundo da tela. */
 #sheet .journey-spotlight #journeyView { filter:brightness(1.32) saturate(1.15); }
 
 /* O aviso e a escolha dividem o mesmo lugar: o tabuleiro não se mexe. */
@@ -3213,20 +3207,27 @@ body.naturalizing #hud { display:none!important; }
 .journey-spotlight .journey-notice,.journey-spotlight .journey-notice[data-kind] { padding:8px 15px; border-radius:14px; border:1px solid #8c5f35; background:#5a3920; color:#ffe6bb; }
 .journey-spotlight .journey-notice p { font-size:14.5px; line-height:1.3; }
 .journey-spotlight .journey-notice[data-kind=found] { background:#8a5c1c; border-color:#d9a441; color:#fff0c8; }
-.journey-choice { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
-.journey-choice[hidden] { display:none; }
-#sheet .journey-spotlight .journey-choice button { display:flex; align-items:center; justify-content:center; gap:5px; box-sizing:border-box; width:100%; min-width:0; height:50px; min-height:0; margin:0; padding:0 6px; border-radius:14px; white-space:nowrap; box-shadow:none; color:#fff4d8; }
-#sheet #journeyBreak { background:#b4552d; border:1px solid #dc8658; border-bottom:3px solid #7a3216; }
-#sheet #journeyBreak:hover { background:#c4633a; }
-#sheet #journeyAround { background:#5f7d3a; border:1px solid #93b066; border-bottom:3px solid #3c5421; }
-#sheet #journeyAround:hover { background:#6d8d45; }
-#sheet .journey-choice button:focus-visible,#sheet .journey-spotlight .journey-return:focus-visible { outline:3px solid #ffe7a8; outline-offset:2px; }
-.journey-choice svg { width:20px; height:20px; flex:none; }
-.journey-choice b { font-size:15px; line-height:1.15; }
-.journey-cost { display:inline-flex; align-items:center; gap:1px; padding:2px 5px; border-radius:99px; background:#7a3216; font-size:12.5px; font-weight:750; }
-#sheet .journey-cost svg { width:12px; height:12px; }
+/* A pedra encontrada pisca e recebe o toque. */
+#sheet .journey-spotlight .journey-hit { position:absolute; display:grid; place-items:center; min-width:0; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; cursor:pointer; touch-action:manipulation; animation:gelatina .58s ease-out both; }
+#sheet .journey-spotlight .journey-hit[hidden] { display:none; }
+#sheet .journey-spotlight .journey-hit.leaving { animation:gelatina-sai .19s ease-in both; }
+.journey-hit canvas { position:absolute; pointer-events:none; animation:pedra-pisca 1.1s ease-in-out infinite; }
+@keyframes pedra-pisca { 0%,100% { opacity:.3; } 50% { opacity:1; } }
+.journey-pill { position:relative; display:inline-flex; align-items:center; gap:6px; padding:6px 7px 6px 12px; border-radius:99px; background:#b4552d; border:1px solid #f0a478; border-bottom:3px solid #7a3216; color:#fff4d8; white-space:nowrap; }
+.journey-pill b { font-size:15px; line-height:1.15; }
+.journey-pill i { display:inline-flex; align-items:center; gap:2px; padding:3px 6px; border-radius:99px; background:#7a3216; font-size:13px; font-style:normal; font-weight:750; }
+.journey-pill svg { width:13px; height:13px; }
+.journey-hit:hover .journey-pill { background:#c4633a; }
+#sheet .journey-spotlight .journey-hit:focus-visible { outline:none; }
+.journey-hit:focus-visible .journey-pill,#sheet .journey-x:focus-visible { outline:3px solid #ffe7a8; outline-offset:2px; }
+#sheet .journey-spotlight .journey-tile.aimed:after { content:""; position:absolute; inset:0; border-radius:inherit; border:4px solid #ffe08a; background:#ffe08a33; pointer-events:none; animation:pedra-pisca 1.1s ease-in-out infinite; }
+#sheet .journey-spotlight .journey-tile.queued { background:#ffe3a0; }
+#sheet .journey-spotlight .journey-x { display:grid; place-items:center; box-sizing:border-box; width:48px; min-width:48px; height:100%; min-height:44px; margin:0; padding:0; border:0; border-bottom:3px solid #7a3216; border-radius:14px; background:#b4552d; color:#fff4d8; box-shadow:none; touch-action:manipulation; }
+#sheet .journey-spotlight .journey-x:hover { background:#c4633a; }
+#sheet .journey-spotlight .journey-x:active { transform:translateY(1px); border-bottom-width:2px; }
+#sheet .journey-spotlight .journey-x svg { width:22px; height:22px; }
 
-.journey-score { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; max-width:var(--jw); }
+.journey-score { display:grid; grid-template-columns:1fr 1fr auto; align-items:stretch; gap:8px; width:100%; max-width:var(--jw); }
 .journey-score span { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; align-items:center; column-gap:9px; padding:6px 12px; border-radius:14px; background:#f3dcae; border-bottom:3px solid #b98548; color:#553114; }
 .journey-score svg { grid-row:1/3; width:30px; height:30px; }
 .journey-score b { font-size:18px; line-height:1.1; font-variant-numeric:tabular-nums; }
@@ -3252,8 +3253,6 @@ body.naturalizing #hud { display:none!important; }
 #sheet .journey-spotlight .journey-tile svg { width:66%; height:66%; }
 @media (max-width:420px) {
   #sheet .journey-spotlight .journey-head b { font-size:16px; }
-  #sheet:has(.journey-spotlight) .journey-spotlight .journey-head { grid-template-columns:auto minmax(0,1fr); }
-  #sheet .journey-spotlight .journey-head>div:not(.journey-nav) { align-items:flex-end; text-align:right; }
 }
 @media (min-width:900px) and (min-aspect-ratio:4/3) and (min-height:501px) {
   #sheet .journey-spotlight { --jw:min(420px,calc(100dvh - var(--bar-h,42px) - 330px)); grid-template-rows:auto 50px minmax(0,1fr); }
@@ -3283,7 +3282,23 @@ body.naturalizing #hud { display:none!important; }
   #sheet .journey-spotlight { --jw:min(340px,38dvh,90vw); }
 }
 @media (max-width:700px) and (orientation:portrait) and (max-height:760px) {
-  #sheet .journey-spotlight #journeyView { max-height:18dvh; }
+  #sheet .journey-spotlight #journeyView { max-height:21dvh; }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #sheet .journey-spotlight .journey-score { grid-template-columns:minmax(0,1fr) auto 40px; gap:5px; }
+  #sheet .journey-spotlight .journey-score span { padding:3px 7px; column-gap:4px; }
+  #sheet .journey-spotlight .journey-x { width:40px; min-width:40px; }
+}
+/* Telas estreitas: placar compacto na largura do tabuleiro e pílula no topo da pedra. */
+@media (max-width:500px),(max-height:500px) {
+  .journey-pill { align-self:start; transform:translateY(-62%); gap:4px; padding:4px 5px 4px 10px; }
+  .journey-pill b { font-size:14px; }
+}
+@media (max-width:500px) {
+  #sheet .journey-spotlight .journey-score { grid-template-columns:minmax(0,1fr) auto 44px; gap:6px; }
+  #sheet .journey-spotlight .journey-score span { column-gap:6px; padding:6px 9px; }
+  #sheet .journey-spotlight .journey-score span svg { width:24px; height:24px; }
+  #sheet .journey-spotlight .journey-x { width:44px; min-width:44px; }
 }
 
 /* Naturalizar: desenho e frases curtas. */
@@ -3302,9 +3317,6 @@ body.naturalizing #hud { display:none!important; }
   100% { opacity:1; transform:none; }
 }
 @keyframes gelatina-sai { 30% { transform:scale(1.04,.96); } 100% { opacity:0; transform:scale(.6,.5); } }
-.journey-choice button { animation:gelatina .58s ease-out both; }
-.journey-choice button:nth-child(2) { animation-delay:.07s; }
-.journey-choice.leaving button { animation:gelatina-sai .19s ease-in both; }
 .journey-spotlight .journey-notice.visible { animation:gelatina .55s ease-out; }
 #sheet .journey-spotlight .journey-tile.bumped .journey-rock { animation:gelatina .58s ease-out both; }
 .nat-compare>span,.nat-steps li,.journey-win li { animation:gelatina .58s ease-out both; }
@@ -3314,5 +3326,5 @@ body.naturalizing #hud { display:none!important; }
 .nat-steps li:nth-child(3) { animation-delay:.26s; }
 #natReview:not([hidden]) { animation:gelatina .58s ease-out both; }
 @media (prefers-reduced-motion:reduce) {
-  .journey-choice button,.journey-choice.leaving button,.journey-spotlight .journey-notice.visible,#sheet .journey-spotlight .journey-tile.bumped .journey-rock,.nat-compare>span,.nat-steps li,.journey-win li,#natReview:not([hidden]) { animation:none; }
+  #sheet .journey-spotlight .journey-hit,#sheet .journey-spotlight .journey-hit.leaving,.journey-hit canvas,#sheet .journey-spotlight .journey-tile.aimed:after,.journey-spotlight .journey-notice.visible,#sheet .journey-spotlight .journey-tile.bumped .journey-rock,.nat-compare>span,.nat-steps li,.journey-win li,#natReview:not([hidden]) { animation:none; }
 }

@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.266 · 21 de dezembro de 2026 (atual)
+## 5.16.267 · 21 de dezembro de 2026 (atual)
+
+- **Rainha fora da chuva:** Naturalizar coloca a câmara real ao lado do buraco da entrada, no fim de um túnel só dela. A água para em um bolsão no fundo do poço. As outras câmaras também saem de baixo da entrada.
+- **Galeria mais solta:** a formiga anda com mais quadros por segundo, e tocar em outra casa durante o passo já marca o próximo. Aparelhos mais lentos desenham o túnel com menos pontos.
+- **Quebrar na própria pedra:** a pedra encontrada pisca no túnel e no tabuleiro. Toque nela para quebrar ou em outra casa para seguir. O botão **Dar a volta** saiu.
+- **Sair pelo X:** o botão fica ao lado dos movimentos.
+
+## 5.16.266 · 21 de dezembro de 2026
 
 - **Galeria alinhada:** botões da pedra, placar e tabuleiro têm a mesma largura. O custo de quebrar virou um selo com pegadas.
 - **Menos texto:** mensagens curtas nas galerias. Naturalizar mostra o desenho do ninho agora e depois, com três frases curtas.
