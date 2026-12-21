@@ -3533,6 +3533,7 @@ function respostaAoToque(kind,target,taskHint){
   if(target||taskHint||['achievement','discovery','water-care','nat-hint'].includes(kind))return false;
   return performance.now()-ultimoGesto<500;
 }
+const textoNaoPerturbe=()=>S.naoPerturbe?'Ativado: você não verá mais notificações. Elas ficarão aqui.':'Desativado.';
 function setNaoPerturbe(ligado){
   S.naoPerturbe=ligado;savePrefs();
   if(ligado){
@@ -3697,13 +3698,13 @@ function abrirAvisosPerdidos(){
     return '<li class="aviso-item k-'+(a.q.kind||'info')+'" data-aviso="'+a.id+'"><span class="aviso-ic">'+eventToastIcon(a.q.kind,a.q.iconKey)+'</span><div class="aviso-txt">'+a.q.html+'<small>'+quando(a)+'</small></div>'+(act?'<button type="button" class="aviso-acao" data-ir="'+a.id+'">'+esc(act)+'</button>':'')+'<button type="button" class="aviso-x" data-tirar="'+a.id+'" aria-label="Dispensar aviso">'+toastCloseSVG+'</button></li>';}).join('');
   const sino=$('btnAvisos').querySelector('svg').outerHTML,metas=isObservationMode()?null:goalListHTML();
   openModal('<div class="modal-heading"><span class="modal-heading-icon">'+sino+'</span><div><h2>'+(metas?'Avisos e objetivos':'Avisos')+'</h2></div></div>'
-    +settingsToggle('avisosDnd','Não perturbe','Os avisos ficam só aqui no sino, sem aparecer na tela.','moon',!!S.naoPerturbe)
+    +settingsToggle('avisosDnd','Não perturbe',textoNaoPerturbe(),'moon',!!S.naoPerturbe)
     +'<section class="avisos-bloco"><header><h3>Avisos</h3><button type="button" id="avisosLimpar">Limpar tudo</button></header><ul class="avisos-lista"></ul><button type="button" id="avisosTodos" hidden></button><p class="avisos-vazio small-note" hidden>Nenhum aviso pendente.</p></section>'
     +(metas?'<section class="avisos-bloco"><header><h3>Objetivos</h3><small>'+metas.progress+'</small></header><ul class="objetivos-lista">'+metas.html+'</ul></section>':''),()=>{
     const ul=$('sheet').querySelector('.avisos-lista');
     const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;ul.hidden=vazio;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;const n=avisosPerdidos.length,b=$('avisosTodos');b.hidden=n<=3;b.textContent=todos?'Mostrar menos':'Ver todos ('+n+')';b.setAttribute('aria-expanded',String(todos));};
     $('avisosTodos').onclick=()=>{todos=!todos;sfx('uiPaper');pinta();};
-    $('avisosDnd').onchange=e=>{audioInit();sfx('uiDrop');setNaoPerturbe(e.target.checked);pinta();};
+    $('avisosDnd').onchange=e=>{audioInit();sfx('uiDrop');setNaoPerturbe(e.target.checked);$('sheet').querySelector('[for=avisosDnd] small').textContent=textoNaoPerturbe();pinta();};
     pinta();
     ul.onclick=e=>{const x=e.target.closest('[data-tirar]'),ir=e.target.closest('[data-ir]');
       if(x){avisosPerdidos=avisosPerdidos.filter(a=>a.id!==+x.dataset.tirar);sfx('click');pinta();return;}

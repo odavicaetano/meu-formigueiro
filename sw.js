@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='mf-5.16.263-avisos';
+const CACHE='mf-5.16.264-pedras';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{

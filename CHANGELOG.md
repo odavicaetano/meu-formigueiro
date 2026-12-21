@@ -10,7 +10,15 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.263 · 21 de dezembro de 2026 (atual)
+## 5.16.264 · 21 de dezembro de 2026 (atual)
+
+- **Galerias com pedras:** pedras visíveis bloqueiam casas do tabuleiro. Bater em uma gasta 1 movimento, e é preciso dar a volta. Sempre existe caminho até as sementes.
+- **Movimentos na medida:** tabuleiros pequenos têm menos movimentos (3 × 3: de 7 para 5; 4 × 4: de 10 para 8). Galerias já começadas terminam com as regras antigas.
+- **Prêmio claro:** a galeria mostra o que você vai ganhar, avisa quantas sementes faltam e, no fim, abre a janela Você ganhou! com cada benefício.
+- **Naturalizar mais simples:** sem custo de alimento e sem contas. Depois de manter uma obra, aguarde 1 dia do jogo para fazer outra.
+- **Não perturbe:** texto curto e direto.
+
+## 5.16.263 · 21 de dezembro de 2026
 
 - **Avisos e objetivos** ficam juntos na janela do sino. O botão de objetivos saiu da barra.
 - **Não perturbe**, na mesma janela: os avisos do jogo vão direto para o sino, sem aparecer na tela. As respostas ao seu toque continuam aparecendo. A escolha fica salva.

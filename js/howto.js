@@ -196,8 +196,8 @@ const HOW_PAGES = [
     lead: 'Nos dois modos, abra o menu e escolha <b>Naturalizar formigueiro</b>. As formigas arredondam as câmaras e refazem os túneis.',
     tips: [
       ['eye', 'Em <b>Ver antes e depois</b>, compare os dois mapas. Alguns caminhos podem sumir.'],
-      ['fungus', 'A primeira obra é grátis. Depois, o custo em alimento depende do tamanho da obra.'],
-      ['cycle', 'Toque em <b>Ver resultado</b>. Só há gasto se escolher <b>Manter</b>. Para voltar ao ninho anterior, toque em <b>Desfazer</b>.']
+      ['fungus', 'A obra é grátis. Depois dela, aguarde 1 dia do jogo para fazer outra.'],
+      ['cycle', 'Toque em <b>Começar</b>. No fim, escolha <b>Manter</b> ou <b>Desfazer</b>.']
     ],
     draw(g,W,H){
       hwSky(g,W,40);hwSoil(g,W,H,40);
