@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.265 · 21 de dezembro de 2026 (atual)
+## 5.16.266 · 21 de dezembro de 2026 (atual)
+
+- **Galeria alinhada:** botões da pedra, placar e tabuleiro têm a mesma largura. O custo de quebrar virou um selo com pegadas.
+- **Menos texto:** mensagens curtas nas galerias. Naturalizar mostra o desenho do ninho agora e depois, com três frases curtas.
+- **Movimento gelatinoso:** botões, avisos, pedras e prêmios das galerias e os itens do Naturalizar aparecem com balanço, sem corte seco.
+
+## 5.16.265 · 21 de dezembro de 2026
 
 - **Pedras escondidas nas galerias:** a pedra só aparece quando a formiga encosta nela, e isso não gasta movimento. Aí o jogador escolhe: quebrar (1 movimento e uma espera curta) ou dar a volta.
 - **Pedra no mesmo 3D do túnel:** cinza-escura, com rachaduras e lascas enquanto a formiga trabalha.
