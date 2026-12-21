@@ -395,17 +395,20 @@ const COLONY_CARE=(()=>{
     panel.setAttribute('aria-label',title);$('cleanCareTitle').textContent=title;
     panel.hidden=false;panel.classList.remove('care-celebrate');updateCleanProgress();audioInit();sfx('uiDrop');return true;
   }
+  // Música do fim: maior ao fechar um jogo inteiro, curta nos cuidados rápidos.
+  const winSound=q=>q.partial?'gameEnd':q.match||q.newborn?'gameWin':'gameEnd';
+  const pointSound=q=>sfx('gamePoint',q.removed-1);
   function updateCleanProgress(){
     const q=cleaning;if(!q)return;const n=q.removed,total=q.targets.length,names=careNames[q.kind];
     const finished=q.finishAt&&(q.applied||q.kind==='clean'||q.kind==='water');
     $('cleanCareText').textContent=q.partial&&q.applied?'Concluído parcialmente · '+Math.round(q.matchFraction*100)+'% do benefício esperado.':q.newborn?'Uma nova formiga nasceu!':finished?(q.lens?.stem?'Material solto!':q.lens?.fruit?'Fruto recortado!':q.lens?.seed?'Semente recortada!':q.lens?.petal?'Pétala recortada!':(q.action.kind==='fungusTend'?'Fungo cuidado!':q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':names[2])):q.finishAt?'Cuidado indisponível':q.lens?(q.lens.stem?'Deslize sobre o tracejado na base.':Math.round(leafCutProgress(q.lens)*100)+'% · Recorte livremente até preencher a barra.'):q.kind==='garden'?(q.match.size===4?'Inverno · ':'')+n+' '+(n===1?'combinação':'combinações')+' · Ligue 2 ou mais iguais.':q.groom?n+' de '+total+' · Deslize sobre as sujeiras.':q.kind==='cut'?'Ajude a remover a folha.':q.wash?Math.floor(100*q.wash.removed/q.wash.total)+'% · Passe o dedo para retirar a água.':q.kind==='dry'?'Seque os pontos úmidos.':q.kind==='hydrate'?n+' de '+total+' · '+(q.transport.feedback||'Leve a água até a terra rachada.'):q.nursery?(q.nursery.feeding?n+' de 3 · Aproxime o alimento da cabeça.':n+' de '+q.nursery.grime.length+' · Passe o dedo sobre os resíduos.'):n+' de '+total+' '+names[1]+(q.kind==='clean'||q.kind==='royalClean'?' · Deslize para limpar.':'');
     $('cleanCareProgress').style.width=(finished?(q.partial?100*q.matchFraction:100):q.lens?100*leafCutProgress(q.lens):q.wash?100*q.wash.removed/q.wash.total:q.match?Math.min(95,100*(1-q.match.colors.filter((c,i)=>c>=0&&!(q.match.roundPending&&q.match.path.includes(i))).length/(q.match.size**2))):100*n/(q.nursery?(q.nursery.feeding?3:q.nursery.grime.length):total))+'%';
-    if(q.applied&&q.finishAt&&!q.celebrated){q.celebrated=true;q.celebrateAt=performance.now();carePlus(q,0,0,15);panel.classList.add('care-celebrate');if(q.match||q.nursery?.feeding){q.rewardAt=Math.max(q.celebrateAt+540,(q.nursery?.chewAt||0)+620);q.finishAt=Math.max(q.finishAt,q.rewardAt+220);}else{audioInit();sfx('careReward');q.rewardPlayed=true;}}
+    if(q.applied&&q.finishAt&&!q.celebrated){q.celebrated=true;q.celebrateAt=performance.now();carePlus(q,0,0,15);panel.classList.add('care-celebrate');if(q.match||q.nursery?.feeding){q.rewardAt=Math.max(q.celebrateAt+540,(q.nursery?.chewAt||0)+620);q.finishAt=Math.max(q.finishAt,q.rewardAt+220);}else{audioInit();sfx(winSound(q));q.rewardPlayed=true;}}
   }
   function stopClean(done=false){
     const q=cleaning;if(!q)return;cleaning=null;if(panel)panel.hidden=true;document.body.classList.remove('cleaning-active');$('hud').inert=false;
     if(q.pointer!==null){try{if(canvas.hasPointerCapture(q.pointer))canvas.releasePointerCapture(q.pointer);}catch{}}
-    if(q.owner===colony&&S.mode==='play'){S.paused=q.previousPause;if(q.previousCam)S.eventCamera={...q.previousCam};if(q.transport?.plan?.workers&&q.removed){const carrier=q.transport.plan.workers.find(a=>a.waterTrip);if(carrier){S.eventCamera={x:carrier.x,y:carrier.y,z:Math.min(5,Math.max(camZMin(),q.previousCam.z,2.4))};S.waterFollow=carrier;}}if(q.applied||['clean','water','royalClean'].includes(q.kind)&&q.removed)saveSoon();if(done){if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let i=0;i<9;i++)addFx('sparkle',q.x+rr(-6,6),q.y+rr(-6,4),rr(.65,1.2));audioInit();if(!q.rewardPlayed)sfx('careReward');toast(q.action.kind==='fungusTend'?'<b>'+(q.partial?'Fungo cuidado parcialmente':'Fungo cuidado!')+'</b> Crescimento natural até '+Math.round(20*(q.matchFraction??1))+'% mais rápido por um breve período.'+(q.partial?' As peças restantes não tinham combinações.':''):q.partial?'<b>Cuidado concluído parcialmente</b> '+Math.round(q.matchFraction*100)+'% do benefício esperado. As peças restantes não tinham combinações.':q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':careNames[q.kind][2],'good',q.partial||q.action.kind==='fungusTend'?8:4);}}
+    if(q.owner===colony&&S.mode==='play'){S.paused=q.previousPause;if(q.previousCam)S.eventCamera={...q.previousCam};if(q.transport?.plan?.workers&&q.removed){const carrier=q.transport.plan.workers.find(a=>a.waterTrip);if(carrier){S.eventCamera={x:carrier.x,y:carrier.y,z:Math.min(5,Math.max(camZMin(),q.previousCam.z,2.4))};S.waterFollow=carrier;}}if(q.applied||['clean','water','royalClean'].includes(q.kind)&&q.removed)saveSoon();if(done){if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let i=0;i<9;i++)addFx('sparkle',q.x+rr(-6,6),q.y+rr(-6,4),rr(.65,1.2));audioInit();if(!q.rewardPlayed)sfx(winSound(q));toast(q.action.kind==='fungusTend'?'<b>'+(q.partial?'Fungo cuidado parcialmente':'Fungo cuidado!')+'</b> Crescimento natural até '+Math.round(20*(q.matchFraction??1))+'% mais rápido por um breve período.'+(q.partial?' As peças restantes não tinham combinações.':''):q.partial?'<b>Cuidado concluído parcialmente</b> '+Math.round(q.matchFraction*100)+'% do benefício esperado. As peças restantes não tinham combinações.':q.action.kind==='purify'?'Jardim tratado!':q.action.internal?'Solo hidratado!':careNames[q.kind][2],'good',q.partial||q.action.kind==='fungusTend'?8:4);}}
   }
   function recoverCare(error){
     console.error('[Meu Formigueiro] Falha durante cuidado:',error);
@@ -427,7 +430,7 @@ const COLONY_CARE=(()=>{
     if(!visible&&now-q.at>650){cam.x=q.x;cam.y=q.y;cam.z=z;clampCam();}
     if(reduced||now-q.at>220){const v=toScreen(q.x,q.y);q.ready=Number.isFinite(v.x)&&Number.isFinite(v.y)&&v.x>=0&&v.x<=SW&&v.y>=0&&v.y<=SH;}
     if(!q.ready&&now-q.at>2200){recoverCare(new Error('Não foi possível enquadrar o cuidado'));return false;}
-    if(q.rewardAt&&!q.rewardPlayed&&performance.now()>=q.rewardAt){q.rewardPlayed=true;audioInit();sfx('careReward');}
+    if(q.rewardAt&&!q.rewardPlayed&&performance.now()>=q.rewardAt){q.rewardPlayed=true;audioInit();sfx(winSound(q));}
     if(q.transport&&!q.finishAt)advanceHydration(q,performance.now());
     if(q.match?.roundPending&&!q.finishAt&&q.pointer===null&&performance.now()>=q.match.flashUntil)advanceMatch(q);
     if(q.finishAt&&(q.pointer===null||q.wash||q.lens)&&performance.now()>=q.finishAt)stopClean(q.applied||q.kind==='clean'||q.kind==='water');
@@ -436,7 +439,7 @@ const COLONY_CARE=(()=>{
   const cleanBrush=()=>clamp(43/Math.max(.2,scale()),3.5,12);
   function cleanSweep(from,to){
     const q=cleaning;if(!q||q.finishAt||!q.ready)return;
-    if(q.groom){const {center,radius}=careCircle(q),a=toScreen(from.x,from.y),b=toScreen(to.x,to.y),dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const p of q.groom.spots){if(p.done)continue;const x=center.x+p.x*radius,y=center.y+p.y*radius,t=len?clamp(((x-a.x)*dx+(y-a.y)*dy)/len,0,1):0;if(Math.hypot(x-a.x-t*dx,y-a.y-t*dy)>radius*.12)continue;p.done=true;q.removed++;carePlus(q,p.x,p.y,3);audioInit();sfx('careBrush');}if(q.removed===q.targets.length&&!q.finishAt){const ant=q.action.ref;if(q.kind==='royalGroom'){q.applied=finishRoyalClean(q);}else if(action({kind:'ant',ref:ant})){brainOf(ant).hygiene=Math.min(1,brainOf(ant).hygiene+.24);ant.manualGroomAt=colony.time+DAY*.5;recordEcoAchievement('manualCare');recordEcoAchievement('manualGroom');unlockFact('cuidado_higiene',false);q.applied=true;saveSoon();}q.finishAt=performance.now()+650;}updateCleanProgress();return;}
+    if(q.groom){const {center,radius}=careCircle(q),a=toScreen(from.x,from.y),b=toScreen(to.x,to.y),dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const p of q.groom.spots){if(p.done)continue;const x=center.x+p.x*radius,y=center.y+p.y*radius,t=len?clamp(((x-a.x)*dx+(y-a.y)*dy)/len,0,1):0;if(Math.hypot(x-a.x-t*dx,y-a.y-t*dy)>radius*.12)continue;p.done=true;q.removed++;carePlus(q,p.x,p.y,3);audioInit();pointSound(q);sfx('careBrush');}if(q.removed===q.targets.length&&!q.finishAt){const ant=q.action.ref;if(q.kind==='royalGroom'){q.applied=finishRoyalClean(q);}else if(action({kind:'ant',ref:ant})){brainOf(ant).hygiene=Math.min(1,brainOf(ant).hygiene+.24);ant.manualGroomAt=colony.time+DAY*.5;recordEcoAchievement('manualCare');recordEcoAchievement('manualGroom');unlockFact('cuidado_higiene',false);q.applied=true;saveSoon();}q.finishAt=performance.now()+650;}updateCleanProgress();return;}
     if(q.lens){gardenStroke(q,from,to);return;}
     if(q.wash){washSweep(q,from,to);return;}
     if(q.kind==='garden'){matchSweep(q,from,to);return;}
@@ -466,7 +469,7 @@ const COLONY_CARE=(()=>{
         }
         p.done=true;p.doneAt=performance.now();q.removed++;
         if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<6;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-7,7),vy:rr(-13,-3),life:rr(.25,.55)});
-        audioInit();sfx(['water','dry','hydrate'].includes(q.kind)?'careWater':q.kind==='cut'?'careChew':q.kind==='brood'?'careNurture':'careBrush');
+        audioInit();sfx(['water','dry','hydrate'].includes(q.kind)?'careWater':q.kind==='cut'?'careChew':q.kind==='brood'?'careNurture':'careBrush');pointSound(q);
         continue;
       }
       // Transfer exactly the represented unit. Never consume a different source.
@@ -477,7 +480,7 @@ const COLONY_CARE=(()=>{
       if(j!==undefined){world.junk[j]++;recordEcoAchievement('wasteDelivered');}
       p.done=true;p.doneAt=performance.now();q.removed++;record('clean');
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let k=0;k<7;k++)q.particles.push({x:p.x,y:p.y,vx:rr(-7,7),vy:rr(-13,-3),life:rr(.25,.55)});
-      audioInit();sfx('careBrush');
+      audioInit();sfx('careBrush');pointSound(q);
     }
     if(q.kind==='royalClean'&&q.removed===q.targets.length){q.applied=finishRoyalClean(q);q.finishAt=performance.now()+850;}
     if(q.removed===q.targets.length&&['clean','water','dry'].includes(q.kind)){q.applied=true;q.finishAt=performance.now()+650;}updateCleanProgress();
@@ -655,7 +658,7 @@ const COLONY_CARE=(()=>{
       if(last===i)continue;
       if(path.length>1&&path.at(-2)===i){path.pop();continue;}
       if(m.colors[i]<0||path.includes(i)||path.length&&(!matchNeighbor(last,i,m.size)||m.colors[i]!==m.colors[path[0]]))continue;
-      path.push(i);audioInit();sfx('careMatch');
+      path.push(i);audioInit();sfx('gamePoint',path.length-1);
     }
   }
   function finishMatch(q){
@@ -741,7 +744,7 @@ const COLONY_CARE=(()=>{
       n.cursor=v;
       // Testa a posição atual do alimento, não a extensão do segmento do dedo.
       if(n.grab&&Math.hypot(v.x-n.target.x,v.y-n.target.y)<=n.target.r){n.grab.done=true;n.grab.doneAt=performance.now();n.grab.delivered={x:v.x,y:v.y};n.grab=null;q.removed++;n.chewAt=performance.now();carePlus(q,n.target.x,n.target.y,5);audioInit();sfx('larvaEat');}
-    }else for(const p of n.grime)if(!p.done&&near(p,.21+p.size*.035)){p.done=true;p.doneAt=performance.now();q.removed++;audioInit();sfx('careNurture');}
+    }else for(const p of n.grime)if(!p.done&&near(p,.21+p.size*.035)){p.done=true;p.doneAt=performance.now();q.removed++;audioInit();pointSound(q);sfx('careNurture');}
     updateCleanProgress();
   }
   // Arte pré-renderizada em pequenas variantes: fungo cultivado, fibras e
@@ -857,7 +860,7 @@ const COLONY_CARE=(()=>{
     const item=q.targets[q.removed];if(!cell(item.i)){stopClean(false);return;}
     const before=colony.moist;colony.moist=Math.max(before,Math.min(48,before+t.reward));
     if(colony.moist>before){if(!q.applied){recordEcoAchievement('manualCare');recordEcoAchievement('manualHydration');unlockFact('cuidado_hidratacao',false);}recordEcoAchievement('manualHydrationDrops');q.applied=true;}
-    p.done=true;p.wetAt=now;t.loaded=false;q.removed++;carePlus(q,p.x,p.y,5);audioInit();sfx('careWater');saveSoon();
+    p.done=true;p.wetAt=now;t.loaded=false;q.removed++;carePlus(q,p.x,p.y,5);audioInit();pointSound(q);sfx('careWater');saveSoon();
     t.feedback=q.removed===q.targets.length?'Solo hidratado!':'Volte à reserva de água.';if(q.removed===q.targets.length)q.finishAt=now+850;updateCleanProgress();
   }
   let hydrationBeadArt=null;

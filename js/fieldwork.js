@@ -49,7 +49,7 @@ const COLONY_FIELDWORK=(()=>{
       const helped=(colony.fieldHelped||[]).includes(g);colony.fieldHelped=(colony.fieldHelped||[]).filter(v=>v!==g);
       if(helped)recordEcoAchievement('manualRescueSessions');
       const goods=[leaves?'recuperaram a comida soterrada ('+leaves+(leaves>1?' fragmentos':' fragmento')+' de folha)':'',trash?'liberaram de novo o espaço da lixeira':''].filter(Boolean).join(' e ');
-      audioInit();sfx('careReward');ECO.log(g.startsWith('risk')?'as escavadeiras reabriram a passagem perto da câmara real':'as escavadeiras recuperaram uma área soterrada');
+      audioInit();sfx('gameWin');ECO.log(g.startsWith('risk')?'as escavadeiras reabriram a passagem perto da câmara real':'as escavadeiras recuperaram uma área soterrada');
       toast('<b>Área recuperada!</b>As escavadeiras reabriram a passagem'+(goods?' e '+goods:'')+'.','good',6,null,'dig');
     }
     saveSoon();
@@ -156,7 +156,7 @@ const COLONY_FIELDWORK=(()=>{
       if(row)row[1]=Math.max(row[1],until);else colony.fieldTrail.push([j,until]);expiry[j]=Math.max(expiry[j],until);
     }
     if(colony.fieldTrailOffer===q.ref)colony.fieldTrailOffer=null;
-    if(complete){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('careReward');toast('<b>Trilha marcada!</b> As operárias podem aproveitar o caminho.','good',5,null,'leaf');}
+    if(complete){recordEcoAchievement('manualTrailStrokes');audioInit();sfx('gameWin');toast('<b>Trilha marcada!</b> As operárias podem aproveitar o caminho.','good',5,null,'leaf');}
     else {recordEcoAchievement('manualTrailIncomplete');const progress=Math.floor(q.points[q.cursor].d/q.length*100);toast(reason==='empty'?'<b>Feromônio esgotado</b> '+progress+'% do caminho ficou marcado. As operárias podem ter dificuldade para encontrar o alimento.':'<b>Caminho incompleto</b> As formigas podem ter dificuldade para seguir a trilha.','',7,null,'leaf');}
     saveSoon();
   }
@@ -454,7 +454,7 @@ const COLONY_FIELDWORK=(()=>{
   function riskSolved(){
     const k=colony.royalRisk;if(!k)return;colony.royalRisk=null;riskEvent=null;
     for(const i of k.cells){addFx('sparkle',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1);}
-    audioInit();sfx('careReward');if(k.helped)recordEcoAchievement('manualRescueSessions');
+    audioInit();sfx('gameWin');if(k.helped)recordEcoAchievement('manualRescueSessions');
     ECO.log('as escavadeiras reforçaram a passagem perto da câmara real');
     toast('<b>Passagem reforçada!</b>A câmara real está segura.','good',6,null,'dig');saveSoon();
   }

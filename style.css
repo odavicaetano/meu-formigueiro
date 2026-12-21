@@ -3207,20 +3207,27 @@ body.naturalizing #hud { display:none!important; }
 .journey-spotlight .journey-notice,.journey-spotlight .journey-notice[data-kind] { padding:8px 15px; border-radius:14px; border:1px solid #8c5f35; background:#5a3920; color:#ffe6bb; }
 .journey-spotlight .journey-notice p { font-size:14.5px; line-height:1.3; }
 .journey-spotlight .journey-notice[data-kind=found] { background:#8a5c1c; border-color:#d9a441; color:#fff0c8; }
-/* A pedra encontrada pisca e recebe o toque. */
-#sheet .journey-spotlight .journey-hit { position:absolute; display:grid; place-items:center; min-width:0; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; cursor:pointer; touch-action:manipulation; animation:gelatina .58s ease-out both; }
+/* A pedra encontrada recebe o toque: brilho suave, exclamações em cima e botão embaixo da formiga. */
+#sheet .journey-spotlight .journey-hit { position:absolute; z-index:2; display:block; min-width:0; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; cursor:pointer; touch-action:manipulation; }
 #sheet .journey-spotlight .journey-hit[hidden] { display:none; }
-#sheet .journey-spotlight .journey-hit.leaving { animation:gelatina-sai .19s ease-in both; }
-.journey-hit canvas { position:absolute; pointer-events:none; animation:pedra-pisca 1.1s ease-in-out infinite; }
-@keyframes pedra-pisca { 0%,100% { opacity:.3; } 50% { opacity:1; } }
-.journey-pill { position:relative; display:inline-flex; align-items:center; gap:6px; padding:6px 7px 6px 12px; border-radius:99px; background:#b4552d; border:1px solid #f0a478; border-bottom:3px solid #7a3216; color:#fff4d8; white-space:nowrap; }
+.journey-hit canvas { position:absolute; pointer-events:none; opacity:0; animation:pedra-brilho 4.4s ease-in-out .5s infinite; }
+@keyframes pedra-brilho { 0%,42%,100% { opacity:0; } 20% { opacity:.32; } }
+.journey-ask { position:absolute; left:0; right:0; bottom:100%; display:flex; justify-content:center; gap:3px; pointer-events:none; }
+.journey-ask i { font:700 21px/1 Georgia,serif; color:#ffc879; text-shadow:0 1px 2px #2e1b0f,0 0 5px #2e1b0f; animation:pedra-aviso 4.4s ease-in-out .5s infinite both; }
+.journey-ask i:nth-child(1) { rotate:-10deg; }
+.journey-ask i:nth-child(2) { font-size:25px; animation-delay:.62s; }
+.journey-ask i:nth-child(3) { rotate:10deg; animation-delay:.74s; }
+@keyframes pedra-aviso { 0%,56%,100% { opacity:0; transform:translateY(7px) scale(.5,.35); } 9% { opacity:.95; transform:scale(1.1,.9); } 14% { transform:scale(.95,1.06); } 19%,42% { opacity:.95; transform:none; } }
+.journey-pill { position:absolute; left:var(--pill-x,50%); top:var(--pill-y,100%); translate:-50% 0; display:inline-flex; align-items:center; gap:6px; padding:6px 7px 6px 12px; border-radius:99px; background:#b4552d; border:1px solid #f0a478; border-bottom:3px solid #7a3216; color:#fff4d8; white-space:nowrap; animation:gelatina .58s ease-out both; }
+.journey-hit.leaving .journey-pill { animation:gelatina-sai .19s ease-in both; }
+.journey-hit.leaving canvas,.journey-hit.leaving .journey-ask { visibility:hidden; }
 .journey-pill b { font-size:15px; line-height:1.15; }
 .journey-pill i { display:inline-flex; align-items:center; gap:2px; padding:3px 6px; border-radius:99px; background:#7a3216; font-size:13px; font-style:normal; font-weight:750; }
 .journey-pill svg { width:13px; height:13px; }
 .journey-hit:hover .journey-pill { background:#c4633a; }
 #sheet .journey-spotlight .journey-hit:focus-visible { outline:none; }
 .journey-hit:focus-visible .journey-pill,#sheet .journey-x:focus-visible { outline:3px solid #ffe7a8; outline-offset:2px; }
-#sheet .journey-spotlight .journey-tile.aimed:after { content:""; position:absolute; inset:0; border-radius:inherit; border:4px solid #ffe08a; background:#ffe08a33; pointer-events:none; animation:pedra-pisca 1.1s ease-in-out infinite; }
+#sheet .journey-spotlight .journey-tile.aimed:after { content:""; position:absolute; inset:0; border-radius:inherit; background:#e8743c; opacity:0; pointer-events:none; animation:pedra-brilho 4.4s ease-in-out .5s infinite; }
 #sheet .journey-spotlight .journey-tile.queued { background:#ffe3a0; }
 #sheet .journey-spotlight .journey-x { display:grid; place-items:center; box-sizing:border-box; width:48px; min-width:48px; height:100%; min-height:44px; margin:0; padding:0; border:0; border-bottom:3px solid #7a3216; border-radius:14px; background:#b4552d; color:#fff4d8; box-shadow:none; touch-action:manipulation; }
 #sheet .journey-spotlight .journey-x:hover { background:#c4633a; }
@@ -3291,7 +3298,7 @@ body.naturalizing #hud { display:none!important; }
 }
 /* Telas estreitas: placar compacto na largura do tabuleiro e pílula no topo da pedra. */
 @media (max-width:500px),(max-height:500px) {
-  .journey-pill { align-self:start; transform:translateY(-62%); gap:4px; padding:4px 5px 4px 10px; }
+  .journey-pill { gap:4px; padding:4px 5px 4px 10px; }
   .journey-pill b { font-size:14px; }
 }
 @media (max-width:500px) {
@@ -3326,5 +3333,5 @@ body.naturalizing #hud { display:none!important; }
 .nat-steps li:nth-child(3) { animation-delay:.26s; }
 #natReview:not([hidden]) { animation:gelatina .58s ease-out both; }
 @media (prefers-reduced-motion:reduce) {
-  #sheet .journey-spotlight .journey-hit,#sheet .journey-spotlight .journey-hit.leaving,.journey-hit canvas,#sheet .journey-spotlight .journey-tile.aimed:after,.journey-spotlight .journey-notice.visible,#sheet .journey-spotlight .journey-tile.bumped .journey-rock,.nat-compare>span,.nat-steps li,.journey-win li,#natReview:not([hidden]) { animation:none; }
+  .journey-pill,.journey-hit.leaving .journey-pill,.journey-ask i,.journey-hit canvas,#sheet .journey-spotlight .journey-tile.aimed:after,.journey-spotlight .journey-notice.visible,#sheet .journey-spotlight .journey-tile.bumped .journey-rock,.nat-compare>span,.nat-steps li,.journey-win li,#natReview:not([hidden]) { animation:none; }
 }

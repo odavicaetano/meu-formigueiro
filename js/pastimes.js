@@ -98,7 +98,7 @@ const PASTIMES=(()=>{
     ant.x=b.x;ant.y=b.y;
     const over=mode!=='leaf'||q.getImageData(clamp(Math.floor(b.x),0,W-1),clamp(Math.floor(b.y),0,H-1),1,1).data[3]>60;
     q.save();q.globalCompositeOperation='destination-out';q.lineCap='round';q.lineJoin='round';q.lineWidth=radius*2;q.beginPath();q.moveTo(a.x,a.y);q.lineTo(b.x,b.y);q.stroke();q.beginPath();q.arc(b.x,b.y,radius,0,TAU);q.fill();q.restore();
-    if(mode==='dig'){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const o of treasures){const t=len?clamp(((o.x-a.x)*dx+(o.y-a.y)*dy)/len,0,1):0;if(!o.found&&Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<radius){o.found=true;count++;updateCount();if(count===treasures.length){audioInit();sfx('careReward');}}}}
+    if(mode==='dig'){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;for(const o of treasures){const t=len?clamp(((o.x-a.x)*dx+(o.y-a.y)*dy)/len,0,1):0;if(!o.found&&Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<radius){o.found=true;count++;updateCount();audioInit();if(count===treasures.length)sfx('gameWin');else sfx('journeySeed',count-1);}}}
     if(over&&!reduce()&&particles.length<100)for(let i=0;i<3;i++)particles.push({x:b.x,y:b.y,vx:rr(-20,20),vy:rr(-35,-8),life:rr(.3,.7),s:rr(.7,2.2)});
     const now=performance.now();if(mode==='leaf'&&now-chipAt>85){chipAt=now;chip(b.x,b.y);}if(over&&now-soundAt>85){sfx(mode==='leaf'?'careChew':'dig');soundAt=now;}if(mode==='leaf'&&now-detachAt>150){detachAt=now;detach();measureCut();}
   }
@@ -132,7 +132,7 @@ const PASTIMES=(()=>{
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(r.y0+y)*W+r.x0+x;if(labels[i]===id){fi.data[(y*w+x)*4+3]=255;d[i*4+3]=0;}}
       if(!reduce()){fq.putImageData(fi,0,0);fq.globalCompositeOperation='source-in';fq.drawImage(base,-r.x0,-r.y0);fq.globalCompositeOperation='source-over';pieces.push({cv,t:0,x:r.x0+w/2,y:r.y0+h/2,dx:rr(-30,30),spin:rr(-1.2,1.2)});}
     }q.putImageData(img,0,0);while(pieces.length>8)pieces.shift();sfx('careDrop');
-    count+=selected.size;for(const i of selected)detachedArea+=sizes[i];updateCount();if(!source){audioInit();sfx('careReward');}
+    count+=selected.size;for(const i of selected)detachedArea+=sizes[i];updateCount();if(!source){audioInit();sfx('gamePoint',count-1);}
   }
   function cutYield(hp,fraction){
     if(!Number.isFinite(hp)||hp<=.05||fraction<.008)return {units:0,loss:0};
@@ -142,8 +142,8 @@ const PASTIMES=(()=>{
   }
   function applyCut(){
     measureCut();const {plant,leaf,color,hp,pile,garden,owner}=source;
-    if(garden){if(owner===colony&&initialArea&&removedArea/initialArea>=.008){if(COLONY_CARE.complete(garden)){sfx('careDone');toast('Substrato preparado!','good',4);}else toast('Este substrato não está mais disponível.','',4);}return;}
-    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('careReward');return;}
+    if(garden){if(owner===colony&&initialArea&&removedArea/initialArea>=.008){if(COLONY_CARE.complete(garden)){sfx('gameEnd');toast('Substrato preparado!','good',4);}else toast('Este substrato não está mais disponível.','',4);}return;}
+    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('gameEnd');return;}
     if(!ECO.cuttableLeaf(plant,leaf)||!initialArea)return;
     const {units,loss}=cutYield(Math.min(hp,leaf.hp),removedArea/initialArea);
     if(!units)return;
@@ -155,7 +155,7 @@ const PASTIMES=(()=>{
     leaf.regrow=rr(DAY*.25,DAY*.5);
     const p={x:col,n:units,col:color,...(leaf.petal?{kind:'petala'}:{})};
     piles.push(p);if(colony.weights.forage>0)prioritizeFood(p);COLONY_CARE.record('cut',color);
-    sfx('careReward');
+    sfx('gameEnd');
   }
   function drawTreasure(o){
     g.save();g.translate(o.x,o.y);if(o.kind===0){g.fillStyle='#c8b99c';ellipse(g,0,0,7,4,-.4);g.fill();g.fillStyle='#f0dec0';ellipse(g,-2,-1,3,1.2,-.4);g.fill();}

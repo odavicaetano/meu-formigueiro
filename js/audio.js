@@ -117,7 +117,8 @@ function noiseBurst(dur, freq, vol, type = 'bandpass', delay = 0) {
   const ctx = SND.ctx, t0 = ctx.currentTime + delay;
   const s = ctx.createBufferSource(); s.buffer = SND.white;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
-  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  const g = ctx.createGain(); g.gain.value = 0; // Mudo até a hora marcada: sem isso, um ruído com atraso podia estalar.
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
   s.connect(f); f.connect(g); g.connect(SND.effectBus||SND.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
 }
 // Foley sintético de fibras vegetais: microfissuras irregulares, sem osciladores
@@ -177,7 +178,11 @@ function sfxAt(kind,x,y){
   if(z<.9&&Math.random()>z/.9)return;
   sfx(kind);
 }
-function sfx(kind) {
+// Sininho curto dos minigames: a nota principal e dois brilhos fracos.
+function bell(f,delay=0,vol=.06,dur=.32){vol*=1.4;tone(f,dur,'sine',vol,0,delay);tone(f*2,dur*.6,'triangle',vol*.22,0,delay);tone(f*3.01,dur*.3,'sine',vol*.12,0,delay);}
+// Escala sem notas tensas: cada acerto seguido sobe um degrau.
+const GAME_SCALE=[523.25,587.33,659.25,783.99,880,1046.5,1174.66,1318.51];
+function sfx(kind,n=0) {
   if (!SND.ctx||!audioForeground()) return;
   const now = performance.now();
   if(kind==='careDone'||kind==='leaf')kind='careReward';
@@ -185,14 +190,42 @@ function sfx(kind) {
   if (SND.last[kind] && now - SND.last[kind] < gap) return;
   SND.last[kind] = now;
   const priorBus=SND.effectBus;
-  SND.effectBus=kind==='careReward'||kind==='journeyClose'?SND.rewardBus:(kind.startsWith('care')||kind==='larvaEat'||kind.startsWith('journey')||kind==='dig'&&audioCareActive())?SND.careBus:null;
+  SND.effectBus=kind==='careReward'||kind==='journeyClose'||kind==='gameWin'||kind==='gameEnd'||kind==='gameStar'||kind==='gameRecord'?SND.rewardBus:(kind.startsWith('care')||kind==='larvaEat'||kind.startsWith('journey')||kind.startsWith('game')||kind==='dig'&&audioCareActive())?SND.careBus:null;
   try{switch (kind) {
     case 'journeyTap': tone(430,.075,'sine',.045,180);tone(720,.055,'sine',.018,-110,.028);noiseBurst(.03,1350,.028,'bandpass');break;
     case 'journeyStep': noiseBurst(.065,rr(550,850),.065,'lowpass');noiseBurst(.033,rr(1400,2200),.032,'bandpass',.008);tone(rr(170,230),.064,'triangle',.022,-65);break;
     case 'journeyClose': // terra macia caindo, seguida de uma assinatura de conclusão.
       noiseBurst(.34,rr(480,720),.052,'lowpass');noiseBurst(.24,rr(750,1100),.032,'bandpass',.15);noiseBurst(.28,rr(380,610),.043,'lowpass',.32);
       tone(523.25,.16,'sine',.052,0,.68);tone(659.25,.18,'sine',.039,0,.77);tone(783.99,.25,'sine',.036,0,.87);tone(1046.5,.22,'sine',.014,0,.96);break;
-    case 'journeySeed': tone(659.25,.13,'sine',.042,0);tone(987.77,.19,'sine',.03,0,.06);noiseBurst(.075,3100,.024,'highpass',.025);break;
+    // Semente achada: três notas que ficam mais agudas a cada semente.
+    case 'journeySeed': {
+      const k=Math.min(5,Math.max(0,n)),s=GAME_SCALE;
+      bell(s[k],0,.062);bell(s[k+1],.09,.058);bell(s[k+2],.18,.06,.5);
+      for(let q=0;q<4;q++)noiseBurst(.05,rr(3200,5200),.014,'highpass',.16+q*.035);break;
+    }
+    // Encostou na pedra: baque surdo.
+    case 'journeyBump': noiseBurst(.10,rr(260,340),.13,'lowpass');tone(rr(120,140),.12,'sine',.10,-45);break;
+    // Aviso das exclamações: três gotinhas de madeira, a última mais aguda.
+    case 'journeyAlert': [587.33,587.33,880].forEach((f,k)=>{tone(f,.11,'sine',.05,40,k*.11);tone(f*2,.05,'triangle',.012,0,k*.11);});tone(1760,.28,'sine',.010,0,.23);break;
+    // Mordida na pedra: estalo seco, lasca e peso por baixo.
+    case 'journeyCrack': noiseBurst(.045,rr(1700,2500)+n*150,.20,'bandpass');noiseBurst(.13,rr(300,430),.17,'lowpass',.006);tone(rr(165,190)+n*14,.09,'triangle',.09,-65);
+      for(let q=0;q<3;q++)noiseBurst(.028,rr(2300,3900),.055,'bandpass',.07+q*rr(.032,.05));break;
+    case 'journeyBreak':
+      noiseBurst(.28,rr(420,560),.14,'lowpass');for(let q=0;q<5;q++)noiseBurst(.05,rr(900,2400),.05,'bandpass',.05+q*.055);
+      bell(659.25,.20,.05);bell(987.77,.30,.052,.45);break;
+    case 'journeyFall': noiseBurst(.7,rr(240,320),.15,'lowpass');noiseBurst(.4,rr(500,700),.06,'bandpass',.18);tone(330,.22,'sine',.045,-90,.15);tone(247,.34,'sine',.045,-70,.36);break;
+    case 'gamePoint': {const f=GAME_SCALE[Math.max(0,n)%GAME_SCALE.length];bell(f,0,.055,.24);bell(f*1.5,.055,.028,.22);break;}
+    case 'gameMiss': tone(330,.12,'sine',.055,-70);tone(247,.17,'sine',.045,-50,.09);break;
+    case 'gameLast': bell(783.99,0,.04,.16);bell(783.99,.15,.04,.2);break;
+    case 'gameRest': tone(523.25,.2,'sine',.05,-30);tone(440,.22,'sine',.045,-30,.16);tone(349.23,.36,'sine',.045,-20,.33);break;
+    case 'gameStar': bell([659.25,830.61,987.77][Math.min(2,Math.max(0,n))],0,.07,.36);noiseBurst(.05,4200,.014,'highpass',.01);break;
+    case 'gameRecord': bell(1046.5,0,.045,.2);bell(1318.51,.08,.045,.2);bell(1567.98,.16,.05,.5);break;
+    case 'gameEnd': bell(523.25,0,.06);bell(659.25,.11,.056);bell(783.99,.22,.06,.5);break;
+    // Vitória: arpejo, acorde aberto e poeirinha brilhante.
+    case 'gameWin':
+      [523.25,659.25,783.99].forEach((f,k)=>bell(f,k*.10,.062,.26));
+      bell(1046.5,.32,.042,.85);tone(523.25,.8,'triangle',.02,0,.32);tone(783.99,.8,'sine',.02,0,.32);tone(659.25,.8,'sine',.018,0,.32);
+      for(let q=0;q<9;q++)noiseBurst(.05,rr(3500,6500),.013,'highpass',.34+q*.06);break;
     case 'careBrush': noiseBurst(.065,rr(1400,2100),.025);tone(rr(520,610),.075,'sine',.018,-100);break;
     case 'careCrumb': noiseBurst(.042,rr(2700,3900),.034,'highpass');tone(rr(310,400),.06,'triangle',.012,-55);break;
     case 'careDrop': tone(430,.10,'sine',.048,190);tone(760,.085,'sine',.018,-160,.04);break;

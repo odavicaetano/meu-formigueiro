@@ -349,6 +349,7 @@ const COLONY_JOURNEY=(()=>{
     const r=cv.getBoundingClientRect(),o=cv.parentElement.getBoundingClientRect(),k=Math.min(r.width/W,r.height/H);
     const left=r.left-o.left+(r.width-W*k)/2,top=r.top-o.top+(r.height-H*k)/2;
     c.style.left=left+s.x*W*k+'px';c.style.top=top+s.y*H*k+'px';c.style.width=s.w*W*k+'px';c.style.height=s.h*H*k+'px';
+    c.style.setProperty('--pill-x',(.5-s.x)*W*k+'px');c.style.setProperty('--pill-y',(.965-s.y)*H*k+'px');
   }
   // Movimento curto da formiga contra a pedra, usado ao encontrar e ao quebrar.
   function moveAt(turnFrom,turn,total,paint,done){
@@ -368,11 +369,11 @@ const COLONY_JOURNEY=(()=>{
     audioInit();sfx('journeyTap');owner[8]=dir;if(fresh)owner[14].push(i);saveSoon();busy=true;
     stoneFx={i,reveal:fresh?0:1,size:1};if(!fresh)board();
     const done=()=>{busy=false;stoneFx=null;render(x+.5,y+.5,angle);status();$('journeyBoard')?.children[i]?.classList.add('bumped');offer(i,x+.5,y+.5,angle);};
-    if(still()){sfx('menuWood');done();return;}
+    if(still()){sfx('journeyBump');done();return;}
     let hit=false;
     moveAt(oldAngle,turn,640,(ms,a,yaw)=>{
       const t=ms/640,go=Math.sin(Math.PI*t)*.42;stoneFx.reveal=fresh?clamp(t/.42,0,1):1;
-      if(t>=.5&&!hit){hit=true;sfx('menuWood');}
+      if(t>=.5&&!hit){hit=true;sfx('journeyBump');}
       render(x+.5+dx*go,y+.5+dy*go,a,t*TAU*1.5,t>0&&t<1,0,yaw);
     },done);
   }
@@ -382,13 +383,15 @@ const COLONY_JOURNEY=(()=>{
     $('journeyStatus').textContent='Pedra! Toque nela para quebrar.';
     if(!s)return;
     c.shape=s;const cut=c.querySelector('canvas'),p=cut.getContext('2d');
-    // Recorte: a silhueta clara com o miolo quase transparente.
+    // Véu da cor do botão com a forma da pedra.
     const sx=s.x*s.mask.width,sy=s.y*s.mask.height,sw=s.w*s.mask.width,sh=s.h*s.mask.height,m=6;
     cut.width=Math.round(s.w*W)+m*2;cut.height=Math.round(s.h*H)+m*2;
     const bw=cut.width-m*2,bh=cut.height-m*2;
-    for(let q=0;q<16;q++)p.drawImage(s.mask,sx,sy,sw,sh,m+Math.cos(q*TAU/16)*3.5,m+Math.sin(q*TAU/16)*3.5,bw,bh);
-    p.globalCompositeOperation='destination-out';p.globalAlpha=.86;p.drawImage(s.mask,sx,sy,sw,sh,m,m,bw,bh);
+    for(let q=0;q<12;q++)p.drawImage(s.mask,sx,sy,sw,sh,m+Math.cos(q*TAU/12)*1.6,m+Math.sin(q*TAU/12)*1.6,bw,bh);
+    p.globalCompositeOperation='source-in';p.fillStyle='#e8743c';p.fillRect(0,0,cut.width,cut.height);
     cut.style.inset=(-m/bh*100)+'% '+(-m/bw*100)+'%';cut.style.width=cut.width/bw*100+'%';cut.style.height=cut.height/bh*100+'%';
+    // O aviso toca junto com as exclamações, uma vez só.
+    setTimeout(()=>{if(aimed===i&&!busy&&live()){audioInit();sfx('journeyAlert');}},still()?0:520);
     c.hidden=false;c.disabled=false;c.classList.remove('leaving');c.onclick=()=>{if(!busy&&aimed===i)breakStone(i);};
     placeChoice();
   }
@@ -398,12 +401,12 @@ const COLONY_JOURNEY=(()=>{
     closeChoice();const {dx,dy,dir,angle,oldAngle,turn}=heading(i),[x,y]=pos(tileCell(owner[2],model.n));
     owner[8]=dir;owner[15].push(i);spendMove();saveSoon();busy=true;let sizeAt=0;audioInit();sfx('journeyTap');status('Quebrando...');
     const done=()=>{busy=false;stoneFx=null;model.stones.delete(i);render(x+.5,y+.5,angle);if(owner[5]===0){rest();return;}status('Caminho livre!');};
-    if(still()){sfx('dig');done();return;}
+    if(still()){sfx('journeyBreak');done();return;}
     stoneFx={i,reveal:1,size:1,chips:[]};let bites=0;const BITE=640,N=4;
     moveAt(oldAngle,turn,BITE*N+260,(ms,a,yaw)=>{
       const k=Math.min(N-1,Math.floor(ms/BITE)),t=clamp((ms-k*BITE)/BITE,0,1),go=.12+Math.sin(Math.PI*t)*.2;
       if(ms>=(bites+.5)*BITE&&bites<N){
-        bites++;sfx('dig');
+        bites++;sfx(bites<N?'journeyCrack':'journeyBreak',bites);
         for(let q=0;q<9+(bites===N?14:0);q++)stoneFx.chips.push({at:performance.now(),x:(Math.random()-.5)*34,y:(Math.random()-.6)*18,vx:(Math.random()-.5)*62,vy:-12-Math.random()*26,r:1+Math.floor(Math.random()*3),c:['#4b4641','#6a635b','#39342f','#5d4736'][q%4]});
       }
       const goal=bites>=N?0:1-bites*.17;stoneFx.size=Math.max(goal,stoneFx.size-(ms-sizeAt)*.0011);sizeAt=ms;
@@ -420,12 +423,12 @@ const COLONY_JOURNEY=(()=>{
     owner[2]=i;owner[8]=dir;if(!owner[3].includes(i))owner[3].push(i);
     const found=model.seeds.includes(i)&&!owner[4].includes(i);if(found){owner[4].push(i);recordEcoAchievement('journeySeeds');unlockFact('exploracao_sementes',false);}
     recordEcoAchievement('journeyMoves');spendMove();saveSoon();busy=walking=true;queued=null;status();
-    const done=()=>{busy=walking=false;raf=0;if(owner[4].length===model.seeds.length){finish();return;}if(found){audioInit();sfx('careReward');}if(owner[5]===0){rest();return;}status(found?'Semente achada!':owner[5]===1?'Último movimento!':'');goOn();};
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle,0,false,found?1:0);if(found)sfx('journeySeed');done();return;}
+    const done=()=>{busy=walking=false;raf=0;if(owner[4].length===model.seeds.length){finish();return;}if(owner[5]===0){rest();return;}if(owner[5]===1){audioInit();sfx('gameLast');}status(found?'Semente achada!':owner[5]===1?'Último movimento!':'');goOn();};
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){render(nx+.5,ny+.5,angle,0,false,found?1:0);if(found)sfx('journeySeed',owner[4].length-1);done();return;}
     const start=performance.now(),turnMs=Math.abs(turn)>.01?260:0,walkMs=520,endMs=turnMs+walkMs;let lastStep=-1,paintAt=-Infinity,seedSound=false;
     const frame=now=>{if(!live()){busy=walking=false;raf=0;return;}const hold=found&&queued===null?650:0,elapsed=now-start,t=clamp((elapsed-turnMs)/walkMs,0,1),u=t*t*(3-2*t),rot=turnMs?clamp(elapsed/turnMs,0,1):1,heading=oldAngle+turn*rot*rot*(3-2*rot),yaw=turn*Math.sin(Math.PI*rot)*.68,glow=found?clamp((elapsed-endMs+30)/180,0,1)*clamp((endMs+650-elapsed)/200,0,1):0;
       if(elapsed>=turnMs&&t<1){const k=Math.min(3,Math.floor(t*4));if(k!==lastStep){lastStep=k;sfx('journeyStep');}}
-      if(found&&!seedSound&&elapsed>=endMs){seedSound=true;sfx('journeySeed');}
+      if(found&&!seedSound&&elapsed>=endMs){seedSound=true;sfx('journeySeed',owner[4].length-1);}
       if(now-paintAt>=15||elapsed>=endMs+hold){paintAt=now;render(x+.5+(nx-x)*u,y+.5+(ny-y)*u,heading,t*TAU*2,t>0&&t<1,glow,yaw);}
       if(elapsed<endMs+hold)raf=requestAnimationFrame(frame);else done();};raf=requestAnimationFrame(frame);
   }
@@ -444,7 +447,8 @@ const COLONY_JOURNEY=(()=>{
     saveSoon();return true;
   }
   function rest(){
-    if(owner[11]===1){loseSite(owner,true);return;}
+    audioInit();if(owner[11]===1){sfx('journeyFall');loseSite(owner,true);return;}
+    sfx('gameRest');
     saveSoon();closeModal();if(returnTo)S.eventCamera={...returnTo};
     ultimoGesto=performance.now();
     toast('<b>Acabaram os movimentos</b>A formiga vai descansar. Espere um pouco e continue de onde parou.','',8,null,'rest');
@@ -461,7 +465,7 @@ const COLONY_JOURNEY=(()=>{
     colony.journeyNext=colony.time+DAY*rr(.65,1.15);
     recordEcoAchievement('journeyCompleted');recordEcoAchievement('journeyObservations',count);recordEcoAchievement('journeyBoard'+model.n);unlockFact('exploracao_tabuleiro',false);
     ECO.log('uma expedição subterrânea encontrou '+count+' sementes raras em um tabuleiro '+model.n+' × '+model.n+' e concedeu '+blessing[1]+': '+blessing[2]);
-    saveSoon();audioInit();sfx('careReward');
+    saveSoon();audioInit();sfx('gameWin');
     // O ganho aparece em uma janela própria: um aviso passageiro poderia nem ser visto.
     openModal('<div class="modal-heading"><span class="modal-heading-icon" aria-hidden="true">'+svg('leaf')+'</span><div><h2>Você ganhou!</h2><p class="small-note">A formiga achou todas as sementes.</p></div></div><ul class="journey-win">'
       +(old<3?prizeCard(relicPrizes[kind],'Para sempre · nível '+(old+1)+' de 3'):'')+prizeCard(blessingPrizes[blessing[0]],'Por 2 dias do jogo')
@@ -480,7 +484,7 @@ const COLONY_JOURNEY=(()=>{
     if(owner[5]===0&&owner[6]<=colony.time){owner[5]=movesOf(owner);owner[6]=0;owner[7]=1;}
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     closeQuickMenu();closeHudStat(false);hideInspect();selectTool('hand');
-    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Ache as sementes</small></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas><button type="button" id="journeyBreak" class="journey-hit" aria-label="Quebrar a pedra, gasta 1 movimento" hidden><canvas aria-hidden="true"></canvas><span class="journey-pill"><b>Quebrar</b><i>-1'+stepsIcon+'</i></span></button></div><div class="journey-talk"><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div></div><div class="journey-board-area"><div class="journey-score"><span>'+seedIcon+'<b id="journeyCount"></b><small>sementes</small></span><span>'+stepsIcon+'<b id="journeyMoves"></b><small>movimentos</small></span></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><button id="mClose" type="button" class="journey-x"></button></div>',()=>{
+    openModal('<div class="journey-game journey-board-game journey-spotlight"><header class="journey-head"><div><b>'+esc(model.theme.name)+'</b><small>Ache as sementes</small></div></header><div class="journey-stage"><canvas id="journeyView" width="'+W+'" height="'+H+'" aria-label="Animação iluminada da exploradora nos túneis"></canvas><button type="button" id="journeyBreak" class="journey-hit" aria-label="Quebrar a pedra, gasta 1 movimento" hidden><canvas aria-hidden="true"></canvas><span class="journey-ask" aria-hidden="true"><i>!</i><i>!</i><i>!</i></span><span class="journey-pill"><b>Quebrar</b><i>-1'+stepsIcon+'</i></span></button></div><div class="journey-talk"><div id="journeyNotice" class="journey-notice" data-kind="hint"><span class="journey-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M7 7l10 10M17 7 7 17"/><circle cx="12" cy="12" r="5"/></svg></span><p id="journeyStatus" role="status" aria-live="polite"></p></div></div><div class="journey-board-area"><div class="journey-score"><span>'+seedIcon+'<b id="journeyCount"></b><small>sementes</small></span><span>'+stepsIcon+'<b id="journeyMoves"></b><small>movimentos</small></span></div><div id="journeyBoard" class="journey-board" aria-label="Tabuleiro de exploração"></div></div><button id="mClose" type="button" class="journey-x"></button></div>',()=>{
       cv=$('journeyView');g=cv.getContext('2d');
       // O X fica ao lado dos movimentos.
       const close=$('mClose'),stage=$('sheet').querySelector('.journey-game'),score=stage.querySelector('.journey-score'),generic=close.parentElement;score.append(close);if(generic!==score&&generic.classList.contains('cozy-modal-head')&&!generic.children.length)generic.remove();
