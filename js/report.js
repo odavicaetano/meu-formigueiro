@@ -111,5 +111,13 @@ function openReport() {
     <h3>Acontecimentos recentes</h3>
     <section class="rp-card">${logRows ? `<ul class="rp-log">${logRows}</ul>` : '<p class="rp-empty">Os próximos acontecimentos aparecem aqui.</p>'}</section>
     ${st.since > 1 ? `<p class="small-note">Os números de história detalhada são registrados desde o dia ${st.since}; nascimentos, mortes e revoadas vêm desde a fundação.</p>` : ''}
-  </div>`, () => { $('sheet').classList.add('rp-sheet'); $('mClose').onclick = closeModal; if ($('rpPdf')) $('rpPdf').onclick = () => { sfx('uiDrop'); window.MF_PDF?.abrir('relatorio', openReport); }; });
+  </div>`, () => {
+    $('sheet').classList.add('rp-sheet');
+    installQuickTabs('progress', 'report');
+    const parent = modalParent;
+    if ($('rpPdf')) $('rpPdf').onclick = () => {
+      sfx('uiDrop');
+      MF_PDF.abrir('relatorio', () => openSubmenu(openReport, parent));
+    };
+  });
 }

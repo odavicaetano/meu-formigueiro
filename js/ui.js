@@ -2645,25 +2645,28 @@ function initMenuNotices(){
   if(!Number.isFinite(colony.menuReportReadAt))colony.menuReportReadAt=colony.time;
 }
 function menuNoticeFlags(){
+  if (S.mode !== 'play') return {};
   initMenuNotices();
-  return {achievements:colony.menuAchUnread>=MENU_ACH_BATCH,
-    report:colony.menuReportUnread>=MENU_REPORT_BATCH&&colony.time-colony.menuReportReadAt>=MENU_REPORT_INTERVAL};
+  return {
+    history: colony.historyUnread > 0,
+    achievements: colony.menuAchUnread >= MENU_ACH_BATCH,
+    report: !isObservationMode() && colony.menuReportUnread >= MENU_REPORT_BATCH &&
+      colony.time - colony.menuReportReadAt >= MENU_REPORT_INTERVAL
+  };
 }
 function refreshMenuNotices(){
   const btn=$('btnMenu');if(!btn)return;
-  const flags=S.mode==='play'?menuNoticeFlags():{achievements:false,report:false};
-  if(isObservationMode())flags.report=false;
-  const any=flags.achievements||flags.report;
+  const flags=menuNoticeFlags(), any=Object.values(flags).some(Boolean);
   btn.classList.toggle('menu-alert',any);
   const label=any?'Abrir menu: novidades na colônia':'Abrir menu';
   if(btn.getAttribute('aria-label')!==label)btn.setAttribute('aria-label',label);
   btn.title=any?'Menu · novidades na colônia':'Menu';
-  for(const k of ['achievements','report']){
-    const item=$('quickMenu').querySelector('[data-q="'+k+'"]');if(!item)continue;
-    item.classList.toggle('menu-item-alert',flags[k]);
-    const dot=item.querySelector('.menu-notice-dot');if(dot)dot.hidden=!flags[k];
-    const name=k==='achievements'?'Conquistas':'Relatório da colônia';
-    item.setAttribute('aria-label',flags[k]?name+' · novidades':name);
+  for (const [id, group] of Object.entries(QUICK_GROUPS)) {
+    const dot = $('quickMenu').querySelector(`[data-q="${id}"] .menu-notice-dot`);
+    if (dot) dot.hidden = !group.tabs.some(([key]) => flags[key]);
+  }
+  for (const tab of $('sheet').querySelectorAll('.quick-tabs button')) {
+    tab.querySelector('.menu-notice-dot').hidden = !flags[tab.dataset.tab];
   }
 }
 function readMenuNotice(kind){
@@ -2718,43 +2721,122 @@ function openObservation(){
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
 }
+// As abas usam as telas originais. Voltar sai do grupo sem refazer o caminho entre abas.
+const QUICK_GROUPS = {
+  journal: {
+    title: 'Diário da colônia', icon: 'diary',
+    tabs: [
+      ['album', 'Álbum', () => MF_FOTO.abrirAlbum()],
+      ['history', 'História e projetos', () => COLONY_HISTORY.open()]
+    ]
+  },
+  progress: {
+    title: 'Progresso da colônia', icon: 'chart',
+    tabs: [
+      ['achievements', 'Conquistas', openAchievements],
+      ['diary', 'Descobertas', openDiary],
+      ['report', 'Relatório', () => openReport()]
+    ]
+  },
+  account: {
+    title: 'Conta e salvamento', icon: 'antHead',
+    tabs: [
+      ...(CLOUD.enabled ? [['profile', 'Conta e nuvem', openAccount]] : []),
+      ['saves', 'Importar e exportar', openSaveTransfer]
+    ]
+  }
+};
+const quickNoticeDot = '<i class="menu-notice-dot" role="img" aria-label="Novidades" hidden></i>';
+function quickNavKeys(event, keys) {
+  if (!keys.includes(event.key)) return;
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
+  const index = buttons.indexOf(event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const delta = event.key === keys[0] ? -1 : 1;
+  buttons[(index + delta + buttons.length) % buttons.length].focus();
+}
+function installQuickTabs(groupId, active) {
+  if (modalParent !== returnToQuickMenu) return;
+  const sheet = $('sheet'), head = sheet.querySelector('.cozy-modal-head, .rp-head');
+  const { title, tabs } = QUICK_GROUPS[groupId];
+  sheet.scrollTop = 0;
+  if (tabs.length < 2 || !head) return;
+  head.querySelector('h2').textContent = title;
+  const nav = document.createElement('nav');
+  nav.className = 'quick-tabs';
+  nav.dataset.group = groupId;
+  nav.setAttribute('aria-label', title);
+  for (const [id, label, open] of tabs) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.tab = id;
+    button.innerHTML = label + quickNoticeDot;
+    if (id === active) button.setAttribute('aria-current', 'page');
+    else button.onclick = () => {
+      if (sheet.inert || S.restoreBusy) return;
+      sfx('uiPaper');
+      openSubmenu(open, returnToQuickMenu);
+    };
+    nav.append(button);
+  }
+  nav.onkeydown = event => quickNavKeys(event, ['ArrowLeft', 'ArrowRight']);
+  head.append(nav);
+  refreshMenuNotices();
+  nav.querySelector('[aria-current]').focus({preventScroll:true});
+}
 function buildQuickMenu() {
-  const items = [
-    ['observe','observe','Modo Observação','<small id="qmObserveStatus">Deixe a natureza seguir seu curso</small>'],
-    ['photo', 'camera', 'Tirar foto', '<small>Guarde a história do seu formigueiro</small>'],
-    ['album', 'album', 'Álbum e diário', '<small id="qmAlbum">Fotos, notas e tesouros achados</small>'],
-    ['acomp', 'star', 'Formigas acompanhadas', '<small id="qmAcomp">Marque formigas para ver a rotina</small>'],
-    ['achievements', 'achievement', 'Conquistas', '<small>Metas e medalhas da colônia</small>'],
-    ['diary', 'diary', 'Diário de descobertas', '<small id="qmDiaryCount"></small>'],
-    ['report', 'chart', 'Relatório da colônia', '<small>Números, gráficos e PDF</small>'],
-    ...(CLOUD.enabled ? [['account', 'antHead', 'Conta e nuvem', '<small id="qmSync"></small>']] : []),
-    ['how', 'howto', 'Como jogar', '<small>Guia rápido e dicas</small>'],
-    ['cfg', 'gear', 'Configurações', '<small>Som, música e desempenho</small>'],
-    ['saves', 'saves', 'Importar e exportar saves', '<small>Cópia de segurança do formigueiro</small>'],
-    ['sep'],
-    ['home', 'home', 'Menu principal', '<small>salva e volta aos formigueiros</small>'],
-  ];
-  // Cabeçalho e "Menu principal" ficam parados; só a lista do meio rola.
-  const item=([id, ic, label, extra]) => `<button role="menuitem" data-q="${id}">${ic==='observe'?mi('eye'):svg(ic)}<span><b>${label}</b>${extra}</span>${id==='achievements'||id==='report'?'<i class="menu-notice-dot" hidden aria-hidden="true"></i>':''}</button>`;
-  $('quickMenu').innerHTML = '<div class="quick-head"><b>Menu</b><button type="button" class="cozy-close" id="quickClose" aria-label="Fechar" title="Fechar">'+cozyCloseSVG+'</button></div><div class="quick-lista">'+items.filter(r=>r[0]!=='sep'&&r[0]!=='home').map(item).join('')+'</div><div class="quick-pe">'+items.filter(r=>r[0]==='home').map(item).join('')+'</div>';
-  $('quickClose').onclick=closeQuickMenu;
-  for (const b of $('quickMenu').querySelectorAll('[data-q]')) b.onclick = () => {
-    const q = b.dataset.q; closeQuickMenu(); sfx('click');
-    const child={album:()=>window.MF_FOTO?.abrirAlbum(),acomp:()=>window.MF_ACOMP?.abrirLista(),observe:openObservation,achievements:openAchievements,diary:openDiary,report:openReport,account:openAccount,how:()=>openHow(0),cfg:openSettings,saves:openSaveTransfer}[q];
-    if(child)openSubmenu(child,returnToQuickMenu);else if(q==='photo'){if(window.MF_FOTO)setTimeout(()=>MF_FOTO.abrir(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:260);}else if(q==='home')goMenu();
+  const row = (id, icon, label, extra = '') =>
+    `<button type="button" role="menuitem" data-q="${id}">${icon === 'observe' ? mi('eye') : svg(icon)}<span><b>${label}</b>${extra}</span>${QUICK_GROUPS[id] ? quickNoticeDot : ''}</button>`;
+  const group = (id, extra) => row(id, QUICK_GROUPS[id].icon, QUICK_GROUPS[id].title, extra);
+  $('quickMenu').innerHTML = `
+    <div class="quick-head">
+      <b>Menu</b>
+      <button type="button" class="cozy-close" id="quickPhoto" title="Tirar foto" aria-label="Tirar foto">${svg('camera')}</button>
+      <button type="button" class="cozy-close" id="quickClose" title="Fechar" aria-label="Fechar">${cozyCloseSVG}</button>
+    </div>
+    <div class="quick-lista">
+      ${row('observe','observe','Modo Observação','<small id="qmObserveStatus"></small>')}
+      ${row('acomp','star','Formigas acompanhadas','<small id="qmAcomp"></small>')}
+      ${group('journal','<small>Fotos, memórias e projetos</small>')}
+      ${group('progress','<small>Conquistas, descobertas e estatísticas</small>')}
+      <hr>
+      ${group('account','<small id="qmSync"></small>')}
+      ${row('how','howto','Como jogar')}
+      ${row('cfg','gear','Configurações')}
+    </div>
+    <div class="quick-pe">${row('home','home','Menu principal','<small>Salvar e voltar aos formigueiros</small>')}</div>`;
+  $('quickClose').onclick = closeQuickMenu;
+  $('quickMenu').onkeydown = event => quickNavKeys(event, ['ArrowUp', 'ArrowDown']);
+  $('quickPhoto').onclick = () => {
+    closeQuickMenu(); sfx('click');
+    setTimeout(() => {
+      if ($('modal').hidden && !$('quickMenu').classList.contains('open')) MF_FOTO.abrir();
+    }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 330);
+  };
+  const actions = {observe:openObservation, acomp:() => MF_ACOMP.abrirLista(), how:() => openHow(0), cfg:openSettings};
+  for (const button of $('quickMenu').querySelectorAll('[data-q]')) button.onclick = () => {
+    const id = button.dataset.q;
+    lastQuickItem = button;
+    closeQuickMenu(); sfx('click');
+    if (id === 'home') return goMenu();
+    const open = QUICK_GROUPS[id]?.tabs[0][2] || actions[id];
+    openSubmenu(open, returnToQuickMenu);
   };
 }
 function toggleQuickMenu() { $('btnMenu').getAttribute('aria-expanded')==='true' ? closeQuickMenu() : openQuickMenu(); }
-let quickCloseTimer=null;
-function openQuickMenu() {
+let quickCloseTimer=null, lastQuickItem=null;
+function openQuickMenu(returning = false) {
   clearTimeout(quickCloseTimer);quickCloseTimer=null;
-  audioInit();sfx('uiDrop');refreshAccountBtn();refreshDiaryCount();syncObservationUI();refreshMenuNotices();
+  audioInit();sfx('uiDrop');refreshAccountBtn();MF_ACOMP.atualizarMenu();syncObservationUI();refreshMenuNotices();
   const m=$('quickMenu'),wasHidden=m.hidden;
   m.hidden=false;m.inert=false;
   $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
   if(wasHidden){m.classList.remove('open');void m.offsetWidth;}
   m.classList.add('open');
-  const first = m.querySelector('[data-q]'); if (first && matchMedia('(pointer:fine)').matches) first.focus({ preventScroll: true });
+  if (!returning) m.querySelector('.quick-lista').scrollTop = 0;
+  const focus = returning && lastQuickItem ? lastQuickItem : m.querySelector('.quick-lista [data-q]');
+  if (matchMedia('(pointer:fine)').matches) focus.focus({preventScroll:true});
 }
 function closeQuickMenu() {
   const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
@@ -2913,7 +2995,7 @@ function openAchievements(){
   readMenuNotice('achievements');
   const done=new Set(colony.goalsDone), completed=GOALS.filter(g=>done.has(g.id)), pending=GOALS.filter(g=>!done.has(g.id));
   const entry=(g,unlocked)=>`<div class="achievement-entry ${unlocked?'unlocked':'locked'}">${unlocked?achievementBadge():'<span class="achievement-badge" aria-hidden="true">'+svg('objectives')+'</span>'}<div class="achievement-copy"><small>${unlocked?'Desbloqueada':'A conquistar'}${g.category?' · '+esc(g.category):''}</small><b>${esc(achievementTitle(g))}</b><span>${g.text}</span>${unlocked?'':`<small>${g.prog()}</small>`}</div></div>`;
-  openModal(`<div class="achievement-heading">${achievementBadge()}<div><h2>Conquistas</h2><p class="small-note">${completed.length} de ${GOALS.length} desbloqueadas</p></div></div><progress class="achievement-progress" aria-label="Conquistas desbloqueadas" value="${completed.length}" max="${GOALS.length}"></progress><div class="achievement-gallery">${completed.length?'<h3>Desbloqueadas</h3>'+completed.map(g=>entry(g,true)).join(''):'<p class="small-note">Complete os objetivos da colônia para conquistar seus primeiros escudos.</p>'}${pending.length?'<h3>A conquistar</h3>'+pending.map(g=>entry(g,false)).join(''):''}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`,()=>{$('mClose').onclick=closeModal;});
+  openModal(`<div class="achievement-heading">${achievementBadge()}<div><h2>Conquistas</h2><p class="small-note">${completed.length} de ${GOALS.length} desbloqueadas</p></div></div><progress class="achievement-progress" aria-label="Conquistas desbloqueadas" value="${completed.length}" max="${GOALS.length}"></progress><div class="achievement-gallery">${completed.length?'<h3>Desbloqueadas</h3>'+completed.map(g=>entry(g,true)).join(''):'<p class="small-note">Complete os objetivos da colônia para conquistar seus primeiros escudos.</p>'}${pending.length?'<h3>A conquistar</h3>'+pending.map(g=>entry(g,false)).join(''):''}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`,()=>{installQuickTabs('progress', 'achievements');});
 }
 function onGoal(g, quiet=false) {
   initMenuNotices();colony.menuAchUnread++;
@@ -2921,7 +3003,7 @@ function onGoal(g, quiet=false) {
   const freshFact=g.fact && FACTS[g.fact] && !colony.found.includes(g.fact);
   if (g.fact) unlockFact(g.fact,false);
   if(quiet)return;
-  toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta no diário</span>':''}</div></div>`,'achievement',4.5,null,null,freshFact?g.fact:null);
+  toast(`<div class="achievement-toast">${achievementBadge()}<div class="achievement-copy"><small>Conquista desbloqueada</small><b>${esc(achievementTitle(g))}</b>${freshFact?'<span class="achievement-fact">'+svg('diary')+' Nova descoberta</span>':''}</div></div>`,'achievement',4.5,null,null,freshFact?g.fact:null);
   if(g.bonus!==false)piles.push({ x: clamp((world.entrances[0] ?? GW / 2) + Math.round(rr(-12, 12)), 3, GW - 4), n: 5 });
 }
 // Ficha individual: ícones vetoriais, estrutura estável e valores atualizados sem remontar o card.
@@ -3266,7 +3348,7 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
     let sum=toastQ.find(q=>q.summaryOf===kind);
     if(!sum){sum={kind:'good',dur:6,summaryOf:kind,count:0,owner:null,simAt:colony.time};toastQ.push(sum);}
     sum.count++;
-    sum.html=kind==='achievement'?'<b>Mais '+sum.count+' conquista'+(sum.count>1?'s':'')+'</b>Veja todas em Conquistas, no menu.':'<b>Mais '+sum.count+' descoberta'+(sum.count>1?'s':'')+' no diário</b>Leia quando quiser, no Diário.';
+    sum.html=kind==='achievement'?'<b>Mais '+sum.count+' conquista'+(sum.count>1?'s':'')+'</b>Veja em Progresso da colônia.':'<b>Mais '+sum.count+' descoberta'+(sum.count>1?'s':'')+'</b>Leia em Progresso da colônia.';
     return;
   }
   const item = { html, kind, dur, target, iconKey, factId, taskHint, owner:target||iconKey==='tasks'?colony:null, simAt:colony.time, criado:performance.now() };
@@ -3494,11 +3576,10 @@ function updateDiaryMilestones() {
   unlockFact(next.id); saveSoon();
 }
 function diaryProgress(){const ids=Object.keys(FACTS),found=new Set(colony.found||[]);return {ids,found,n:ids.filter(id=>found.has(id)).length,total:ids.length};}
-function refreshDiaryCount(){const el=$('qmDiaryCount');if(el){const d=diaryProgress();el.textContent=d.n+'/'+d.total+' descobertas';}}
 function unlockFact(id, announce = true) {
   if (!FACTS[id] || colony.found.includes(id)) return;
-  colony.found.push(id);refreshDiaryCount();saveSoon();
-  if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta no diário</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 6,null,null,id);
+  colony.found.push(id);saveSoon();
+  if (announce) toast(`<div class="discovery-toast"><span class="discovery-icon">${svg('diary')}</span><div class="achievement-copy"><small>Nova descoberta</small><b>${esc(FACTS[id].t)}</b></div></div>`, 'discovery', 6,null,null,id);
 }
 function revoada() {
   if(S.mode!=='play'||!releaseReproductives())return;
@@ -3515,7 +3596,7 @@ const cozyCloseSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 let modalParent=null,pendingModalParent=null;
 function openSubmenu(open,back){const prior=pendingModalParent;pendingModalParent=back;try{return open();}finally{pendingModalParent=prior;}}
 function openNestedSubmenu(open,parent){const previous=modalParent;return openSubmenu(open,()=>openSubmenu(parent,previous));}
-function returnToQuickMenu(){closeModal();if(S.mode==='play')openQuickMenu();}
+function returnToQuickMenu(){closeModal();if(S.mode==='play')openQuickMenu(true);}
 function returnModalParent(){
   if(!modalParent||S.restoreBusy||$('mClose')?.disabled||$('modal').hidden||$('sheet').inert)return false;
   const back=modalParent;audioInit();sfx('uiDrop');back();return true;
@@ -3784,7 +3865,7 @@ function openSaveTransfer(preferredSlot=null) {
       <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar save</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
       <div class="restore-warning"><strong>Atenção</strong><p>Ao importar um save, o progresso atual será substituído pelo progresso do arquivo.</p></div>
       <p class="form-msg" id="saveTransferMsg" role="status"></p><div class="actions"><button id="mClose">Fechar</button></div></div>`,()=>{
-      $('mClose').onclick=closeModal;
+      installQuickTabs('account', 'saves');
       $('currentImport').onclick=()=>openNestedSubmenu(()=>openSlotImport(SLOTS.current,true),openSaveTransfer);
       const b=$('currentExport'), msg=$('saveTransferMsg');
       b.onclick=async()=>{b.disabled=true;try{
@@ -3847,12 +3928,12 @@ function openDiary(focusId=null) {
   const {ids,found,n}=diaryProgress();
   const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
   const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
-  openModal(`<h2>Diário de descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas. Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo. A sequência biológica é preservada; os tempos e algumas interações são adaptações lúdicas.</p>
+  openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('diary')}</span><div><h2>Descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas</p></div></div><p class="small-note">Explore, cumpra objetivos e acompanhe novas gerações. Os dias são marcos do jogo. A sequência biológica é preservada; os tempos e algumas interações são adaptações lúdicas.</p>
     <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
     ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary><div class="diary-facts">${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</div></details>`; }).join('')}
     <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Fundação e nutrição: <a href="https://www.scielo.br/j/bjb/a/JJRhMnGxwpPvQ5qTMkgJyFH/" target="_blank" rel="noopener">estudo de postura em Atta sexdens</a>, <a href="https://doi.org/10.3390/agriculture15060642" target="_blank" rel="noopener">revisão de biologia das cortadeiras</a>. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
     <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { 
-      $('mClose').onclick = closeModal;
+      installQuickTabs('progress', 'diary');
       $('sheet').scrollTop=0;
       if(focusCat){const entry=$('sheet').querySelector('.fact-focused');if(entry)requestAnimationFrame(()=>{if(entry.isConnected)entry.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});}
     });
@@ -3944,9 +4025,8 @@ function openPauseMenu() {
 // ---------- conta e nuvem ----------
 function refreshAccountBtn() {
   const on = CLOUD.enabled && CLOUD.loggedIn, st = SLOTS.status;
-  const txt = !CLOUD.enabled ? '' : !on ? 'entrar para salvar na nuvem' : st === 'offline' ? 'sem conexão · salvo no aparelho' : st === 'saving' ? 'salvando…' : '@' + CLOUD.user + ' · salvo na nuvem';
+  const txt = !CLOUD.enabled ? 'Importar e exportar saves' : !on ? 'Perfil, nuvem e saves' : st === 'offline' ? 'Sem conexão · Salvo no aparelho' : st === 'saving' ? 'Salvando…' : '@' + CLOUD.user + ' · Salvo na nuvem';
   const q = $('qmSync'); if (q) q.textContent = txt;
-  // Sincronização continua visível em Conta e nuvem, sem acionar a bolinha.
 }
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function formMsg(text, kind = 'alert') { const m = $('accMsg'); if (m) { m.className = 'form-msg ' + kind; m.textContent = text; } }
@@ -3999,7 +4079,7 @@ function openAccount(tab) {
     <header class="account-heading"><div class="account-heading-icon">${tab==='forgot'?mi('key'):accountUserAnt()}</div><div><h2>${title}</h2>${subtitle?`<p class="account-sync">${subtitle}</p>`:''}</div></header>
     ${switching?`<div class="account-context"><span class="account-context-icon">${mi('cloud')}</span><div><small>Conta atual</small><strong>@${esc(CLOUD.user)}</strong></div></div>`:''}
     <section class="account-form-panel" aria-label="${title}">${body}</section></div>`, () => {
-    $('mClose').onclick = closeModal;
+    if (tab === 'login' && !switching) installQuickTabs('account', 'profile');
     for (const b of $('sheet').querySelectorAll('button[data-t]')) b.onclick = () => { const user=$('fUser').value; if(b.dataset.t==='login'&&returnModalParent()){if($('fUser'))$('fUser').value=user;return;} openNestedSubmenu(()=>openAccount(b.dataset.t),()=>openAccount(tab)); if($('fUser'))$('fUser').value=user; };
     const go = $('fGo');
     for (const i of $('sheet').querySelectorAll('input')) i.onkeydown = e => { if (e.key === 'Enter') go.click(); };
@@ -4055,7 +4135,7 @@ function openAccountInfo() {
       <input id="fConfirm" autocapitalize="none" spellcheck="false">
       <div class="actions"><button class="danger-btn" id="fDelete">${mi('trash')}<span>Excluir minha conta</span></button></div>
     </details></div>`, async () => {
-    $('mClose').onclick = closeModal;
+    installQuickTabs('account', 'profile');
     $('fSwitch').onclick = () => openNestedSubmenu(()=>openAccount('login'),openAccountInfo);
     $('fOut').onclick = () => busy($('fOut'), async () => {
       if (S.mode === 'play') saveGame();

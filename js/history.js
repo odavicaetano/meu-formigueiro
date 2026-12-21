@@ -200,7 +200,7 @@ const COLONY_HISTORY=(()=>{
       return '<div class="achievement-entry '+(r[1]===2?'unlocked':'')+'"><span class="achievement-badge">'+svg(p.icon)+'</span><div class="achievement-copy"><small>'+['Sugestão da colônia','Em andamento','Concluído'][r[1]]+'</small><b>'+esc(p.title)+'</b><span>'+esc(p.hint)+'</span>'+(r[1]===2?'':'<progress class="achievement-progress" aria-label="Progresso do projeto" value="'+done+'" max="'+total+'"></progress><small>'+done+'/'+total+(p.id==='exit'?' novas saídas':' novas células acessíveis')+'</small><div class="actions"><button data-history-project="'+p.id+'">'+(r[1]===0?'Iniciar projeto':'Continuar projeto')+'</button></div>')+'</div></div>';
     }).join('');
     openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p>'+(visit?'<p class="small-note history-last-visit">Última saída: '+esc(visitDate(visit[0]))+'</p>':'')+'<div class="achievement-gallery">'+book+'<div class="hist-lado"><h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas de destaque</h3>'+(antCards||'<p class="small-note">As operárias conquistarão títulos com sua experiência. Marque formigas com a estrelinha para acompanhá-las.</p>')+'</div></div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
-      $('mClose').onclick=closeModal;
+      installQuickTabs('journal', 'history');
       openBook(bookPages);
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
     });
@@ -278,19 +278,6 @@ const COLONY_HISTORY=(()=>{
       if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy))go(dx<0?1:-1);else if(Math.abs(dx)<8&&Math.abs(dy)<8){const r=stage.getBoundingClientRect();go(e.clientX<r.left+r.width*.33?-1:1);}};
     stage.onpointercancel=()=>{sx=null;};
   }
-  function menu(){
-    const old=$('quickMenu').querySelector('[data-q="history"]');if(old)return;
-    const anchor=$('quickMenu').querySelector('[data-q="diary"]');if(!anchor)return;
-    const b=document.createElement('button');b.type='button';b.dataset.q='history';b.setAttribute('role','menuitem');
-    b.innerHTML=svg('diary')+'<span><b>História da colônia</b><small>Memórias e projetos</small></span><i class="menu-notice-dot" hidden aria-hidden="true"></i>';
-    b.onclick=()=>{closeQuickMenu();audioInit();sfx('click');openSubmenu(open,returnToQuickMenu);};anchor.after(b);
-  }
-  function notice(){
-    menu();const b=$('quickMenu').querySelector('[data-q="history"]');
-    const active=S.mode==='play'&&colony.historyUnread>0;
-    if(b){b.classList.toggle('menu-item-alert',active);b.querySelector('i').hidden=!active;b.setAttribute('aria-label',active?'História da colônia · novidades':'História da colônia');}
-    if(active){const btn=$('btnMenu');btn.classList.add('menu-alert');btn.setAttribute('aria-label','Abrir menu: novidades na colônia');btn.title='Menu · novidades na colônia';}
-  }
   function inspect(a){
     const parent=$('inspect').querySelector('.inspect-main');if(!parent)return;
     let label=parent.querySelector('[data-history-title]');const list=names.get(a.name)||[];
@@ -299,8 +286,6 @@ const COLONY_HISTORY=(()=>{
     const value=list.map(k=>titles[k]).join(' · '),span=label.querySelector('span');if(span.textContent!==value)span.textContent=value;
   }
   const originalHUD=updateHUD;updateHUD=function(){scan();originalHUD();};
-  const originalNotice=refreshMenuNotices;refreshMenuNotices=function(){originalNotice();notice();};
   const originalInspect=showInspect;showInspect=function(a){originalInspect(a);inspect(a);};
-  menu();
   return {scan,open,openBook};
 })();

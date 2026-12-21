@@ -147,7 +147,12 @@
         c.querySelector('[data-a="seguir"]')?.addEventListener('click', () => { const f = formigaPorNome(nome); if (f) seguir(f); });
         c.querySelector('[data-a="remover"]').addEventListener('click', () => {
           colony.marcadas = colony.marcadas.filter(n => n !== nome); colony.rotinas = colony.rotinas.filter(r => r[0] !== nome);
-          saveSoon(); try { sfx('uiPaper'); } catch (_) {} c.classList.add('saindo'); setTimeout(() => abrirLista(), 220);
+          saveSoon(); atualizarMenu(); try { sfx('uiPaper'); } catch (_) {}
+          c.classList.add('saindo');
+          const parent = modalParent;
+          setTimeout(() => {
+            if (c.isConnected && !$('modal').hidden && !$('sheet').inert) openSubmenu(abrirLista, parent);
+          }, 220);
         });
       });
     });

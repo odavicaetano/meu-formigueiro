@@ -483,8 +483,12 @@
     // O álbum abre depois de ler as fotos (assíncrono): guarda o menu de origem para o botão Voltar.
     if (typeof pendingModalParent !== 'undefined' && pendingModalParent) paiAlbum = pendingModalParent;
     else if (!(typeof modalParent !== 'undefined' && modalParent && !$('modal').hidden)) paiAlbum = null;
-    liberarUrls();
+    const origem = $('sheet').firstElementChild, atual = colony;
     const fotos = (await fotosDaColonia()).reverse(), porId = new Map(fotos.map(f => [f.id, f]));
+    // Uma troca rápida de aba, Voltar ou Fechar pode acontecer durante a leitura.
+    if (S.mode !== 'play' || atual !== colony || origem !== $('sheet').firstElementChild ||
+        $('sheet').inert || $('quickMenu').classList.contains('open') || ativo()) return;
+    liberarUrls();
     const feitos = new Map((colony.albumMomentos || []).map(m => [m[0], m[1]]));
     const nM = MOMENTOS.filter(m => feitos.has(m[0])).length;
     const T = window.MF_TESOUROS, res = T ? T.resumo() : null, temAlgo = fotos.length || (res && (res.notas || res.tesouros));
@@ -501,13 +505,14 @@
     const colecao = T ? T.paginasColecao() : [];
     const paginas = [capa, ...linha.map(p => p.html), ...colecao];
     const iColecao = 1 + linha.length;
-    const abas = T ? '<div class="album-abas" role="tablist"><button type="button" data-ir="1">' + ic('camera') + '<span>Fotos e diário</span><small>' + linha.length + '</small></button><button type="button" data-ir="' + iColecao + '">' + T_IC + '<span>Coleção</span><small>' + res.tesouros + '/' + res.total + '</small></button></div>' : '';
+    const abas = T ? '<div class="album-abas" role="group" aria-label="Ir para uma seção do álbum"><button type="button" data-ir="' + (linha.length ? 1 : 0) + '">' + ic('camera') + '<span>Fotos e notas</span><small>' + linha.length + '</small></button><button type="button" data-ir="' + iColecao + '">' + T_IC + '<span>Tesouros</span><small>' + res.tesouros + '/' + res.total + '</small></button></div>' : '';
     const momentos = MOMENTOS.map(m => '<button type="button" class="album-m' + (feitos.has(m[0]) ? ' feito' : '') + '" data-m="' + m[0] + '" aria-label="' + esc(m[1] + (feitos.has(m[0]) ? ': registrado' : ': ' + m[2])) + '">' + ic(m[4]) + '<small>' + esc(m[1]) + '</small></button>').join('');
     const livro = '<section class="hbook album-livro" aria-label="Álbum de fotos"><div class="hbook-stage" tabindex="0"></div><div class="hbook-nav"><button type="button" class="hbook-btn" data-dir="-1" aria-label="Página anterior">' + chev('M15 5l-7 7 7 7') + '</button><span class="hbook-count" aria-live="polite"></span><button type="button" class="hbook-btn" data-dir="1" aria-label="Próxima página">' + chev('M9 5l7 7-7 7') + '</button></div></section>';
     if (paiAlbum && typeof pendingModalParent !== 'undefined') pendingModalParent = paiAlbum;
     openModal('<div class="achievement-heading"><span class="achievement-badge">' + svg('album') + '</span><div><h2>Álbum e diário</h2><p class="small-note">' + ic('camera') + ' ' + fotos.length + ' · ✦ ' + nM + '/' + MOMENTOS.length + (res ? ' · ◆ ' + res.tesouros + '/' + res.total + ' tesouros' : ' momentos') + '</p></div></div>'
       + abas + livro + '<div class="album-ms" aria-label="Momentos especiais">' + momentos + '</div><p class="album-m-dica small-note" aria-live="polite"></p>'
       + '<div class="actions album-acoes3"><button type="button" id="albumFoto">' + ic('camera') + 'Tirar foto</button>' + (window.MF_PDF ? MF_PDF.botao('albumPdf') : '') + '<button class="primary" id="mClose">Fechar</button></div>', () => {
+      installQuickTabs('journal', 'album');
       const sh = $('sheet'), stage = sh.querySelector('.hbook-stage');
       try { COLONY_HISTORY.openBook(paginas); } catch (e) { console.warn('Álbum', e); }
       sh.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { const k = +b.dataset.ir; if (k >= paginas.length) return; stage.irPara?.(k); });

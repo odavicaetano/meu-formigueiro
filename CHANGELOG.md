@@ -10,7 +10,15 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.253 · 19 de dezembro de 2026 (atual)
+## 5.16.254 · 21 de dezembro de 2026 (atual)
+
+- O menu da partida passou de 13 para 8 opções. A câmera fica ao lado do X e o Menu principal continua no rodapé.
+- O Diário da colônia reúne fotos, notas, tesouros, memórias e projetos. O Progresso da colônia reúne conquistas, descobertas e o relatório com gráficos e PDF.
+- Conta e salvamento reúne o perfil, a nuvem e a transferência de saves. A importação e a exportação também funcionam sem login.
+- Os pontos verdes indicam o grupo e a aba com novidades. A seta de voltar mantém a posição na lista.
+- O cache do aplicativo foi atualizado.
+
+## 5.16.253 · 19 de dezembro de 2026
 
 - **Crie seu rastro:** fades suaves no painel ao Chamar, Pular, Editar e trocar de ferramenta: o que sai esmaece e o que entra aparece aos poucos; o ícone e o texto do botão principal também fazem uma transição curta.
 - **PWA:** atualização do cache.
