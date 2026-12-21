@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.259 · 21 de dezembro de 2026 (atual)
+## 5.16.260 · 21 de dezembro de 2026 (atual)
+
+- **Naturalizar formigueiro** fica no menu da partida, logo abaixo de **Modo Observação**. Você pode usar a opção nos dois modos. Quando o ninho tem câmaras muito grandes ou compridas, espaços vazios ou túneis sem saída, o jogo pode mostrar uma sugestão uma única vez por colônia.
+- Abra **Ver antes e depois** para comparar os mapas. O jogo mostra o tempo estimado e o custo. Você pode acompanhar a obra, pausar ou pular a animação. O jogo espera você escolher **Manter** ou **Desfazer**.
+- A primeira obra que você mantiver a partir desta versão é grátis em cada colônia. As próximas custam 5%, 10% ou 20% do consumo diário estimado, conforme o tamanho da obra. As formigas guardam alimento para mais um dia. Só há gasto ao escolher **Manter**.
+- A tela tem frases curtas, botões maiores e navegação por teclado. Se o aparelho estiver configurado para reduzir movimentos, a opção de pular a animação já vem marcada. O guia **Como jogar** ganhou uma lição ilustrada.
+
+## 5.16.259 · 21 de dezembro de 2026
 
 - As operárias conferem o espaço disponível antes de ampliar o ninho. Elas planejam um caminho contínuo até uma câmara arredondada e só começam a usá-la quando toda a sala está acessível. O plano fica salvo se você sair durante a obra.
 - No modo de jogo, a colônia avisa e espera um terço de dia, cerca de um minuto em 1×. Se você já resolveu a falta de espaço, as operárias dispensam a obra. O Modo Observação mantém o ritmo automático.

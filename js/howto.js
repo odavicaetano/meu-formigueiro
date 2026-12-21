@@ -180,6 +180,29 @@ const HOW_PAGES = [
     },
   },
   {
+    title: 'Naturalizar formigueiro',
+    lead: 'Quer mudar o desenho do ninho? Abra o menu e escolha Naturalizar formigueiro. Funciona nos dois modos.',
+    tips: [
+      ['eye', 'Abra <b>Ver antes e depois</b> para comparar os desenhos.'],
+      ['fungus', 'A primeira obra é grátis. Nas outras, confira o custo em alimento.'],
+      ['cycle', 'Toque em <b>Ver resultado</b>. Você pode pular a animação e escolher <b>Manter</b> ou <b>Desfazer</b>. Só gasta alimento se mantiver a mudança.']
+    ],
+    draw(g,W,H){
+      hwSky(g,W,40);hwSoil(g,W,H,40);
+      hwLabel(g,102,20,'Antes');hwLabel(g,315,20,'Depois');
+      hwTunnel(g,[[103,39],[103,83],[62,83],[62,116],[150,116]],12);
+      hwTunnel(g,[[104,82],[165,82]],10);
+      hwRoom(g,107,116,65,12);
+      hwTunnel(g,[[313,39],[310,71],[317,98],[315,121]],12);
+      hwTunnel(g,[[313,84],[283,83],[270,94]],10);
+      hwTunnel(g,[[315,114],[339,111],[361,99]],10);
+      hwRoom(g,265,98,24,21);hwRoom(g,364,98,25,22);hwRoom(g,314,125,19,16);
+      for(const x of [65,86,107,128,149])hwFungus(g,x,118,19);
+      for(const x of [255,268,355,369])hwFungus(g,x,102,19);
+      hwFungus(g,314,128,19);
+    },
+  },
+  {
     title: 'Dê uma ajuda lá de cima',
     lead: 'Use as ferramentas da superfície. Elas recarregam com o tempo: o ícone vai enchendo até ficar pronto.',
     tips: [['leaf', '<b>Folhas</b>: deixa um monte de folhas perto do ninho.'], ['water', '<b>Regar</b>: chuvinha que deixa o solo úmido (o fungo agradece).'], ['plant', '<b>Plantar</b>: uma muda que vira arbusto cheio de folhas.']],
@@ -236,7 +259,7 @@ const HOW_PAGES = [
   },
   {
     title: 'Modo Observação',
-    lead: 'Quer só deixar o formigueiro existir? Ligue o Modo Observação no menu e acompanhe a colônia vivendo por conta própria.',
+    lead: 'Ative o Modo Observação no menu para ver as formigas cuidarem do ninho.',
     tips: [['eye', 'A colônia <b>se cuida sozinha</b>: cava túneis, abre jardins, coleta folhas, cuida da cria e enfrenta o clima.'], ['cycle', 'Ao <b>voltar</b>, ela vive o tempo em que você esteve fora (até 3 dias da colônia) num <b>timelapse</b> rápido, com um resumo do que aconteceu.'], ['crown', 'Ao chegar ao <b>tamanho maduro</b> para o seu aparelho, a rainha repõe as perdas e o excedente parte nas revoadas.'], ['star', 'Marque formigas com a <b>estrelinha</b> e reviva tudo no <b>Álbum e diário</b>.']],
     draw(g, W, H, t) {
       // Dia e noite passando depressa: é o timelapse de quando você volta.

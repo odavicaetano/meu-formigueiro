@@ -2717,6 +2717,7 @@ function menuNoticeFlags(){
   if (S.mode !== 'play') return {};
   initMenuNotices();
   return {
+    naturalize: colony.natHint===1,
     history: colony.historyUnread > 0,
     achievements: colony.menuAchUnread >= MENU_ACH_BATCH,
     report: !isObservationMode() && colony.menuReportUnread >= MENU_REPORT_BATCH &&
@@ -2727,9 +2728,15 @@ function refreshMenuNotices(){
   const btn=$('btnMenu');if(!btn)return;
   const flags=menuNoticeFlags(), any=Object.values(flags).some(Boolean);
   btn.classList.toggle('menu-alert',any);
-  const label=any?'Abrir menu: novidades na colônia':'Abrir menu';
+  btn.classList.toggle('nat-alert',!!flags.naturalize);
+  const label=flags.naturalize?'Abrir menu. Há uma sugestão para o formigueiro.':any?'Abrir menu: novidades na colônia':'Abrir menu';
   if(btn.getAttribute('aria-label')!==label)btn.setAttribute('aria-label',label);
   btn.title=any?'Menu · novidades na colônia':'Menu';
+  const suggestion=$('quickMenu').querySelector('[data-q="naturalize"]');
+  if(suggestion){
+    suggestion.querySelector('.menu-notice-dot').hidden=!flags.naturalize;
+    hudText('qmNaturalStatus',flags.naturalize?'Sugestão para o seu ninho':'Reorganizar câmaras e túneis');
+  }
   for (const [id, group] of Object.entries(QUICK_GROUPS)) {
     const dot = $('quickMenu').querySelector(`[data-q="${id}"] .menu-notice-dot`);
     if (dot) dot.hidden = !group.tabs.some(([key]) => flags[key]);
@@ -2740,7 +2747,12 @@ function refreshMenuNotices(){
 }
 function readMenuNotice(kind){
   initMenuNotices();
-  if(kind==='achievements')colony.menuAchUnread=0;
+  if(kind==='naturalize'){
+    colony.natHint=2;
+    toastQ=toastQ.filter(q=>q.kind!=='nat-hint');
+    for(const m of $('toast').querySelectorAll('.nat-hint'))m.remove();
+  }
+  else if(kind==='achievements')colony.menuAchUnread=0;
   else if(kind==='report'){colony.menuReportUnread=0;colony.menuReportReadAt=colony.time;}
   refreshMenuNotices();saveSoon();
 }
@@ -2787,9 +2799,7 @@ function openObservation(){
     <div class="observe-safety">${settingsIcon('shield')}<span>Ataques e baixas são possíveis, mas a colônia não desaparece definitivamente.</span></div>
     ${active?'<div class="observe-controls"><button type="button" id="observePause">'+svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span></button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
-    <button type="button" id="observeNatural" aria-haspopup="dialog">${svg('dig')}Naturalizar formigueiro</button>
     <details class="observe-more"><summary>Como funciona durante a ausência?</summary><p>Quando você volta, a colônia vive o tempo em que esteve fora (até 3 dias da colônia) num timelapse rápido, pelas mesmas regras do jogo: nascimentos, túneis, estações, visitas, tesouros e também perdas naturais. Com o jogo aberto, tudo segue normalmente. A colônia nunca desaparece.</p></details>`,()=>{
-    $('observeNatural').onclick=()=>{sfx('uiPaper');openNestedSubmenu(MF_NATURALIZAR.confirmar,openObservation);};
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){$('observePause').onclick=()=>{togglePause();$('observePause').innerHTML=svg(S.paused?'play':'pause')+'<span>'+(S.paused?'Continuar':'Pausar')+'</span>';};$('observeSpeed').onclick=()=>{$('btnSpeed').click();$('observeSpeed').querySelector('span').textContent='Velocidade · '+S.speed+'×';};}
   });
@@ -2860,7 +2870,7 @@ function installQuickTabs(groupId, active) {
 }
 function buildQuickMenu() {
   const row = (id, icon, label, extra = '') =>
-    `<button type="button" role="menuitem" data-q="${id}">${icon === 'observe' ? mi('eye') : svg(icon)}<span><b>${label}</b>${extra}</span>${QUICK_GROUPS[id] ? quickNoticeDot : ''}</button>`;
+    `<button type="button" role="menuitem" data-q="${id}">${icon === 'observe' ? mi('eye') : svg(icon)}<span><b>${label}</b>${extra}</span>${(QUICK_GROUPS[id] || id==='naturalize') ? quickNoticeDot : ''}</button>`;
   const group = (id, extra) => row(id, QUICK_GROUPS[id].icon, QUICK_GROUPS[id].title, extra);
   $('quickMenu').innerHTML = `
     <div class="quick-head">
@@ -2870,6 +2880,7 @@ function buildQuickMenu() {
     </div>
     <div class="quick-lista">
       ${row('observe','observe','Modo Observação','<small id="qmObserveStatus"></small>')}
+      ${row('naturalize','dig','Naturalizar formigueiro','<small id="qmNaturalStatus"></small>')}
       ${row('acomp','star','Formigas acompanhadas','<small id="qmAcomp"></small>')}
       ${group('journal','<small>Fotos, memórias e projetos</small>')}
       ${group('progress','<small>Conquistas, descobertas e estatísticas</small>')}
@@ -2879,6 +2890,7 @@ function buildQuickMenu() {
       ${row('cfg','gear','Configurações')}
     </div>
     <div class="quick-pe">${row('home','home','Menu principal','<small>Salvar e voltar aos formigueiros</small>')}</div>`;
+  $('quickMenu').querySelector('[data-q="naturalize"]').setAttribute('aria-haspopup','dialog');
   $('quickClose').onclick = closeQuickMenu;
   $('quickMenu').onkeydown = event => quickNavKeys(event, ['ArrowUp', 'ArrowDown']);
   $('quickPhoto').onclick = () => {
@@ -2887,7 +2899,7 @@ function buildQuickMenu() {
       if ($('modal').hidden && !$('quickMenu').classList.contains('open')) MF_FOTO.abrir();
     }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 330);
   };
-  const actions = {observe:openObservation, acomp:() => MF_ACOMP.abrirLista(), how:() => openHow(0), cfg:openSettings};
+  const actions = {observe:openObservation, naturalize:() => MF_NATURALIZAR.confirmar(), acomp:() => MF_ACOMP.abrirLista(), how:() => openHow(0), cfg:openSettings};
   for (const button of $('quickMenu').querySelectorAll('[data-q]')) button.onclick = () => {
     const id = button.dataset.q;
     lastQuickItem = button;
@@ -2910,7 +2922,7 @@ function openQuickMenu(returning = false) {
   m.classList.add('open');
   if (!returning) m.querySelector('.quick-lista').scrollTop = 0;
   const focus = returning && lastQuickItem ? lastQuickItem : m.querySelector('.quick-lista [data-q]');
-  if (matchMedia('(pointer:fine)').matches) focus.focus({preventScroll:true});
+  if (returning || matchMedia('(pointer:fine)').matches) focus.focus({preventScroll:true});
 }
 function closeQuickMenu() {
   const m = $('quickMenu'); if (m.hidden || $('btnMenu').getAttribute('aria-expanded') !== 'true') return;
@@ -2997,7 +3009,7 @@ function updateHUD() {
     if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
   }
   refreshHudStat();
-  if(hudNow>=(S.extraHudAt||0)){S.extraHudAt=hudNow+1000;updateGoals();refreshMenuNotices();updateDiaryMilestones();COLONY_CARE.tips();}
+  if(hudNow>=(S.extraHudAt||0)){S.extraHudAt=hudNow+1000;updateGoals();refreshMenuNotices();updateDiaryMilestones();COLONY_CARE.tips();MF_NATURALIZAR.sugerir();}
   if(nestInspect)refreshNestInspect();
   if (S.follow) { if (!(ants.includes(S.follow)||reproductives.includes(S.follow))) { const lost=S.follow;hideInspect(); toast(lost.departed?`${esc(lost.name)} partiu na revoada.`:`${esc(lost.name)} morreu (${esc(lost.cause || 'causa desconhecida')}).`); } else if(S.acompLeve!==S.follow) showInspect(S.follow); }
 }
@@ -3391,8 +3403,8 @@ function clearAchievementToasts(){
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
   // Durante o timelapse da ausência, os avisos viram o resumo final (o diário registra tudo).
   if(S.timelapse)return;
-  // No modo contemplativo, só avisos críticos naturais ou de operação do save.
-  if(isObservationMode()){
+  // A sugestão de reforma e sua confirmação funcionam nos dois modos.
+  if(isObservationMode() && kind!=='nat-hint' && kind!=='nat-result'){
     const plain=String(html).replace(/<[^>]+>/g,' ').trim();
     const natural=/começou (?:a|o) (?:primavera|verão|outono|inverno)|chuva|tempestade|granizo|arco-íris|seca|revoada|invasão|invasoras|ataques?|minhoca|borboleta|joaninha|sabiá|germinou|floração|vento|desmoronamento|soterramento|perdas?|baix[a-z]+|morreu|morreram/i.test(plain);
     if(taskHint||iconKey==='tasks'||/toque|utilize|\bcave\b|ajude|replante|use regar|prioridade|divisão de tarefas|chamar|retorne|prepare|minigame/i.test(plain)||(!natural&&kind!=='alert'))return;
@@ -3568,6 +3580,7 @@ function pumpToasts() {
     if(q.owner&&q.owner!==colony)continue;
     if(directEventKey(q.target)&&!eventMarkerFor(q.target))continue;
     if(q.iconKey==='tasks'&&q.taskHint&&!actionableTaskHint(q.taskHint))continue;
+    if(q.kind==='nat-hint' && (colony.natHint!==1 || S.mode!=='play'))continue;
     const tip=q.iconKey==='tasks'&&q.taskHint&&typeof q.taskHint==='object'&&q.taskHint.icon;
     let expireTimer=0,activateEvent=null;
     const m = document.createElement('div'); m._q = q; m.className = 'msg ' + q.kind + (tip?' tip-toast':''); m.innerHTML = q.kind==='achievement'||q.kind==='discovery'?q.html:'<div class="event-toast">'+eventToastIcon(q.kind,tip||q.iconKey)+'<div class="event-toast-copy">'+q.html+'</div>'+(tip?'<span class="toast-action">Ajustar</span><button type="button" class="toast-x" aria-label="Dispensar aviso">'+toastCloseSVG+'</button>':'')+'</div>'; m.dataset.html = q.html;
@@ -3630,6 +3643,24 @@ function pumpToasts() {
     }
     // Deslize com o dedo ou mouse; o X discreto também funciona por teclado.
     const dismiss=(dx=0)=>{if(m.classList.contains('out'))return;clearTimeout(expireTimer);m.classList.add('out');if(dx){m.classList.add('toast-swiping');m.style.transition='transform .2s ease, opacity .2s ease';m.style.transform='translateX('+Math.sign(dx)*(SW+80)+'px)';m.style.opacity='0';}setTimeout(()=>{m.remove();pumpToasts();},dx?220:450);};
+    if(q.kind==='nat-hint'){
+      const row=m.querySelector('.event-toast');
+      const learn=document.createElement('button'),close=document.createElement('button');
+      learn.type=close.type='button';learn.className='toast-action';learn.textContent='Saiba mais';
+      learn.setAttribute('aria-label','Saiba mais sobre como naturalizar o formigueiro');
+      learn.setAttribute('aria-haspopup','dialog');
+      close.className='toast-x';close.setAttribute('aria-label','Dispensar sugestão');close.innerHTML=toastCloseSVG;
+      row.append(learn,close);
+      learn.onclick=()=>{
+        if(S.mode!=='play'||colony.natHint!==1||S.naturalizing||telaOcupada())return;
+        clearTimeout(expireTimer);m.remove();
+        lastQuickItem=$('quickMenu').querySelector('[data-q="naturalize"]');
+        openSubmenu(MF_NATURALIZAR.confirmar,returnToQuickMenu);
+      };
+      close.onclick=()=>{readMenuNotice('naturalize');dismiss();};
+      m.addEventListener('focusin',()=>clearTimeout(expireTimer));
+      m.addEventListener('focusout',e=>{if(!m.contains(e.relatedTarget))expireTimer=setTimeout(()=>dismiss(),q.dur*1000);});
+    }
     if(!m.querySelector('.toast-x')){const x=document.createElement('button');x.type='button';x.className='toast-x toast-dismiss-simple';x.setAttribute('aria-label','Dispensar aviso');x.innerHTML=toastCloseSVG;x.onclick=e=>{e.stopPropagation();dismiss();};m.classList.add('dismissible-toast');m.append(x);}
     let drag=null,swiped=false;
     m.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0};swiped=false;});
@@ -3772,7 +3803,7 @@ function morphMenu(sheet,before) {
   const after=measureMenu(sheet);
   if(!after.w || !after.h || !before.w || !before.h) return;
   const switching=before.group && before.group===after.group && before.id!==after.id;
-  if(!switching && !sheet.querySelector('#observeNatural,#natWarning,#natBack,.quick-tabs') && !before.group) return;
+  if(!switching && !sheet.querySelector('#observeToggle,#natWarning,#natBack,.quick-tabs') && !before.group) return;
   if(before.id && before.id===after.id) return;
   const tab=sheet.querySelector('.quick-tabs [aria-current]');
   const dx=before.x-after.x;
@@ -3802,6 +3833,7 @@ function morphMenu(sheet,before) {
   }
 }
 function openModal(html, onReady) {
+  if($('natBack'))MF_NATURALIZAR.leavePreview();
   closeHudStat(false);resetHandTaps();releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
   const before=!opening && S.mode==='play' && !restReducedMotion.matches ? measureMenu(sheet) : null;
@@ -3822,6 +3854,7 @@ function closeModal(){
   const modal=$('modal'),sheet=$('sheet');
   if(S.restoreBusy||modal.hidden||modal.classList.contains('cozy-closing')||$('mClose')?.disabled)return;
   stopMenuMotion(sheet);
+  if($('natBack'))MF_NATURALIZAR.leavePreview();
   modalParent=null;audioInit();sfx('menuWood');
   for(const input of sheet.querySelectorAll('.password-wrap input'))input.type='password';
   modal.classList.remove('cozy-opening');modal.classList.add('cozy-closing');sheet.inert=true;
@@ -4341,6 +4374,10 @@ try{if(mfHistoryScreen())history.replaceState(mfHistoryState(null),'');}catch(e)
 window.addEventListener('popstate',async ()=>{
   if(historyReturning)return;
   if(S.naturalizing){MF_NATURALIZAR.cancelar();mfHistoryEnter('play');return;}
+  if(S.mode==='play'&&!$('modal').hidden&&$('natBack')){
+    if(!returnModalParent())closeModal();
+    mfHistoryEnter('play');return;
+  }
   // Voltar com a câmera aberta só fecha a câmera; o jogo continua na tela.
   if(S.mode==='play'&&window.MF_MJ?.ativo()){
     historyReturning=true;

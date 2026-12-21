@@ -666,7 +666,8 @@ const MF_NATURALIZAR = (() => {
 
   function plan() {
     const p=mapNest();
-    p.seed=(Math.random()*1e7)|0;
+    // Reabrir a mesma proposta mantém o desenho e o preço.
+    p.seed=Math.floor(hash1(world.seed+countUses()*739)*1e7);
     p.rooms=world.room.slice(); p.keep=new Uint8Array(NCELL);
     for(const i of p.erase) p.rooms[i]=ROOM_NONE;
     p.changes=designRooms(p);
@@ -818,7 +819,7 @@ const MF_NATURALIZAR = (() => {
       if(!digCell(i) || world.cell[i]!==DUG) throw new Error('Escavação interrompida.');
     });
     add('room','Redesenhando as câmaras',p.retag,i=>{world.room[i]=p.rooms[i];world.roomsDirty=true;});
-    add('move','Transferindo as reservas e as crias',p.moves,moveContents);
+    add('move','Levando alimento e crias',p.moves,moveContents);
     add('close','Fechando passagens antigas',p.close,i=>{
       if(world.fungus[i] || world.infect[i] || world.junk[i] || world.water[i] || !fillCell(i))
         throw new Error('O aterro não está livre.');
@@ -855,7 +856,7 @@ const MF_NATURALIZAR = (() => {
   function frameNest(p,dt) {
     const pad=Math.min(180,SH*.36);
     const z=Math.min((SW-38)/p.bounds.width,(SH-pad)/p.bounds.height)/baseScale();
-    const amount=restReducedMotion.matches ? 1 : 1-Math.exp(-3.9*dt);
+    const amount=p.instant || restReducedMotion.matches ? 1 : 1-Math.exp(-3.9*dt);
     cam.x+=(p.bounds.x-cam.x)*amount;
     cam.y+=(p.bounds.y-cam.y)*amount;
     cam.z+=(Math.min(2.15,z)-cam.z)*amount;
@@ -875,54 +876,200 @@ const MF_NATURALIZAR = (() => {
 
   function tempo(t) {
     const s=Math.max(0,Math.ceil(t));
-    return s<60 ? s+' s' : Math.floor(s/60)+' min '+(s%60)+' s';
+    return s<60 ? s+' s' : Math.floor(s/60)+' min'+(s%60?' '+(s%60)+' s':'');
+  }
+  // A sugestão é leve. O traçado completo só é calculado ao abrir a prévia.
+  // natHint acompanha a partida: ausente, 1 (sugerido) ou 2 (já visto).
+  function needsHelp() {
+    for(const {cells} of world.chambers)
+      if(cells.length>115 || footprint(cells).line || (cells.length>=100 && !cells.some(hasStock)))return true;
+    const empty=i=>world.cell[i]===DUG && !world.room[i] && !world.plan[i] &&
+      !world.block[i] && !world.water[i] && !hasStock(i) && cy(i)>SURF+4;
+    let wide=0;
+    for(const i of world.stats.dugCells) {
+      if(!empty(i))continue;
+      let n=0,d=0;
+      for(const offset of steps)if(world.cell[i+offset]===DUG){n++;d=offset;}
+      if(n===4 && steps.every(e=>empty(i+e)) && ++wide>=30)return true;
+      // Um ramal sem saída, sem câmara, longe da superfície.
+      if(n===1 && empty(i+d) && empty(i+2*d) && !journeyReserved(i) &&
+          !steps.some(e=>world.plan[i+e]))return true;
+    }
+    return false;
+  }
+  function sugerir(){
+    if(colony.natHint || colony.founding || colony.time<DAY || colony.time<(colony.natCheckAt||0)
+      || S.mode!=='play' || !S.loaded || S.paused || S.timelapse || S.restoreBusy || S.naturalizing
+      || document.hidden || world.fieldsDirty || colony.autoWork || colony.raid || colony.alarm>0
+      || S.pointer || toastQ.length || $('toast').children.length || telaOcupada())return;
+    colony.natCheckAt=colony.time+DAY/3;
+    if(!ants.some(canWork) || !needsHelp())return;
+    colony.natHint=1;
+    refreshMenuNotices();
+    toast('<b>Naturalizar formigueiro</b>Se quiser, as formigas podem reorganizar as câmaras e os túneis.','nat-hint',16,null,'dig');
+    saveSoon();
+  }
+
+  const number=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:2});
+  const units=n=>number(n)+(n===1?' unidade':' unidades');
+  const foodUnits=n=>units(n)+' de alimento';
+  const countUses=()=>Number.isSafeInteger(colony.natUses) && colony.natUses>0 ? colony.natUses : 0;
+  function gardenStock(){
+    let sum=0;
+    for(const i of world.stats.gardenCells)sum+=world.fungus[i];
+    return sum;
+  }
+  // Cada ponto do mapa conta uma vez. A pausa, a velocidade e o modo
+  // não alteram o valor combinado antes da animação.
+  function estimate(p) {
+    const edited=new Set([...p.open,...p.close,...p.retag,...p.erase]);
+    const effort=edited.size+p.moves.filter(m=>m.from!==m.to).length;
+    const [size,percent]=effort<150 ? ['pequena',5] : effort<600 ? ['média',10] : ['grande',20];
+    const daily=dailyFungusNeed(),free=countUses()===0;
+    const cost=free?0:Math.max(1,Math.round(daily*percent))/100;
+    const reserve=Math.ceil(daily*100)/100,stock=gardenStock();
+    const missing=free?0:Math.max(0,Math.ceil((reserve+cost-stock-1e-7)*100)/100);
+    const rooms=[0,0,0,0,0];
+    for(const c of p.changes) {
+      const previous=new Set(c.old);
+      if(c.count>1 || previous.size!==c.order.length || c.order.some(i=>!previous.has(i) || world.room[i]!==c.type))
+        rooms[c.type]+=c.count;
+    }
+    const tunnels=groups(p.close.filter(i=>world.cell[i]===DUG && world.room[i]===ROOM_NONE)).length;
+    return {size,percent,free,cost,reserve,missing,stock,rooms,tunnels,edited};
+  }
+  function canPay(q){
+    return q.free || gardenStock()+1e-7>=q.cost+q.reserve;
+  }
+  function pay(q){
+    // O jogo está pausado. Conferir o total antes da primeira retirada.
+    // A reserva de emergência e as folhas ainda em cultivo ficam intactas.
+    if(!canPay(q))return false;
+    let left=q.cost;
+    if(left>0){
+      const cells=world.stats.gardenCells.filter(i=>world.fungus[i]>0);
+      // Alternar os pontos de retirada para não esvaziar uma fileira inteira.
+      for(let n=cells.length;n>0 && left>0;n--){
+        const k=Math.floor(hash1(world.seed+n*37)*n),i=cells[k];
+        cells[k]=cells[n-1];
+        const take=Math.min(left,world.fungus[i]);
+        world.fungus[i]-=take;left-=take;
+      }
+      fungusSnapshot=null;gardenLoadCacheVer=-1;gardenIndex=null;
+    }
+    colony.natUses=countUses()+1;
+    return true;
+  }
+
+  // Os dois mapas têm a mesma escala e mostram o plano que será executado.
+  function compareMaps(p){
+    const after=new Set(world.stats.dugCells);
+    for(const i of p.open)after.add(i);
+    for(const i of p.close)after.delete(i);
+    let x0=GW,x1=0,y0=GH,y1=0;
+    for(const cells of [world.stats.dugCells,p.open])for(const i of cells){
+      x0=Math.min(x0,cx(i));x1=Math.max(x1,cx(i));y0=Math.min(y0,cy(i));y1=Math.max(y1,cy(i));
+    }
+    const colors=['#573723','#f2bd68','#b4ce84','#fff0cd','#a8856b'];
+    const plot=(id,list,labels)=>{
+      const canvas=$(id),g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+      const k=Math.min((w-16)/(x1-x0+1),(h-16)/(y1-y0+1));
+      const left=(w-(x1-x0+1)*k)/2,top=(h-(y1-y0+1)*k)/2;
+      g.fillStyle='#c78556';g.fillRect(0,0,w,h);
+      for(const i of list){
+        g.fillStyle=colors[labels[i]]||colors[0];
+        g.fillRect(left+(cx(i)-x0)*k,top+(cy(i)-y0)*k,k+.7,k+.7);
+      }
+    };
+    plot('natBefore',world.stats.dugCells,world.room);
+    plot('natAfter',after,p.rooms);
+  }
+  function details(p){
+    const q=p.quote;
+    const line=(label,n)=>n?'<li><span>'+label+'</span><b>'+number(n)+'</b></li>':'';
+    return '<details class="nat-details"><summary>Ver antes e depois</summary>'+
+      '<div class="nat-compare" aria-hidden="true">'+
+      '<span>Agora<canvas id="natBefore" width="360" height="192"></canvas></span>'+
+      '<span>Depois<canvas id="natAfter" width="360" height="192"></canvas></span></div>'+
+      '<b>O que vai mudar</b><ul>'+line('Câmara da rainha',q.rooms[ROOM_ROYAL])+line('Jardins de fungos',q.rooms[ROOM_GARDEN])+
+      line('Berçários',q.rooms[ROOM_NURSERY])+line('Lixeiras',q.rooms[ROOM_TRASH])+
+      line('Trechos de túnel a fechar',q.tunnels)+'</ul>'+
+      (p.unreachable||p.unplaced?'<p>As partes sem passagem ou sem espaço ficam como estão.</p>':'')+
+      (q.free?'<p>A partir da próxima vez, o custo depende do tamanho da obra.</p>':
+        '<p>É uma obra '+q.size+'. Ela usa '+q.percent+'% do alimento que as formigas comem em um dia.</p>'+
+        '<p>As formigas guardam pelo menos '+foodUnits(q.reserve)+' para o dia seguinte.</p>')+
+      '</details>';
   }
   function confirmar() {
-    let p, reason='';
-    if(colony.founding || !ants.some(canWork)) reason='Espere as primeiras operárias se estabelecerem no ninho.';
+    if(S.naturalizing || S.mode!=='play' || S.restoreBusy)return;
+    let p,reason='';
+    if(colony.founding || !ants.some(canWork)) reason='As primeiras operárias precisam chegar. Você pode voltar aqui mais tarde.';
     else {
       try {
         p=plan();makeStages(p);
-        if(!p.stages.length) reason='Ainda não há espaço para remodelar as galerias com segurança. Abra um caminho até a superfície ou espere o ninho crescer.';
+        if(!p.stages.length)reason='Ainda não há espaço para a obra. Espere o ninho crescer um pouco.';
+        else p.quote=estimate(p);
       } catch(error) {
         console.warn('Naturalização indisponível',error);
-        reason='As formigas não encontraram uma rota segura. O formigueiro continua como está.';
+        reason='As formigas precisam de um caminho seguro. O seu ninho continua igual.';
       }
     }
-    const title='<div class="modal-heading observation-heading"><span class="modal-heading-icon">'+svg('dig')+'</span><div><h2>Naturalizar formigueiro</h2></div></div>';
+    if(colony.natHint===1 || (!reason && colony.natHint!==2))readMenuNotice('naturalize');
+    const title='<div class="modal-heading observation-heading"><span class="modal-heading-icon" aria-hidden="true">'+svg('dig')+
+      '</span><div><h2 tabindex="-1" id="natHeading">Naturalizar formigueiro</h2></div></div>';
+    const back='<button type="button" id="natBack">Voltar</button>';
+    const ready=()=>{
+      const modal=$('modal');
+      modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
+      modal.setAttribute('aria-labelledby','natHeading');$('hud').inert=true;
+      $('natBack').onclick=()=>{if(!returnModalParent())closeModal();};
+      $('sheet').scrollTop=0;$('natHeading').focus({preventScroll:true});
+    };
     if(reason) {
-      openModal(title+'<p>'+reason+'</p><div class="actions"><button id="natBack">Voltar</button></div>',
-        ()=>$('natBack').onclick=returnModalParent);
+      openModal(title+'<p>'+reason+'</p><div class="actions">'+back+'</div>',ready);
       return;
     }
-    const gardens=p.changes.filter(c=>c.type===ROOM_GARDEN && (c.count>1 || c.regrouped));
-    const count=gardens.reduce((s,c)=>s+c.count,0);
-    const cradles=p.changes.reduce((s,c)=>s+(c.type===ROOM_NURSERY && c.count>1?c.count:0),0);
-    const detail=(count ? '<p class="nat-detail">As operárias vão reorganizar <b>'+count+(count===1?' jardim':' jardins')+' de fungos</b>.</p>' : '')+
-      (cradles?'<p class="nat-detail">As divisões vão formar <b>'+cradles+' berçários menores</b>.</p>':'')+
-      (p.unreachable?'<p class="nat-detail">Áreas ocupadas sem passagem segura serão preservadas.</p>':'')+
-      (p.unplaced?'<p class="nat-detail">As áreas sem espaço seguro ficarão como estão.</p>':'');
-    openModal(title+
-      '<div class="nat-warning" id="natWarning"><b>Parte do que você construiu será desfeita.</b>'+
-      '<p>As formigas vão usar o desenho atual como base para dar ao ninho uma forma mais natural. Elas vão arredondar as câmaras e refazer os caminhos. Podem dividir áreas grandes, fechar túneis abandonados e apagar marcações antigas, mesmo longe do ninho.</p></div>'+
-      detail+'<p class="nat-detail">O jogo ficará pausado durante a obra. Você poderá desfazer tudo antes de continuar.</p>'+
-      '<div class="nat-estimate">Tempo estimado <b>'+tempo(p.duration)+'</b></div>'+
-      '<div class="actions nat-actions"><button id="natBack">Voltar</button>'+
-      '<button class="primary" id="natStart" aria-describedby="natWarning">Naturalizar</button></div>',()=>{
-        $('natBack').onclick=returnModalParent;
-        $('natStart').onclick=()=>start(p);
-        $('natBack').focus({preventScroll:true});
+    const q=p.quote;
+    const cost=q.free?'Grátis na primeira vez':units(q.cost);
+    const budget=q.free?'':'<div><span>Alimento agora</span><b>'+units(q.stock)+'</b></div>';
+    const help=q.missing?'<p class="nat-short" id="natNote">Junte mais <b>'+foodUnits(q.missing)+'</b> para fazer a obra e guardar comida para um dia.</p>':
+      '<p class="nat-note" id="natNote">'+(q.free?'Você pode ver o resultado e desfazer a obra.':'Você só gasta alimento se escolher <b>Manter</b>.')+'</p>';
+    openModal(title+'<div class="nat-preview">'+
+      '<p>As formigas vão arredondar as câmaras e refazer os túneis. O jogo fica pausado.</p>'+
+      '<div class="nat-warning" id="natWarning">Câmaras grandes podem virar salas menores. Alguns caminhos e marcas podem desaparecer.</div>'+
+      '<div class="nat-estimate"><div><span>Tempo estimado</span><b>'+tempo(p.duration)+'</b></div>'+
+      budget+'<div id="natCost"><span>Custo em alimento</span><b>'+cost+'</b></div></div>'+
+      details(p)+help+
+      (q.missing?'':'<label class="nat-skip"><input id="natSkip" type="checkbox">Pular a animação da obra</label>')+
+      '<div class="actions nat-actions">'+back+
+      '<button type="button" class="primary" id="natStart" aria-describedby="natWarning natCost natNote"'+(q.missing?' disabled':'')+'>Ver resultado</button></div></div>',()=>{
+        ready();
+        const more=$('sheet').querySelector('.nat-details');
+        more.addEventListener('toggle',()=>{if(more.open && !more.dataset.drawn && $('natBefore')){compareMaps(p);more.dataset.drawn='1';}});
+        if(q.missing)return;
+        $('natSkip').checked=restReducedMotion.matches || colony.natSkipMotion===true;
+        $('natStart').onclick=()=>{
+          p.instant=$('natSkip').checked;
+          start(p);
+        };
       });
+  }
+  function leavePreview(){
+    const modal=$('modal');
+    if(modal.getAttribute('aria-labelledby')!=='natHeading')return;
+    for(const key of ['role','aria-modal','aria-labelledby'])modal.removeAttribute(key);
+    if(!S.naturalizing){$('hud').inert=false;$('btnMenu').focus({preventScroll:true});}
   }
   function updateInfo(p) {
     const percent=p.done?100:Math.min(99,Math.floor(p.elapsed/p.duration*100));
     const remaining=tempo((p.duration-p.elapsed)/p.speed);
-    const label=p.done?'Formigueiro naturalizado':p.paused?'Obra pausada':p.stages[p.index].label;
+    const label=p.done?'O jogo está pausado.':p.paused?'Obra pausada':p.stages[p.index].label;
     const set=(id,value)=>{if($(id).textContent!==value) $(id).textContent=value;};
     set('natStage',label);
     set('natPct',percent+'%');
     set('natTime',p.done?'':'Tempo restante · '+remaining);
     set('natLive',p.done?'Pronto':p.paused?'Pausa':'Ao vivo');
+    $('natTrack').setAttribute('aria-valuenow',String(percent));
     $('natBar').style.transform='scaleX('+percent/100+')';
     $('natHUD').classList.toggle('stopped',p.paused||p.done);
   }
@@ -958,19 +1105,20 @@ const MF_NATURALIZAR = (() => {
   function showHUD(p) {
     const el=document.createElement('section');
     el.id='natHUD'; el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-    el.setAttribute('aria-label','Naturalização do formigueiro');
-    el.innerHTML='<div class="nat-info"><div class="nat-line"><span id="natLive"></span><b id="natTitle">Naturalizando formigueiro</b><strong id="natPct"></strong></div>'+
-      '<div class="nat-track"><div id="natBar"></div></div>'+
-      '<div class="nat-line nat-sub"><span id="natStage" role="status"></span><span id="natTime"></span></div></div>'+
-      '<div class="nat-tools" id="natTools"><button id="natPause" aria-label="Pausar obra">'+svg('pause')+'</button>'+
+    el.setAttribute('aria-labelledby','natTitle');
+    el.innerHTML='<div class="nat-info"><div class="nat-line"><span id="natLive"></span><b id="natTitle" tabindex="-1">Naturalizando formigueiro</b><strong id="natPct"></strong></div>'+
+      '<div class="nat-track" id="natTrack" role="progressbar" aria-label="Progresso da obra" aria-valuemin="0" aria-valuemax="100"><div id="natBar"></div></div>'+
+      '<div class="nat-line nat-sub"><span id="natStage" role="status" aria-live="polite" aria-atomic="true"></span><span id="natTime"></span></div></div>'+
+      '<div class="nat-tools" id="natTools"><button id="natPause" aria-label="Pausar obra">'+svg('pause')+'Pausar</button>'+
       '<div class="nat-speeds" role="group" aria-label="Velocidade da obra">'+
       [1,2,4].map(v=>'<button data-rate="'+v+'" aria-pressed="'+(v===1)+'">'+v+'×</button>').join('')+'</div>'+
-      '<button id="natCancel">Cancelar</button></div>'+
-      '<div class="nat-tools" id="natReview" hidden><button id="natUndo">Desfazer</button><button class="primary" id="natKeep">Manter alterações</button></div>';
+      '<button id="natCancel">Cancelar</button><button id="natJump">Pular animação</button></div>'+
+      '<div class="nat-tools" id="natReview" hidden><p id="natChoice"></p>'+
+      '<button id="natUndo" aria-describedby="natChoice">Desfazer</button><button class="primary" id="natKeep" aria-describedby="natChoice">Manter</button></div>';
     document.body.append(el); setupView(el,p);
     $('natPause').onclick=()=>{
       p.paused=!p.paused;
-      $('natPause').innerHTML=svg(p.paused?'play':'pause');
+      $('natPause').innerHTML=svg(p.paused?'play':'pause')+(p.paused?'Continuar':'Pausar');
       $('natPause').setAttribute('aria-label',p.paused?'Continuar obra':'Pausar obra');
       updateInfo(p);sfx('uiDrop');
     };
@@ -980,43 +1128,60 @@ const MF_NATURALIZAR = (() => {
       updateInfo(p);sfx('uiDrop');
     };
     $('natCancel').onclick=$('natUndo').onclick=cancelar;
-    $('natKeep').onclick=()=>finish(true);
+    $('natJump').onclick=()=>{
+      if(S.naturalizing!==p||p.done)return;
+      p.instant=true;p.paused=false;p.dust=[];quadro(0);
+    };
+    $('natKeep').onclick=e=>{
+      // Um toque duplo em Pular não deve confirmar a obra sem querer.
+      if(e.isTrusted && e.detail && performance.now()-p.reviewAt<450)return;
+      if(S.naturalizing===p)finish(true);
+    };
     updateInfo(p);
-    $('natPause').focus({preventScroll:true});
+    if(!p.instant)$('natPause').focus({preventScroll:true});
   }
   function start(p) {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy) return;
+    if(!canPay(p.quote)){openSubmenu(confirmar,modalParent);return;}
     finishTerrainStroke(); saveGame();
-    snapshot(p); makeCrew(p); fit(p);
+    p.skipMotion=p.instant;
+    snapshot(p);fit(p);
+    if(p.instant){p.workers=new Map();p.dust=[];}
+    else makeCrew(p);
     S.naturalizing=p;S.paused=true;S.modalPaused=false;
     pointers.clear();gesture=null;S.pointer=null;S.hover=null;S.lastPaint=null;
     closeModal();
     document.body.classList.add('naturalizing');
     $('hud').inert=true;
     showHUD(p);
+    if(p.instant)quadro(0);
   }
   function review(p) {
     if(!p.sheltered) shelter(p);
     rebuild();
     for(const i of p.queue) if(p.keep[i] && world.fields.out[i]===UNREACH)
       throw new Error('A passagem ficou inacessível.');
-    p.done=true;p.elapsed=p.duration;p.workers.clear();p.dust=[];
+    p.done=true;p.reviewAt=performance.now();p.elapsed=p.duration;p.workers.clear();p.dust=[];
     fullRepaint();
-    $('natTitle').textContent='Naturalização concluída';
+    $('natTitle').textContent='Confira o resultado';
+    $('natChoice').textContent=p.quote.free?'Esta obra é grátis. Você pode desfazer.':
+      'Se escolher Manter, as formigas vão usar '+foodUnits(p.quote.cost)+'. Desfazer é grátis.';
     $('natTools').hidden=true;$('natReview').hidden=false;
-    $('natKeep').focus({preventScroll:true});
     updateInfo(p);
-    $('natStage').textContent='Confira o novo traçado';
-    $('natTime').textContent='';
-    sfx('ready');
+    $('natTitle').setAttribute('aria-describedby','natChoice');
+    $('natTitle').focus({preventScroll:true});
   }
   function finish(accept,error=false) {
     const p=S.naturalizing;
-    if(!p || (accept && !p.done)) return;
+    if(!p || p.finishing || (accept && !p.done))return;
+    p.finishing=true;
+    const insufficient=accept && !pay(p.quote);
+    if(insufficient)accept=false;
     if(!accept) restore(p);
     else {
+      colony.natSkipMotion=p.skipMotion;
       colony.roundedNest=true;
-      const edited=new Set([...p.close,...p.open,...p.retag,...p.erase]);
+      const edited=p.quote.edited;
       for(const k of ['undo','redo']) {
         terrainHistory[k]=terrainHistory[k].map(stroke=>stroke.filter(e=>!edited.has(e.i))).filter(stroke=>stroke.length);
       }
@@ -1044,18 +1209,19 @@ const MF_NATURALIZAR = (() => {
     syncObservationUI();S.hudT=0;
     $('btnMenu').focus({preventScroll:true});
     const saved=saveGame();
-    if(error) toast('A obra foi interrompida. O formigueiro original foi restaurado.','alert',5);
-    else if(accept && !saved) toast('O novo traçado foi aplicado. Confira o salvamento no menu da partida.','alert',5);
-    else toast(accept?'Novo traçado salvo.':'Formigueiro original restaurado.',accept?'good':'',3);
+    if(error || insufficient)toast((insufficient?'Falta alimento. ':'A obra parou. ')+'O ninho voltou a ser como antes. Nenhum alimento foi gasto.','nat-result',7);
+    else if(accept && !saved)toast('O ninho mudou. Confira se a partida foi salva no menu.','nat-result',6);
+    else toast(accept?'Você manteve o novo ninho. '+(p.quote.free?'A obra foi grátis.':'Gasto de '+foodUnits(p.quote.cost)+'.'):
+      'Seu ninho voltou a ser como antes. Nenhum alimento foi gasto.','nat-result',5);
   }
   function cancelar() {finish(false);}
   function quadro(dt) {
     const p=S.naturalizing;
     if(!p || document.hidden) return;
-    if(!p.manual) frameNest(p,dt);
     if(p.paused || p.done) return;
+    if(!p.manual) frameNest(p,dt);
     try {
-      let remaining=dt*p.speed;
+      let remaining=p.instant?p.duration+1:dt*p.speed;
       while(remaining>0 && !p.done) {
         const phase=p.stages[p.index];
         if(phase.kind==='close' && !p.sheltered) {shelter(p);p.sheltered=true;}
@@ -1066,13 +1232,13 @@ const MF_NATURALIZAR = (() => {
         while(phase.cursor<end) {
           const item=phase.items[phase.cursor++];
           phase.apply(item);
-          if(!restReducedMotion.matches && !S.lowFx && (phase.kind==='open'||phase.kind==='close')) {
+          if(!p.instant && !restReducedMotion.matches && !S.lowFx && (phase.kind==='open'||phase.kind==='close')) {
             p.dust.push({i:item,at:p.elapsed});
             if(p.dust.length>18) p.dust.shift();
           }
         }
         if(ratio>=1 && (phase.kind==='room' || phase.kind==='clear')) rebuildStats();
-        if(phase.kind!=='clear') march(p,phase,step);
+        if(!p.instant && phase.kind!=='clear') march(p,phase,step);
         if(ratio>=1) {
           p.index++;
           for(const a of p.workers.values()) {a.path=[];a.returning=false;a.delivery=null;a.carry=null;}
@@ -1085,7 +1251,17 @@ const MF_NATURALIZAR = (() => {
     }
   }
   window.addEventListener('keydown',event=>{
-    if(!S.naturalizing) return;
+    const panel=S.naturalizing?$('natHUD'):!$('modal').hidden && $('natBack') && !$('sheet').inert?$('sheet'):null;
+    if(!panel)return;
+    if(event.key==='Tab'){
+      const controls=[...panel.querySelectorAll('button:not([disabled]),input,summary')]
+        .filter(b=>!b.closest('[hidden]'));
+      const i=controls.indexOf(document.activeElement);
+      if(controls.length && (i<0 || (event.shiftKey?i===0:i===controls.length-1))){
+        event.preventDefault();controls[event.shiftKey?controls.length-1:0].focus();
+      }
+    }
+    if(!S.naturalizing)return;
     if(event.key==='Escape') {event.preventDefault();cancelar();}
     else if(event.key===' ' && !event.target.closest?.('button') && !S.naturalizing.done) {
       event.preventDefault();$('natPause').click();
@@ -1109,5 +1285,5 @@ const MF_NATURALIZAR = (() => {
     }
     ctx.restore();
   }
-  return {confirmar,quadro,cancelar,desenhar};
+  return {confirmar,quadro,cancelar,desenhar,sugerir,leavePreview};
 })();
