@@ -1465,6 +1465,7 @@ function drawPlanOutline(V) {
 }
 function drawFungus(V, t) {
   const set=(ECO_VIS.autumn>.45||ECO_VIS.winter>.6)&&ART.fungusAutumn?.length?ART.fungusAutumn:ART.fungus;
+  const rounded=colony.roundedNest || S.naturalizing?.done;
   const cells = world.stats.gardenCells.concat(world.stats.looseFungusCells||[]);
   for (const i of cells) {
     const f = world.fungus[i]; if (f < 0.04) continue;
@@ -1476,6 +1477,17 @@ function drawFungus(V, t) {
     // grade e tampouco mudam de lugar a cada quadro ou ao reabrir o save.
     const ox=(hash1(i*13)-.5)*4.2+(hash1(cy(i)*211)-.5)*1.8;
     const oy=(hash1(i*31)-.5)*4+(hash1(cx(i)*313)-.5)*2;
+    // Na borda de um jardim remodelado o tufo cresce para dentro da
+    // câmara. Isso deixa a passagem livre e não pinta por cima da terra.
+    if(rounded && world.room[i]===ROOM_GARDEN) {
+      const dx=Number(world.room[i-1]!==ROOM_GARDEN)-Number(world.room[i+1]!==ROOM_GARDEN);
+      const dy=Number(world.room[i-GW]!==ROOM_GARDEN)-Number(world.room[i+GW]!==ROOM_GARDEN);
+      if(dx || dy) {
+        const a=w*.78,b=h*.78;
+        ctx.drawImage(set[k],x-a*.5+dx*1.8+ox*.47,y-b*.5+dy*1.8+oy*.47,a,b);
+        continue;
+      }
+    }
     ctx.drawImage(set[k],x-w*.5+ox,y-h*.55+oy,w,h);
   }
 }
@@ -1538,8 +1550,10 @@ function drawRoomStuff(t,V) {
   for (const i of world.stats.trashCells.concat(world.stats.looseTrashCells||[])) {
     const n = world.junk[i]; if (!n) continue;
     const x0=cx(i)*CS,y0=cy(i)*CS;if(x0<V.x0-CS||x0>V.x1||y0<V.y0-CS||y0>V.y1)continue;
+    const rounded=colony.roundedNest || S.naturalizing?.done;
     for (let k = 0; k < n * 2; k++) {
-      const x = cx(i) * CS + CS / 2 + (hash1(i * 7 + k * 5) - 0.5) * 8, y = antFloorY(i) + 1.5 - Math.floor(k / 2) * 1.6;
+      const x = x0+CS/2+(hash1(i*7+k*5)-.5)*8;
+      const y = rounded ? y0+CS/2+(hash1(i*193+k*17)-.5)*6 : antFloorY(i)+1.5-Math.floor(k/2)*1.6;
       ctx.fillStyle = (i + k) % 3 ? '#8b8063' : '#a1946f'; ellipse(ctx, x, y, 1.9, 1.3); ctx.fill();
     }
   }

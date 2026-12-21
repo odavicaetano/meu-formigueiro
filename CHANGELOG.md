@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.257 · 21 de dezembro de 2026 (atual)
+## 5.16.258 · 21 de dezembro de 2026 (atual)
+
+- A naturalização fecha marcas abandonadas de minhocas, inclusive os pequenos buracos isolados. As passagens necessárias para chegar a uma câmara continuam abertas.
+- A coluna da rainha acompanha o olheiro mais alinhado à câmara real. As operárias arredondam os jardins, berçários e depósitos perto de suas posições originais e refazem os caminhos entre eles.
+- As crias e os fungos se distribuem pelas novas câmaras. As bordas são desenhadas em curvas contínuas, inclusive ao reabrir o jogo.
+- Para aplicar a mudança a uma partida existente, use **Naturalizar formigueiro** no **Modo Observação**. Confira o resultado e escolha **Manter alterações** ou **Desfazer**.
+
+## 5.16.257 · 21 de dezembro de 2026
 
 - A naturalização procura jardins em fileiras horizontais e verticais, inclusive nas bordas do mapa e em áreas parcialmente escavadas. As operárias redistribuem o fungo em grupos arredondados.
 - A obra fecha escavações vazias afastadas e remove grandes marcações pendentes. Áreas ocupadas ganham um caminho quando há passagem segura. As que não têm saída segura são preservadas.

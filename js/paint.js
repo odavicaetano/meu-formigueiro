@@ -184,8 +184,66 @@ function paintSoil() {
     const t = world.cell[i];
     if (t === MOUND || (t === SOIL && cy(i) < (world.naturalTop[cx(i)] || SURF))) moundVisual(i, true);
   }
-  for (let i = 0; i < NCELL; i++) if (world.cell[i] === DUG) carveVisual(i, true);
+  if(colony.roundedNest || S.naturalizing?.done) paintNaturalGalleries();
+  else for (let i = 0; i < NCELL; i++) if (world.cell[i] === DUG) carveVisual(i, true);
 }
+// Segue a fronteira real da área escavada com o solo à esquerda. Os dois
+// lados da mesma galeria recebem a mesma curva no recorte e na sombra.
+// Só roda ao recompor o terreno, nunca por formiga ou quadro da animação.
+function paintNaturalGalleries() {
+  const stride=GW+1,edges=new Uint8Array(stride*(GH+1)),delta=[1,stride,-1,-stride];
+  const cell=world.cell;
+  for(let i=0;i<NCELL;i++) if(cell[i]===DUG) {
+    const x=cx(i),v=cy(i)*stride+x;
+    if(cell[i-GW]!==DUG) edges[v]|=1;
+    if(x===GW-1 || cell[i+1]!==DUG) edges[v+1]|=2;
+    if(cell[i+GW]!==DUG) edges[v+1+stride]|=4;
+    if(!x || cell[i-1]!==DUG) edges[v+stride]|=8;
+  }
+  const outline=new Path2D();
+  for(let start=0;start<edges.length;start++) while(edges[start]) {
+    const loop=[];
+    let v=start,d=0;
+    while(!(edges[v]&(1<<d))) d++;
+    do {
+      loop.push(v);
+      edges[v]&=~(1<<d);
+      v+=delta[d];
+      // Num contato só pela diagonal, não unir as duas cavidades.
+      if(edges[v]&(1<<((d+1)%4))) d=(d+1)%4;
+      else if(!(edges[v]&(1<<d))) d=(d+3)%4;
+    } while(v!==start);
+    const n=loop.length;
+    const points=loop.map((v,k)=>{
+      const x=v%stride,y=Math.floor(v/stride);
+      let dx=0,dy=0;
+      for(let j=-3;j<=3;j++) {
+        const q=loop[(k+j+n)%n],w=4-Math.abs(j);
+        dx+=(q%stride-x)*w;dy+=(Math.floor(q/stride)-y)*w;
+      }
+      // Limitar a suavização em quinas estreitas mantém livre cada
+      // centro percorrível, inclusive em passagens de uma célula.
+      const scale=CS/Math.max(16,Math.hypot(dx,dy)/.55);
+      return [x*CS+dx*scale,y*CS+dy*scale];
+    });
+    let [x,y]=points[n-1];
+    outline.moveTo((x+points[0][0])/2,(y+points[0][1])/2);
+    for(let k=0;k<n;k++) {
+      [x,y]=points[k];
+      const b=points[(k+1)%n];
+      outline.quadraticCurveTo(x,y,(x+b[0])/2,(y+b[1])/2);
+    }
+    outline.closePath();
+  }
+  for(const g of [ART.sg,ART.mg]) {
+    g.save();
+    g.globalCompositeOperation=g===ART.sg?'destination-out':'source-over';
+    g.fillStyle=g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=CS*.46;
+    g.fill(outline);g.stroke(outline);
+    g.restore();
+  }
+}
+
 function paintRocks(g) {
   const rc = makeCanvas(WW, WH), r = rc.getContext('2d');
   for (let i = 0; i < NCELL; i++) if (world.cell[i] === ROCK) {

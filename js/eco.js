@@ -1919,10 +1919,19 @@ const ECO = (() => {
     else { investigateSurface(colOf(e.x),e);sfx('click'); }
     return true;
   }
-  function protects(x, y, r) {
+  // Durante o levantamento o tempo está parado. Calcular a pose dos
+  // galhos e a posição das teias uma vez evita refazê-las a cada célula.
+  function surveyProtection() {
+    const poses=branches.filter(b=>!b.gone && b.state==='rest').map(b=>({...b,pose:b.pose||branchPose(b)}));
+    const webs=spiders.filter(s=>!s.gone && s.state!=='leave').map(spiderPos);
+    return (x,y,r)=>protects(x,y,r,poses,webs);
+  }
+  function protects(x, y, r, obstacles=branches, webs=null) {
     for (const w of worms) if (nearWorm(w, x, y, r)) return true;
-    for (const s of spiders) { if(s.gone||s.state==='leave')continue; const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 6) return true; }
-    for (const b of branches) if (branchHit(b, x, y, r * 0.5)) return true;
+    if(webs) {
+      for(const [sx,sy] of webs) if(Math.hypot(sx-x,sy-y)<r+6) return true;
+    } else for (const s of spiders) { if(s.gone||s.state==='leave')continue; const [sx, sy] = spiderPos(s); if (Math.hypot(sx - x, sy - y) < r + 6) return true; }
+    for (const b of obstacles) if (branchHit(b, x, y, r * 0.5)) return true;
     for (const p of pits) if (!p.gone&&Math.abs(p.col * CS + 4 - x) < r + 6 && Math.abs(groundAt(p.col) - y) < r + 6) return true;
     return false;
   }
@@ -2337,7 +2346,7 @@ const ECO = (() => {
   }
 
   return {
-    seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, foes, observeAt, observeInfo, observePortrait,
+    seasonInfo, syncVisualSeason, climate: () => C || climate(), step, log, onDeath, ensureStats, hit, protects, surveyProtection, foes, observeAt, observeInfo, observePortrait,
     choreAI, webSlow, growthMult, dryMult, rainInterval, rainPower, fungusTemp, temperatureAt, thermalComfort, nestTemperature, fireflyBoost, trailPenalty,
     drawUnder, drawSurface, drawSky, serialize, load, loadPlantEcology, reset, snapshot, droughtActive, plantAt, leafAt, nearestCutLeaf, visibleLeaf, leafOccupancy, cuttableLeaf, attractionInfo, attractLadybugs, hopperAntAI, discardPlant,
     // Posição exata dos pequenos seres; a marca acompanha o balanço da folha.
