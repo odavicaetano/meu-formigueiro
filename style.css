@@ -3435,7 +3435,16 @@ body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visi
 .convite-numeros svg { flex:none; width:18px; height:18px; color:var(--ink-soft); }
 #sheet .convite-ativos button { flex:none; min-width:52px; min-height:44px; margin:0; padding:0 14px; border-radius:99px; font-size:14px; }
 #sheet .convite-ativos .sim { color:#fff; border-color:#8a3a24; background:#a23f28; }
-.convite-escolha { display:flex; gap:8px; }
+.convite-escolha,.convite-botoes { display:flex; align-items:center; gap:8px; flex:none; }
+#sheet .convite-ativos .convite-icone { display:grid; place-items:center; width:44px; min-width:44px; padding:0; color:#4c6736; }
+.convite-icone svg { width:20px; height:20px; }
+#sheet .convite-ativos .copiado { color:#fff; border-color:#3d552b; background:#4c6736; }
+.convite-copia { position:absolute; width:1px; height:1px; padding:0; border:0; opacity:0; }
+@media (max-width:480px) {
+  .convite-ativos li { flex-wrap:wrap; }
+  .convite-botoes { flex:1 0 100%; }
+  #sheet .convite-ativos [data-link=derrubar] { margin-left:auto; }
+}
 
 /* Visitas: três números e sete dias. */
 .visitas-total { display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:8px; margin:4px 0 14px; }

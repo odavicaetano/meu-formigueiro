@@ -52,6 +52,9 @@ const VISITA=(()=>{
   const nomeLimpo=v=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,40):'';
 
   // ---- painel do convite ----
+  const traco=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  const CORRENTE=traco('<path d="M10 13.5a4.5 4.5 0 0 0 6.6.4l2.8-2.8a4.5 4.5 0 0 0-6.4-6.4l-1.5 1.5"/><path d="M14 10.5a4.5 4.5 0 0 0-6.6-.4l-2.8 2.8a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5"/>');
+  const CERTO=traco('<path d="m5 12.5 4.5 4.5L19 7.5"/>');
   function openShare(){
     const dono=()=>(CLOUD.userId||'')+':'+SLOTS.current;
     let validade='7d';
@@ -73,13 +76,25 @@ const VISITA=(()=>{
         const normal=()=>{
           li.innerHTML=`<span class="convite-dados"><span class="ao-vivo"><i aria-hidden="true"></i>Ao vivo</span><small>${falta(l.exp)}</small>
             <span class="convite-numeros">${numero(mi('eye'),l.acessos,'acesso','acessos')}${numero(CORACAO,l.curtidas,'curtida','curtidas')}</span></span>
-            <button type="button">Derrubar</button>`;
-          li.querySelector('button').onclick=()=>{sfx('click');confirmar();};
+            <span class="convite-botoes"><button type="button" class="convite-icone" data-link="copiar" title="Copiar link" aria-label="Copiar link">${CORRENTE}</button><button type="button" class="convite-icone" data-link="enviar" title="Compartilhar" aria-label="Compartilhar">${svg('share')}</button><button type="button" data-link="derrubar">Derrubar</button></span>`;
+          const [corrente,mandar,derrubar]=li.querySelectorAll('button'),url=enderecoDe(l.id);let volta=0;
+          const copiarEste=async()=>{
+            sfx('click');
+            const campo=document.createElement('input');campo.value=url;campo.readOnly=true;campo.className='convite-copia';li.append(campo);
+            const ok=await copiar(campo);campo.remove();
+            if(!corrente.isConnected)return;
+            if(!ok)return formMsg('Não deu para copiar. Tente de novo.');
+            corrente.innerHTML=CERTO;corrente.classList.add('copiado');corrente.title='Link copiado';corrente.setAttribute('aria-label','Link copiado');
+            clearTimeout(volta);volta=setTimeout(()=>{corrente.innerHTML=CORRENTE;corrente.classList.remove('copiado');corrente.title='Copiar link';corrente.setAttribute('aria-label','Copiar link');},2200);
+          };
+          corrente.onclick=()=>{audioInit();copiarEste();};
+          mandar.onclick=()=>{audioInit();mandarLink(url,copiarEste,mandar);};
+          derrubar.onclick=()=>{sfx('click');confirmar();};
         };
         const confirmar=()=>{
           li.innerHTML='<b>Derrubar este link?</b><span class="convite-escolha"><button type="button" class="sim">Sim</button><button type="button">Não</button></span>';
           const [sim,nao]=li.querySelectorAll('button');nao.focus({preventScroll:true});
-          nao.onclick=()=>{sfx('click');normal();li.querySelector('button').focus({preventScroll:true});};
+          nao.onclick=()=>{sfx('click');normal();li.querySelector('[data-link=derrubar]').focus({preventScroll:true});};
           sim.onclick=async()=>{
             const dona=dono();sfx('click');sim.disabled=nao.disabled=true;
             try{await CLOUD.dropInvite(l.id,senha());}
@@ -113,9 +128,7 @@ const VISITA=(()=>{
         formMsg('','');gerar.disabled=novo.disabled=enviar.disabled=true;botao.textContent='Gerando…';
         try{
           const r=await CLOUD.createInvite((senha(true),copia()),validade,senha());
-          // A página do convite só existe para a prévia ter a capa própria; ela leva direto à visita.
-          const url=new URL('convite/',location.origin+location.pathname);url.searchParams.set(PARAM,r.id);
-          links.set(chave,{url:url.href,exp:r.exp});feito=true;sfx('goal');
+          links.set(chave,{url:enderecoDe(r.id),exp:r.exp});feito=true;sfx('goal');
         }catch(e){if(botao.isConnected)formMsg(e.message||String(e));}
         if(!botao.isConnected)return;
         gerar.disabled=novo.disabled=enviar.disabled=false;botao.textContent=antes;
@@ -130,15 +143,9 @@ const VISITA=(()=>{
         clearTimeout(volta);volta=setTimeout(()=>{gerar.classList.remove('copiado');if(!gerar.disabled)gerar.textContent='Copiar link';},2200);
       };
       gerar.onclick=()=>{audioInit();return links.has(dono())?copiarLink():criar(gerar);};
-      // Folha de compartilhar do aparelho; onde ela não existe, copia o link.
       enviar.onclick=async()=>{
         const c=links.get(dono());if(!c)return;
-        audioInit();
-        const dados={title:'Convite para o meu formigueiro',text:'Venha visitar o meu formigueiro!',url:c.url};
-        if(!navigator.share||navigator.canShare&&!navigator.canShare(dados))return copiarLink();
-        sfx('click');
-        try{await navigator.share(dados);}
-        catch(e){if(e.name!=='AbortError'&&enviar.isConnected)await copiarLink();}
+        audioInit();mandarLink(c.url,copiarLink,enviar);
       };
       novo.onclick=()=>{audioInit();clearTimeout(volta);gerar.classList.remove('copiado');gerar.textContent='Copiar link';criar(novo);};
       $('conviteUrl').onfocus=e=>e.target.select();
@@ -169,6 +176,16 @@ const VISITA=(()=>{
       });
       caixa.append(...botoes);botoes.at(-1).ver();
     });
+  }
+  // A página do convite só existe para a prévia ter a capa própria; ela leva direto à visita.
+  function enderecoDe(id){const url=new URL('convite/',location.origin+location.pathname);url.searchParams.set(PARAM,id);return url.href;}
+  // Folha de compartilhar do aparelho; onde ela não existe, copia o link.
+  async function mandarLink(url,copiarEste,botao){
+    const dados={title:'Convite para o meu formigueiro',text:'Venha visitar o meu formigueiro!',url};
+    if(!navigator.share||navigator.canShare&&!navigator.canShare(dados))return copiarEste();
+    sfx('click');
+    try{await navigator.share(dados);}
+    catch(e){if(e.name!=='AbortError'&&botao.isConnected)await copiarEste();}
   }
   async function copiar(campo){
     try{await navigator.clipboard.writeText(campo.value);return true;}catch(e){}
