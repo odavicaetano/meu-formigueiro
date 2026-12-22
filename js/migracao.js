@@ -85,8 +85,13 @@ const MF_MIGRACAO=(()=>{
   // ---------------- Tesouros que faltavam ----------------
   // Quantos uma colônia desta idade teria achado: cerca de um a cada 15 dias.
   const esperados=hoje=>lim(Math.round(hoje/15),2,10);
-  function tesouros(colony,itens,cavadas,semente){
-    const hoje=hojeDe(colony),porId=new Map(itens.map(r=>[r[0],r]));
+  // Dia em que o diário chegou a esta colônia: antes dele, tudo é estimado; depois, é real.
+  function lancamento(colony){
+    const d=lista(colony.diario).filter(r=>r[3]!=='Tesouros do caminho').map(r=>r[0]),hoje=hojeDe(colony),l=d.length?Math.min(...d):hoje;
+    return l>10?Math.min(l,hoje):0;
+  }
+  function tesouros(colony,itens,cavadas,semente,inicio){
+    const hoje=hojeDe(colony),ate=inicio||hoje-1,porId=new Map(itens.map(r=>[r[0],r]));
     colony.colecao=lista(colony.colecao);colony.diario=lista(colony.diario);colony.diarioMarcos=lista(colony.diarioMarcos);
     if(colony.founding||hoje<10||cavadas<120)return;
     // O resumo da versão anterior vira uma anotação para cada tesouro.
@@ -102,7 +107,7 @@ const MF_MIGRACAO=(()=>{
       const novos=[...tirar('comum',falta),...i,...r],{usar,vaga}=agenda();
       for(const c of colony.colecao)usar(c[1]);
       // Do mais antigo ao mais recente, dos comuns aos raros.
-      novos.forEach((id,k)=>{const d=vaga(2+(hoje-2)*(k+1)/(novos.length+1)+(sorte()-.5)*4,2,hoje-1);usar(d);colony.colecao.push([id,d,1]);});
+      novos.forEach((id,k)=>{const d=vaga(2+(ate-2)*(k+1)/(novos.length+1)+(sorte()-.5)*4,2,ate);usar(d);colony.colecao.push([id,d,1]);});
       colony.colecao.sort((a,b)=>a[1]-b[1]);
       colony.tesouros=lista(colony.tesouros).filter(t=>!novos.includes(t[0]));
       colony.treasures=(colony.treasures||0)+novos.length;
@@ -118,31 +123,37 @@ const MF_MIGRACAO=(()=>{
 
   // ---------------- Diário do álbum ----------------
   const numero=t=>Number(String(t).replace(/\D/g,''));
-  function diario(colony){
+  // Parte do caminho em que cada visitante costuma aparecer pela primeira vez.
+  const VISITA=[[/lagarta/i,.12],[/joaninha/i,.18],[/borboleta/i,.23],[/grilo/i,.29],[/gafanhoto/i,.35],[/sabiá/i,.41],[/minhoca/i,.47],[/bem-te-vi/i,.53],[/aranha/i,.59],[/leão/i,.65],[/moscas/i,.71],[/correição/i,.78]];
+  const CASTA=[[/^O primeiro soldado$/,.3],[/^A primeira içá$/,.6],[/^O primeiro bitu$/,.66]];
+  function diario(colony,inicio){
     const notas=lista(colony.diario),hoje=hojeDe(colony);
     if(hoje>10){
+      const ehPop=r=>/^[\d.]+ formigas!$/.test(r[3]),ehDias=r=>/^\d+ dias de história$/.test(r[3]),ehCol=r=>/^(O primeiro tesouro|\d+ tesouros na coleção)$/.test(r[3]);
+      const casta=r=>CASTA.find(c=>c[0].test(r[3])),visita=r=>/^Primeira vez: /.test(r[3])?VISITA.find(v=>v[0].test(r[3])):null;
       const marcos=notas.filter(r=>r[1]==='marco'),porDia=new Map();
-      for(const r of marcos){if(!porDia.has(r[0]))porDia.set(r[0],[]);porDia.get(r[0]).push(r);}
+      for(const r of marcos)if(ehPop(r)||ehDias(r)||casta(r)){if(!porDia.has(r[0]))porDia.set(r[0],[]);porDia.get(r[0]).push(r);}
+      // Só mudam de dia os marcos e as "primeiras vezes" registrados de uma vez quando o diário chegou.
+      // Acontecimentos com dia certo (chuva, estações, ausências, vitórias) ficam onde estão.
       const mover=new Set();for(const [d,rs] of porDia)if(d>3&&rs.length>=3)for(const r of rs)mover.add(r);
-      const {usar,vaga}=agenda();for(const r of notas)if(!mover.has(r))usar(r[0]);
-      const ehPop=r=>/^[\d.]+ formigas!$/.test(r[3]),ehDias=r=>/^\d+ dias de história$/.test(r[3]),ehCol=r=>r[2]==='estrela';
-      // "30 dias de história" tem dia certo, com ou sem bloco.
-      for(const r of marcos)if(ehDias(r)){const m=numero(r[3]);if(m<r[0]){r[0]=m;}mover.delete(r);usar(r[0]);}
+      if(inicio)for(const r of notas)if(r[0]<=inicio+6&&(r[1]==='marco'&&(ehPop(r)||casta(r))||visita(r)))mover.add(r);
+      const {usar,vaga}=agenda();for(const r of notas)if(!mover.has(r)&&!ehDias(r)&&!ehCol(r))usar(r[0]);
+      // "30 dias de história" tem dia certo.
+      for(const r of marcos)if(ehDias(r)){r[0]=Math.min(r[0],numero(r[3]));mover.delete(r);usar(r[0]);}
+      // Coleção: o dia em que o álbum chegou àquele número.
+      const achados=lista(colony.colecao).map(r=>r[1]).sort((a,b)=>a-b);
+      for(const r of marcos)if(ehCol(r)){const m=/^O/.test(r[3])?1:numero(r[3]);if(achados[m-1]<r[0])r[0]=achados[m-1];usar(r[0]);}
+      const teto=r=>inicio?Math.min(r[0],inicio):r[0];
       // População: cresce devagar no começo e acelera depois.
       const pops=[...mover].filter(ehPop).sort((a,b)=>numero(a[3])-numero(b[3]));let piso=3;
       for(const r of pops){
-        const ate=r[0],maior=numero(pops[pops.length-1][3]),parte=Math.pow(Math.log(numero(r[3]))/Math.log(maior*1.4),3.2);
-        r[0]=vaga(1+(ate-1)*parte,Math.min(piso,ate),ate);piso=r[0]+1;usar(r[0]);mover.delete(r);
-      }
-      // Coleção: o dia em que o álbum chegou àquele número.
-      const achados=lista(colony.colecao).map(r=>r[1]).sort((a,b)=>a-b);
-      for(const r of [...mover].filter(ehCol)){
-        const m=/^O primeiro/.test(r[3])?1:/^\d/.test(r[3])?numero(r[3]):achados.length;
-        if(achados[m-1]<r[0])r[0]=achados[m-1];mover.delete(r);usar(r[0]);
+        const ate=teto(r),maior=numero(pops[pops.length-1][3]),parte=Math.pow(Math.log(numero(r[3]))/Math.log(maior*1.4),3.2);
+        r[0]=vaga(1+(ate-1)*parte,Math.min(piso,ate),ate);piso=r[0]+1;usar(r[0]);
       }
       // Castas: soldados antes das futuras rainhas, e os machos por último.
-      const casta=r=>/soldado/i.test(r[3])?[0,.3]:/içá/i.test(r[3])?[1,.55]:[2,.62];piso=4;
-      for(const r of [...mover].sort((a,b)=>casta(a)[0]-casta(b)[0])){const ate=r[0];r[0]=vaga(1+(ate-1)*casta(r)[1],Math.min(piso,ate),ate);piso=r[0]+1;usar(r[0]);}
+      piso=4;
+      for(const r of [...mover].filter(casta).sort((a,b)=>casta(a)[1]-casta(b)[1])){const ate=teto(r);r[0]=vaga(1+(ate-1)*casta(r)[1],Math.min(piso,ate),ate);piso=r[0]+1;usar(r[0]);}
+      for(const r of [...mover].filter(visita)){const ate=teto(r);r[0]=vaga(1+(ate-1)*visita(r)[1],Math.min(4,ate),ate);usar(r[0]);}
     }
     // Ordem do tempo; no mesmo dia, o que foi escrito antes continua antes.
     colony.diario=notas.map((r,k)=>[r,k]).sort((a,b)=>a[0][0]-b[0][0]||a[1]-b[1]).map(x=>x[0]);
@@ -153,8 +164,9 @@ const MF_MIGRACAO=(()=>{
     if(!colony||colony.migracaoRetroativaV2===true)return 'nada';
     if(colony.historyVersion!==1||!Array.isArray(colony.diarioMarcos))return 'depois';
     historia(colony,formigas);
-    tesouros(colony,itens,cavadas,semente);
-    diario(colony);
+    const inicio=lancamento(colony);
+    tesouros(colony,itens,cavadas,semente,inicio);
+    diario(colony,inicio);
     colony.tesourosReequilibradosV1=true;
     colony.migracaoRetroativaV2=true;
     return 'feito';

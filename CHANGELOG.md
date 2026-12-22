@@ -10,7 +10,7 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.284 (atual)
+## 5.16.285 (atual)
 
 - **Celular mais leve:** textos menores nas janelas, títulos em uma linha, menu mais baixo e ficha da formiga só com o essencial (o resto abre no "i").
 - **Visita no celular:** barra em uma linha só e botão "Criar o meu" no canto. No computador nada mudou.
