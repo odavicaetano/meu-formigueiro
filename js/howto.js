@@ -195,7 +195,7 @@ const HOW_PAGES = [
     title: 'Naturalizar formigueiro',
     lead: 'Nos dois modos, abra o menu e escolha <b>Naturalizar formigueiro</b>. As formigas arredondam as câmaras e refazem os túneis.',
     tips: [
-      ['eye', 'Em <b>Ver antes e depois</b>, compare os dois mapas. Alguns caminhos podem sumir.'],
+      ['eye', '<b>Refinar</b> só arruma bordas e frestas. O desenho do ninho não muda.'],
       ['fungus', 'A obra é grátis. Depois dela, aguarde 1 dia do jogo para fazer outra.'],
       ['cycle', 'Toque em <b>Começar</b>. No fim, escolha <b>Manter</b> ou <b>Desfazer</b>.']
     ],

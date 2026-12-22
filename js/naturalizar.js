@@ -59,7 +59,7 @@ const MF_NATURALIZAR = (() => {
   // recebe uma ligação até a galeria acessível mais próxima, se houver uma
   // rota de terra livre. Uma escavação vazia não ganha um túnel artificial.
   function reconnect(areas,zone,depth,queue,protectedAt,occupied) {
-    const retired=[],islands=new Set(),roots=queue.slice();
+    const retired=[],links=[],islands=new Set(),roots=queue.slice();
     for(const a of areas) {
       if(a.active) continue;
       if(a.cells.some(i=>occupied.has(i) || hasStock(i))) islands.add(a.id);
@@ -68,7 +68,7 @@ const MF_NATURALIZAR = (() => {
           retired.push(i);
       }
     }
-    if(!islands.size || !roots.length) return {retired,unreachable:islands.size};
+    if(!islands.size || !roots.length) return {retired,links,unreachable:islands.size};
     const prev=new Int32Array(NCELL).fill(-1),source=new Int32Array(NCELL);
     for(const i of roots) {prev[i]=i;source[i]=zone[i];}
     for(let k=0;k<roots.length && islands.size;k++) {
@@ -82,7 +82,7 @@ const MF_NATURALIZAR = (() => {
           // A ligação é uma opção de escavação. A antiga extremidade
           // não precisa permanecer aberta depois de mover o conteúdo.
           for(let t=i;zone[t]===0;t=prev[t]) {
-            zone[t]=parent.id;depth[t]=1;queue.push(t);
+            zone[t]=parent.id;depth[t]=1;queue.push(t);links.push(t);
           }
           for(const t of a.cells) {
             zone[t]=parent.id;parent.cells.push(t);queue.push(t);
@@ -94,11 +94,36 @@ const MF_NATURALIZAR = (() => {
         }
       }
     }
-    return {retired,unreachable:islands.size};
+    return {retired,links,unreachable:islands.size};
   }
 
-  function mapNest() {
-    const {erase,cleared,seeds}=inspectPlans();
+  // Dois ninhos com saídas separadas: se a rainha estiver no que não tem jardim
+  // nem berçário, uma passagem por baixo da terra junta os dois.
+  function joinQueen(areas,zone,depth,queue,protectedAt,links) {
+    const home=queen && !queen.dead ? areas[zone[queen.ci]-1] : null;
+    const lively=a=>a.cells.some(i=>world.room[i]===ROOM_GARDEN || world.room[i]===ROOM_NURSERY || cropAt(i));
+    if(!home?.active || lively(home)) return;
+    const goals=new Set(areas.filter(a=>a!==home && a.active && lively(a)).map(a=>a.id));
+    if(!goals.size) return;
+    const prev=new Int32Array(NCELL).fill(-1),list=home.cells.slice();
+    for(const i of list) prev[i]=i;
+    for(let k=0;k<list.length;k++) for(const d of steps) {
+      const i=list[k],j=i+d;
+      if(!inside(j) || prev[j]!==-1) continue;
+      if(goals.has(zone[j])) {
+        const other=areas[zone[j]-1];
+        for(let t=i;zone[t]===0;t=prev[t]) {zone[t]=home.id;depth[t]=1;queue.push(t);links.push(t);}
+        for(const t of other.cells) zone[t]=home.id;
+        for(const key of ['cells','mouths','sites']) {home[key]=home[key].concat(other[key]);other[key]=[];}
+        other.active=false;
+        return;
+      }
+      if(!zone[j] && world.cell[j]===SOIL && !protectedAt(j)) {prev[j]=i;list.push(j);}
+    }
+  }
+
+  function mapNest(light=false) {
+    const {erase,cleared,seeds}=light?{erase:[],cleared:new Uint8Array(NCELL),seeds:[]}:inspectPlans();
     const zone = new Int32Array(NCELL), fixed = new Uint8Array(NCELL);
     const depth = new Uint8Array(NCELL), areas = [], queue = [];
     const {cell,plan,room,water,block} = world;
@@ -141,7 +166,8 @@ const MF_NATURALIZAR = (() => {
       const nearest=accessible.reduce((a,b)=>dist2(a,center)<dist2(b,center)?a:b);
       areas[zone[nearest]-1].sites.push({i:nearest,type});
     }
-    const {retired,unreachable}=reconnect(areas,zone,depth,queue,protectedAt,occupied);
+    const {retired,links,unreachable}=reconnect(areas,zone,depth,queue,protectedAt,occupied);
+    joinQueen(areas,zone,depth,queue,protectedAt,links);
     // A margem é de cada galeria, não do centro da câmera ou do mapa.
     for(let k=0;k<queue.length;k++) {
       const i=queue[k];
@@ -163,7 +189,7 @@ const MF_NATURALIZAR = (() => {
       if(a.webTrap || a.hitchHost || a.hitchRider || a.hopperGrip || !a.caste)
         if(cell[a.ci]===DUG && !room[a.ci]) fixed[a.ci]=1;
     }
-    return {areas,zone,depth,fixed,queue,erase,cleared,retired,occupied,accessible,unreachable};
+    return {areas,zone,depth,fixed,queue,erase,cleared,retired,links,occupied,accessible,unreachable};
   }
 
   // Ordena os pontos por distância ao centro de uma elipse pouco inclinada.
@@ -613,6 +639,12 @@ const MF_NATURALIZAR = (() => {
         curveBranch(path,open,keep,rooms,p.seed+links*31);
         if(++links===2) break;
       }
+      // Sem um caminho seco e curto, vale o melhor que houver: ela nunca fica só com o poço.
+      if(!links) for(const {i} of list) {
+        const path=route(royal,i,0);
+        if(!path) continue;
+        curveBranch(path,valid,keep,rooms,p.seed);links=1;break;
+      }
       p.queenLinks=links;
     }
     for(const i of p.sumps||[]) keep[i]=1;
@@ -765,6 +797,62 @@ const MF_NATURALIZAR = (() => {
       if(p.close.some(i=>cropAt(i) && !moving.has(i)))
         throw new Error('Não há espaço seguro para todos os fungos.');
     }
+    return p;
+  }
+
+  // Refinar: passada leve sobre o ninho como ele está. Tira saliências, fecha
+  // furinhos e pontas curtas e religa trechos soltos. Nenhuma sala ou galeria muda de lugar.
+  function refine() {
+    const p=mapNest(true),{queue,zone,fixed}=p;
+    p.refine=true;p.seed=world.seed%1e7;p.changes=[];
+    const rooms=p.rooms=world.room.slice(),keep=p.keep=new Uint8Array(NCELL);
+    for(const i of queue) if(world.cell[i]===DUG) keep[i]=1;
+    const closed=new Uint8Array(NCELL),opened=new Uint8Array(NCELL),young=new Set(brood.map(b=>b.ci));
+    const free=i=>zone[i]>0 && !fixed[i];
+    const open=i=>{keep[i]=opened[i]=1;};
+    const close=i=>{keep[i]=0;closed[i]=1;rooms[i]=ROOM_NONE;};
+    // A religação tem duas células de largura, como as outras galerias.
+    for(const i of p.links) for(const j of [i,i+1,i+GW])
+      if(j===i || (free(j) && world.cell[j]===SOIL && zone[j]===zone[i])) open(j);
+    const small=new Set();
+    for(const {cells} of world.chambers) if(cells.length<12) for(const i of cells) small.add(i);
+    const busy=i=>hasStock(i) || young.has(i) || small.has(i) || i===queen?.ci;
+    const ring=[-GW-1,-GW,-GW+1,1,GW+1,GW,GW-1,-1];
+    const on=(i,k)=>keep[i+ring[k&7]] && zone[i+ring[k&7]]===zone[i];
+    // Pontas de até três células não levam a lugar nenhum.
+    const near=i=>steps.filter(d=>keep[i+d] && zone[i+d]===zone[i]);
+    for(const start of queue) {
+      if(!keep[start] || near(start).length!==1) continue;
+      const path=[];let i=start,back=0;
+      while(path.length<4 && keep[i] && free(i) && !rooms[i] && !busy(i) && !opened[i]) {
+        const next=near(i).filter(d=>d!==back);
+        if(next.length!==1) break;
+        path.push(i);back=-next[0];i+=next[0];
+      }
+      if(path.length && path.length<=3 && near(i).length>=3) for(const j of path) close(j);
+    }
+    for(let pass=0;pass<3;pass++) for(const i of queue) {
+      if(!free(i)) continue;
+      let all=0,sides=0;
+      for(let k=0;k<8;k++) if(on(i,k)) {all++;sides+=k&1;}
+      if(!keep[i]) {
+        if(closed[i] || world.cell[i]!==SOIL) continue;
+        // Dente de terra dentro do túnel ou duas passagens que só se tocam pela quina.
+        const touch=[1,3,5,7].some(k=>on(i,k) && on(i,k+2) && !keep[i+ring[(k+1)&7]]);
+        if((all>=5 && sides>=2) || touch) open(i);
+      } else if(!opened[i] && !busy(i) && !ring.some(d=>closed[i+d])) {
+        const corner=sides===2 && all===3 && [1,3,5,7].some(k=>on(i,k) && on(i,k+1) && on(i,k+2));
+        if((sides===1 && all>=2) || corner) close(i);
+      }
+    }
+    for(const i of queue) if(opened[i]) for(const type of [ROOM_ROYAL,ROOM_GARDEN,ROOM_NURSERY,ROOM_TRASH])
+      if(steps.filter(d=>keep[i+d] && rooms[i+d]===type).length>=3) rooms[i]=type;
+    // Buracos soltos na terra: só os pequenos e vazios são fechados.
+    const holes=new Set(p.retired);
+    p.retired=p.areas.filter(a=>!a.active && a.cells.length && a.cells.length<=14 && a.cells.every(i=>holes.has(i) && !world.room[i])).flatMap(a=>a.cells);
+    construction(p);
+    inventory(p);
+    for(const i of p.retired) p.close.push(i);
     return p;
   }
 
@@ -1046,15 +1134,18 @@ const MF_NATURALIZAR = (() => {
     const title='<div class="modal-heading observation-heading"><span class="modal-heading-icon" aria-hidden="true">'+svg('dig')+
       '</span><div><h2 tabindex="-1" id="natHeading">Naturalizar formigueiro</h2></div></div>';
     const back='<button type="button" id="natBack">Voltar</button>';
+    const light=colony.founding || !ants.some(canWork)?'':'<button type="button" class="nat-refine" id="natRefine">'+svg('brush2')+
+      '<span><b>Refinar</b><small id="natRefineText">Só arruma bordas e frestas. O desenho do ninho não muda.</small></span></button>';
     const ready=()=>{
       const modal=$('modal');
       modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
       modal.setAttribute('aria-labelledby','natHeading');$('hud').inert=true;
       $('natBack').onclick=()=>{if(!returnModalParent())closeModal();};
+      if($('natRefine'))$('natRefine').onclick=startRefine;
       $('sheet').scrollTop=0;$('natHeading').focus({preventScroll:true});
     };
     if(reason) {
-      openModal(title+'<p>'+reason+'</p><div class="actions">'+back+'</div>',ready);
+      openModal(title+'<p>'+reason+'</p><div class="actions">'+back+'</div>'+light,ready);
       return;
     }
     openModal(title+'<div class="nat-preview">'+
@@ -1063,16 +1154,24 @@ const MF_NATURALIZAR = (() => {
       '<li>'+svg('dig')+'<b>As formigas arrumam o ninho</b></li>'+
       '<li>'+hsvg('eye')+'<b>Não gostou? É só desfazer</b></li>'+
       '<li>'+svg('room').replace(ICON.room,STAT_ICON.moon)+'<b>Depois, 1 dia de descanso</b></li></ul>'+
-      '<label class="nat-skip"><input id="natSkip" type="checkbox">Pular a animação</label>'+
       '<div class="actions nat-actions">'+back+
-      '<button type="button" class="primary" id="natStart">Começar</button></div></div>',()=>{
+      '<button type="button" class="primary" id="natStart">Começar</button></div></div>'+light,()=>{
         ready();
         compareMaps(p);
-        $('natStart').onclick=()=>{
-          p.instant=$('natSkip').checked;
-          start(p);
-        };
+        $('natStart').onclick=()=>start(p);
       });
+  }
+  function startRefine() {
+    if(S.naturalizing || S.mode!=='play' || S.restoreBusy)return;
+    let p;
+    try {
+      p=refine();makeStages(p);p.edited=editedCells(p);
+    } catch(error) {
+      console.warn('Refino indisponível',error);p=null;
+    }
+    if(p?.stages.length){start(p);return;}
+    $('natRefineText').textContent=p?'Já está tudo certinho!':'Agora não dá. Tente daqui a pouco.';
+    $('natRefine').disabled=true;$('natBack').focus({preventScroll:true});
   }
   function leavePreview(){
     const modal=$('modal');
@@ -1081,9 +1180,18 @@ const MF_NATURALIZAR = (() => {
     if(!S.naturalizing){$('hud').inert=false;$('btnMenu').focus({preventScroll:true});}
   }
   function updateInfo(p) {
-    const s=Math.max(1,Math.ceil((p.duration-p.elapsed)/p.speed)),m=Math.floor(s/60);
-    const text=m?m+' min'+(s%60?' '+s%60+' s':''):s+' s',el=$('natTime');
+    const s=Math.max(0,Math.ceil((p.duration-p.elapsed)/p.speed));
+    const text=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'),el=$('natTime');
     if(el.textContent!==text)el.textContent=text;
+  }
+  const playerIcon=d=>'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  const PLAYER={pause:playerIcon('<path d="M7.5 5.5h2v13h-2zM14.5 5.5h2v13h-2z"/>'),play:playerIcon('<path d="M8 5.5v13l10.5-6.5z"/>'),
+    fast:playerIcon('<path d="M4 6.5v11l7.5-5.5zM12.5 6.5v11l7.5-5.5z"/>')};
+  // Encerra só a animação: a obra termina na hora e a escolha final aparece.
+  function encerrar() {
+    const p=S.naturalizing;
+    if(!p || p.done)return;
+    p.paused=false;p.instant=true;p.dust=[];quadro(0);
   }
   function setupView(overlay,p) {
     const touch=new Map();
@@ -1118,17 +1226,25 @@ const MF_NATURALIZAR = (() => {
     const el=document.createElement('section');
     el.id='natHUD'; el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
     el.setAttribute('aria-label','Naturalizando formigueiro');
-    el.innerHTML='<div class="nat-player" id="natTools"><span class="nat-left">Falta <b id="natTime"></b></span>'+
-      '<div class="nat-speeds" role="group" aria-label="Velocidade da obra">'+
-      [1,2,4].map(v=>'<button data-rate="'+v+'" aria-pressed="'+(v===1)+'">'+v+'×</button>').join('')+'</div></div>'+
+    el.innerHTML='<div class="nat-player" id="natTools"><button id="natPause" aria-label="Pausar">'+PLAYER.pause+'</button>'+
+      '<button id="natFast" aria-label="Acelerar">'+PLAYER.fast+'</button>'+
+      '<span class="nat-info"><b id="natTime" aria-label="Tempo que falta"></b><span id="natRate">1x</span></span>'+
+      '<button id="natEnd" aria-label="Encerrar a animação">'+mi('close')+'</button></div>'+
       '<div class="nat-player" id="natReview" hidden><b id="natChoice" tabindex="-1">Gostou?</b>'+
       '<button id="natUndo">Desfazer</button><button class="primary" id="natKeep">Manter</button></div>';
     document.body.append(el); setupView(el,p);
-    for(const btn of el.querySelectorAll('[data-rate]')) btn.onclick=()=>{
-      p.speed=Number(btn.dataset.rate);
-      for(const b of el.querySelectorAll('[data-rate]')) b.setAttribute('aria-pressed',String(b===btn));
+    $('natPause').onclick=()=>{
+      p.paused=!p.paused;
+      $('natPause').innerHTML=p.paused?PLAYER.play:PLAYER.pause;
+      $('natPause').setAttribute('aria-label',p.paused?'Retomar':'Pausar');
+      if(p.paused)for(const a of p.workers.values())a.moving=false;
+      sfx('uiDrop');
+    };
+    $('natFast').onclick=()=>{
+      p.speed=p.speed===4?1:p.speed*2;$('natRate').textContent=p.speed+'x';
       updateInfo(p);sfx('uiDrop');
     };
+    $('natEnd').onclick=()=>{sfx('uiDrop');encerrar();};
     $('natUndo').onclick=cancelar;
     $('natKeep').onclick=e=>{
       // Um toque apressado no fim da obra não deve confirmar a obra sem querer.
@@ -1136,21 +1252,19 @@ const MF_NATURALIZAR = (() => {
       if(S.naturalizing===p)finish(true);
     };
     updateInfo(p);
-    if(!p.instant)el.querySelector('[data-rate]').focus({preventScroll:true});
+    $('natPause').focus({preventScroll:true});
   }
   function start(p) {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy) return;
     finishTerrainStroke(); saveGame();
     snapshot(p);fit(p);
-    if(p.instant){p.workers=new Map();p.dust=[];}
-    else makeCrew(p);
+    makeCrew(p);
     S.naturalizing=p;S.paused=true;S.modalPaused=false;
     pointers.clear();gesture=null;S.pointer=null;S.hover=null;S.lastPaint=null;
     closeModal();
     document.body.classList.add('naturalizing');
     $('hud').inert=true;
     showHUD(p);
-    if(p.instant)quadro(0);
   }
   function review(p) {
     if(!p.sheltered) shelter(p);
@@ -1170,7 +1284,8 @@ const MF_NATURALIZAR = (() => {
     if(!accept) restore(p);
     else {
       delete colony.natSkipMotion;
-      colony.roundedNest=true;colony.natNext=colony.time+DAY;colony.natUses=countUses()+1;
+      colony.roundedNest=true;
+      if(!p.refine) {colony.natNext=colony.time+DAY;colony.natUses=countUses()+1;}
       const edited=p.edited;
       for(const k of ['undo','redo']) {
         terrainHistory[k]=terrainHistory[k].map(stroke=>stroke.filter(e=>!edited.has(e.i))).filter(stroke=>stroke.length);
@@ -1200,7 +1315,7 @@ const MF_NATURALIZAR = (() => {
     const saved=saveGame();
     if(error)toast('A obra parou. O ninho voltou a ser como era.','nat-result',6);
     else if(accept && !saved)toast('O ninho mudou. Confira se a partida foi salva no menu.','nat-result',6);
-    else toast(accept?'<b>Ninho arrumado!</b>':'O ninho antigo voltou.','nat-result',7);
+    else toast(accept?(p.refine?'<b>Ninho refinado!</b>':'<b>Ninho arrumado!</b>'):'O ninho antigo voltou.','nat-result',7);
   }
   function cancelar() {finish(false);}
   function quadro(dt) {
@@ -1208,6 +1323,7 @@ const MF_NATURALIZAR = (() => {
     if(!p || document.hidden) return;
     if(p.done) return;
     if(!p.manual) frameNest(p,dt);
+    if(p.paused) return;
     try {
       let remaining=p.instant?p.duration+1:dt*p.speed;
       while(remaining>0 && !p.done) {
@@ -1250,7 +1366,7 @@ const MF_NATURALIZAR = (() => {
       }
     }
     if(!S.naturalizing)return;
-    if(event.key==='Escape') {event.preventDefault();cancelar();}
+    if(event.key==='Escape') {event.preventDefault();if(S.naturalizing.done)cancelar();else encerrar();}
     event.stopImmediatePropagation();
   },true);
   function desenhar() {

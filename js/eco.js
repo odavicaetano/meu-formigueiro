@@ -173,7 +173,7 @@ const ECO = (() => {
     }
     if(world.cell[i]!==DUG||(w.blocked||0)>=3||!w.warned||colony.time<(w.blockAt||0))return;
     w.blockAt=colony.time+12;
-    const j=[i-1,i+1,i-GW,i+GW].find(j=>world.cell[j]===DUG&&!world.room[j]&&!world.block[j]&&cy(j)>SURF+5&&Math.abs(cx(j)-cx(i))<=1&&!world.fungus[j]&&!world.junk[j]&&!ants.some(a=>!a.dead&&a.ci===j)&&!brood.some(b=>b.ci===j)&&!reproductives.some(a=>a.ci===j));
+    const j=[i-1,i+1,i-GW,i+GW].find(j=>world.cell[j]===DUG&&!world.room[j]&&!world.block[j]&&cy(j)>SURF+5&&Math.abs(cx(j)-cx(i))<=1&&!world.fungus[j]&&!world.junk[j]&&!ants.some(a=>!a.dead&&a.ci===j)&&!brood.some(b=>b.ci===j)&&!reproductives.some(a=>a.ci===j)&&!wouldIsolateQueen([j]));
     if(j==null)return;
     if(fillCell(j)){world.plan[j]=1;world.planDirty=true;if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.register([j],'worm');w.blocked=(w.blocked||0)+1;addFx('dust',cx(j)*CS+CS/2,cy(j)*CS+CS/2);log('uma minhoca obstruiu um trecho de túnel');toast('Uma minhoca bloqueou a passagem. As formigas vão tentar reabri-la.','alert',6,w);}
   }
@@ -1680,6 +1680,7 @@ const ECO = (() => {
         if (open(j) && cy(j) > SURF + 2 && region.length < size) region.push(j);
       }
       if (region.some(i => brood.some(b => b.ci === i) || ants.some(a=>!a.dead&&a.ci===i) || reproductives.some(a=>!a.dead&&a.ci===i) || world.treasure.has(i) || near(i, royal, 9) || near(i, soft, 3))) continue;
+      if(wouldIsolateQueen(region))continue; // o desabamento nunca separa a rainha da colônia
       // Insumos soterrados: o lixo das células e, perto do jardim, alguns fragmentos de folha em trânsito.
       const payload=new Map();
       for (const i of region) payload.set(i,[world.room[i]|0,world.junk[i]|0,0]);

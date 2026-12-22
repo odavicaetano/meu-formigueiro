@@ -3005,12 +3005,11 @@ body.foto-modo #hud,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-m
 #sheet .nat-preview p { font-size:inherit; line-height:inherit; margin:0; }
 #sheet .nat-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:12px; font-size:14px; font-weight:700; }
 #sheet .nat-compare canvas { display:block; width:100%; height:auto; margin-top:6px; border-radius:10px; }
-#sheet label.nat-skip { display:flex; justify-content:center; width:max-content; max-width:100%; cursor:pointer; margin:14px auto 0; min-height:44px; padding:0 18px 0 11px; gap:9px; border-radius:999px; background:#efe6cf; transition:background-color .2s ease; }
-#sheet label.nat-skip:has(input:checked) { background:#e0ebcf; }
-#sheet .nat-skip input { appearance:none; -webkit-appearance:none; flex:none; width:22px; height:22px; min-height:0; margin:0; padding:0;
-  border:2px solid #8d9b74; border-radius:50%; background:#fffaf0 center/14px no-repeat; cursor:pointer; transition:background-color .2s ease,border-color .2s ease; }
-#sheet .nat-skip input:checked { border-color:#476332; background-color:#476332;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.6 4.6L19 7.5'/%3E%3C/svg%3E"); }
+#sheet .nat-refine { display:flex; align-items:center; gap:12px; width:100%; min-height:64px; margin:16px 0 0; padding:10px 14px; text-align:left; }
+#sheet .nat-refine svg { flex:none; width:26px; height:26px; color:#476332; }
+#sheet .nat-refine span { display:grid; gap:2px; min-width:0; }
+#sheet .nat-refine b { font-size:16px; line-height:1.25; }
+#sheet .nat-refine small { font-size:14px; font-weight:500; line-height:1.35; color:var(--ink-soft); }
 #sheet .nat-actions { margin-top:12px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:10px; }
 #sheet .nat-actions button { font-size:15px; min-width:0; min-height:48px; padding:10px 8px; }
 body.naturalizing #hud { display:none!important; }
@@ -3021,7 +3020,7 @@ body.naturalizing #hud { display:none!important; }
   touch-action:none; cursor:grab;
 }
 #natHUD:active { cursor:grabbing; }
-/* Obra em andamento: uma pílula só, com o tempo que falta e a velocidade. */
+/* Obra em andamento: mini-player com pausar, acelerar, tempo, velocidade e encerrar. */
 .nat-player {
   display:flex; align-items:center; gap:14px; box-sizing:border-box; max-width:100%; padding:6px; border-radius:999px;
   border:1px solid #69411b36; background:var(--paper-solid); box-shadow:0 5px 16px #2c160c36,inset 0 1px 0 #fff8; cursor:default;
@@ -3029,9 +3028,11 @@ body.naturalizing #hud { display:none!important; }
 .nat-player[hidden] { display:none; }
 .nat-player button { flex:none; display:grid; place-items:center; min-width:46px; height:44px; min-height:44px; margin:0; padding:0;
   border:0; border-radius:999px; background:none; box-shadow:none; font-size:16px; font-weight:700; }
-.nat-left { min-width:104px; padding-left:16px; font-size:16px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.nat-speeds { display:flex; border-radius:999px; background:#efe5cf; }
-.nat-speeds [aria-pressed=true],#natKeep { color:#fff; background:#4c6736; }
+#natTools { gap:2px; padding:5px; }
+.nat-player svg { width:22px; height:22px; }
+.nat-info { display:flex; align-items:baseline; justify-content:center; gap:8px; min-width:92px; padding:0 6px; font-size:16px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+#natRate { min-width:20px; font-size:14px; font-weight:700; color:#476332; }
+#natKeep { color:#fff; background:#4c6736; }
 #natReview { gap:8px; }
 #natReview button { padding:0 18px; font-size:15px; }
 #natUndo { color:#833726; }

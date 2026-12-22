@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.280 · 22 de dezembro de 2026 (atual)
+## 5.16.281 · 22 de dezembro de 2026 (atual)
+
+- **Mini-player da obra:** pausar, acelerar (1x, 2x, 4x), tempo que falta e X para encerrar a animação. A opção "Pular a animação" saiu do painel.
+- **Rainha com a colônia:** operárias cuidam dela mesmo de longe e algumas ficam ao seu lado. Desabamentos e minhocas não separam mais a rainha, e um caminho fechado é reaberto.
+- **Naturalizar:** a câmara real sempre ganha ligação com outra sala, e dois ninhos separados são unidos por baixo da terra.
+- **Refinar:** novo botão em Naturalizar que só arruma bordas, frestas e pontas soltas.
+
+## 5.16.280 · 22 de dezembro de 2026
 
 - **Compartilhar seu formigueiro:** gera um link para alguém visitar a colônia só no modo visualização, por 24 horas, 7 dias ou sem validade.
 - **Modo visualização:** quem abre o link passeia por uma cópia em memória. O save do visitante não é tocado.

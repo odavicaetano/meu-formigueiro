@@ -442,9 +442,10 @@ const COLONY_FIELDWORK=(()=>{
       for(const j of [i-1,i+1,i-GW,i+GW]){if(seen.has(j)||world.cell[j]!==DUG)continue;seen.set(j,d+1);q.push(j);
         if(d+1>=2&&!world.room[j]&&cy(j)>SURF+3&&!journeyReserved(j))options.push(j);}
     }
-    if(!options.length)return false;
-    const c0=pick(options),cells=[c0];
-    for(const j of [c0-1,c0+1,c0-GW,c0+GW])if(cells.length<3&&world.cell[j]===DUG&&!world.room[j]&&!protectedCell(j)&&!journeyReserved(j))cells.push(j);
+    let c0=null;for(let t=0;t<8&&options.length&&c0==null;t++){const j=pick(options);if(!wouldIsolateQueen([j]))c0=j;}
+    if(c0==null)return false;
+    const cells=[c0];
+    for(const j of [c0-1,c0+1,c0-GW,c0+GW])if(cells.length<3&&world.cell[j]===DUG&&!world.room[j]&&!protectedCell(j)&&!journeyReserved(j)&&!wouldIsolateQueen([...cells,j]))cells.push(j);
     colony.royalRisk={cells,until:colony.time+DAY*.8,prog:0,helped:false};
     riskEvent={fieldEvent:'risk'};saveSoon();
     toast('<b>Passagem em risco</b>A terra perto da rainha está úmida. Use Cavar na área marcada para reforçar o túnel.','alert',14,riskEvent,'dig');
@@ -468,6 +469,8 @@ const COLONY_FIELDWORK=(()=>{
     if(colony.time<k.until)return;
     colony.royalRisk=null;riskEvent=null;
     const safe=k.cells.filter(i=>!ants.some(a=>!a.dead&&a.ci===i)&&!brood.some(b=>b.ci===i)&&!world.room[i]);
+    while(safe.length&&wouldIsolateQueen(safe))safe.pop();
+    if(!safe.length)return;
     const payload=new Map();for(const i of safe){payload.set(i,[0,0,0]);fillCell(i);addFx('dust',cx(i)*CS+CS/2,cy(i)*CS+CS/2,1.2);}
     world.planDirty=true;if(typeof rebuildFields==='function')rebuildFields();
     register(safe,'risk',payload,'risk:'+Math.round(colony.time));
