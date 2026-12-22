@@ -3370,15 +3370,14 @@ body.naturalizing #hud { display:none!important; }
 /* Visita: só a barra do visitante sobre o formigueiro. */
 body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visitando #toastNav,body.visitando #hudStatPanel,body.visitando .inspect-follow { display:none!important; }
 #visitaBar { position:fixed; z-index:20; top:calc(10px + var(--st)); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; box-sizing:border-box; max-width:calc(100vw - 20px - var(--sl) - var(--sr)); padding:6px; border:1px solid #69411b36; border-radius:28px; color:var(--ink); background:rgba(253,247,232,.9); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:0 5px 16px #2c160c36,inset 0 1px 0 #fff8; }
-.visita-selo { display:flex; align-items:center; gap:10px; min-width:0; margin-right:10px; }
-.visita-olho,#visitaBar .visita-bola { display:grid; place-items:center; flex:none; box-sizing:border-box; width:44px; min-width:44px; height:44px; min-height:44px; padding:0; border:1px solid rgba(92,62,34,.2); border-radius:50%; background:rgba(255,255,255,.5); box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 3px rgba(60,35,15,.14); }
-.visita-olho { color:#4c6736; }
-.visita-olho svg,.visita-bola svg { display:block; width:22px; height:22px; }
+.visita-selo { display:flex; align-items:center; min-width:0; margin:0 8px 0 12px; }
+#visitaBar .visita-bola { display:grid; place-items:center; flex:none; box-sizing:border-box; width:44px; min-width:44px; height:44px; min-height:44px; padding:0; border:1px solid rgba(92,62,34,.2); border-radius:50%; background:rgba(255,255,255,.5); box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 3px rgba(60,35,15,.14); }
+.visita-bola svg { display:block; width:22px; height:22px; }
 .visita-nome { display:grid; gap:2px; min-width:0; line-height:1.2; }
-.visita-nome b { display:flex; align-items:center; gap:6px; min-width:0; font:400 16px/1.25 "Archivo Black","Arial Black",sans-serif; color:#4a2c17; }
-.visita-nome b span { overflow:hidden; max-width:min(34vw,420px); text-overflow:ellipsis; white-space:nowrap; }
+.visita-nome b { display:flex; align-items:center; gap:9px; min-width:0; font:400 15px/1.2 "Archivo Black","Arial Black",sans-serif; color:#4a2c17; }
+/* Nome longo ocupa até duas linhas, para a pílula não esticar. */
+.visita-nome b span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; max-width:170px; overflow-wrap:anywhere; text-wrap:balance; }
 .visita-nome b svg { flex:none; width:22px; height:22px; color:#8a4a2a; }
-.visita-nome small { font-size:12px; color:var(--ink-soft); white-space:nowrap; }
 #visitaBar button { margin:0; transition:background-color .2s ease,border-color .2s ease; }
 #visitaBar #visitaSair { flex:none; min-height:44px; padding:0 18px; border-radius:99px; font-size:14px; white-space:nowrap; }
 #visitaBar .visita-bola:active { background:rgba(236,220,185,.9); }
@@ -3396,11 +3395,7 @@ body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visi
 @media (max-width:640px) {
   /* Uma linha só em cima; o botão desce para o canto, do outro lado da assinatura. */
   #visitaBar { gap:6px; width:max-content; padding:4px 4px 4px 14px; }
-  .visita-selo { margin-right:4px; }
-  .visita-olho { display:none; }
-  .visita-nome { gap:0; }
-  .visita-nome b { font-size:15px; }
-  .visita-nome b span { max-width:none; }
+  .visita-selo { margin:0 4px 0 0; }
   .visita-nome b svg { width:20px; height:20px; }
   #visitaMarca { font-size:18px; }
   body>#visitaSair { position:fixed; z-index:20; right:calc(12px + var(--sr)); bottom:calc(14px + var(--sb)); min-height:44px; margin:0; padding:0 18px; border-radius:99px; font-size:14px; white-space:nowrap; }

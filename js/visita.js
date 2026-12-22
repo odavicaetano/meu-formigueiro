@@ -255,7 +255,7 @@ const VISITA=(()=>{
   function montarBarra(id){
     document.body.classList.add('visitando');
     const b=document.createElement('div');b.id='visitaBar';b.setAttribute('role','group');b.setAttribute('aria-label','Visita ao formigueiro');
-    b.innerHTML=`<span class="visita-selo"><span class="visita-olho">${mi('eye')}</span><span class="visita-nome"><b title="${esc(S.visita.nome)}">${statSvg('ant')}<span>${esc(S.visita.nome)}</span></b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" class="visita-bola" id="visitaMusica">${NOTA}</button><button type="button" class="visita-bola" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">${curto('Começar meu formigueiro','Criar o meu')}</button>`;
+    b.innerHTML=`<span class="visita-selo"><span class="visita-nome"><b title="${esc(S.visita.nome+(S.visita.exp?' · '+ate(S.visita.exp):''))}">${statSvg('ant')}<span>${esc(S.visita.nome)}</span></b></span></span><button type="button" class="visita-bola" id="visitaMusica">${NOTA}</button><button type="button" class="visita-bola" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">${curto('Começar meu formigueiro','Criar o meu')}</button>`;
     const marca=document.createElement('div');marca.id='visitaMarca';marca.setAttribute('aria-hidden','true');
     marca.innerHTML='Meu,<br>Formigueiro';
     document.body.append(marca,b);

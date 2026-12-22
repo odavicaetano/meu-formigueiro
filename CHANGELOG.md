@@ -10,7 +10,11 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.287 (atual)
+## 5.16.288 (atual)
+
+- **Visita:** a barra ficou menor, sem o olho, e o nome do formigueiro cabe em até duas linhas.
+
+## 5.16.287 · 22 de dezembro de 2026
 
 - **Refinar:** saiu da lista e virou um botão próprio na janela Naturalizar, sem a setinha e com uma pá nova.
 
