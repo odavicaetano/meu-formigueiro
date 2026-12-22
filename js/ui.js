@@ -190,7 +190,8 @@ function makePlants() {
 }
 function newGame(kind) {
   resetColony();
-  colony.diarioReequilibradoV1=true; // Começou agora: os dias do diário já são os reais.
+  // Começou agora: tesouros e dias do diário já são os reais, sem nenhum acerto retroativo.
+  colony.diarioReequilibradoV1=colony.tesourosReequilibradosV1=colony.migracaoRetroativaV2=true;
   generateWorld((Math.random() * 1e9) | 0);
   const x0 = (GW / 2) | 0, t0 = world.top[x0];
   makePlants();
@@ -2872,14 +2873,14 @@ function setObservationMode(enabled){
 function openObservation(){
   if(S.timelapse)MF_AUSENCIA.aoVivo();
   const active=isObservationMode();
-  openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">Veja como as formigas organizam o ninho.</p></div></div>
+  openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">${curto('Veja como as formigas organizam o ninho.','Só olhar o ninho.')}</p></div></div>
     <div class="observe-state ${active?'is-active':''}"><span class="observe-dot ${active?'on':''}"></span><b>${active?'Observação ativa':'Modo normal'}</b></div>
-    <p class="observe-intro">${active?'Pause ou acelere aqui.':'As formigas cuidam do ninho enquanto você observa.'}</p>
+    <p class="observe-intro">${active?'Pause ou acelere aqui.':curto('As formigas cuidam do ninho enquanto você observa.','Elas cuidam de tudo sozinhas.')}</p>
     <div class="observe-benefits">
-      <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small>As formigas fazem as tarefas.</small></span></div>
-      <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>Ao voltar, você continua neste modo.</small></span></div>
+      <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small class="so-pc">As formigas fazem as tarefas.</small></span></div>
+      <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>${curto('Ao voltar, você continua neste modo.','Você volta neste modo.')}</small></span></div>
     </div>
-    <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
+    <div class="observe-safety">${settingsIcon('shield')}<span>${curto('Pode haver ataques e perdas. A colônia continua existindo.','Pode haver ataques e perdas.')}</span></div>
     ${active?'<div class="observe-controls"><button type="button" id="observePause">'+observationPauseLabel()+'</button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
     <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>As formigas continuam vivendo, por até 6 dias do jogo. Quando você volta, vê tudo o que mudou. Com pressa? Toque em <b>Ver ao vivo</b>.</p></details>`,()=>{
@@ -3465,7 +3466,10 @@ function showInspect(a) {
       <div class="inspect-meta"><span class="inspect-line">${inspectIcon('time')}<span data-i="age"></span></span><span class="inspect-line">${inspectIcon('dig')}<span data-i="depth"></span></span></div>
       <div class="inspect-line inspect-personality">${inspectIcon('chat')}<span data-i="profile"></span><span class="inspect-state" data-i="state"></span></div></div>
       <div class="inspect-metrics">${inspectMetrics.map(([key,label])=>`<div class="inspect-meter meter-${key}"><div class="inspect-meter-label">${inspectIcon(key)}<span>${label}</span><b data-value="${key}">0%</b></div><div class="inspect-track" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-meter="${key}"><span></span></div></div>`).join('')}</div>
-      <button class="cozy-close" id="inspClose" aria-label="Fechar ficha da formiga" title="Fechar">${cozyCloseSVG}</button>`;
+      <button class="cozy-close" id="inspClose" aria-label="Fechar ficha da formiga" title="Fechar">${cozyCloseSVG}</button>
+      <button type="button" class="cozy-close inspect-mais" aria-label="Mais detalhes" title="Mais detalhes" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6"/><path d="M12 7h.01"/></svg></button>`;
+    el.classList.remove('inspect-completa');
+    el.querySelector('.inspect-mais').onclick=e=>{const on=el.classList.toggle('inspect-completa');e.currentTarget.setAttribute('aria-expanded',String(on));sfx('click');};
     el.dataset.id=String(a.id);el.hidden=false;el.classList.remove('inspect-enter');void el.offsetWidth;el.classList.add('inspect-enter');
     $('inspClose').onclick=()=>hideInspect(true);
     audioInit();sfx('antWhistle');
@@ -4281,7 +4285,7 @@ function openTasks(taskHint=null){
     return '<section class="task-row task-card'+(h?' task-suggested':'')+'" style="--task-color:'+color+'"><div class="task-card-head"><span class="task-symbol">'+icon(ic)+'</span><div><b>'+n+'</b><small>'+d+'</small></div><span class="task-count">'+(cnt[k]||0)+'</span></div><div class="task-priority"><span>Prioridade · <b>'+(label[v]||'Normal')+'</b></span><div class="dots">'+buttons+'</div></div>'+(h?'<p class="task-advice">'+esc(h.text||'Ajuste recomendado para esta tarefa.')+' <b>Prioridade '+h.target+'</b></p>':'')+'</section>';
   }).join('');
   const guidance=hints.length?'<div class="task-guidance"><span class="task-guidance-icon">'+inspectIcon('energy')+'</span><div><strong>'+hints.length+(hints.length===1?' sugestão':' sugestões')+'</strong><p>Você decide o que mudar.</p></div></div>':'';
-  openModal('<div class="task-panel"><div class="task-heading"><span class="task-heading-icon">'+svg('tasks')+'</span><div><h2>Divisão de tarefas</h2><p class="small-note">Escolha de 0 a 4. Quanto maior o número, maior a prioridade.</p></div></div>'+guidance+'<div class="task-list">'+cards+'</div><div class="task-summary"><div>'+inspectIcon('shield')+'<span><b>'+soldiers+'</b> soldados<small>'+reserve+' na reserva</small></span></div><div>'+inspectIcon('ant')+'<span><b>'+(cnt.idle||0)+'</b> sem tarefa<small>Disponíveis para trabalho</small></span></div></div><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>',()=>{
+  openModal('<div class="task-panel"><div class="task-heading"><span class="task-heading-icon">'+svg('tasks')+'</span><div><h2>Divisão de tarefas</h2><p class="small-note">'+curto('Escolha de 0 a 4. Quanto maior o número, maior a prioridade.','De 0 a 4: maior é mais importante.')+'</p></div></div>'+guidance+'<div class="task-list">'+cards+'</div><div class="task-summary"><div>'+inspectIcon('shield')+'<span><b>'+soldiers+'</b> soldados<small>'+reserve+' na reserva</small></span></div><div>'+inspectIcon('ant')+'<span><b>'+(cnt.idle||0)+'</b> sem tarefa<small class="so-pc">Disponíveis para trabalho</small></span></div></div><div class="actions"><button class="primary" id="mClose">Pronto</button></div></div>',()=>{
     const sheet=$('sheet');sheet.scrollTop=0;
     for(const b of sheet.querySelectorAll('[data-job]'))b.onclick=()=>{const top=sheet.scrollTop;colony.weights[b.dataset.job]=+b.dataset.v;colony.assignT=0;colony.invT=0;colony.guardReserveAt=0;if(b.dataset.job==='forage'&&+b.dataset.v===0)toast('As formigas voltam ao ninho. Só saem por ordem de ataque.','',5);saveSoon();updateTaskBadge(true);openTasks();$('sheet').scrollTop=top;sfx('click');};
     $('mClose').onclick=closeModal;
@@ -4297,7 +4301,7 @@ function openSlotImport(slot, autoPick = false) {
   const replacing=!info.empty;
   openModal(`<div class="restore-dialog">
     <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>${replacing?'Restaurar formigueiro':'Importar formigueiro'}</h2><p class="small-note">${replacing?esc(info.name):'Espaço '+slot+' · vazio'}</p></div></div>
-    ${replacing?`<div class="restore-warning"><strong>O progresso atual será substituído</strong><p>O jogo vai usar a partida do arquivo. Para guardar a partida atual, exporte uma cópia antes.</p></div><button class="restore-export" id="restoreExport">${mi('download')} Guardar uma cópia da partida atual</button>`:'<p>Escolha uma cópia do jogo para restaurar a colônia neste espaço.</p>'}
+    ${replacing?`<div class="restore-warning"><strong>O progresso atual será substituído</strong><p>${curto('O jogo vai usar a partida do arquivo. Para guardar a partida atual, exporte uma cópia antes.','A partida atual será trocada. Exporte uma cópia antes.')}</p></div><button class="restore-export" id="restoreExport">${mi('download')} Guardar uma cópia da partida atual</button>`:'<p>Escolha uma cópia do jogo para restaurar a colônia neste espaço.</p>'}
     <input id="restoreFile" class="restore-file" type="file" accept=".json,application/json" aria-label="Arquivo da partida">
     <button id="restoreChoose" class="restore-picker">${mi('import')} <span><b>Importar partida</b><small>Escolha um arquivo neste aparelho.</small></span></button>
     <div id="restorePreview" class="restore-preview" hidden></div>
@@ -4374,10 +4378,10 @@ function openSaveTransfer(preferredSlot=null) {
   if(playing){
     if(!S.paused){S.paused=true;S.modalPaused=true;}
     openModal(`<div class="restore-dialog"><div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Partidas salvas</h2><p class="small-note">${esc(SLOTS.nameOf())}</p></div></div>
-      <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar partida</b><small>Salvar uma cópia do seu progresso neste aparelho.</small></span></button>
-      <p class="small-note">O arquivo guarda o progresso do jogo. Os dados da conta ficam de fora.</p>
-      <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar partida</b><small>Restaurar o progresso de um arquivo salvo.</small></span></button>
-      <div class="restore-warning"><strong>Atenção</strong><p>Importar uma partida substitui o progresso atual pelo do arquivo.</p></div>
+      <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar partida</b><small>${curto('Salvar uma cópia do seu progresso neste aparelho.','Salvar neste aparelho.')}</small></span></button>
+      <p class="small-note">${curto('O arquivo guarda o progresso do jogo. Os dados da conta ficam de fora.','Guarda só o progresso do jogo.')}</p>
+      <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar partida</b><small>${curto('Restaurar o progresso de um arquivo salvo.','Abrir um arquivo salvo.')}</small></span></button>
+      <div class="restore-warning"><strong>Atenção</strong><p>${curto('Importar uma partida substitui o progresso atual pelo do arquivo.','Importar troca o progresso atual.')}</p></div>
       <p class="form-msg" id="saveTransferMsg" role="status"></p><div class="actions"><button id="mClose">Fechar</button></div></div>`,()=>{
       installQuickTabs('account', 'saves');
       $('currentImport').onclick=()=>openNestedSubmenu(()=>openSlotImport(SLOTS.current,true),openSaveTransfer);
@@ -4396,10 +4400,10 @@ function openSaveTransfer(preferredSlot=null) {
   const statusText=info=>info.empty?'Disponível':'Ocupado';
   openModal(`<div class="restore-dialog backup-home">
     <div class="restore-heading"><span class="restore-icon">${mi('archive')}</span><div><h2>Partidas salvas</h2><p class="small-note">Importar e exportar cópias</p></div></div>
-    <p class="small-note">Escolha um espaço para importar ou exportar uma partida.</p>
+    <p class="small-note">${curto('Escolha um espaço para importar ou exportar uma partida.','Escolha um espaço.')}</p>
     <div class="backup-slots" role="group" aria-label="Escolha o espaço">${list.map(info=>`<button type="button" class="backup-slot ${info.empty?'available':'occupied'}" data-backup-slot="${info.slot}" aria-pressed="${info.slot===selected}" aria-label="Espaço ${info.slot}, ${statusText(info)}${info.empty?'':', '+esc(info.name)}"><span class="backup-slot-number">Espaço ${info.slot}</span><span class="backup-slot-symbol">${mi(info.empty?'folderOpen':'disk')}</span><span class="backup-slot-state"><i></i>${statusText(info)}</span><small class="backup-slot-name" title="${info.empty?'Vazio':esc(info.name)}"><span>${info.empty?'Vazio':esc(info.name)}</span></small></button>`).join('')}</div>
-    <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar partida</b><small>Salvar uma cópia neste aparelho.</small></span></button>
-    <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar partida</b><small>Escolha um arquivo neste aparelho..</small></span></button>
+    <button class="restore-picker" id="currentExport">${mi('download')}<span><b>Exportar partida</b><small>${curto('Salvar uma cópia neste aparelho.','Salvar neste aparelho.')}</small></span></button>
+    <button class="restore-picker" id="currentImport">${mi('import')}<span><b>Importar partida</b><small>Escolha um arquivo neste aparelho.</small></span></button>
     <p id="backupSlotNote" class="small-note" aria-live="polite"></p>
     <p class="form-msg" id="saveTransferMsg" role="status"></p></div>`,()=>{
     const msg=$('saveTransferMsg'),b=$('currentExport'),imp=$('currentImport'),cards=Array.from($('sheet').querySelectorAll('[data-backup-slot]'));
@@ -4442,10 +4446,10 @@ function openDiary(focusId=null) {
   const {ids,found,n}=diaryProgress();
   const cats = [...new Set(ids.map(id => FACTS[id].cat || 'Descobertas da colônia'))];
   const focusCat=focusId&&found.has(focusId)&&FACTS[focusId]?FACTS[focusId].cat||'Descobertas da colônia':null;
-  openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('diary')}</span><div><h2>Descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas</p></div></div><p class="small-note">Explore o ninho e acompanhe as novas gerações. O jogo segue as fases da vida das formigas. A duração e algumas interações foram adaptadas.</p>
+  openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('diary')}</span><div><h2>Descobertas</h2><p class="small-note">${n} de ${ids.length} descobertas</p></div></div><p class="small-note">${curto('Explore o ninho e acompanhe as novas gerações. O jogo segue as fases da vida das formigas. A duração e algumas interações foram adaptadas.','Explore o ninho para descobrir mais. Algumas durações foram adaptadas.')}</p>
     <progress aria-label="Progresso do diário" value="${n}" max="${ids.length}" style="width:100%;accent-color:var(--ink-soft)"></progress>
     ${cats.map(cat => { const group = ids.filter(id => (FACTS[id].cat || 'Descobertas da colônia') === cat); return `<details ${(focusCat?cat===focusCat:group.some(id => found.has(id)) && cat === cats[0]) ? 'open' : ''}><summary style="padding:12px 0;font-weight:700;cursor:pointer">${cat} · ${group.filter(id => found.has(id)).length}/${group.length}</summary><div class="diary-facts">${group.map(id => found.has(id) ? `<div class="fact${id===focusId?' fact-focused':''}" data-fact="${esc(id)}"><b>${FACTS[id].t}</b>${FACTS[id].d}</div>` : `<div class="fact locked">??? · ${FACTS[id].day ? 'A partir do dia ' + FACTS[id].day : 'Descubra durante o jogo'}</div>`).join('')}</div></details>`; }).join('')}
-    <p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Fundação e nutrição: <a href="https://www.scielo.br/j/bjb/a/JJRhMnGxwpPvQ5qTMkgJyFH/" target="_blank" rel="noopener">estudo de postura em Atta sexdens</a>, <a href="https://doi.org/10.3390/agriculture15060642" target="_blank" rel="noopener">revisão de biologia das cortadeiras</a>. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p>
+    <details class="observe-more"><summary>Fontes de pesquisa</summary><p class="small-note">Referências: Santos, C. <i>A vida secreta das formigas</i> (Cortez, 2010); Baccaro et al. <i>Guia para os gêneros de formigas do Brasil</i> (INPA, 2015); ficha <i>Ciclo de vida de um formigueiro</i> (Mirex-S / Prof. L. C. Forti, UNESP). O tempo do jogo é acelerado. Fundação e nutrição: <a href="https://www.scielo.br/j/bjb/a/JJRhMnGxwpPvQ5qTMkgJyFH/" target="_blank" rel="noopener">estudo de postura em Atta sexdens</a>, <a href="https://doi.org/10.3390/agriculture15060642" target="_blank" rel="noopener">revisão de biologia das cortadeiras</a>. Novas leituras: <a href="https://askabiologist.asu.edu/leafcutter-castes" target="_blank" rel="noopener">ASU</a>, <a href="https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/ants-north-quabbin-region/ant-body-structure/" target="_blank" rel="noopener">Harvard Forest</a>, <a href="https://ielc.libguides.com/sdzg/factsheets/leafcutter-ant" target="_blank" rel="noopener">San Diego Zoo</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6174977/" target="_blank" rel="noopener">pesquisa sobre nutrição</a> e <a href="https://www.nature.com/articles/s41467-018-04520-1" target="_blank" rel="noopener">simbiose e fungos</a>.</p></details>
     <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => { 
       installQuickTabs('progress', 'diary');
       $('sheet').scrollTop=0;
@@ -4492,16 +4496,16 @@ function openSettings() {
   <button type="button" class="settings-how" id="sHow"><span class="settings-option-icon">${svg('howto')}</span><b>Como jogar</b>${settingsIcon('next')}</button>
   <section class="settings-section" aria-labelledby="settingsAudioTitle"><div class="settings-section-head"><h3 id="settingsAudioTitle">${settingsIcon('volume')} Áudio</h3><button type="button" class="settings-reset" id="sResetAudio">${settingsIcon('reset')} Restaurar</button></div>
   ${SETTINGS_AUDIO.map(settingsAudioRow).join('')}
-  ${settingsToggle('sMusicaMenu','Música no menu','A música toca no menu e para ao abrir o formigueiro.','music',S.musicaMenu!==false)}
+  ${settingsToggle('sMusicaMenu','Música no menu',curto('A música toca no menu e para ao abrir o formigueiro.','Toca só no menu.'),'music',S.musicaMenu!==false)}
   <a class="settings-musica-credito" href="https://suno.com/s/g2hYAY2DNxGVLGwN" target="_blank" rel="noopener noreferrer" aria-label="Ouvir Miniature Forest Morning no Suno (abre em nova aba)"><span class="smc-disco" aria-hidden="true">${settingsIcon('music')}</span><span class="smc-txt"><b>Miniature Forest Morning</b><small>Música do Meu Formigueiro</small></span><span class="smc-suno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Ouvir no Suno<svg class="smc-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
-  <p class="settings-note">O volume geral controla todos os sons. Ajuste “Música no jogo” para ouvir a trilha na partida. Nos minigames, os sons do ambiente ficam mais baixos.</p></section>
+  <p class="settings-note">${curto('O volume geral controla todos os sons. Ajuste “Música no jogo” para ouvir a trilha na partida. Nos minigames, os sons do ambiente ficam mais baixos.','O volume geral controla todos os sons.')}</p></section>
   <section class="settings-section" aria-labelledby="settingsDisplayTitle"><h3 id="settingsDisplayTitle">${settingsIcon('display')} Visual e desempenho</h3>
-  <label class="settings-option settings-quality" for="sQuality"><span class="settings-option-icon">${settingsIcon('display')}</span><span class="settings-option-copy"><b>Qualidade gráfica</b><small>Resolução e desempenho</small></span><select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
-  ${settingsToggle('sTrail','Trilhas de feromônios','Destacar os caminhos das formigas.','trail',S.showTrail)}
-  ${settingsToggle('sLow','Modo leve','Reduzir efeitos visuais para melhorar o desempenho.','light',S.lowFx)}
+  <label class="settings-option settings-quality" for="sQuality"><span class="settings-option-icon">${settingsIcon('display')}</span><span class="settings-option-copy"><b>Qualidade gráfica</b><small class="so-pc">Resolução e desempenho</small></span><select id="sQuality">${[['auto','Automática'],['eco','Econômica'],['balanced','Equilibrada'],['high','Alta']].map(([v,n])=>`<option value="${v}" ${qualityMode()===v?'selected':''}>${n}</option>`).join('')}</select></label>
+  ${settingsToggle('sTrail','Trilhas de feromônios',curto('Destacar os caminhos das formigas.','Mostrar os caminhos.'),'trail',S.showTrail)}
+  ${settingsToggle('sLow','Modo leve',curto('Reduzir efeitos visuais para melhorar o desempenho.','Menos efeitos, mais rápido.'),'light',S.lowFx)}
   <details class="settings-performance"><summary>Informações de desempenho</summary><p class="settings-note">${perfLast?`${perfLast.fps} FPS · Simulação ${perfLast.simMs} ms · Desenho ${perfLast.renderMs} ms por quadro · ${perfLast.ants} formigas.`:'Disponível após alguns segundos de jogo.'}</p></details></section>
-  <section class="settings-section" aria-labelledby="settingsPlayTitle"><h3 id="settingsPlayTitle">${settingsIcon('shield')} Simulação</h3>${settingsToggle('sOfflineCombat','Ataques durante ausência','Permitir danos de ataques enquanto você estiver fora.','shield',S.offlineCombat!==false)}</section>
-  <p class="settings-save-note">Este navegador salva seu progresso e suas preferências.</p>
+  <section class="settings-section" aria-labelledby="settingsPlayTitle"><h3 id="settingsPlayTitle">${settingsIcon('shield')} Simulação</h3>${settingsToggle('sOfflineCombat','Ataques durante ausência',curto('Permitir danos de ataques enquanto você estiver fora.','Pode haver danos quando você sai.'),'shield',S.offlineCombat!==false)}</section>
+  <p class="settings-save-note">${curto('Este navegador salva seu progresso e suas preferências.','Progresso salvo neste navegador.')}</p>
   </div>`, () => {
     const applyAudio=(key,value)=>{if(key==='musicaJogo'){S.musicaJogo=value;window.MF_MUSICA?.atualizar();}else if(key==='master'){S.volume=value;audioVolume(value);}else{S.audioMix[key]=value;audioMixVolume(S.audioMix);}};
     const refresh=([id,key,title])=>{const input=$(id),value=Math.round(settingsAudioValue(key)*100),muted=value===0,button=$(id+'Mute');input.value=value;input.style.setProperty('--level',value+'%');input.setAttribute('aria-valuetext',value+'%');$(id+'Value').textContent=value+'%';button.innerHTML=settingsIcon(settingsVolumeIcon(value/100));button.setAttribute('aria-label',(muted?'Restaurar ':'Silenciar ')+title.toLowerCase());button.setAttribute('aria-pressed',String(muted));};
@@ -4563,7 +4567,7 @@ function openAccount(tab) {
   if (CLOUD.loggedIn && !tab) return openAccountInfo();
   tab = tab || 'login';
   const switching=CLOUD.loggedIn&&tab==='login';
-  const title=tab==='forgot'?'Recuperar senha':tab==='signup'?'Criar conta':switching?'Trocar de conta':'Entrar na sua conta';
+  const title=tab==='forgot'?'Recuperar senha':tab==='signup'?'Criar conta':switching?'Trocar de conta':'Entrar na conta';
   const subtitle=tab==='login'&&!switching?'Acesse seus formigueiros salvos na nuvem.':'';
   let body = '';
   if (tab === 'login') body = `

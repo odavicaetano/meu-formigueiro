@@ -533,7 +533,7 @@
   function abrirLista() {
     const cards = JOGOS.map(j => { const r = recorde(j[0]), est = r ? r[1] : 0;
       return `<button type="button" class="mj-item" data-j="${j[0]}"><span class="mj-item-ic">${ic(j[0])}</span><b>${j[1]}</b><small>${j[2]}</small><span class="mj-item-est" aria-label="${est} de 3 estrelas">${[0, 1, 2].map(k => `<i class="${k < est ? 'on' : ''}">${ic('estrela', 1.6, true)}</i>`).join('')}</span></button>`; }).join('');
-    openModal(`<div class="achievement-heading"><span class="achievement-badge">${ic('jogos')}</span><div><h2>Minijogos</h2><p class="small-note">Partidas curtinhas · a colônia ganha um pouco com cada uma</p></div></div>
+    openModal(`<div class="achievement-heading"><span class="achievement-badge">${ic('jogos')}</span><div><h2>Minijogos</h2><p class="small-note">${curto('Partidas curtinhas · a colônia ganha um pouco com cada uma','Jogue e ajude a colônia')}</p></div></div>
       <div class="mj-grade">${cards}</div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => {
       $('sheet').querySelectorAll('.mj-item').forEach(b => b.onclick = () => { som('click'); closeModal(); setTimeout(() => abrir(b.dataset.j), 300); });
     });

@@ -10,7 +10,16 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.283 · 22 de dezembro de 2026 (atual)
+## 5.16.284 (atual)
+
+- **Celular mais leve:** textos menores nas janelas, títulos em uma linha, menu mais baixo e ficha da formiga só com o essencial (o resto abre no "i").
+- **Visita no celular:** barra em uma linha só e botão "Criar o meu" no canto. No computador nada mudou.
+- **Assinatura do jogo:** "Meu, Formigueiro" agora usa a mesma fonte serifada dos títulos.
+- **Colônias antigas:** uma única vez e sem avisos, os tesouros que faltavam entram no diário ("Encontrado por volta do Dia 34") e os marcos amontoados no mesmo dia se espalham pela linha do tempo (`migracaoRetroativaV2`).
+- **Mesma conta no servidor:** `js/migracao.js` é código puro e também acerta os saves da nuvem.
+- **Colônias novas** já nascem com a marca e nunca passam pelo acerto. Em visita, tudo acontece só na memória.
+
+## 5.16.283 · 22 de dezembro de 2026
 
 - **Tesouros nos saves antigos:** colônias com 10 dias ou mais, galerias cavadas e nenhum achado recebem, uma única vez, de 2 a 10 tesouros conforme a idade, dos comuns aos raros, sem repetir.
 - **Tesouros no mapa:** sempre há alguns ao lado das galerias, com uma luz fraca na terra. De tempos em tempos uma operária que passa perto desenterra o mais próximo.

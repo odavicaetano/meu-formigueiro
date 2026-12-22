@@ -4,7 +4,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.283 (22 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.284 (22 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
@@ -86,6 +86,7 @@ js/report.js      relatório da colônia
 js/history.js     História da colônia, projetos e memorial
 js/photo.js       câmera, fotos e Álbum e diário
 js/tesouros.js    tesouros na terra, visitantes raros e diário
+js/migracao.js    acerto único das colônias antigas (também roda no servidor)
 js/pdf.js         exportação em PDF (álbum, relatório e livro)
 js/ausencia.js    Modo Observação: tempo fora e resumo da volta
 js/acompanhar.js  formigas acompanhadas e rotina

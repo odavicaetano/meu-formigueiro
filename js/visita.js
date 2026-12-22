@@ -55,8 +55,8 @@ const VISITA=(()=>{
   function openShare(){
     const dono=()=>(CLOUD.userId||'')+':'+SLOTS.current;
     let validade='7d';
-    openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('share')}</span><div><h2>Compartilhar seu formigueiro</h2></div></div>
-      <p class="convite-texto">Gere um link exclusivo para alguém visitar seu formigueiro apenas no modo visualização.</p>
+    openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('share')}</span><div><h2>${curto('Compartilhar seu formigueiro','Compartilhar')}</h2></div></div>
+      <p class="convite-texto">${curto('Gere um link exclusivo para alguém visitar seu formigueiro apenas no modo visualização.','Quem abrir o link só visita, sem mexer.')}</p>
       <div class="convite-duracao" role="group" aria-label="Duração do convite">${DURACOES.map(([v,n])=>`<button type="button" data-validade="${v}" aria-pressed="${v===validade}">${n}</button>`).join('')}</div>
       <div class="convite-link" id="conviteLink" hidden><input id="conviteUrl" readonly aria-label="Link do convite"><small id="conviteAte"></small></div>
       <div class="actions convite-acoes"><button type="button" id="conviteNovo" hidden>Novo link</button><button type="button" class="primary" id="conviteGerar">Gerar link</button><button type="button" id="conviteEnviar" title="Compartilhar" aria-label="Compartilhar" hidden>${svg('share')}</button></div>
@@ -238,10 +238,13 @@ const VISITA=(()=>{
   function montarBarra(id){
     document.body.classList.add('visitando');
     const b=document.createElement('div');b.id='visitaBar';b.setAttribute('role','group');b.setAttribute('aria-label','Visita ao formigueiro');
-    b.innerHTML=`<span class="visita-selo"><span class="visita-olho">${mi('eye')}</span><span class="visita-nome"><b title="${esc(S.visita.nome)}">${statSvg('ant')}<span>${esc(S.visita.nome)}</span></b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" class="visita-bola" id="visitaMusica">${NOTA}</button><button type="button" class="visita-bola" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">Começar meu formigueiro</button>`;
+    b.innerHTML=`<span class="visita-selo"><span class="visita-olho">${mi('eye')}</span><span class="visita-nome"><b title="${esc(S.visita.nome)}">${statSvg('ant')}<span>${esc(S.visita.nome)}</span></b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" class="visita-bola" id="visitaMusica">${NOTA}</button><button type="button" class="visita-bola" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">${curto('Começar meu formigueiro','Criar o meu')}</button>`;
     const marca=document.createElement('div');marca.id='visitaMarca';marca.setAttribute('aria-hidden','true');
     marca.innerHTML='Meu,<br>Formigueiro';
     document.body.append(marca,b);
+    // No celular o botão desce para o canto e a barra fica em uma linha só.
+    const sairBtn=$('visitaSair'),estreita=matchMedia('(max-width:640px)'),lugar=()=>(estreita.matches?document.body:b).append(sairBtn);
+    lugar();estreita.addEventListener('change',lugar);
     $('visitaSair').onclick=sair;
     // Liga e desliga só nesta visita: as preferências de quem visita não são gravadas.
     const m=$('visitaMusica'),nivel=S.musicaJogo>0?S.musicaJogo:.35;

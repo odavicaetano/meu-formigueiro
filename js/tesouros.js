@@ -282,23 +282,6 @@
     }
     return feitos;
   }
-  // Uma vez por formigueiro: quem já cavou muito e não tinha nada recebe o que teria achado no caminho.
-  function reequilibrar() {
-    if (colony.tesourosReequilibradosV1) return;
-    colony.tesourosReequilibradosV1 = true;
-    const d = dia(), cavado = world.stats?.dugCells?.length || 0;
-    if (colony.colecao.length || colony.founding || d < 10 || cavado < 120) return;
-    const n = Math.max(2, Math.min(10, Math.round(d / 15))), raros = d >= 120 ? 1 : 0, incomuns = Math.floor(n * .3);
-    const sorteia = (rar, q) => { const l = ITENS.filter(r => r[3] === rar), out = []; while (q-- > 0 && l.length) out.push(l.splice(Math.floor(Math.random() * l.length), 1)[0][0]); return out; };
-    const ids = [...sorteia('comum', n - incomuns - raros), ...sorteia('incomum', incomuns), ...sorteia('raro', raros)];
-    // Os dias vão do mais antigo ao mais recente, dos comuns aos raros.
-    ids.forEach((id, k) => colony.colecao.push([id, Math.max(1, Math.round(d * (k + 1) / (ids.length + 1))), 1]));
-    colony.tesouros = colony.tesouros.filter(t => !ids.includes(t[0]));
-    colony.treasures = (colony.treasures || 0) + ids.length;
-    for (const m of [1, 5, 10]) if (ids.length >= m && !colony.diarioMarcos.includes('col' + m)) colony.diarioMarcos.push('col' + m);
-    anotar('tesouro', ids[0], 'Tesouros do caminho', `As formigas acharam ${ids.length} tesouros enquanto cavavam. Eles já estão no álbum.`);
-    try { toast(`<b>${ids.length} tesouros no álbum!</b>As formigas acharam enquanto cavavam.`, 'good', 6); } catch (e) { }
-  }
   function validar() {
     estado();
     colony.tesouros = colony.tesouros.filter(t => Array.isArray(t) && ITEM.has(t[0]) && Number.isInteger(t[1]) && t[1] > 0 && t[1] < NCELL && world.cell[t[1]] === SOIL).slice(0, 16);
@@ -525,7 +508,7 @@
       colony.tesProx = colony.time + DAY * (.6 + Math.random() * .6);
     }
     if (!colony.tesouros.length && !Number.isFinite(colony.tesProx)) colocar(6);
-    reequilibrar(); colocarPerto(3);
+    colocarPerto(3);
     vis = null; proxVisita = -1; prox.clear();
   }
   // Prepara os ícones aos poucos, quando o aparelho está ocioso: o álbum abre sem engasgar.
@@ -545,7 +528,7 @@
   function checar() {
     aquecerIcones();
     if (S.naturalizing) return; // durante a obra o mapa ainda pode ser desfeito
-    if (ultimaColonia !== colony || colony.tesMundo !== world.seed || !colony.tesourosReequilibradosV1) { ultimaColonia = colony; iniciarMundo(); }
+    if (ultimaColonia !== colony || colony.tesMundo !== world.seed) { ultimaColonia = colony; iniciarMundo(); }
     for (const t of colony.tesouros.slice()) { if (exposto(t[1])) descobrir(t); }
     for (const t of colony.tesouros) prox.set(t[1], proximidade(t[1]));
     if (!Number.isFinite(colony.tesProx)) colony.tesProx = colony.time + DAY;
@@ -562,6 +545,8 @@
     }
     atualizarVisita();
     marcos();
+    // Colônias antigas: uma única vez, em silêncio. Na visita isso fica só na memória.
+    if (!colony.migracaoRetroativaV2 && MF_MIGRACAO.aplicar({ colony, formigas: ants.filter(a => !a.dead && a.name).map(a => [a.name, a.age]), cavadas: world.stats?.dugCells?.length || 0, semente: world.seed, itens: ITENS }) === 'feito') saveSoon();
   }
   function estrela(x, y, r, cor, a) {
     ctx.globalAlpha = a; ctx.fillStyle = cor; ctx.beginPath();

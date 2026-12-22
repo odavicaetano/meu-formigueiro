@@ -34,3 +34,5 @@ function rgb(c, a = 1, k = 0) {
 function ellipse(g, x, y, rx, ry, rot = 0) { g.beginPath(); g.ellipse(x, y, Math.max(0.05, rx), Math.max(0.05, ry), rot, 0, TAU); }
 // Tempo curto em minutos e segundos: 00:45.
 const mmss=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+// Mesma informação em dois tamanhos: a frase inteira no computador e a versão enxuta no celular.
+const curto=(pc,cel)=>'<span class="so-pc">'+pc+'</span><span class="so-cel">'+cel+'</span>';

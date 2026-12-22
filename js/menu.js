@@ -216,8 +216,8 @@ const MENU = (() => {
       openModal(`<div class="modal-heading slot-observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">Acompanhe a colônia sem dar ordens.</p></div></div>
         <div class="observe-state is-active slot-observe-state"><span class="observe-dot on"></span><b>Observação ativa</b></div>
         <div class="observe-benefits slot-observe-benefits">
-          <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small>As formigas fazem as tarefas.</small></span></div>
-          <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>Ao voltar, você continua neste modo.</small></span></div>
+          <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small class="so-pc">As formigas fazem as tarefas.</small></span></div>
+          <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>${curto('Ao voltar, você continua neste modo.','Você volta neste modo.')}</small></span></div>
         </div>
         <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
         <div class="slot-observe-return">${mi('back')}<span>Para jogar, abra o menu do ninho. Em <b>Modo Observação</b>, toque em <b>Retomar o controle</b>.</span></div>

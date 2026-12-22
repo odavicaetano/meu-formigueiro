@@ -3365,7 +3365,7 @@ body.naturalizing #hud { display:none!important; }
 #conviteEnviar svg { width:22px; height:22px; }
 #sheet .convite-acoes .copiado { background:#4c6736; border-color:#3d552b; }
 #sheet .convite-acoes + .form-msg:empty { display:none; }
-#sheet .settings-how { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; margin:0 0 14px; padding:0 14px; text-align:left; }
+#sheet .settings-how { grid-column:1/-1; display:flex; align-items:center; gap:10px; width:100%; min-height:52px; margin:0 0 14px; padding:0 14px; text-align:left; }
 #sheet .settings-how b { flex:1; }
 #sheet .settings-how svg { flex:none; width:20px; height:20px; }
 
@@ -3394,14 +3394,18 @@ body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visi
 #visitaCurtir svg { transition:fill .2s ease; }
 #visitaCurtir.curtido svg { fill:currentColor; }
 /* Assinatura do jogo no canto, direto sobre a terra. */
-#visitaMarca { position:fixed; z-index:19; left:calc(18px + var(--sl)); bottom:calc(16px + var(--sb)); color:rgba(255,244,220,.82); font:400 20px/1.02 "Archivo Black","Arial Black",sans-serif; text-shadow:0 1px 3px rgba(45,24,10,.5); pointer-events:none; user-select:none; }
+#visitaMarca { position:fixed; z-index:19; left:calc(18px + var(--sl)); bottom:calc(16px + var(--sb)); color:rgba(255,244,220,.82); font:700 21px/1.08 var(--title-font); letter-spacing:.2px; text-shadow:0 1px 3px rgba(45,24,10,.5); pointer-events:none; user-select:none; }
 @media (max-width:640px) {
-  #visitaBar { flex-wrap:wrap; width:min(420px,calc(100vw - 20px)); }
-  .visita-selo { flex:1 0 100%; margin:0; }
-  .visita-nome { flex:1; }
+  /* Uma linha só em cima; o botão desce para o canto, do outro lado da assinatura. */
+  #visitaBar { gap:6px; width:max-content; padding:4px 4px 4px 14px; }
+  .visita-selo { margin-right:4px; }
+  .visita-olho { display:none; }
+  .visita-nome { gap:0; }
+  .visita-nome b { font-size:15px; }
   .visita-nome b span { max-width:none; }
-  #visitaBar #visitaSair { flex:1 1 170px; padding:0 4px; }
-  #visitaMarca { font-size:17px; }
+  .visita-nome b svg { width:20px; height:20px; }
+  #visitaMarca { font-size:18px; }
+  body>#visitaSair { position:fixed; z-index:20; right:calc(12px + var(--sr)); bottom:calc(14px + var(--sb)); min-height:44px; margin:0; padding:0 18px; border-radius:99px; font-size:14px; white-space:nowrap; }
 }
 /* Frases curtas são lidas de uma vez: linhas equilibradas, sem palavra sozinha no fim. */
 #toast .msg,#sheet p,#sheet small,#sheet li,#sheet .observe-safety,#hudStatPanel p,#hudStatPanel [class*=stat-pop],.ausencia-titulo,.ausencia-txt small,.ausencia-linha { text-wrap:balance; }
@@ -3455,5 +3459,24 @@ body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visi
 @media (prefers-reduced-motion:reduce) { .ao-vivo i,.visitas-dias i,.convite-ativos li>* { animation:none; } .convite-ativos,#natTools button,.ausencia-x { transition:none; } }
 @media (max-width:480px) {
   #sheet:has(#conviteInfo) .modal-heading-icon { display:none; }
-  #sheet .cozy-modal-head:has(#conviteInfo) h2 { font-size:17px; text-wrap:balance; overflow-wrap:normal; }
+}
+
+/* Celular: a mesma informação com menos palavras, para nada virar um bloco pesado. */
+.so-cel { display:none!important; }
+#inspect button.cozy-close.inspect-mais { display:none; }
+@media (max-width:640px) {
+  .so-pc { display:none!important; }
+  .so-cel { display:inline!important; }
+  #sheet .cozy-modal-head h2,#sheet .rp-head h2 { font-size:clamp(18px,5vw,22px); text-wrap:balance; overflow-wrap:normal; }
+  #sheet:has(#observeToggle,#natBack) .modal-heading h2 { font-size:clamp(18px,5vw,20px); }
+  #sheet .cozy-modal-head>* { gap:9px; }
+  #sheet .cozy-modal-head :is(.modal-heading-icon,.task-heading-icon,.restore-icon,.achievement-badge,.account-heading-icon) { width:36px; height:36px; flex-basis:36px; }
+  /* Ficha da formiga: o essencial primeiro; o resto abre no "i". */
+  #inspect button.cozy-close.inspect-mais { display:grid; position:absolute; right:9px; top:47px; width:30px; height:30px; min-width:30px; min-height:30px; }
+  #inspect .inspect-mais::after { content:""; position:absolute; inset:-3px -8px -8px; }
+  #inspect .inspect-mais[aria-expanded=true] { background:#e4d3a8; }
+  #inspect:has(.inspect-mais):not(.inspect-completa) :is(.inspect-meta,.inspect-personality) { display:none; }
+  #inspect.inspect-completa :is(.inspect-meta,.inspect-personality) { animation:nat-appear .25s ease-out both; }
+  #quickMenu .quick-lista [data-q] { min-height:46px; padding-block:7px; }
+  #quickMenu .quick-lista :is([data-q=journal],[data-q=progress],[data-q=naturalize]) small,#quickMenu .quick-pe small { display:none; }
 }

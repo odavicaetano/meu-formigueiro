@@ -71,7 +71,7 @@ function openReport() {
   const {n:found,total:totalF}=diaryProgress();
   openModal(`<div class="report">
     <header class="rp-head">
-      <div><h2>Relatório da colônia</h2><p>${esc(SLOTS.nameOf())} · dia ${day} · ${snap.year}º ano</p></div>
+      <div><h2>${curto('Relatório da colônia','Relatório')}</h2><p>${esc(SLOTS.nameOf())} · dia ${day} · ${snap.year}º ano</p></div>
       <div class="rp-head-acts">${window.MF_PDF ? MF_PDF.botao('rpPdf') : ''}<button class="mini" id="mClose" aria-label="Fechar">${mi('close')}</button></div>
     </header>
     <section class="rp-season s-${s.id}">
@@ -110,7 +110,7 @@ function openReport() {
     </section>
     <h3>Acontecimentos recentes</h3>
     <section class="rp-card">${logRows ? `<ul class="rp-log">${logRows}</ul>` : '<p class="rp-empty">Os próximos eventos vão aparecer aqui.</p>'}</section>
-    ${st.since > 1 ? `<p class="small-note">Os detalhes começam no dia ${st.since}. Os totais de nascimentos, mortes e revoadas contam desde a fundação.</p>` : ''}
+    ${st.since > 1 ? `<p class="small-note"><span class="so-pc">Os detalhes começam no dia ${st.since}. Os totais de nascimentos, mortes e revoadas contam desde a fundação.</span><span class="so-cel">Detalhes desde o dia ${st.since}. Totais desde a fundação.</span></p>` : ''}
   </div>`, () => {
     $('sheet').classList.add('rp-sheet');
     installQuickTabs('progress', 'report');

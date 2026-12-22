@@ -1135,7 +1135,7 @@ const MF_NATURALIZAR = (() => {
       '</span><div><h2 tabindex="-1" id="natHeading">Naturalizar formigueiro</h2></div></div>';
     const back='<button type="button" id="natBack">Voltar</button>';
     const light=colony.founding || !ants.some(canWork)?'':'<li><button type="button" class="nat-refine" id="natRefine">'+svg('spadeStar')+
-      '<span><b>Refinar</b><small id="natRefineText">Só beiradas, rachaduras e cantos. O ninho fica igual</small></span></button></li>';
+      '<span><b>Refinar</b><small id="natRefineText">'+curto('Só beiradas, rachaduras e cantos. O ninho fica igual','Só beiradas e cantos')+'</small></span></button></li>';
     const ready=()=>{
       const modal=$('modal');
       modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');

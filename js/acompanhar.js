@@ -137,7 +137,7 @@
   function abrirLista() {
     estado();
     const nomes = colony.marcadas.slice();
-    openModal(`<h2>Formigas acompanhadas</h2>
+    openModal(`<h2>${curto('Formigas acompanhadas','Acompanhadas')}</h2>
       <p class="small-note">Toque na estrela ${estrelaSVG(false)} da ficha. Acompanhe até ${MAX} formigas.</p>
       <div class="acomp-lista">${nomes.length ? nomes.map(cartao).join('') : '<div class="acomp-vazio">' + estrelaSVG(false) + '<p>Nenhuma formiga acompanhada ainda.</p></div>'}</div>
       <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => {

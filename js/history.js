@@ -117,7 +117,6 @@ const COLONY_HISTORY=(()=>{
       }
     }
     changed=registrarMemoriais()||changed;
-    changed=reequilibrarDias()||changed;
     if(changed){refreshMenuNotices();saveSoon();}
   }
   // Formigas de destaque (títulos) e acompanhadas ganham uma página no livro quando partem.
@@ -138,76 +137,6 @@ const COLONY_HISTORY=(()=>{
     }
     if(colony.historyMemorial.length>60)colony.historyMemorial.splice(0,colony.historyMemorial.length-60);
     return mudou;
-  }
-  // Saves antigos: registros criados depois caíram todos no mesmo dia. Uma única vez,
-  // esses blocos são espalhados entre o Dia 1 e o dia do bloco, na ordem em que uma colônia cresce.
-  // [ordem, parte do caminho até o dia do bloco, dia máximo]
-  const RITMO={start:[0,0,1],egg:[1,.02,2],garden:[2,.03,4],worker:[3,.04,5],phase1:[4,.05,6],trail:[5,.08,12],care:[6,.11,16],phase2:[7,.14,22],
-    'project:nursery':[8,.2],winter:[9,.24],defense:[10,.29],'project:garden':[11,.34],journey:[12,.39],phase3:[13,.45],rescue:[14,.5],'project:trash':[15,.55],
-    journey3:[16,.6],flight:[17,.65],'project:rest':[18,.7],phase4:[19,.75],'project:exit':[20,.8],journey20:[21,.86],journey9:[22,.92]};
-  const CORRENTES=[['start','egg','worker','phase1','phase2','phase3','phase4'],['start','garden'],['worker','trail'],['worker','care'],['worker','defense'],['phase1','flight'],['worker','journey','journey3','journey20'],['journey','journey9'],['worker','rescue']];
-  const RITMO_FORMIGA={pioneer:.03,forage:.3,dig:.4,garden:.5,nurse:.6,guard:.7,winter:.78};
-  function reequilibrarDias(){
-    if(colony.diarioReequilibradoV1===true)return false;
-    colony.diarioReequilibradoV1=true;
-    // Entradas idênticas: fica a primeira.
-    const vistos=new Set();colony.historyMemories=colony.historyMemories.filter(r=>!vistos.has(r[0])&&vistos.add(r[0]));
-    const linhas=new Set();if(Array.isArray(colony.log))colony.log=colony.log.filter(r=>{const k=r[0]+'|'+r[1];return !linhas.has(k)&&linhas.add(k);});
-    const hoje=day();if(hoje<=10)return true;
-    const usados=new Map(),usar=(d,n=1)=>usados.set(d,(usados.get(d)||0)+n);
-    // Bloco: três ou mais registros no mesmo dia, ou dois que já nasceram como "de antes". Os primeiros dias são cheios de verdade.
-    const blocos=(lista,dia,antigo)=>{
-      const porDia=new Map();for(const r of lista){const d=dia(r);if(!porDia.has(d))porDia.set(d,[]);porDia.get(d).push(r);}
-      const sai=new Set();for(const [d,rs] of porDia)if(d>3&&(rs.length>=3||rs.filter(antigo).length>=2))for(const r of rs)sai.add(r);
-      return sai;
-    };
-    // Dia livre mais perto do alvo; sem dia livre, o menos cheio.
-    const vaga=(alvo,de,ate)=>{
-      de=Math.max(1,Math.ceil(de));ate=Math.max(de,Math.floor(ate));alvo=clamp(Math.round(alvo),de,ate);
-      let melhor=alvo,nota=Infinity;
-      for(let d=de;d<=ate;d++){const n=(usados.get(d)||0)*1e6+Math.abs(d-alvo);if(n<nota){nota=n;melhor=d;}}
-      return melhor;
-    };
-    const mem=colony.historyMemories,mover=blocos(mem,r=>r[1],r=>r[2]===1),dias=new Map();
-    for(const r of mem)if(!mover.has(r)){dias.set(r[0],r[1]);usar(r[1]);}
-    const antes=id=>CORRENTES.flatMap(c=>c.includes(id)?c.slice(0,c.indexOf(id)):[]),depois=id=>CORRENTES.flatMap(c=>c.includes(id)?c.slice(c.indexOf(id)+1):[]);
-    const ordem=id=>(RITMO[id]||[18,.7])[0];
-    let inverno=1;while(inverno<hoje&&ECO.seasonInfo((inverno-1)*DAY).season.id!=='inverno')inverno++;
-    for(const r of [...mover].sort((a,b)=>ordem(a[0])-ordem(b[0]))){
-      const [id,original]=r,[,parte,teto=Infinity]=RITMO[id]||[18,.7];
-      let de=Math.max(1,...antes(id).map(k=>dias.has(k)?dias.get(k)+1:1));
-      let ate=Math.min(original,...depois(id).map(k=>dias.has(k)?dias.get(k)-1:Infinity));
-      if(id==='winter')de=Math.max(de,Math.min(inverno,original));
-      if(id==='start')de=ate=1;
-      const alvo=id==='winter'?de:Math.min(teto,1+(original-1)*parte);
-      const novo=vaga(alvo,Math.min(de,original),Math.max(1,ate));
-      dias.set(id,novo);usar(novo);
-      // O quarto campo guarda o dia que estava no save.
-      if(novo!==original){r[1]=novo;r[2]=0;r[3]=original;}
-    }
-    mem.sort((a,b)=>a[1]-b[1]||ordem(a[0])-ordem(b[0]));
-    // Formigas de destaque: nunca antes de a própria formiga nascer.
-    const nasceu=new Map(ants.filter(a=>!a.dead&&a.name).map(a=>[a.name,Math.max(1,hoje-Math.floor((a.age||0)/DAY))])),destaque=new Map();
-    const titulos=blocos(colony.historyAnts,r=>r[2],()=>false);
-    for(const r of colony.historyAnts){
-      if(titulos.has(r)){
-        const original=r[2],de=Math.max(nasceu.get(r[0])||1,(dias.get('worker')||0)+1,r[1]==='guard'?dias.get('defense')||1:1,r[1]==='winter'?inverno:1);
-        const novo=vaga(1+(original-1)*(RITMO_FORMIGA[r[1]]||.6),Math.min(de,original),original);
-        if(novo!==original){r[2]=novo;r[3]=original;}
-        usar(r[2]);
-      }
-      destaque.set(r[0],Math.max(destaque.get(r[0])||1,r[2]));
-    }
-    // Páginas "Em memória": entre o destaque da formiga e o dia do bloco.
-    const lem=colony.historyMemorial||[],partidas=[...blocos(lem,r=>r[1],r=>r[4]===1)];
-    for(const r of lem)if(!partidas.includes(r))usar(r[1]);
-    partidas.forEach((r,k)=>{
-      const original=r[1],de=Math.min(original,(destaque.get(r[0])||(dias.get('worker')||1))+1);
-      const novo=vaga(de+(original-de)*(k+1)/(partidas.length+1),de,original);
-      usar(novo);if(novo!==original){r[1]=novo;r[5]=original;}
-    });
-    lem.sort((a,b)=>a[1]-b[1]);
-    return true;
   }
   function pilulas(tipos){
     return tipos.map(t=>'<span class="memorial-pilula'+(t==='acompanhada'?' acomp':'')+'">'+ESTRELA+(t==='acompanhada'?'Acompanhada':esc(titles[t]||'Destaque'))+'</span>').join('');
@@ -270,7 +199,7 @@ const COLONY_HISTORY=(()=>{
       const p=projects.find(p=>p.id===r[0]),v=r[1]===2?r[3]:p.measure(), total=Math.max(1,r[3]-r[2]), done=Math.max(0,Math.min(total,v-r[2]));
       return '<div class="achievement-entry '+(r[1]===2?'unlocked':'')+'"><span class="achievement-badge">'+svg(p.icon)+'</span><div class="achievement-copy"><small>'+['Sugestão da colônia','Em andamento','Concluído'][r[1]]+'</small><b>'+esc(p.title)+'</b><span>'+esc(p.hint)+'</span>'+(r[1]===2?'':'<progress class="achievement-progress" aria-label="Progresso do projeto" value="'+done+'" max="'+total+'"></progress><small>'+done+'/'+total+(p.id==='exit'?' novas saídas':' novas células acessíveis')+'</small><div class="actions"><button data-history-project="'+p.id+'">'+(r[1]===0?'Iniciar projeto':'Continuar projeto')+'</button></div>')+'</div></div>';
     }).join('');
-    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p>'+(visit?'<p class="small-note history-last-visit">Última saída: '+esc(visitDate(visit[0]))+'</p>':'')+'<div class="achievement-gallery">'+book+'<div class="hist-lado"><h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas de destaque</h3>'+(antCards||'<p class="small-note">As operárias ganham títulos com a experiência. Use a estrela para acompanhá-las.</p>')+'</div></div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
+    openModal('<div class="achievement-heading"><span class="achievement-badge">'+svg('diary')+'</span><div><h2>História da colônia</h2><p class="small-note">'+esc(phases[phase])+' · Dia '+day()+'</p></div></div><progress class="achievement-progress" aria-label="Fase da colônia" value="'+phase+'" max="4"></progress><p class="small-note">'+(phase<4?'Próxima fase: '+phases[phase+1]+(phase===0?' · primeira operária':' · '+limits[phase+1]+' formigas'):'Última fase alcançada. A colônia continua evoluindo.')+'</p>'+(visit?'<p class="small-note history-last-visit">Última saída: '+esc(visitDate(visit[0]))+'</p>':'')+'<div class="achievement-gallery">'+book+'<div class="hist-lado"><h3>Projetos coletivos</h3>'+(projectCards||'<p class="small-note">Novas sugestões surgirão conforme a colônia crescer.</p>')+'<h3>Alimentos raros</h3>'+ (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.collection().map(r=>'<div class="achievement-entry '+(r.level?'unlocked':'')+'"><span class="achievement-badge">'+statSvg('leaf')+'</span><div class="achievement-copy"><b>'+esc(r.name)+'</b><span>'+esc(r.desc)+'</span><small>Nível '+r.level+'/3</small></div></div>').join(''):'')+'<h3>Formigas de destaque</h3>'+(antCards||'<p class="small-note">'+curto('As operárias ganham títulos com a experiência. Use a estrela para acompanhá-las.','Use a estrela para acompanhar uma formiga.')+'</p>')+'</div></div><div class="actions"><button class="primary" id="mClose">Fechar</button></div>',()=>{
       installQuickTabs('journal', 'history');
       openBook(bookPages);
       for(const b of $('sheet').querySelectorAll('[data-history-project]'))b.onclick=()=>openProject(b.dataset.historyProject);
