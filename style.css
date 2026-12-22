@@ -3006,12 +3006,10 @@ body.foto-modo #hud,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-m
 #sheet .nat-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:12px; font-size:14px; font-weight:700; }
 #sheet .nat-compare canvas { display:block; width:100%; height:auto; margin-top:6px; border-radius:10px; }
 /* Refinar é mais uma linha da lista, com o toque em toda a largura. */
-#sheet .nat-refine { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; margin:0; padding:6px 14px 6px 0; border:0; border-radius:28px; background:none; box-shadow:none; text-align:left; transition:background-color .15s ease; }
-#sheet .nat-refine:active { background:#efe5cb; }
-@media (hover:hover) { #sheet .nat-refine:hover { background:#f3ead3; } }
-#sheet .nat-refine::after { content:""; flex:none; width:8px; height:8px; margin-left:auto; border:solid #476332; border-width:2px 2px 0 0; transform:rotate(45deg); }
-#sheet .nat-refine:disabled::after { display:none; }
-#sheet .nat-refine svg { box-sizing:border-box; flex:none; width:42px; height:42px; padding:8px; border-radius:50%; background:#e3ead0; color:#476332; }
+#sheet .nat-refine { display:flex; align-items:center; justify-content:center; gap:12px; width:100%; min-height:58px; margin:14px 0 0; padding:6px 20px 6px 8px; border:1.5px solid #b9c79b; border-radius:99px; background:#eef2dd; box-shadow:0 2px 5px rgba(60,35,15,.1); text-align:left; transition:background-color .2s ease,border-color .2s ease; }
+#sheet .nat-refine:active { background:#dbe5c2; }
+@media (hover:hover) { #sheet .nat-refine:not(:disabled):hover { background:#e4ebcd; border-color:#93a670; } }
+#sheet .nat-refine svg { box-sizing:border-box; flex:none; width:42px; height:42px; padding:8px; border-radius:50%; background:#4c6736; color:#fff8e8; }
 #sheet .nat-refine span { display:grid; gap:2px; min-width:0; }
 #sheet .nat-refine small { font-size:14px; font-weight:500; line-height:1.3; color:var(--ink-soft); }
 #sheet .nat-actions { margin-top:12px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:10px; }

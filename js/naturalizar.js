@@ -1134,8 +1134,8 @@ const MF_NATURALIZAR = (() => {
     const title='<div class="modal-heading observation-heading"><span class="modal-heading-icon" aria-hidden="true">'+svg('dig')+
       '</span><div><h2 tabindex="-1" id="natHeading">Naturalizar formigueiro</h2></div></div>';
     const back='<button type="button" id="natBack">Voltar</button>';
-    const light=colony.founding || !ants.some(canWork)?'':'<li><button type="button" class="nat-refine" id="natRefine">'+svg('spadeStar')+
-      '<span><b>Refinar</b><small id="natRefineText">'+curto('Só beiradas, rachaduras e cantos. O ninho fica igual','Só beiradas e cantos')+'</small></span></button></li>';
+    const light=colony.founding || !ants.some(canWork)?'':'<button type="button" class="nat-refine" id="natRefine">'+svg('pazinha')+
+      '<span><b>Refinar</b><small id="natRefineText">'+curto('Só beiradas, rachaduras e cantos. O ninho fica igual','Só beiradas e cantos')+'</small></span></button>';
     const ready=()=>{
       const modal=$('modal');
       modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
@@ -1145,15 +1145,15 @@ const MF_NATURALIZAR = (() => {
       $('sheet').scrollTop=0;$('natHeading').focus({preventScroll:true});
     };
     if(reason) {
-      openModal(title+'<p>'+reason+'</p>'+(light && '<ul class="nat-steps">'+light+'</ul>')+'<div class="actions">'+back+'</div>',ready);
+      openModal(title+'<p>'+reason+'</p>'+light+'<div class="actions">'+back+'</div>',ready);
       return;
     }
     openModal(title+'<div class="nat-preview">'+
       details()+
       '<ul class="nat-steps">'+
-      '<li>'+svg('dig')+'<b>As formigas arrumam o ninho</b></li>'+
+      '<li>'+svg('pazinha')+'<b>As formigas arrumam o ninho</b></li>'+
       '<li>'+hsvg('eye')+'<b>Não gostou? É só desfazer</b></li>'+
-      '<li>'+svg('room').replace(ICON.room,STAT_ICON.moon)+'<b>Depois, 1 dia de descanso</b></li>'+light+'</ul>'+
+      '<li>'+svg('room').replace(ICON.room,STAT_ICON.moon)+'<b>Depois, 1 dia de descanso</b></li></ul>'+light+
       '<div class="actions nat-actions">'+back+
       '<button type="button" class="primary" id="natStart">Começar</button></div></div>',()=>{
         ready();
