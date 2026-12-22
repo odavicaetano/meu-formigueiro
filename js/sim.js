@@ -3475,12 +3475,28 @@ function updateDigConnections(){
     }
   }
 }
+// O que as operárias não conseguem recolher em um dia some sozinho, sem ninguém por perto.
+const restosVistos={semente:null,ate:0,quando:new Map()};
+function varrerRestos(){
+  const r=restosVistos,vistos=r.quando;
+  // Outra partida, ou a mesma voltando no tempo: a espera recomeça.
+  if(r.semente!==world.seed||colony.time<r.ate)vistos.clear();
+  r.semente=world.seed;r.ate=colony.time;
+  const agora=new Set(),gente=[...ants,...reproductives,...invaders,...brood].filter(a=>!a.dead&&Number.isInteger(a.ci)&&cy(a.ci)<SURFACE_ROWS).map(a=>cx(a.ci));
+  limparRestosDaSuperficie({
+    protectedCells:new Set([...brood.map(b=>b.ci),...reproductives.map(a=>a.ci)]),
+    maduro:k=>{agora.add(k);if(!vistos.has(k))vistos.set(k,colony.time);return colony.time-vistos.get(k)>=DAY;},
+    livre:(a,b)=>!gente.some(x=>x>=a&&x<=b)
+  });
+  for(const k of vistos.keys())if(!agora.has(k))vistos.delete(k);
+}
 // Cuidado natural da superfície: recolhe montinhos soltos e alisa os cones aos poucos.
 function tidySurface(dt){
   colony.tidyT=(Number.isFinite(colony.tidyT)?colony.tidyT:8)-dt;
   if(colony.tidyT>0||world.fieldsDirty)return;
   colony.tidyT=rr(6,10);
   if(!world.stats.plan)colony.tidyPlan=false;
+  if(!colony.founding&&!colony.raid)varrerRestos();
   if(colony.founding||colony.raid||colony.alarm>0||winterShelterActive()||!world.entrances.length)return;
   if(!world.stats.plan&&!activeBuild()&&!(colony.autoT<4)&&ants.length>=8&&effectiveTaskWeights().dig>0){
     const tops=[];

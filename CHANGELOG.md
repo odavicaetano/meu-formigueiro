@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.276 · 22 de dezembro de 2026 (atual)
+## 5.16.277 · 22 de dezembro de 2026 (atual)
+
+- **Superfície limpa:** ao abrir um save, montinhos de terra perdidos, covinhas sem ligação com o ninho e falhas na grama são retirados. Durante a partida, os que sobrarem por um dia também somem.
+- **Origem corrigida:** recolher terra solta não abre mais um buraco falso na superfície.
+- **Remendo do chão:** onde a terra sai ou é aterrada perto da grama, o solo volta com a cor original, sem mancha.
+
+## 5.16.276 · 22 de dezembro de 2026
 
 - **Menus mais calmos:** janelas, avisos e textos dobráveis mudam de tamanho de forma fluida, com o conteúdo parado e fácil de ler. A gelatina fica só no Diário da colônia.
 

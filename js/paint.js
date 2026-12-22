@@ -174,6 +174,9 @@ function paintSoil() {
   }
   // Guarda apenas tiras da terra intacta, antes de pintar rochas, tesouros e túneis.
   rememberPhotoSoil();
+  // Faixa do chão ainda intacta: remendos na superfície usam a mesma terra, sem mancha.
+  if (!ART.chao) ART.chao = makeCanvas(WW, (SURF + 8) * CS);
+  {const q = ART.chao.getContext('2d'); q.clearRect(0, 0, WW, ART.chao.height); q.drawImage(ART.soil, 0, 0);}
   // pedras (células ROCK) pintadas
   paintRocks(g);
   // tesouros visíveis no solo
@@ -578,8 +581,12 @@ function fillVisual(i) {
   mg.globalCompositeOperation = 'destination-out'; blobPath(mg, i, 1.05); mg.fill(); mg.globalCompositeOperation = 'source-over';
   const above = cy(i) < (world.naturalTop[cx(i)] || SURF);
   const base = above ? MOUND_RGB : soilColorAt(y - SURF * CS);
-  sg.fillStyle = rgb(base, 1, -6); blobPath(sg, i, 1.05); sg.fill();
-  for (let k = 0; k < 6; k++) {
+  const intacto = !above && ART.chao && (cy(i) + 2) * CS <= ART.chao.height;
+  if (intacto) {
+    const px = (cx(i) - 1) * CS, py = (cy(i) - 1) * CS;
+    sg.save(); blobPath(sg, i, 1.4); sg.clip(); sg.drawImage(ART.chao, px, py, CS * 3, CS * 3, px, py, CS * 3, CS * 3); sg.restore();
+  } else { sg.fillStyle = rgb(base, 1, -6); blobPath(sg, i, 1.05); sg.fill(); }
+  if (!intacto) for (let k = 0; k < 6; k++) {
     sg.fillStyle = rgb(base, 0.35, rr(-25, 20));
     ellipse(sg, cx(i) * CS + rr(0, CS), cy(i) * CS + rr(0, CS), rr(1.5, 4), rr(1, 2.5), rr(-0.4, 0.4)); sg.fill();
   }
@@ -1088,5 +1095,7 @@ function moundErodeVisual(i) {
   const sg = ART.sg; if (!sg) return;
   sg.globalCompositeOperation = 'destination-out'; blobPath(sg, i, 1.15); sg.fillStyle = '#000'; sg.fill(); sg.globalCompositeOperation = 'source-over';
   const below = i + GW; if (world.cell[below] === MOUND && typeof moundVisual === 'function') moundVisual(below, true);
+  // Sem monte por cima, o chão volta à cor natural: não fica mancha laranja sob a grama.
+  else if (world.cell[below] === SOIL) fillVisual(below);
   markDirty(i, MOUND_VIS_PAD); markGrassDirty(i);
 }

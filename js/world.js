@@ -145,6 +145,65 @@ function repairSurfaceTerrain(protectedCells=new Set()){
   }
   return changed;
 }
+// Restos que ninguém alcança: covinhas rasas sem ligação com o ninho, falhas estreitas no chão
+// e montinhos longe de uma entrada de verdade. `livre(x0,x1)` diz se não há ninguém por ali;
+// `maduro(chave)` deixa esperar antes de mexer durante a partida.
+const COVA_MAX=12,MONTINHO_MAX=30,GRAO_MAX=8,CONE_FALSO_MAX=80;
+function limparRestosDaSuperficie({protectedCells=new Set(),livre=()=>true,maduro=()=>true}={}){
+  const natural=x=>world.naturalTop[x]||SURF,topo=x=>world.cell[idx(x,world.top[x])];
+  const conteudo=i=>protectedCells.has(i)||world.room[i]||world.fungus[i]||world.junk[i]||world.infect[i]||world.block[i]||world.treasure.has(i);
+  const covas=[],reais=[],visto=new Set();
+  for(let x=1;x<GW-1;x++){
+    const i=idx(x,world.top[x]);if(world.cell[i]!==DUG)continue;
+    if(visto.has(i)){if(!covas.some(c=>c.includes(i)))reais.push(x);continue;}
+    const grupo=[i],tem=new Set(grupo);let raso=true;
+    for(let k=0;k<grupo.length&&raso;k++){
+      const a=grupo[k];if(cy(a)>natural(cx(a))+3){raso=false;break;}
+      for(const [dx,dy] of NB){const xx=cx(a)+dx,yy=cy(a)+dy;if(xx<0||xx>=GW||yy<0||yy>=GH)continue;const j=idx(xx,yy);if(world.cell[j]===DUG&&!tem.has(j)){tem.add(j);grupo.push(j);}}
+      if(grupo.length>COVA_MAX)raso=false;
+    }
+    if(raso){for(const j of grupo)visto.add(j);covas.push(grupo);}else reais.push(x);
+  }
+  // Sem uma entrada ligada ao ninho (fundação), nada é resto.
+  if(!reais.length)return 0;
+  let n=0;const pintar=[],mexidas=new Set();
+  const troca=(i,t)=>{world.cell[i]=t;world.prog[i]=0;world.plan[i]=0;setWater(i,0);pintar.push(i);mexidas.add(cx(i));n++;};
+  for(const c of covas){
+    const xs=c.map(cx),x0=Math.min(...xs),x1=Math.max(...xs);
+    // Obra em andamento ou passagem reservada: ainda não é resto.
+    if(c.some(i=>conteudo(i)||world.plan[i]||journeyReserved(i)||NB.some(([dx,dy])=>{const j=i+dy*GW+dx;return j>=0&&j<NCELL&&world.plan[j]&&diggable(j);}))||!livre(x0-1,x1+1)||!maduro('c'+Math.min(...c)+':'+c.length)){reais.push(...c.filter(i=>cy(i)===world.top[cx(i)]).map(cx));continue;}
+    for(const i of c.slice().sort((a,b)=>a-b)){const x=cx(i),y=cy(i);troca(i,y>=natural(x)?SOIL:world.cell[i-GW]===AIR?AIR:MOUND);}
+    for(let x=x0;x<=x1;x++)recalcTop(x);
+  }
+  // Falha estreita: ar abaixo da linha natural do chão, que nenhuma ferramenta preenche.
+  for(let x=2;x<GW-2;x++){
+    const funda=k=>world.top[k]>natural(k)&&topo(k)!==DUG;
+    if(!funda(x))continue;let fim=x;while(fim<GW-3&&funda(fim+1))fim++;
+    let ok=fim-x<4&&livre(x-1,fim+1)&&maduro('f'+x+':'+fim);
+    for(let k=x;ok&&k<=fim;k++)if(world.top[k]-natural(k)>3)ok=false;
+    if(ok)for(let k=x;k<=fim;k++){for(let y=natural(k);y<world.top[k];y++)troca(idx(k,y),SOIL);recalcTop(k);}
+    x=fim;
+  }
+  for(let x=2;x<GW-2;x++){
+    const alto=k=>world.top[k]<natural(k)&&(topo(k)===MOUND||topo(k)===SOIL);
+    if(!alto(x))continue;let fim=x;while(fim<GW-3&&alto(fim+1))fim++;
+    let tam=0,preso=false,solo=false,falso=false;
+    for(let k=x;k<=fim;k++){
+      if(topo(k)===SOIL)solo=true;if(mexidas.has(k)||mexidas.has(k-1)||mexidas.has(k+1))falso=true;
+      for(let y=world.top[k];y<natural(k);y++){const i=idx(k,y);tam++;if(world.cell[i]===DUG||world.cell[i]===ROCK||conteudo(i)||journeyReserved(i))preso=true;}
+    }
+    const perto=Math.min(...reais.map(e=>e<x?x-e:e>fim?e-fim:0));
+    const resto=perto>2&&(tam<=GRAO_MAX||perto>CONE_REACH&&!solo&&(tam<=MONTINHO_MAX||falso&&tam<=CONE_FALSO_MAX));
+    if(resto&&!preso&&livre(x-1,fim+1)&&maduro('m'+x+':'+fim))for(let k=x;k<=fim;k++){for(let y=world.top[k];y<natural(k);y++)troca(idx(k,y),AIR);recalcTop(k);}
+    x=fim;
+  }
+  if(n){
+    for(const x of mexidas)for(let xx=x-1;xx<=x+1;xx++)for(let y=1;y<SURFACE_ROWS+1;y++){const i=idx(xx,y);world.walk[i]=computeWalk(i);}
+    invalidateNavAll();surfaceTerrainDirty=true;world.fieldsDirty=world.roomsDirty=world.planDirty=true;
+    if(typeof ART!=='undefined'&&ART.sg)for(const i of pintar){if(world.cell[i]===AIR){if(typeof moundErodeVisual==='function')moundErodeVisual(i);}else terrainHooks.fill&&terrainHooks.fill(i);}
+  }
+  return n;
+}
 function computeWalk(i) {
   if (world.block[i]) return 0;
   const t = world.cell[i];
@@ -218,6 +277,11 @@ const terrainHooks = { carve: null, fill: null, mound: null, treasure: null, roo
 
 function digCell(i) {
   if(journeyReserved(i))return false;
+  // Terra solta sai sempre pelo topo: cavar por baixo de um grão novo abriria um buraco falso na superfície.
+  if(world.cell[i]===MOUND&&!world.room[i]&&looseDirt(i)){
+    const alto=idx(cx(i),world.top[cx(i)]);
+    if(alto!==i&&world.cell[alto]===MOUND&&!world.room[alto]&&!world.block[alto]){world.prog[i]=0;return digCell(alto);}
+  }
   const t = world.cell[i];
   if (t !== SOIL && t !== MOUND) return false;
   const x0=cx(i),y0=cy(i),exposed=y0<(world.naturalTop[x0]||SURF)&&!world.room[i]&&y0===world.top[x0]&&world.cell[i-GW]===AIR;

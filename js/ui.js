@@ -328,7 +328,7 @@ function loadGame(str) {
   ECO.load(data.eco, off, mapI);
   // monte antigo com topo reto: vira um cone arredondado (a pintura é refeita logo abaixo)
   // Repara também partidas existentes sem alterar câmaras ou conteúdo.
-  {const protectedCells=new Set([...data.brood.map(b=>mapI(b[1])),...(data.reproductives||[]).map(a=>mapI(a[2]))]);surfaceTerrainDirty=true;repairSurfaceTerrain(protectedCells);colony.moundRepairV1=1;rebuildStats();}
+  {const protectedCells=new Set([...data.brood.map(b=>mapI(b[1])),...(data.reproductives||[]).map(a=>mapI(a[2]))]);surfaceTerrainDirty=true;repairSurfaceTerrain(protectedCells);if(!colony.founding){const n=limparRestosDaSuperficie({protectedCells});if(n)console.info('Restos retirados da superfície ao abrir:',n);}colony.moundRepairV1=1;rebuildStats();}
   for (let i = 0; i < NCELL; i++) world.walk[i] = computeWalk(i);invalidateNavAll();
   rebuildFields();
   if (!data.junk && colony.trash > 0) { // saves antigos: espalha o lixo nas lixeiras
