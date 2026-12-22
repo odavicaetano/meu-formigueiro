@@ -3371,3 +3371,29 @@ body.naturalizing #hud { display:none!important; }
 @media (prefers-reduced-motion:reduce) {
   .journey-pill,.journey-hit.leaving .journey-pill,.journey-ask i,.journey-hit canvas,#sheet .journey-spotlight .journey-tile.aimed:after,.journey-spotlight .journey-notice.visible,#sheet .journey-spotlight .journey-tile.bumped .journey-rock,.nat-compare>span,.nat-steps li,.journey-win li,#natReview:not([hidden]) { animation:none; }
 }
+
+/* Cores suaves por função no menu rápido, sem alterar a navegação. */
+#quickMenu button[data-q="observe"]{background:#e2ebed;color:#345461;}
+#quickMenu button[data-q="observe"] svg,#quickMenu button[data-q="observe"] small{color:#345461;}
+#quickMenu button[data-q="observe"]:is(:hover,:focus-visible){background:#d3e1e5;}
+#quickMenu button[data-q="acomp"]{background:#f2e7ce;color:#70531e;}
+#quickMenu button[data-q="acomp"] svg,#quickMenu button[data-q="acomp"] small{color:#70531e;}
+#quickMenu button[data-q="acomp"]:is(:hover,:focus-visible){background:#eadbb7;}
+#quickMenu button[data-q="journal"]{background:#eee2d5;color:#69482f;}
+#quickMenu button[data-q="journal"] svg,#quickMenu button[data-q="journal"] small{color:#69482f;}
+#quickMenu button[data-q="journal"]:is(:hover,:focus-visible){background:#e5d3bf;}
+#quickMenu button[data-q="progress"]{background:#e9e2ef;color:#59446d;}
+#quickMenu button[data-q="progress"] svg,#quickMenu button[data-q="progress"] small{color:#59446d;}
+#quickMenu button[data-q="progress"]:is(:hover,:focus-visible){background:#ded3e8;}
+#quickMenu button[data-q="account"]{background:#dfeae4;color:#365b4c;}
+#quickMenu button[data-q="account"] svg,#quickMenu button[data-q="account"] small{color:#365b4c;}
+#quickMenu button[data-q="account"]:is(:hover,:focus-visible){background:#d0e2d8;}
+#quickMenu button[data-q="how"]{background:#e5e9d5;color:#4e5b30;}
+#quickMenu button[data-q="how"] svg,#quickMenu button[data-q="how"] small{color:#4e5b30;}
+#quickMenu button[data-q="how"]:is(:hover,:focus-visible){background:#dce3c4;}
+#quickMenu button[data-q="cfg"]{background:#e8e5df;color:#554e45;}
+#quickMenu button[data-q="cfg"] svg,#quickMenu button[data-q="cfg"] small{color:#554e45;}
+#quickMenu button[data-q="cfg"]:is(:hover,:focus-visible){background:#dcd7cf;}
+#quickMenu button[data-q="home"]{background:#f2e0d6;color:#85472f;}
+#quickMenu button[data-q="home"] svg,#quickMenu button[data-q="home"] small{color:#85472f;}
+#quickMenu button[data-q="home"]:is(:hover,:focus-visible){background:#ead0c1;}
