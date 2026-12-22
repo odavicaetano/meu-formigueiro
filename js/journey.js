@@ -394,7 +394,18 @@ const COLONY_JOURNEY=(()=>{
     return '<img class="journey-rock" alt="" draggable="false" src="'+rockTile+'">';
   }
   const seedIcon='<svg class="journey-seed" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C26 9 28 21 21 27c-3 2.6-7 2.6-10 0C4 21 6 9 16 3Z" fill="#c98a2e" stroke="#7a4b17" stroke-width="1.6"/><path d="M15.4 5.6C9 10.5 7.600 19 12 24.500 11 17 12 11 15.400 5.600Z" fill="#f2c868"/><path d="M17 8c2.400 5 2.400 12 0 17" fill="none" stroke="#8d5a1e" stroke-width="1.300" stroke-linecap="round"/></svg>';
-  const homeIcon='<svg class="journey-door" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28C4 13 10 5 16 5s12 8 13 23Z" fill="#a4683a" stroke="#6b3f20" stroke-width="1.600" stroke-linejoin="round"/><path d="M10 28c0-8 2.500-12.500 6-12.500S22 20 22 28Z" fill="#2f1b0f"/></svg>';
+  // Olheiro visto de cima: meio buraco encostado na borda, com terra solta em volta.
+  const homeIcon=(()=>{
+    // Contorno torto, sem repetição: monte largo, borda clara e a boca do túnel.
+    const blob=(r,wave,seed)=>{let d='';for(let j=0;j<=26;j++){const a=j%26/26*TAU,q=r*(1+wave*(Math.sin(a*2+seed)*.5+Math.sin(a*3-seed*2)*.35+Math.sin(a*5+seed*3)*.3));d+=(j?'L':'M')+(20+Math.cos(a)*q).toFixed(1)+' '+(20+Math.sin(a)*q).toFixed(1);}return d+'Z';};
+    const tones=['#8a5732','#b67a49','#7a4a29','#cb935d'];let grains='';
+    for(let j=0;j<64;j++){
+      // Mais terra perto da boca e alguns grãos soltos por fora.
+      const a=hash1(j*17+3)*TAU,r=9.6+Math.pow(hash1(j*29+7),1.5)*3.6,s=.4+hash1(j*11+1)*.7;
+      grains+='<ellipse cx="'+(20+Math.cos(a)*r).toFixed(1)+'" cy="'+(20+Math.sin(a)*r).toFixed(1)+'" rx="'+(s*1.25).toFixed(1)+'" ry="'+s.toFixed(1)+'" fill="'+tones[j%4]+'" transform="rotate('+Math.round(hash1(j*5)*180)+' '+(20+Math.cos(a)*r).toFixed(1)+' '+(20+Math.sin(a)*r).toFixed(1)+')"/>';
+    }
+    return '<svg class="journey-door" viewBox="6 20 28 15" aria-hidden="true"><path d="'+blob(12.7,.08,1)+'" fill="#b98352"/><path d="'+blob(11.3,.08,2.2)+'" fill="#a06a3d"/>'+grains+'<path d="'+blob(9.7,.05,4)+'" fill="#6e4224"/><path d="'+blob(8.7,.05,4)+'" fill="#351c0e"/><path d="'+blob(7,.05,4)+'" fill="#170a04"/></svg>';
+  })();
   const stepsIcon='<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><ellipse cx="11" cy="19" rx="4.200" ry="6.200" transform="rotate(-12 11 19)"/><circle cx="6.500" cy="10.500" r="1.900"/><circle cx="10.500" cy="8.800" r="1.900"/><circle cx="14.300" cy="10.600" r="1.700"/><ellipse cx="22.500" cy="24" rx="3.300" ry="4.700" transform="rotate(14 22.500 24)"/><circle cx="20.500" cy="16.800" r="1.500"/><circle cx="23.800" cy="16" r="1.500"/><circle cx="26.800" cy="17.800" r="1.400"/></svg>';
   function board(){
     const el=$('journeyBoard');if(!el)return;const n=model.n,visited=new Set(owner[3]),found=new Set(owner[4]),rocks=new Set(owner[14].filter(i=>model.stones.has(i))),broken=new Set(owner[15]);(el.closest('.journey-game')||el).style.setProperty('--journey-size',n);

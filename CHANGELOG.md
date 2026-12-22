@@ -10,7 +10,11 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.273 · 21 de dezembro de 2026 (atual)
+## 5.16.274 · 21 de dezembro de 2026 (atual)
+
+- **Entrada da galeria:** o desenho agora é meio buraco na borda da terra, visto de cima, com terra solta em volta.
+
+## 5.16.273 · 21 de dezembro de 2026
 
 - **Zoom:** a imagem volta a ficar nítida aos poucos, sem troca brusca. Vale para o solo, o fungo, as plantas e as formigas.
 - **Tabuleiro da galeria:** agora é a terra do formigueiro. Cada casa visitada vira um túnel, que se liga aos vizinhos.

@@ -3282,7 +3282,7 @@ body.naturalizing #hud { display:none!important; }
 #sheet .journey-spotlight .journey-tile:focus-visible:before { border:2.5px solid #fff3c9; }
 @keyframes casa-respira { 50% { transform:scale(.93); opacity:.62; } }
 #sheet .journey-spotlight .journey-tile svg { width:50%; height:50%; filter:drop-shadow(0 1.5px 1px #5a34158c); }
-#sheet .journey-spotlight .journey-tile .journey-door { width:56%; height:56%; }
+#sheet .journey-spotlight .journey-tile .journey-door { width:86%; height:46%; align-self:start; margin-top:14%; filter:none; }
 #sheet .journey-spotlight .journey-rock { width:80%; height:80%; object-fit:contain; filter:drop-shadow(0 2px 1.5px #2e180a99); }
 /* Placar fino: desenho e número. */
 .journey-score { display:flex; align-items:center; gap:7px; width:100%; }
