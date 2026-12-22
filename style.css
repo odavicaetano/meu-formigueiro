@@ -3005,9 +3005,10 @@ body.foto-modo #hud,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-m
 #sheet .nat-preview p { font-size:inherit; line-height:inherit; margin:0; }
 #sheet .nat-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:12px; font-size:14px; font-weight:700; }
 #sheet .nat-compare canvas { display:block; width:100%; height:auto; margin-top:6px; border-radius:10px; }
-#sheet label.nat-skip { justify-content:flex-start; cursor:pointer; margin:7px 0; min-height:46px; gap:12px; }
-#sheet .nat-skip input { appearance:none; -webkit-appearance:none; flex:none; width:26px; height:26px; min-height:0; margin:0 8px; padding:0;
-  border:2px solid #8d9b74; border-radius:50%; background:#fffaf0 center/16px no-repeat; cursor:pointer; transition:background-color .2s ease,border-color .2s ease; }
+#sheet label.nat-skip { display:flex; justify-content:center; width:max-content; max-width:100%; cursor:pointer; margin:14px auto 0; min-height:44px; padding:0 18px 0 11px; gap:9px; border-radius:999px; background:#efe6cf; transition:background-color .2s ease; }
+#sheet label.nat-skip:has(input:checked) { background:#e0ebcf; }
+#sheet .nat-skip input { appearance:none; -webkit-appearance:none; flex:none; width:22px; height:22px; min-height:0; margin:0; padding:0;
+  border:2px solid #8d9b74; border-radius:50%; background:#fffaf0 center/14px no-repeat; cursor:pointer; transition:background-color .2s ease,border-color .2s ease; }
 #sheet .nat-skip input:checked { border-color:#476332; background-color:#476332;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.6 4.6L19 7.5'/%3E%3C/svg%3E"); }
 #sheet .nat-actions { margin-top:12px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:10px; }
@@ -3020,22 +3021,18 @@ body.naturalizing #hud { display:none!important; }
   touch-action:none; cursor:grab;
 }
 #natHUD:active { cursor:grabbing; }
-/* Obra em andamento: uma pílula só, como um tocador. */
+/* Obra em andamento: uma pílula só, com o tempo que falta e a velocidade. */
 .nat-player {
-  display:flex; align-items:center; gap:8px; box-sizing:border-box; width:min(340px,100%); padding:6px; border-radius:999px;
+  display:flex; align-items:center; gap:14px; box-sizing:border-box; max-width:100%; padding:6px; border-radius:999px;
   border:1px solid #69411b36; background:var(--paper-solid); box-shadow:0 5px 16px #2c160c36,inset 0 1px 0 #fff8; cursor:default;
 }
 .nat-player[hidden] { display:none; }
-.nat-player button { flex:none; display:grid; place-items:center; min-width:46px; height:46px; min-height:46px; margin:0; padding:0;
+.nat-player button { flex:none; display:grid; place-items:center; min-width:46px; height:44px; min-height:44px; margin:0; padding:0;
   border:0; border-radius:999px; background:none; box-shadow:none; font-size:16px; font-weight:700; }
-.nat-player button svg { width:20px; height:20px; }
-#natPause,#natKeep { color:#fff; background:#4c6736; }
-#natSpeed { color:#354f23; background:#e4edd6; font-variant-numeric:tabular-nums; }
-#natCancel { color:#833726; }
-.nat-track { flex:1; min-width:0; height:8px; margin:0 6px; background:#e8dcc5; border-radius:99px; overflow:hidden; }
-#natBar { width:100%; height:100%; background:#648046; transform-origin:left; }
-#natHUD.stopped #natBar { background:#b5854e; }
-#natReview { width:auto; max-width:100%; }
+.nat-left { min-width:104px; padding-left:16px; font-size:16px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.nat-speeds { display:flex; border-radius:999px; background:#efe5cf; }
+.nat-speeds [aria-pressed=true],#natKeep { color:#fff; background:#4c6736; }
+#natReview { gap:8px; }
 #natReview button { padding:0 18px; font-size:15px; }
 #natUndo { color:#833726; }
 #natChoice { padding:0 6px 0 16px; font-size:16px; white-space:nowrap; }
@@ -3043,7 +3040,6 @@ body.naturalizing #hud { display:none!important; }
 #toast .nat-hint button:focus-visible { outline:3px solid #315826; outline-offset:1px; }
 #natChoice:focus,#natHeading:focus { outline:none; }
 @media (prefers-reduced-motion:no-preference) {
-  #natBar { transition:transform .17s linear; }
   .nat-player { animation:nat-appear .3s ease-out both; }
 }
 @keyframes nat-appear { from { opacity:0; } to { opacity:1; } }
@@ -3192,7 +3188,8 @@ body.naturalizing #hud { display:none!important; }
 .journey-hit:hover .journey-pill { background:#c4633a; }
 #sheet .journey-spotlight .journey-hit:focus-visible { outline:none; }
 .journey-hit:focus-visible .journey-pill,#sheet .journey-x:focus-visible { outline:3px solid #ffe7a8; outline-offset:2px; }
-#sheet .journey-spotlight .journey-tile.aimed:after { content:""; position:absolute; inset:0; border-radius:inherit; background:#e8743c; opacity:0; pointer-events:none; animation:pedra-brilho 4.4s ease-in-out .5s infinite; }
+#sheet .journey-spotlight .journey-tile.aimed:after { content:""; position:absolute; inset:5%; border-radius:30%; border:2.5px solid #ff8a3d; background:#ff7a2e7a; box-shadow:0 0 9px 1px #ff8a3db3; opacity:.9; pointer-events:none; animation:quadrado-pisca 1.5s ease-in-out infinite; }
+@keyframes quadrado-pisca { 0%,100% { opacity:.12; } 50% { opacity:1; } }
 #sheet .journey-spotlight .journey-tile.queued { background:#ffe3a0; }
 #sheet .journey-spotlight .journey-x { display:grid; place-items:center; box-sizing:border-box; width:48px; min-width:48px; height:100%; min-height:44px; margin:0; padding:0; border:0; border-bottom:3px solid #7a3216; border-radius:14px; background:#b4552d; color:#fff4d8; box-shadow:none; touch-action:manipulation; }
 #sheet .journey-spotlight .journey-x:hover { background:#c4633a; }

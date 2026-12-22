@@ -473,7 +473,7 @@ const MF_NATURALIZAR = (() => {
       // O poço desce com curvas suaves ao lado da câmara real e termina em um
       // bolsão. A galeria da rainha sai de lado e sobe um pouco antes de
       // entrar: a água da chuva para no bolsão, não na câmara.
-      function route(from,to,sway) {
+      function route(from,to,sway,open=null) {
         if(from===to) return [from];
         const dx=cx(to)-cx(from),dy=cy(to)-cy(from);
         const length=dx*dx+dy*dy,scale=Math.sqrt(length),touched=[from];
@@ -484,7 +484,7 @@ const MF_NATURALIZAR = (() => {
           if(i===to) break;
           for(const d of steps) {
             const j=i+d;
-            if(!valid(j)) continue;
+            if(!valid(j) || (open && !open(j))) continue;
             const x=cx(j)-cx(from),y=cy(j)-cy(from);
             const along=(dx*x+dy*y)/length;
             const side=(dy*x-dx*y)/scale-sway*Math.sin(TAU*along);
@@ -511,9 +511,10 @@ const MF_NATURALIZAR = (() => {
         }
         return -1;
       };
+      let axis=null,lane=null;
       if(royal!=null && royal!==entrance) {
         const side=Math.sign(cx(royal)-cx(entrance))||1,gap=Math.abs(cx(royal)-cx(entrance));
-        const axis=new Uint8Array(NCELL),lane=new Uint8Array(NCELL);
+        axis=new Uint8Array(NCELL);lane=new Uint8Array(NCELL);
         let done=false;
         if(gap>=9 && cy(royal)-cy(entrance)>=9) {
           const turn=near(cx(entrance),cy(royal)+1);
@@ -586,7 +587,33 @@ const MF_NATURALIZAR = (() => {
         do { i=previous[i];path.push(i); } while(!roots.has(i) && degree[i]===1 && !anchors.has(i));
         curveBranch(path,valid,keep,rooms,p.seed);
       }
+      if(axis) {
+        // A busca anterior já virou traçado: recomeça limpa.
+        heap.length=0;for(const i of queue) {cost[i]=Infinity;previous[i]=-1;}
+        neighbors(area,royal,axis,lane,route,valid);
+      }
       keep[entrance]=1;
+    }
+    // A rainha não mora sozinha: galerias curtas ligam a câmara dela ao berçário
+    // e à sala mais próxima, longe do poço por onde a chuva desce.
+    function neighbors(area,royal,axis,lane,route,valid) {
+      const own=new Set(p.changes.find(c=>c.type===ROOM_ROYAL && c.order[0]===royal)?.order),wet=new Uint8Array(NCELL);
+      for(const list of [queue.filter(i=>axis[i] || lane[i]),p.sumps||[]]) for(const i of list)
+        for(let y=-2;y<=2;y++) for(let x=-2;x<=2;x++) wet[clamp(i+y*GW+x,0,NCELL-1)]=1;
+      const open=i=>valid(i) && (own.has(i) || !wet[i]),list=[];
+      for(const c of p.changes) if(c.area===area && c.type!==ROOM_ROYAL) for(let k=0;k<c.count;k++) {
+        const i=c.order[k],d=Math.sqrt(dist2(i,royal));
+        // Melhor descer da rainha para a sala: assim a água não volta para ela.
+        list.push({i,d,v:d*(c.type===ROOM_NURSERY?.6:1)+Math.max(0,cy(royal)-cy(i))*1.2});
+      }
+      let links=0;
+      for(const {i,d} of list.sort((a,b)=>a.v-b.v)) {
+        const path=route(royal,i,0,open);
+        if(!path || path.length>(links?d*1.8+6:d*3+14)) continue;
+        curveBranch(path,open,keep,rooms,p.seed+links*31);
+        if(++links===2) break;
+      }
+      p.queenLinks=links;
     }
     for(const i of p.sumps||[]) keep[i]=1;
     for(const {area,i} of p.sumpEnds||[]) area.anchors.add(i);
@@ -1054,11 +1081,9 @@ const MF_NATURALIZAR = (() => {
     if(!S.naturalizing){$('hud').inert=false;$('btnMenu').focus({preventScroll:true});}
   }
   function updateInfo(p) {
-    const percent=p.done?100:Math.min(99,Math.floor(p.elapsed/p.duration*100)),track=$('natTrack');
-    track.setAttribute('aria-valuenow',String(percent));
-    if(!p.done)track.setAttribute('aria-valuetext',percent+'%. '+p.stages[p.index].label);
-    $('natBar').style.transform='scaleX('+percent/100+')';
-    $('natHUD').classList.toggle('stopped',p.paused);
+    const s=Math.max(1,Math.ceil((p.duration-p.elapsed)/p.speed)),m=Math.floor(s/60);
+    const text=m?m+' min'+(s%60?' '+s%60+' s':''):s+' s',el=$('natTime');
+    if(el.textContent!==text)el.textContent=text;
   }
   function setupView(overlay,p) {
     const touch=new Map();
@@ -1093,34 +1118,25 @@ const MF_NATURALIZAR = (() => {
     const el=document.createElement('section');
     el.id='natHUD'; el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
     el.setAttribute('aria-label','Naturalizando formigueiro');
-    // Um tocador: pausa, andamento, velocidade e sair.
-    el.innerHTML='<div class="nat-player" id="natTools"><button id="natPause" aria-label="Pausar">'+svg('pause')+'</button>'+
-      '<div class="nat-track" id="natTrack" role="progressbar" aria-label="Progresso da obra" aria-valuemin="0" aria-valuemax="100"><div id="natBar"></div></div>'+
-      '<button id="natSpeed" aria-label="Velocidade: 1 vez">1×</button>'+
-      '<button id="natCancel" aria-label="Cancelar e desfazer">'+mi('close')+'</button></div>'+
+    el.innerHTML='<div class="nat-player" id="natTools"><span class="nat-left">Falta <b id="natTime"></b></span>'+
+      '<div class="nat-speeds" role="group" aria-label="Velocidade da obra">'+
+      [1,2,4].map(v=>'<button data-rate="'+v+'" aria-pressed="'+(v===1)+'">'+v+'×</button>').join('')+'</div></div>'+
       '<div class="nat-player" id="natReview" hidden><b id="natChoice" tabindex="-1">Gostou?</b>'+
       '<button id="natUndo">Desfazer</button><button class="primary" id="natKeep">Manter</button></div>';
     document.body.append(el); setupView(el,p);
-    $('natPause').onclick=()=>{
-      p.paused=!p.paused;
-      $('natPause').innerHTML=svg(p.paused?'play':'pause');
-      $('natPause').setAttribute('aria-label',p.paused?'Continuar':'Pausar');
+    for(const btn of el.querySelectorAll('[data-rate]')) btn.onclick=()=>{
+      p.speed=Number(btn.dataset.rate);
+      for(const b of el.querySelectorAll('[data-rate]')) b.setAttribute('aria-pressed',String(b===btn));
       updateInfo(p);sfx('uiDrop');
     };
-    $('natSpeed').onclick=()=>{
-      p.speed=p.speed>=4?1:p.speed*2;
-      $('natSpeed').textContent=p.speed+'×';
-      $('natSpeed').setAttribute('aria-label','Velocidade: '+p.speed+(p.speed===1?' vez':' vezes'));
-      sfx('uiDrop');
-    };
-    $('natCancel').onclick=$('natUndo').onclick=cancelar;
+    $('natUndo').onclick=cancelar;
     $('natKeep').onclick=e=>{
       // Um toque apressado no fim da obra não deve confirmar a obra sem querer.
       if(e.isTrusted && e.detail && performance.now()-p.reviewAt<450)return;
       if(S.naturalizing===p)finish(true);
     };
     updateInfo(p);
-    if(!p.instant)$('natPause').focus({preventScroll:true});
+    if(!p.instant)el.querySelector('[data-rate]').focus({preventScroll:true});
   }
   function start(p) {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy) return;
@@ -1190,7 +1206,7 @@ const MF_NATURALIZAR = (() => {
   function quadro(dt) {
     const p=S.naturalizing;
     if(!p || document.hidden) return;
-    if(p.paused || p.done) return;
+    if(p.done) return;
     if(!p.manual) frameNest(p,dt);
     try {
       let remaining=p.instant?p.duration+1:dt*p.speed;
@@ -1235,9 +1251,6 @@ const MF_NATURALIZAR = (() => {
     }
     if(!S.naturalizing)return;
     if(event.key==='Escape') {event.preventDefault();cancelar();}
-    else if(event.key===' ' && !event.target.closest?.('button') && !S.naturalizing.done) {
-      event.preventDefault();$('natPause').click();
-    }
     event.stopImmediatePropagation();
   },true);
   function desenhar() {

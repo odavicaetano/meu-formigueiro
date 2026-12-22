@@ -165,7 +165,7 @@ const COLONY_JOURNEY=(()=>{
     p.putImageData(im,0,0);
     return {mask,x:box[0]/w,y:box[1]/h,w:(box[2]-box[0])/w,h:(box[3]-box[1])/h};
   }
-  function drawTunnel(x,y,a){
+  function drawTunnel(x,y,a,paintAnt){
     // Em aparelhos lentos o traçado usa menos pontos; o quadro final tem o mesmo tamanho.
     const w=Math.round(176*tunnelScale),h=Math.round(99*tunnelScale);
     if(!tunnelBuffer||tunnelBuffer.width!==w){tunnelBuffer=makeCanvas(w,h);tunnelImage=tunnelBuffer.getContext('2d').createImageData(w,h);}
@@ -216,6 +216,8 @@ const COLONY_JOURNEY=(()=>{
       tg.fillStyle=c.c;tg.globalAlpha=1-s*s;tg.fillRect(Math.round(w/2+(c.x+c.vx*s)*k),Math.round(h*.52+(c.y+c.vy*s+58*s*s)*k),Math.max(1,Math.round(c.r*k)),Math.max(1,Math.round(c.r*k)));
     }
     tg.globalAlpha=1;
+    // A formiga entra na mesma resolução baixa do cenário.
+    tg.save();tg.scale(w/W,h/H);paintAnt(tg);tg.restore();
     g.imageSmoothingEnabled=true;g.drawImage(tunnelBuffer,0,0,W,H);
   }
   // Sprite em perspectiva traseira: mesmas cores da operária, anatomia e seis patas articuladas.
@@ -257,8 +259,7 @@ const COLONY_JOURNEY=(()=>{
   function render(x,y,a,gait=0,moving=false,discovery=0,yaw=0){
     if(!g||!cv?.isConnected||!model)return;
     const began=performance.now();
-    drawTunnel(x,y,a);
-    drawRearAnt(g,W/2,H*.85,gait,moving,yaw);
+    drawTunnel(x,y,a,p=>drawRearAnt(p,W/2,H*.85,gait,moving,yaw));
     walkerAt=[x,y,a,gait,moving];drawWalker();
     // Foco da passagem e foco da exploradora, fundidos com o fundo da tela.
     if(!lightMask)lightMask=makeLightMask();

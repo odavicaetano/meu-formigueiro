@@ -10,7 +10,13 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.278 · 22 de dezembro de 2026 (atual)
+## 5.16.279 · 22 de dezembro de 2026 (atual)
+
+- **Rainha acompanhada:** ao naturalizar, a câmara real ganha galerias até o berçário e a sala mais próxima, longe do caminho da chuva.
+- **Obra do Naturalizar:** a pílula mostra só o tempo que falta e a velocidade.
+- **Galeria:** a pedra que pode ser quebrada pisca em laranja no tabuleiro, e a formiga do túnel tem a mesma qualidade do cenário 3D.
+
+## 5.16.278 · 22 de dezembro de 2026
 
 - **Naturalizar mais simples:** a obra agora mostra só uma pílula, como um tocador, com pausa, andamento, velocidade e X para cancelar.
 - **Pular a animação:** a marca é redonda e sempre começa desmarcada.
