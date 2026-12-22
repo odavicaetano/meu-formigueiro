@@ -930,10 +930,6 @@ const MF_NATURALIZAR = (() => {
     p.bounds={x:(l+r+1)*CS/2,y:(t+b+1)*CS/2,width:(r-l+6)*CS,height:(b-t+6)*CS};
   }
 
-  function tempo(t) {
-    const s=Math.max(0,Math.ceil(t));
-    return s<60 ? s+' s' : Math.floor(s/60)+' min'+(s%60?' '+(s%60)+' s':'');
-  }
   // A sugestão é leve. O traçado completo só é calculado ao abrir a prévia.
   // natHint acompanha a partida: ausente, 1 (sugerido) ou 2 (já visto).
   function needsHelp() {
@@ -1045,7 +1041,6 @@ const MF_NATURALIZAR = (() => {
       '<button type="button" class="primary" id="natStart">Começar</button></div></div>',()=>{
         ready();
         compareMaps(p);
-        $('natSkip').checked=restReducedMotion.matches || colony.natSkipMotion===true;
         $('natStart').onclick=()=>{
           p.instant=$('natSkip').checked;
           start(p);
@@ -1059,17 +1054,11 @@ const MF_NATURALIZAR = (() => {
     if(!S.naturalizing){$('hud').inert=false;$('btnMenu').focus({preventScroll:true});}
   }
   function updateInfo(p) {
-    const percent=p.done?100:Math.min(99,Math.floor(p.elapsed/p.duration*100));
-    const remaining=tempo((p.duration-p.elapsed)/p.speed);
-    const label=p.done?'O jogo está pausado.':p.paused?'Obra pausada':p.stages[p.index].label;
-    const set=(id,value)=>{if($(id).textContent!==value) $(id).textContent=value;};
-    set('natStage',label);
-    set('natPct',percent+'%');
-    set('natTime',p.done?'':'Tempo restante · '+remaining);
-    set('natLive',p.done?'Pronto':p.paused?'Pausa':'Ao vivo');
-    $('natTrack').setAttribute('aria-valuenow',String(percent));
+    const percent=p.done?100:Math.min(99,Math.floor(p.elapsed/p.duration*100)),track=$('natTrack');
+    track.setAttribute('aria-valuenow',String(percent));
+    if(!p.done)track.setAttribute('aria-valuetext',percent+'%. '+p.stages[p.index].label);
     $('natBar').style.transform='scaleX('+percent/100+')';
-    $('natHUD').classList.toggle('stopped',p.paused||p.done);
+    $('natHUD').classList.toggle('stopped',p.paused);
   }
   function setupView(overlay,p) {
     const touch=new Map();
@@ -1103,35 +1092,30 @@ const MF_NATURALIZAR = (() => {
   function showHUD(p) {
     const el=document.createElement('section');
     el.id='natHUD'; el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-    el.setAttribute('aria-labelledby','natTitle');
-    el.innerHTML='<div class="nat-info"><div class="nat-line"><span id="natLive"></span><b id="natTitle" tabindex="-1">Naturalizando formigueiro</b><strong id="natPct"></strong></div>'+
+    el.setAttribute('aria-label','Naturalizando formigueiro');
+    // Um tocador: pausa, andamento, velocidade e sair.
+    el.innerHTML='<div class="nat-player" id="natTools"><button id="natPause" aria-label="Pausar">'+svg('pause')+'</button>'+
       '<div class="nat-track" id="natTrack" role="progressbar" aria-label="Progresso da obra" aria-valuemin="0" aria-valuemax="100"><div id="natBar"></div></div>'+
-      '<div class="nat-line nat-sub"><span id="natStage" role="status" aria-live="polite" aria-atomic="true"></span><span id="natTime"></span></div></div>'+
-      '<div class="nat-tools" id="natTools"><button id="natPause" aria-label="Pausar obra">'+svg('pause')+'Pausar</button>'+
-      '<div class="nat-speeds" role="group" aria-label="Velocidade da obra">'+
-      [1,2,4].map(v=>'<button data-rate="'+v+'" aria-pressed="'+(v===1)+'">'+v+'×</button>').join('')+'</div>'+
-      '<button id="natCancel">Cancelar</button><button id="natJump">Pular animação</button></div>'+
-      '<div class="nat-tools" id="natReview" hidden><p id="natChoice"></p>'+
-      '<button id="natUndo" aria-describedby="natChoice">Desfazer</button><button class="primary" id="natKeep" aria-describedby="natChoice">Manter</button></div>';
+      '<button id="natSpeed" aria-label="Velocidade: 1 vez">1×</button>'+
+      '<button id="natCancel" aria-label="Cancelar e desfazer">'+mi('close')+'</button></div>'+
+      '<div class="nat-player" id="natReview" hidden><b id="natChoice" tabindex="-1">Gostou?</b>'+
+      '<button id="natUndo">Desfazer</button><button class="primary" id="natKeep">Manter</button></div>';
     document.body.append(el); setupView(el,p);
     $('natPause').onclick=()=>{
       p.paused=!p.paused;
-      $('natPause').innerHTML=svg(p.paused?'play':'pause')+(p.paused?'Continuar':'Pausar');
-      $('natPause').setAttribute('aria-label',p.paused?'Continuar obra':'Pausar obra');
+      $('natPause').innerHTML=svg(p.paused?'play':'pause');
+      $('natPause').setAttribute('aria-label',p.paused?'Continuar':'Pausar');
       updateInfo(p);sfx('uiDrop');
     };
-    for(const btn of el.querySelectorAll('[data-rate]')) btn.onclick=()=>{
-      p.speed=Number(btn.dataset.rate);
-      for(const b of el.querySelectorAll('[data-rate]')) b.setAttribute('aria-pressed',String(b===btn));
-      updateInfo(p);sfx('uiDrop');
+    $('natSpeed').onclick=()=>{
+      p.speed=p.speed>=4?1:p.speed*2;
+      $('natSpeed').textContent=p.speed+'×';
+      $('natSpeed').setAttribute('aria-label','Velocidade: '+p.speed+(p.speed===1?' vez':' vezes'));
+      sfx('uiDrop');
     };
     $('natCancel').onclick=$('natUndo').onclick=cancelar;
-    $('natJump').onclick=()=>{
-      if(S.naturalizing!==p||p.done)return;
-      p.instant=true;p.paused=false;p.dust=[];quadro(0);
-    };
     $('natKeep').onclick=e=>{
-      // Um toque duplo em Pular não deve confirmar a obra sem querer.
+      // Um toque apressado no fim da obra não deve confirmar a obra sem querer.
       if(e.isTrusted && e.detail && performance.now()-p.reviewAt<450)return;
       if(S.naturalizing===p)finish(true);
     };
@@ -1141,7 +1125,6 @@ const MF_NATURALIZAR = (() => {
   function start(p) {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy) return;
     finishTerrainStroke(); saveGame();
-    p.skipMotion=p.instant;
     snapshot(p);fit(p);
     if(p.instant){p.workers=new Map();p.dust=[];}
     else makeCrew(p);
@@ -1160,12 +1143,9 @@ const MF_NATURALIZAR = (() => {
       throw new Error('A passagem ficou inacessível.');
     p.done=true;p.reviewAt=performance.now();p.elapsed=p.duration;p.workers.clear();p.dust=[];
     fullRepaint();
-    $('natTitle').textContent='Confira o resultado';
-    $('natChoice').innerHTML='<b>Gostou do novo ninho?</b>';
     $('natTools').hidden=true;$('natReview').hidden=false;
     updateInfo(p);
-    $('natTitle').setAttribute('aria-describedby','natChoice');
-    $('natTitle').focus({preventScroll:true});
+    $('natChoice').focus({preventScroll:true});
   }
   function finish(accept,error=false) {
     const p=S.naturalizing;
@@ -1173,7 +1153,7 @@ const MF_NATURALIZAR = (() => {
     p.finishing=true;
     if(!accept) restore(p);
     else {
-      colony.natSkipMotion=p.skipMotion;
+      delete colony.natSkipMotion;
       colony.roundedNest=true;colony.natNext=colony.time+DAY;colony.natUses=countUses()+1;
       const edited=p.edited;
       for(const k of ['undo','redo']) {

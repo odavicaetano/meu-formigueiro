@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.277 · 22 de dezembro de 2026 (atual)
+## 5.16.278 · 22 de dezembro de 2026 (atual)
+
+- **Naturalizar mais simples:** a obra agora mostra só uma pílula, como um tocador, com pausa, andamento, velocidade e X para cancelar.
+- **Pular a animação:** a marca é redonda e sempre começa desmarcada.
+
+## 5.16.277 · 22 de dezembro de 2026
 
 - **Superfície limpa:** ao abrir um save, montinhos de terra perdidos, covinhas sem ligação com o ninho e falhas na grama são retirados. Durante a partida, os que sobrarem por um dia também somem.
 - **Origem corrigida:** recolher terra solta não abre mais um buraco falso na superfície.
