@@ -517,11 +517,50 @@ function getRestZzzSprite(){
 // Durante o gesto, a escala na tela muda continuamente. Mantenha a resolução
 // das texturas estável e retome os detalhes aos poucos quando a câmera parar.
 let zoomDrawing=false;
+// Troca suave de nitidez: a cena anterior fica por cima da nova e some aos poucos,
+// acompanhando a câmera. Só há uma cópia de tela por troca, nunca por quadro.
+const FOCUS_IN_MS=1000,FOCUS_OUT_MS=260;
+let focusCopy=null,focusFade=null,focusFlip=false,focusAlpha=0;
+function updateFocus(now,interactive){
+  const want=interactive&&now<zoomUntil;
+  if(!interactive){zoomDrawing=false;focusFade=null;focusFlip=false;focusAlpha=0;return;}
+  // No quadro da troca a cena ainda sai como antes, para ser guardada.
+  if(focusFlip){focusFlip=false;zoomDrawing=!zoomDrawing;}
+  else if(want!==zoomDrawing)focusFlip=true;
+  if(focusFade){
+    const f=focusFade,wait=f.toSharp?160:0,u=clamp((now-f.at-wait)/((f.toSharp?FOCUS_IN_MS:FOCUS_OUT_MS)-wait),0,1);
+    focusAlpha=1-u*u*(3-2*u);
+    if(u>=1||focusCopy.width!==canvas.width||focusCopy.height!==canvas.height){focusFade=null;focusAlpha=0;}
+  }else focusAlpha=0;
+}
+function drawFocusLayer(now){
+  if(!focusFade&&!focusFlip)return;
+  ctx.save();
+  if(focusFade&&focusAlpha>.004){
+    const f=focusFade,sc=scale(),k=sc/f.sc;
+    ctx.setTransform(k,0,0,k,DPR*(SW/2*(1-k)+(f.x-cam.x)*sc),DPR*(SH/2*(1-k)+(f.y-cam.y)*sc));
+    ctx.globalAlpha=focusAlpha;ctx.drawImage(focusCopy,0,0);
+  }
+  if(focusFlip){
+    if(!focusCopy)focusCopy=makeCanvas(canvas.width,canvas.height);
+    if(focusCopy.width!==canvas.width||focusCopy.height!==canvas.height){focusCopy.width=canvas.width;focusCopy.height=canvas.height;}
+    const g=focusCopy.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.drawImage(canvas,0,0);g.globalCompositeOperation='source-over';
+    focusFade={at:now,x:cam.x,y:cam.y,sc:scale(),toSharp:zoomDrawing};
+  }
+  ctx.restore();
+}
+// A formiga anda, então não entra na cópia: o desenho anterior dela some por cima do novo.
+// No meio da troca os dois desenhos ficam cheios, para a formiga nunca parecer transparente.
+const antFocusOn=(a,type)=>!!focusFade&&focusAlpha>.02&&(focusFade.toSharp||ants.length<=150)&&type!=='queen'&&a.state!=='landing'&&!a.wings;
+function drawAntFocus(a,type,sc){
+  const mode=zoomDrawing;zoomDrawing=focusFade.toSharp;ctx.globalAlpha=Math.min(1,focusAlpha*2);
+  try{drawAntFast(a,type,sc,a.leafCol);}finally{zoomDrawing=mode;ctx.globalAlpha=1;}
+}
 function render(dt, photoCapture = false) {
   const now=performance.now(),interactive=!photoCapture&&!S.visorRect&&!S.naturalizing;
-  zoomDrawing=interactive&&now<zoomUntil;
+  updateFocus(now,interactive);
   const settling=interactive&&zoomUntil>0&&now<zoomUntil+240;
-  terrainUpgradeBudget=zoomDrawing?0:settling?1:Infinity;
+  terrainUpgradeBudget=zoomDrawing||focusFlip?0:settling?1:Infinity;
   antSpriteBudget = settling?12:ANT_SPRITE_BUDGET; antQuickBudget = ANT_QUICK_BUDGET;
   terrainRebuildBudget = colony.observationMode === true ? 1 : 2;
   const t = S.t, day = dayFactor(), rain = colony.rain || 0;
@@ -589,6 +628,7 @@ function render(dt, photoCapture = false) {
     if(x<V.x0-15||x>V.x1+15||y<V.y0-15||y>V.y1+15)continue;
     ctx.save();ctx.globalAlpha=.85;ctx.translate(x,y);ctx.rotate(carrier?carrier.h:0);ctx.scale(o.s*.84,o.s*.84);drawFocusedObject(ctx,o,(g,tint)=>paintDeadTint(g,tint,b=>drawAnt(b,0,0,.1,1,0,false,null,o.caste==='sol'?'soldier':'worker',0,{sleep:true,dead:true})));ctx.restore();
   }
+  drawFocusLayer(now);
   // formigas
   // Correções de posição da simulação (terra depositada, rota refeita) aparecem como um deslize curto, não um salto.
   const nowR=performance.now(),dtR=Math.min(.1,Math.max(0,(nowR-(S.antRenderAt||nowR))/1000));S.antRenderAt=nowR;
@@ -603,6 +643,7 @@ function render(dt, photoCapture = false) {
     if (a.x < V.x0 || a.x > V.x1 || a.y < V.y0 || a.y > V.y1) continue;
     const type = a.caste === 'sol' ? 'soldier' : a.caste === 'queen' ? 'queen' : 'worker';
     if(a.hitchHost||(typeof COLONY_CARE!=='undefined'&&COLONY_CARE.isEmerging(a)))continue;
+    const blending=antFocusOn(a,type);if(blending)ctx.globalAlpha=Math.min(1,2-focusAlpha*2);
     if (a.state === 'landing' || a.wings) {ctx.setTransform(DPR*sc,0,0,DPR*sc,DPR*(SW/2-cam.x*sc),DPR*(SH/2-cam.y*sc));drawAnt(ctx, a.x, a.y, a.h, antDrawScale(a,type), antVisualGait(a), a.moving, a.carry, type, t + a.id, {chew:a.chew,tap:a.tap,leafCol:a.leafCol,morselPart:a.morselPart,wings:a.wings,flying:a.state==='landing'});}
     else if(ANT_PLANT_STATES.has(a.state)&&!antSleeping(a))drawAntFast(a,type,sc,a.leafCol);
     // Contato social de perto usa o desenho animado; de longe (formiga pequenina na tela) o sprite pronto basta.
@@ -620,6 +661,7 @@ function render(dt, photoCapture = false) {
       antModel(ctx,type,yaw,gait,legs,a.carry,t+a.id,{breath:legs?0:Math.sin(t*1.7),sleep:antSleeping(a),tap:a.tap,chew:a.chew});
       ctx.restore();
     }else drawAntFast(a, type, sc, a.leafCol);
+    if(blending)drawAntFocus(a,type,sc);
     }finally{a.x=sx0;a.y=sy0;}
   }
   ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (SW / 2 - cam.x * sc), DPR * (SH / 2 - cam.y * sc));

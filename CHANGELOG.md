@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.272 · 21 de dezembro de 2026 (atual)
+## 5.16.273 · 21 de dezembro de 2026 (atual)
+
+- **Zoom:** a imagem volta a ficar nítida aos poucos, sem troca brusca. Vale para o solo, o fungo, as plantas e as formigas.
+- **Tabuleiro da galeria:** agora é a terra do formigueiro. Cada casa visitada vira um túnel, que se liga aos vizinhos.
+- **Formiga do tabuleiro:** desenho novo, visto de cima, com seis patas, antenas e cintura fina.
+- **Tamanhos:** casas, formiga e placar menores no celular e no PC. No PC o tabuleiro fica na altura do túnel.
+
+## 5.16.272 · 21 de dezembro de 2026
 
 - **Formiga do tabuleiro:** vista de cima, menor e com as patinhas mexendo. Ela anda de uma casa para a outra e vira para o lado certo.
 - **Tabuleiro equilibrado:** as casas têm tamanho máximo, e o placar e as casas ficam na mesma peça de madeira.
