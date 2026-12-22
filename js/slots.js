@@ -402,7 +402,7 @@ const SLOTS = (() => {
     return {name:record.name,pending:record.dirty,str:record.data};
   }
   return {
-    N, ready, get readyDone(){return readyDone;}, flushLocal, emergencyLocal, purgeOwner, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, importBackup,
+    N, ready, get readyDone(){return readyDone;}, flushLocal, emergencyLocal, purgeOwner, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, parseBackup, importBackup,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },
     get hasPending() { return writes.size>0 || pending || pushing || Array.from({length:N},(_,i)=>pendingName(owner(),i+1)).some(Boolean); },

@@ -151,6 +151,19 @@ const CLOUD = (() => {
     await req(`/rest/v1/saves?slot=eq.${slot}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
   }
 
+  // ---- convites de visita ----
+  const prazo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('Failed to fetch')), ms))]);
+  async function invite(body, withUser) {
+    if (!enabled) throw new Error('Os convites precisam de internet.');
+    try { return await prazo(fn('convite', body, withUser), 25000); }
+    catch (e) { const err = new Error(traduz(e)); err.status = e.status; throw err; }
+  }
+  async function createInvite(str, validade) {
+    if (session) await ensureFresh();
+    return invite({ action: 'criar', data: await gz(str), validade }, true);
+  }
+  const openInvite = id => invite({ action: 'abrir', id: String(id || '') });
+
   return {
     get enabled() { return enabled; },
     get user() { return session && session.username; },
@@ -162,5 +175,6 @@ const CLOUD = (() => {
     requestReset: username => resetFn({ action: 'send', username: normUser(username) }),
     confirmReset: (username, code, password) => resetFn({ action: 'reset', username: normUser(username), code: String(code || '').trim(), password }),
     listSlots, loadSlot, saveSlot, renameSlot, deleteSlot,
+    createInvite, openInvite, unpack: gunzip,
   };
 })();

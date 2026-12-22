@@ -4,7 +4,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.279 (21 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.280 (22 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
@@ -50,6 +50,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 - Quem joga sem conta e depois cria uma leva os formigueiros junto; em outro aparelho vale o save mais recente de cada espaço.
 - Banco: `supabase/migrations/` (tabelas `profiles`, `saves` e `reset_codes`, com RLS: cada jogador só acessa o próprio save).
 - Funções: `criar-conta` (cadastro sem confirmação de e-mail), `conta` (e-mail criptografado e exclusão de conta) e `recuperar-senha` (código de 6 dígitos, 10 min, 5 tentativas), em `supabase/functions/`.
+- Convites de visita: tabela `convites` (sem acesso direto do navegador) e função `convite`, que cria e abre a cópia somente leitura. Validade de 24 horas, 7 dias ou sem fim.
 - **Recuperação por e-mail:** para ativar, crie uma conta no [Resend](https://resend.com), verifique um domínio e defina os segredos `RESEND_API_KEY` e `RESEND_FROM` (ex.: `Meu, Formigueiro <nao-responda@seudominio.com.br>`) nas Edge Functions do projeto. Sem isso, o restante funciona e o jogo avisa que a recuperação ainda não está ativa.
 - Configuração do cliente em `js/cloud-config.js` (URL e chave pública do projeto).
 
@@ -76,6 +77,7 @@ js/ui.js          render, câmera, entrada, HUD, avisos e salvamento
 js/naturalizar.js planejamento das galerias, obra visível e revisão antes de salvar
 js/menu.js        menu principal estilo videogame
 js/slots.js       os 3 espaços de formigueiro (aparelho + nuvem)
+js/visita.js      convite por link e modo visualização (cópia só em memória)
 js/cloud.js       contas e acesso ao Supabase (sem bibliotecas)
 js/cloud-config.js  URL e chave pública do projeto
 

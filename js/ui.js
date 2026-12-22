@@ -35,6 +35,7 @@ const ICON = {
   chart: '<path d="M4 4v16h16"/><path class="f" d="M7.5 16.5V12h3v4.5zM12.5 16.5V8h3v8.5z"/><path d="M7.5 16.5V12h3v4.5M12.5 16.5V8h3v8.5M17.5 16.5v-3"/>',
   achievement: '<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   objectives: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  share: '<circle cx="17.5" cy="5.5" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.8 10.7 6.4-3.8M8.8 13.3l6.4 3.8"/>',
   gear: '<path d="M9.6 3h4.8l.5 2.5 1.5.9 2.4-.8 2.4 4.2-1.9 1.7v1.8l1.9 1.7-2.4 4.2-2.4-.8-1.5.9-.5 2.5H9.6l-.5-2.5-1.5-.9-2.4.8-2.4-4.2 1.9-1.7v-1.8L2.8 9.8l2.4-4.2 2.4.8 1.5-.9z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.1"/>',
   home: '<path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/>',
   saves: '<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5"/>',
@@ -188,6 +189,7 @@ function makePlants() {
 }
 function newGame(kind) {
   resetColony();
+  colony.diarioReequilibradoV1=true; // Começou agora: os dias do diário já são os reais.
   generateWorld((Math.random() * 1e9) | 0);
   const x0 = (GW / 2) | 0, t0 = world.top[x0];
   makePlants();
@@ -253,6 +255,7 @@ function finishVisit(before){
   visitAway=null;
 }
 function saveGame() {
+  if (S.visita) return; // Visita: só memória, nada é gravado.
   if (S.naturalizing) return; // Só o ninho original ou a obra aprovada entram no save.
   if (S.restoreBusy || !S.loaded || !ants.length || !SLOTS.current) return;
   try {
@@ -401,7 +404,7 @@ function applyOfflineCombat(data){
   offlineSummary={attacks,losses};
   if(colony.raid){colony.raid=null;invaders.length=0;}
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, ambDef2:true, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false, naoPerturbe:!!S.naoPerturbe })); } catch (e) { } }
+function savePrefs() { if (S.visita) return; try { localStorage.setItem(PREF_KEY, JSON.stringify({ volume: S.volume, audioMix:S.audioMix, ambDef2:true, musicaMenu:S.musicaMenu!==false, musicaJogo:audioUnit(S.musicaJogo,0), showTrail: S.showTrail, lowFx: S.lowFx, quality:qualityMode(), offlineCombat:S.offlineCombat!==false, naoPerturbe:!!S.naoPerturbe })); } catch (e) { } }
 function loadPrefs() { try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { } S.volume=audioUnit(S.volume,.5);S.musicaJogo=audioUnit(S.musicaJogo,0);S.musicaMenu=S.musicaMenu!==false;S.audioMix=Object.fromEntries(['ambient','care','reward'].map(k=>[k,audioUnit(S.audioMix?.[k],k==='ambient'?.7:1)]));
   // Som ambiente: o padrão passou a 70%. Quem nunca mexeu (estava no padrão antigo, 100%) recebe o novo padrão uma vez.
   if(!S.ambDef2){if(S.audioMix.ambient===1)S.audioMix.ambient=.7;S.ambDef2=true;}audioVolume(S.volume);audioMixVolume(S.audioMix); }
@@ -1916,7 +1919,7 @@ addEventListener('keydown', e => {
   if(COLONY_CARE.isCleaning()){if(e.key==='Escape'){e.preventDefault();COLONY_CARE.stopClean(false);}return;}
   if (S.mode !== 'play' || !$('modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
   if(e.target?.closest?.('button,[role="button"],input,textarea,select'))return;
-  if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  if (e.key === ' ') { e.preventDefault(); if (!S.visita) togglePause(); }
   const k = { 1: 'hand', 2: 'dig', 3: 'room', 4: 'fill', 6: 'water', 7: 'plant', 8:'inspect' }[e.key];
   if (k) selectTool(k);
   if (e.key === '+' || e.key === '=') zoomTo((S.zoomTarget || cam.z) * 1.25, SW / 2, SH / 2);
@@ -2975,7 +2978,7 @@ function buildQuickMenu() {
       ${group('progress','<small>Conquistas, descobertas e estatísticas</small>')}
       <hr>
       ${group('account','<small id="qmSync"></small>')}
-      ${row('how','howto','Como jogar')}
+      ${row('share','share','Compartilhar seu formigueiro')}
       ${row('cfg','gear','Configurações')}
     </div>
     <div class="quick-pe">${row('home','home','Menu principal','<small>Salvar e voltar aos formigueiros</small>')}</div>`;
@@ -2988,7 +2991,7 @@ function buildQuickMenu() {
       if ($('modal').hidden && !$('quickMenu').classList.contains('open')) MF_FOTO.abrir();
     }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 330);
   };
-  const actions = {observe:openObservation, naturalize:() => MF_NATURALIZAR.confirmar(), acomp:() => MF_ACOMP.abrirLista(), how:() => openHow(0), cfg:openSettings};
+  const actions = {observe:openObservation, naturalize:() => MF_NATURALIZAR.confirmar(), acomp:() => MF_ACOMP.abrirLista(), share:() => VISITA.openShare(), cfg:openSettings};
   for (const button of $('quickMenu').querySelectorAll('[data-q]')) button.onclick = () => {
     const id = button.dataset.q;
     lastQuickItem = button;
@@ -3594,6 +3597,7 @@ function setNaoPerturbe(ligado){
   atualizarSinoAvisos();
 }
 function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId = null, taskHint = null) {
+  if(S.visita)return;
   // Durante o timelapse da ausência, os avisos viram o resumo final (o diário registra tudo).
   if(S.timelapse)return;
   // A sugestão de reforma e sua confirmação funcionam nos dois modos.
@@ -4446,7 +4450,7 @@ function openDiary(focusId=null) {
     });
 }
 // "Como jogar" fica em howto.js (carrossel ilustrado).
-const SETTINGS_ICONS={moon:'<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
+const SETTINGS_ICONS={next:'<path d="m9 5 7 7-7 7"/>',moon:'<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
   music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   volume:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
   low:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 9a4 4 0 0 1 0 6"/>',
@@ -4482,6 +4486,7 @@ function settingsAudioRow([id,key,title,icon,preview]){
 function settingsToggle(id,title,desc,icon,checked){return `<label class="settings-option" for="${id}"><span class="settings-option-icon">${settingsIcon(icon)}</span><span class="settings-option-copy"><b>${title}</b><small>${desc}</small></span><input type="checkbox" class="settings-switch" id="${id}" ${checked?'checked':''}></label>`;}
 function openSettings() {
   openModal(`<h2>Configurações</h2><div class="settings-panel">
+  <button type="button" class="settings-how" id="sHow"><span class="settings-option-icon">${svg('howto')}</span><b>Como jogar</b>${settingsIcon('next')}</button>
   <section class="settings-section" aria-labelledby="settingsAudioTitle"><div class="settings-section-head"><h3 id="settingsAudioTitle">${settingsIcon('volume')} Áudio</h3><button type="button" class="settings-reset" id="sResetAudio">${settingsIcon('reset')} Restaurar</button></div>
   ${SETTINGS_AUDIO.map(settingsAudioRow).join('')}
   ${settingsToggle('sMusicaMenu','Música no menu','A música toca no menu e para ao abrir o formigueiro.','music',S.musicaMenu!==false)}
@@ -4508,6 +4513,7 @@ function openSettings() {
     }
     $('sMusicaMenu').onchange=e=>{S.musicaMenu=e.target.checked;savePrefs();window.MF_MUSICA?.atualizar();};
     $('sResetAudio').onclick=()=>{audioInit();S.musicaMenu=true;$('sMusicaMenu').checked=true;for(const row of SETTINGS_AUDIO){const key=row[1],value=key==='master'?.5:key==='musicaJogo'?0:1;last[key]=value;applyAudio(key,value);refresh(row);}savePrefs();sfx('uiDrop');};
+    $('sHow').onclick=()=>{audioInit();sfx('menuHow');openNestedSubmenu(()=>openHow(0),openSettings);};
     $('sTrail').onchange = e => { S.showTrail = e.target.checked; savePrefs(); };
     $('sQuality').onchange=e=>{S.quality=e.target.value;S.renderDprCap=null;resize();savePrefs();};
     $('sLow').onchange = e => { S.lowFx = e.target.checked; savePrefs(); };
@@ -4761,6 +4767,7 @@ window.addEventListener('popstate',async ()=>{
 const VOLTA_KEY='mf-volta-formigueiro';
 const donoAtual=()=>CLOUD.enabled&&CLOUD.loggedIn&&CLOUD.userId||'convidado';
 function marcarVolta(){
+  if(S.visita)return;
   try{
     if(S.mode==='play'&&SLOTS.current)sessionStorage.setItem(VOLTA_KEY,JSON.stringify({slot:SLOTS.current,dono:donoAtual()}));
     else sessionStorage.removeItem(VOLTA_KEY);
@@ -4797,6 +4804,7 @@ async function voltarAoFormigueiro(v){
   }
 }
 function goMenu(){
+  if(S.visita){VISITA.sair();return Promise.resolve();}
   if(S.naturalizing)MF_NATURALIZAR.cancelar();
   if(menuReturnTask)return menuReturnTask;
   if(S.restoreBusy){toast('Aguarde a conclusão da importação.','',3);return Promise.resolve();}
@@ -4836,7 +4844,7 @@ async function goMenuInternal() {
   mfHistoryLeave('play');
 }
 function enterPlay() {
-  mfHistoryEnter('play');
+  if(!S.visita)mfHistoryEnter('play');
   S.mode = 'play'; $('hud').hidden = false;
   S.paused=false;S.modalPaused=false;setPlaySpeed(1);last=performance.now();
   resetZoom();syncPauseButton();
@@ -5048,7 +5056,7 @@ function runFrame(now) {
 }
 document.addEventListener('visibilitychange', () => {
   last=performance.now();simAccumulator=0;
-  if(S.mode!=='play'||S.naturalizing)return;
+  if(S.mode!=='play'||S.naturalizing||S.visita)return;
   if(document.hidden){
     if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.escondeu();
     visitAway=visitAway||populationSnapshot();saveGame();SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});
@@ -5058,11 +5066,11 @@ document.addEventListener('visibilitychange', () => {
     else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
   }
 });
-addEventListener('pagehide',()=>{if(S.mode==='play'&&!S.naturalizing){
+addEventListener('pagehide',()=>{if(S.visita)return;if(S.mode==='play'&&!S.naturalizing){
   if(typeof MF_AUSENCIA!=='undefined')MF_AUSENCIA.escondeu();
   visitAway=visitAway||populationSnapshot();saveGame();
 }SLOTS.emergencyLocal();SLOTS.pushNow(true).catch(()=>{});});
-addEventListener('pageshow',e=>{if(e.persisted&&S.mode==='play'&&!document.hidden&&!S.naturalizing){
+addEventListener('pageshow',e=>{if(e.persisted&&!S.visita&&S.mode==='play'&&!document.hidden&&!S.naturalizing){
   const recuperando=typeof MF_AUSENCIA!=='undefined'&&MF_AUSENCIA.voltou(visitAway);
   if(recuperando){visitAway=null;saveSoon();}
   else if(visitAway){finishVisit(visitAway);refreshHudStat();saveSoon();}
@@ -5100,6 +5108,7 @@ function boot() {
   // A fonte do título formado pelas formigas é a mesma em qualquer aparelho (incluída no projeto).
   const titleFont=document.fonts?.load?Promise.race([document.fonts.load('400 100px "Archivo Black"','Meu, Formigueiro').catch(()=>{}),new Promise(r=>setTimeout(r,1800))]):Promise.resolve();
   const abrirMenu=()=>Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve(),titleFont]).then(go);
+  if(VISITA.convidado){VISITA.comecar().then(ok=>ok?rodar():abrirMenu());return;}
   const volta=lerVolta();
   if(volta)SLOTS.ready.then(()=>voltarAoFormigueiro(volta)).then(ok=>ok?rodar():abrirMenu());
   else abrirMenu();

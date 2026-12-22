@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='mf-5.16.279-rainha';
+const CACHE='mf-5.16.280-visita';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{
@@ -32,7 +32,7 @@ self.addEventListener('fetch',event=>{
     const cache=await caches.open(CACHE);
     try{
       const response=await fetch(request,{cache:'no-cache'});
-      if(response.ok&&response.type==='basic')try{await cache.put(request,response.clone());}catch{}
+      if(response.ok&&response.type==='basic'&&!(entry&&url.search))try{await cache.put(request,response.clone());}catch{}
       return response;
     }catch(error){
       const saved=await cache.match(request)||(entry?await cache.match(ROOT):undefined);

@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.279 · 22 de dezembro de 2026 (atual)
+## 5.16.280 · 22 de dezembro de 2026 (atual)
+
+- **Compartilhar seu formigueiro:** gera um link para alguém visitar a colônia só no modo visualização, por 24 horas, 7 dias ou sem validade.
+- **Modo visualização:** quem abre o link passeia por uma cópia em memória. O save do visitante não é tocado.
+- **Como jogar** agora fica dentro de Configurações no menu da partida.
+- **Livro da colônia:** em saves antigos, registros acumulados no mesmo dia são espalhados uma única vez, na ordem natural da colônia.
+
+## 5.16.279 · 22 de dezembro de 2026
 
 - **Rainha acompanhada:** ao naturalizar, a câmara real ganha galerias até o berçário e a sala mais próxima, longe do caminho da chuva.
 - **Obra do Naturalizar:** a pílula mostra só o tempo que falta e a velocidade.
