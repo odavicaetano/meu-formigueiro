@@ -10,6 +10,7 @@ const MF_AUSENCIA = (() => {
   const CAP=DAY*6,MIN=45,PASSO=.1,ORCAMENTO=10;
   const CAMPOS=['ants','born','deaths','col','notas','revoadas','cavado','dia','vistos','raids','raidsWon','raidLosses'];
   let ultimaUI=0,escondidoEm=0,agendado=false,ativo=false,el=null,antes=null;
+  let feito=0,relogio=0,ultimoQuadro=0; // ritmo da atualização, para estimar o tempo que falta
   const restante=()=>Number.isFinite(colony.absenceRemaining)?Math.max(0,colony.absenceRemaining):0;
   const avancado=()=>Number.isFinite(colony.absenceDone)?Math.max(0,colony.absenceDone):0;
   const pendente=()=>restante()>1e-6;
@@ -80,11 +81,11 @@ const MF_AUSENCIA = (() => {
   function montarUI() {
     el?.remove(); el = document.createElement('div'); el.className = 'ausencia'; el.setAttribute('role', 'status');
     el.innerHTML = `<div class="ausencia-card"><span class="ausencia-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7.2 5.2h9.6c0 3.4-3.3 4.9-4.1 6.8.8 1.9 4.1 3.4 4.1 6.8H7.2c0-3.4 3.3-4.9 4.1-6.8-.8-1.9-4.1-3.4-4.1-6.8z" fill="rgba(225,240,250,.75)"/><path class="aus-areia-cima" d="M8.8 7.1h6.4c-.7 1.6-2.1 2.6-3.2 3.7-1.1-1.1-2.5-2.1-3.2-3.7z" fill="#e2a33a"/><path d="M12 12.1v4.4" stroke="#e2a33a" stroke-width=".9" class="aus-fio"/><path class="aus-areia-baixo" d="M8.3 18.8c.7-2 2.3-2.9 3.7-2.9s3 .9 3.7 2.9z" fill="#e2a33a"/><path d="M7.2 5.2h9.6c0 3.4-3.3 4.9-4.1 6.8.8 1.9 4.1 3.4 4.1 6.8H7.2c0-3.4 3.3-4.9 4.1-6.8-.8-1.9-4.1-3.4-4.1-6.8z" fill="none" stroke="#6d4220" stroke-width="1"/><path d="M8.7 6.4c.2 2 1.5 3.2 2.6 4.3" stroke="#fff" stroke-width=".8" fill="none" stroke-linecap="round"/><rect x="5.6" y="5" width="1.3" height="14" rx=".6" fill="#8a5a2e"/><rect x="17.1" y="5" width="1.3" height="14" rx=".6" fill="#8a5a2e"/><rect x="4.4" y="3.2" width="15.2" height="2.6" rx="1.2" fill="#9a6532"/><rect x="4.4" y="18.2" width="15.2" height="2.6" rx="1.2" fill="#7a4a22"/></svg></span>
-      <div class="ausencia-txt"><small>Enquanto você esteve fora</small><b class="ausencia-titulo">Atualizando sua colônia…</b><span class="ausencia-linha"></span></div>
+      <div class="ausencia-txt"><small>Enquanto você esteve fora</small><b class="ausencia-titulo">Atualizando a colônia</b><span class="ausencia-linha"></span></div>
       <button type="button" class="ausencia-x" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <ul class="ausencia-lista" hidden></ul>
       <div class="ausencia-barra" aria-hidden="true"><i></i></div>
-      <div class="ausencia-acoes"><span>O tempo restante fica salvo para a próxima volta.</span><button type="button" class="ausencia-btn">Ver ao vivo</button></div></div>`;
+      <div class="ausencia-acoes"><span class="ausencia-falta">Pronto em: <b>--:--</b></span><button type="button" class="ausencia-btn">Ver ao vivo</button></div></div>`;
     document.body.append(el);
     const meu=el;
     const sair=()=>{
@@ -122,12 +123,14 @@ const MF_AUSENCIA = (() => {
   function comecar(){
     if(!registroValido())iniciarRegistro(populationSnapshot());
     antes=Object.fromEntries(CAMPOS.map((k,i)=>[k,colony.absenceBefore[i]]));
-    ultimaUI=performance.now();ativo=true;S.timelapse=true;S.absenceRedraw=false;S.eventCamera=null;montarUI();atualizarUI();syncObservationStatus();
+    ultimaUI=performance.now();feito=relogio=ultimoQuadro=0;ativo=true;S.timelapse=true;S.absenceRedraw=false;S.eventCamera=null;montarUI();atualizarUI();syncObservationStatus();
   }
   function atualizarUI() {
     if (!el) return; const agora = retrato();
     el.querySelector('.ausencia-barra i').style.width = Math.min(100,avancado()/Math.max(PASSO,avancado()+restante())*100) + '%';
     el.querySelector('.ausencia-linha').textContent = `Dia ${agora.dia} · ${nf(agora.ants)} formigas`;
+    const b=el.querySelector('.ausencia-falta b');
+    if(b&&relogio>500&&feito>0)b.textContent=mmss(restante()*relogio/feito/1000);
   }
   function terminar() {
     agendado=false;ativo=false;S.timelapse=false;
@@ -161,8 +164,10 @@ const MF_AUSENCIA = (() => {
       return;
     }
     if(!el?.isConnected){aoVivo();return;}
-    if(S.paused||document.hidden||S.restoreBusy)return;
+    if(S.paused||document.hidden||S.restoreBusy){ultimoQuadro=0;return;}
     const t0=performance.now(),budget=ants.length>=1000?6:ORCAMENTO;
+    if(ultimoQuadro)relogio+=Math.min(1000,t0-ultimoQuadro);
+    ultimoQuadro=t0;
     let passos=0;
     // Orçamento por quadro, sem prazo que descarte simulação ainda não executada.
     while(pendente()&&(passos===0||performance.now()-t0<budget)){
@@ -170,7 +175,7 @@ const MF_AUSENCIA = (() => {
       simStep(dt);
       colony.absenceRemaining=Math.max(0,restante()-dt);
       colony.absenceDone=avancado()+dt;
-      passos++;
+      feito+=dt;passos++;
     }
     if(performance.now()-ultimaUI>=250){ultimaUI=performance.now();atualizarUI();}
     if(!pendente()&&colony.raid&&(Number(colony.absenceRaidExtra)||0)<DAY*.5){

@@ -3028,10 +3028,15 @@ body.naturalizing #hud { display:none!important; }
 .nat-player[hidden] { display:none; }
 .nat-player button { flex:none; display:grid; place-items:center; min-width:46px; height:44px; min-height:44px; margin:0; padding:0;
   border:0; border-radius:999px; background:none; box-shadow:none; font-size:16px; font-weight:700; }
-#natTools { gap:2px; padding:5px; }
+/* Cada controle em sua bolinha translúcida; o tempo em uma pílula da mesma altura. */
+#natTools { gap:6px; padding:6px; background:rgba(253,247,232,.8); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+#natTools button,.nat-time { box-sizing:border-box; height:44px; min-height:44px; border:1px solid rgba(92,62,34,.2); background:rgba(255,255,255,.5); box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 3px rgba(60,35,15,.14); }
+#natTools button { width:44px; min-width:44px; border-radius:50%; color:#4a3019; transition:background-color .2s ease,border-color .2s ease,transform .2s ease; }
+#natTools button:active { transform:scale(.93); background:rgba(236,220,185,.9); }
+@media (hover:hover) { #natTools button:hover { background:rgba(255,255,255,.88); border-color:rgba(92,62,34,.36); } }
+.nat-time { flex:none; display:grid; place-items:center; min-width:76px; padding:0 12px; border-radius:99px; color:#4a3019; font-size:17px; line-height:1; font-variant-numeric:tabular-nums; }
 .nat-player svg { width:22px; height:22px; }
-.nat-info { display:flex; align-items:baseline; justify-content:center; gap:8px; min-width:92px; padding:0 6px; font-size:16px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-#natRate { min-width:20px; font-size:14px; font-weight:700; color:#476332; }
+#natTools #natRate { font-size:15px; font-weight:800; font-variant-numeric:tabular-nums; color:#3f5a2b; }
 #natKeep { color:#fff; background:#4c6736; }
 #natReview { gap:8px; }
 #natReview button { padding:0 18px; font-size:15px; }
@@ -3356,10 +3361,14 @@ body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visi
 .visita-selo>span { display:grid; line-height:1.25; }
 .visita-selo b { font-size:14px; }
 .visita-selo small { font-size:12px; color:var(--ink-soft); }
+#visitaBar #visitaCurtir { display:grid; place-items:center; width:44px; min-width:44px; margin-left:auto; padding:0; border-radius:50%; color:#a23f28; }
+#visitaBar #visitaCurtir svg { width:22px; height:22px; color:inherit; transition:fill .2s ease; }
+#visitaBar #visitaCurtir.curtido { opacity:1; }
+#visitaBar #visitaCurtir.curtido svg { fill:currentColor; }
 #visitaBar button { flex:none; min-height:44px; margin:0; padding:0 18px; border-radius:99px; font-size:14px; white-space:nowrap; }
 @media (max-width:430px) {
   #visitaBar { width:calc(100vw - 20px); gap:8px; padding-left:12px; }
-  .visita-selo { gap:7px; }
+  .visita-selo svg { display:none; }
   .visita-selo b { font-size:13px; }
   .visita-selo small { font-size:11px; }
   #visitaBar button { min-width:0; flex:0 1 auto; padding:0 13px; font-size:13px; line-height:1.15; white-space:normal; }
@@ -3368,4 +3377,59 @@ body.visitando #hudBar,body.visitando #quickMenu,body.visitando #toast,body.visi
 @media (max-width:430px) {
   #sheet .convite-duracao button { flex:1 1 auto; font-size:13px; }
   #sheet .convite-acoes button { padding:0 8px; font-size:14px; white-space:nowrap; }
+}
+
+/* Frases curtas são lidas de uma vez: linhas equilibradas, sem palavra sozinha no fim. */
+#toast .msg,#sheet p,#sheet small,#sheet li,#sheet .observe-safety,#hudStatPanel p,#hudStatPanel [class*=stat-pop],.ausencia-titulo,.ausencia-txt small,.ausencia-linha { text-wrap:balance; }
+#sheet .howto-livro p,#sheet .howto-livro li { text-wrap:pretty; }
+.ausencia-falta { display:inline-flex; align-items:center; gap:6px; min-height:36px; box-sizing:border-box; padding:0 14px; border:1px solid rgba(92,62,34,.18); border-radius:99px; background:rgba(255,255,255,.5); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ausencia-falta b { min-width:5ch; color:#3a2616; }
+.ausencia-x { background:rgba(255,255,255,.5); transition:background-color .2s ease,transform .2s ease; }
+.ausencia-x:active { transform:scale(.93); }
+
+/* Links ativos: a lista abre com calma e cada link confirma na própria linha. */
+#sheet #conviteInfo { flex:0 0 38px; margin-left:auto; }
+#sheet .cozy-modal-head>#conviteInfo+#mBack,#sheet .cozy-modal-head>#conviteInfo+#mClose { margin-left:0; }
+.convite-ativos { display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows .35s ease,opacity .35s ease,visibility .35s; }
+.convite-ativos.on { grid-template-rows:1fr; opacity:1; visibility:visible; }
+.convite-ativos>div { min-height:0; overflow:hidden; }
+#sheet .convite-ativos h3 { margin:18px 0 8px; font-size:16px; }
+.convite-ativos ul { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.convite-ativos li { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:66px; box-sizing:border-box; padding:9px 10px 9px 14px; border:1px solid rgba(92,62,34,.18); border-radius:16px; background:#fff8e8; }
+.convite-ativos li>* { animation:nat-appear .25s ease-out both; }
+.convite-dados { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:0; }
+.convite-dados small { font-size:13px; color:var(--ink-soft); }
+.ao-vivo { display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:750; }
+.ao-vivo i { width:9px; height:9px; border-radius:50%; background:#5b9a3c; animation:ao-vivo 2.4s ease-in-out infinite; }
+@keyframes ao-vivo { 50% { opacity:.45; } }
+.convite-numeros { flex-basis:100%; display:flex; flex-wrap:wrap; gap:2px 16px; font-size:15px; font-variant-numeric:tabular-nums; }
+.convite-numeros span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.convite-numeros svg { flex:none; width:18px; height:18px; color:var(--ink-soft); }
+#sheet .convite-ativos button { flex:none; min-width:52px; min-height:44px; margin:0; padding:0 14px; border-radius:99px; font-size:14px; }
+#sheet .convite-ativos .sim { color:#fff; border-color:#8a3a24; background:#a23f28; }
+.convite-escolha { display:flex; gap:8px; }
+
+/* Visitas: três números e sete dias. */
+.visitas-total { display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:8px; margin:4px 0 14px; }
+.visitas-total>div { display:grid; gap:4px; justify-items:center; align-content:center; min-height:76px; padding:8px 4px; box-sizing:border-box; border-radius:16px; background:#f3e9d2; text-align:center; }
+.visitas-total b { font-size:21px; line-height:1.1; white-space:nowrap; }
+.visitas-total small { display:inline-flex; align-items:center; gap:4px; font-size:12.5px; color:var(--ink-soft); white-space:nowrap; }
+.visitas-total small svg { flex:none; width:15px; height:15px; }
+#sheet .visitas-semana p { margin:0; text-align:center; font-size:14px; }
+#sheet .visitas-legenda { display:flex; justify-content:center; gap:16px; }
+.visitas-legenda span { display:inline-flex; align-items:center; gap:6px; }
+.visitas-legenda span::before { content:""; width:10px; height:10px; border-radius:3px; background:#c98d17; }
+.visitas-legenda .curtidas::before { background:#b0452a; }
+.visitas-dias { display:grid; grid-template-columns:repeat(7,1fr); min-height:98px; margin:8px 0; }
+#sheet .visitas-dias button { display:grid; gap:4px; min-width:0; min-height:0; margin:0; padding:6px 0 4px; border:0; border-radius:10px; background:none; box-shadow:none; }
+#sheet .visitas-dias [aria-pressed=true] { background:#f3e9d2; }
+.visitas-dias button>span { display:flex; align-items:flex-end; justify-content:center; gap:2px; height:64px; border-bottom:1px solid rgba(92,62,34,.25); }
+.visitas-dias i { width:9px; border-radius:4px 4px 0 0; background:#c98d17; transform-origin:bottom; animation:visita-barra .4s ease-out both; }
+.visitas-dias i+i { background:#b0452a; }
+.visitas-dias small { font-size:12px; font-weight:600; color:var(--ink-soft); }
+@keyframes visita-barra { from { transform:scaleY(0); } }
+@media (prefers-reduced-motion:reduce) { .ao-vivo i,.visitas-dias i,.convite-ativos li>* { animation:none; } .convite-ativos,#natTools button,.ausencia-x { transition:none; } }
+@media (max-width:480px) {
+  #sheet:has(#conviteInfo) .modal-heading-icon { display:none; }
+  #sheet .cozy-modal-head:has(#conviteInfo) h2 { font-size:17px; text-wrap:balance; overflow-wrap:normal; }
 }

@@ -1115,10 +1115,10 @@ const MF_NATURALIZAR = (() => {
   function confirmar() {
     if(S.naturalizing || S.mode!=='play' || S.restoreBusy)return;
     let p,reason='';
-    if(colony.founding || !ants.some(canWork)) reason='Espere as primeiras operárias nascerem.';
+    if(colony.founding || !ants.some(canWork)) reason='Espere as primeiras operárias nascerem';
     else if(resting()) {
       const left=clamp((colony.natNext-colony.time)/DAY,0,1);
-      reason='As formigas estão descansando.</p><progress class="nat-rest" max="1" value="'+(1-left).toFixed(2)+'" aria-label="Descanso das formigas"></progress><p class="small-note">'+(left>.5?'Aguarde 1 dia do jogo.':'Falta pouco!');
+      reason='As formigas estão descansando</p><progress class="nat-rest" max="1" value="'+(1-left).toFixed(2)+'" aria-label="Descanso das formigas"></progress><p class="small-note">'+'Pronto em: <b>'+mmss((colony.natNext-colony.time)/S.speed)+'</b>';
     }
     else {
       try {
@@ -1135,7 +1135,7 @@ const MF_NATURALIZAR = (() => {
       '</span><div><h2 tabindex="-1" id="natHeading">Naturalizar formigueiro</h2></div></div>';
     const back='<button type="button" id="natBack">Voltar</button>';
     const light=colony.founding || !ants.some(canWork)?'':'<button type="button" class="nat-refine" id="natRefine">'+svg('brush2')+
-      '<span><b>Refinar</b><small id="natRefineText">Só arruma bordas e frestas. O desenho do ninho não muda.</small></span></button>';
+      '<span><b>Refinar</b><small id="natRefineText">Arruma as beiradas sem mudar o ninho</small></span></button>';
     const ready=()=>{
       const modal=$('modal');
       modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
@@ -1170,7 +1170,7 @@ const MF_NATURALIZAR = (() => {
       console.warn('Refino indisponível',error);p=null;
     }
     if(p?.stages.length){start(p);return;}
-    $('natRefineText').textContent=p?'Já está tudo certinho!':'Agora não dá. Tente daqui a pouco.';
+    $('natRefineText').textContent=p?'Já está tudo certinho!':'Agora não dá. Tente já já';
     $('natRefine').disabled=true;$('natBack').focus({preventScroll:true});
   }
   function leavePreview(){
@@ -1180,8 +1180,7 @@ const MF_NATURALIZAR = (() => {
     if(!S.naturalizing){$('hud').inert=false;$('btnMenu').focus({preventScroll:true});}
   }
   function updateInfo(p) {
-    const s=Math.max(0,Math.ceil((p.duration-p.elapsed)/p.speed));
-    const text=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'),el=$('natTime');
+    const text=mmss((p.duration-p.elapsed)/p.speed),el=$('natTime');
     if(el.textContent!==text)el.textContent=text;
   }
   const playerIcon=d=>'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
@@ -1226,22 +1225,25 @@ const MF_NATURALIZAR = (() => {
     const el=document.createElement('section');
     el.id='natHUD'; el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
     el.setAttribute('aria-label','Naturalizando formigueiro');
-    el.innerHTML='<div class="nat-player" id="natTools"><button id="natPause" aria-label="Pausar">'+PLAYER.pause+'</button>'+
-      '<button id="natFast" aria-label="Acelerar">'+PLAYER.fast+'</button>'+
-      '<span class="nat-info"><b id="natTime" aria-label="Tempo que falta"></b><span id="natRate">1x</span></span>'+
-      '<button id="natEnd" aria-label="Encerrar a animação">'+mi('close')+'</button></div>'+
+    el.innerHTML='<div class="nat-player" id="natTools"><button id="natPause" title="Pausar" aria-label="Pausar">'+PLAYER.pause+'</button>'+
+      '<button id="natFast" title="Mais rápido" aria-label="Mais rápido">'+PLAYER.fast+'</button>'+
+      '<span class="nat-time"><b id="natTime" title="Tempo que falta" aria-label="Tempo que falta"></b></span>'+
+      '<button id="natRate" title="Velocidade" aria-label="Velocidade 1x">1x</button>'+
+      '<button id="natEnd" title="Terminar" aria-label="Terminar">'+mi('close')+'</button></div>'+
       '<div class="nat-player" id="natReview" hidden><b id="natChoice" tabindex="-1">Gostou?</b>'+
       '<button id="natUndo">Desfazer</button><button class="primary" id="natKeep">Manter</button></div>';
     document.body.append(el); setupView(el,p);
     $('natPause').onclick=()=>{
       p.paused=!p.paused;
       $('natPause').innerHTML=p.paused?PLAYER.play:PLAYER.pause;
-      $('natPause').setAttribute('aria-label',p.paused?'Retomar':'Pausar');
+      $('natPause').title=p.paused?'Continuar':'Pausar';
+      $('natPause').setAttribute('aria-label',$('natPause').title);
       if(p.paused)for(const a of p.workers.values())a.moving=false;
       sfx('uiDrop');
     };
-    $('natFast').onclick=()=>{
+    $('natFast').onclick=$('natRate').onclick=()=>{
       p.speed=p.speed===4?1:p.speed*2;$('natRate').textContent=p.speed+'x';
+      $('natRate').setAttribute('aria-label','Velocidade '+p.speed+'x');
       updateInfo(p);sfx('uiDrop');
     };
     $('natEnd').onclick=()=>{sfx('uiDrop');encerrar();};

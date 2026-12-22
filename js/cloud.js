@@ -158,11 +158,19 @@ const CLOUD = (() => {
     try { return await prazo(fn('convite', body, withUser), 25000); }
     catch (e) { const err = new Error(traduz(e)); err.status = e.status; throw err; }
   }
-  async function createInvite(str, validade) {
+  async function createInvite(str, validade, chave) {
     if (session) await ensureFresh();
-    return invite({ action: 'criar', data: await gz(str), validade }, true);
+    return invite({ action: 'criar', data: await gz(str), validade, chave }, true);
   }
-  const openInvite = id => invite({ action: 'abrir', id: String(id || '') });
+  const openInvite = (id, nova) => invite({ action: 'abrir', id: String(id || ''), nova: !!nova });
+  async function invitePanel(chave) {
+    if (session) await ensureFresh();
+    return invite({ action: 'painel', chave }, true);
+  }
+  const dropInvite = (id, chave) => invite({ action: 'derrubar', id, chave });
+  const likeInvite = id => invite({ action: 'curtir', id });
+  // Sai mesmo com a aba fechando e nunca atrapalha a visita.
+  const visitTime = (id, seg, primeira) => { if (enabled) req('/functions/v1/convite', { method: 'POST', auth: false, body: { action: 'tempo', id, seg, primeira }, keepalive: true }).catch(() => { }); };
 
   return {
     get enabled() { return enabled; },
@@ -175,6 +183,6 @@ const CLOUD = (() => {
     requestReset: username => resetFn({ action: 'send', username: normUser(username) }),
     confirmReset: (username, code, password) => resetFn({ action: 'reset', username: normUser(username), code: String(code || '').trim(), password }),
     listSlots, loadSlot, saveSlot, renameSlot, deleteSlot,
-    createInvite, openInvite, unpack: gunzip,
+    createInvite, openInvite, invitePanel, dropInvite, likeInvite, visitTime, unpack: gunzip,
   };
 })();

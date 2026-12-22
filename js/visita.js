@@ -9,6 +9,28 @@ const VISITA=(()=>{
   const DURACOES=[['24h','24 horas'],['7d','7 dias'],['sem','Sem validade']];
   const links=new Map(); // último convite de cada formigueiro, enquanto a página está aberta
   const ate=exp=>exp?'Válido até '+new Date(exp).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(', ',' às '):'Sem validade';
+  const falta=exp=>{
+    if(!exp)return 'Sem validade';
+    const h=(new Date(exp)-Date.now())/36e5,n=h<1?Math.max(1,Math.ceil(h*60)):h<48?Math.round(h):Math.round(h/24);
+    return 'Acaba em '+n+(h<1?' min':h<48?' h':' dias');
+  };
+  const n=v=>(Number(v)||0).toLocaleString('pt-BR');
+  const conta=(v,um,varios)=>n(v)+' '+(+v===1?um:varios);
+  const numero=(icone,v,um,varios)=>`<span role="img" title="${conta(v,um,varios)}" aria-label="${conta(v,um,varios)}">${icone}<b>${n(v)}</b></span>`;
+  const duracao=s=>s==null?'-':s<60?Math.round(s)+'s':Math.floor(s/60)+'m '+String(Math.round(s%60)).padStart(2,'0')+'s';
+  const CORACAO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>';
+  // Senha da colônia: fica no save do dono, não vai na cópia do convite e permite ver e derrubar os links dela.
+  function senha(criar){
+    if(/^[0-9a-f]{32}$/.test(colony.visitKey))return colony.visitKey;
+    if(!criar)return null;
+    colony.visitKey=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+    saveSoon();return colony.visitKey;
+  }
+  // Sem conta e sem nenhum link criado, não há o que buscar.
+  async function painel(){
+    const k=senha(CLOUD.loggedIn);
+    return k?CLOUD.invitePanel(k):{links:[],total:{},dias:[]};
+  }
   const codigo=()=>new URLSearchParams(location.search).get(PARAM);
 
   // ---- cópia ----
@@ -34,8 +56,44 @@ const VISITA=(()=>{
       <div class="convite-duracao" role="group" aria-label="Duração do convite">${DURACOES.map(([v,n])=>`<button type="button" data-validade="${v}" aria-pressed="${v===validade}">${n}</button>`).join('')}</div>
       <div class="convite-link" id="conviteLink" hidden><input id="conviteUrl" readonly aria-label="Link do convite"><small id="conviteAte"></small></div>
       <div class="actions convite-acoes"><button type="button" id="conviteNovo" hidden>Gerar novo link</button><button type="button" class="primary" id="conviteGerar">Gerar link</button></div>
-      <p id="accMsg" class="form-msg" role="status" aria-live="polite"></p>`,()=>{
-      const gerar=$('conviteGerar'),novo=$('conviteNovo');
+      <p id="accMsg" class="form-msg" role="status" aria-live="polite"></p>
+      <div class="convite-ativos" id="conviteAtivos"><div><h3>Links ativos</h3><ul></ul></div></div>`,()=>{
+      const gerar=$('conviteGerar'),novo=$('conviteNovo'),ativos=$('conviteAtivos'),lista=ativos.querySelector('ul');
+      const info=document.createElement('button');
+      info.type='button';info.id='conviteInfo';info.className='cozy-close';info.title='Ver visitas';info.setAttribute('aria-label','Ver visitas');
+      info.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6"/><path d="M12 7h.01"/></svg>';
+      info.onclick=()=>{audioInit();sfx('uiDrop');openNestedSubmenu(openStats,openShare);};
+      ($('mBack')||$('mClose')).before(info);
+      const linha=l=>{
+        const li=document.createElement('li');
+        const normal=()=>{
+          li.innerHTML=`<span class="convite-dados"><span class="ao-vivo"><i aria-hidden="true"></i>Ao vivo</span><small>${falta(l.exp)}</small>
+            <span class="convite-numeros">${numero(mi('eye'),l.acessos,'acesso','acessos')}${numero(CORACAO,l.curtidas,'curtida','curtidas')}</span></span>
+            <button type="button">Derrubar</button>`;
+          li.querySelector('button').onclick=()=>{sfx('click');confirmar();};
+        };
+        const confirmar=()=>{
+          li.innerHTML='<b>Derrubar este link?</b><span class="convite-escolha"><button type="button" class="sim">Sim</button><button type="button">Não</button></span>';
+          const [sim,nao]=li.querySelectorAll('button');nao.focus({preventScroll:true});
+          nao.onclick=()=>{sfx('click');normal();li.querySelector('button').focus({preventScroll:true});};
+          sim.onclick=async()=>{
+            const dona=dono();sfx('click');sim.disabled=nao.disabled=true;
+            try{await CLOUD.dropInvite(l.id,senha());}
+            catch(e){if(li.isConnected){normal();formMsg(e.message||String(e));}return;}
+            if(links.get(dona)?.url.endsWith('='+l.id))links.delete(dona);
+            if(!li.isConnected)return;
+            sfx('uiDrop');formMsg('Link derrubado!','good');mostrar();
+            li.remove();ativos.classList.toggle('on',!!lista.children.length);
+          };
+        };
+        normal();return li;
+      };
+      const listar=async()=>{
+        try{
+          const d=await painel();if(!lista.isConnected)return;
+          lista.replaceChildren(...d.links.map(linha));ativos.classList.toggle('on',!!d.links.length);
+        }catch(e){if(lista.isConnected)console.warn('Links ativos:',e);}
+      };
       const mostrar=()=>{
         const c=links.get(dono());
         $('conviteLink').hidden=novo.hidden=!c;
@@ -50,13 +108,13 @@ const VISITA=(()=>{
         const chave=dono(),antes=botao.textContent;let feito=false;
         formMsg('','');gerar.disabled=novo.disabled=true;botao.textContent='Gerando…';
         try{
-          const r=await CLOUD.createInvite(copia(),validade);
+          const r=await CLOUD.createInvite((senha(true),copia()),validade,senha());
           const url=new URL(location.pathname,location.origin);url.searchParams.set(PARAM,r.id);
           links.set(chave,{url:url.href,exp:r.exp});feito=true;sfx('goal');
         }catch(e){if(botao.isConnected)formMsg(e.message||String(e));}
         if(!botao.isConnected)return;
         gerar.disabled=novo.disabled=false;botao.textContent=antes;
-        if(feito){mostrar();if(botao===novo)formMsg('Novo link pronto!','good');}
+        if(feito){mostrar();listar();if(botao===novo)formMsg('Novo link pronto!','good');}
       };
       let volta=0;
       gerar.onclick=async()=>{
@@ -70,12 +128,55 @@ const VISITA=(()=>{
       };
       novo.onclick=()=>{audioInit();clearTimeout(volta);gerar.classList.remove('copiado');gerar.textContent='Copiar link';criar(novo);};
       $('conviteUrl').onfocus=e=>e.target.select();
-      mostrar();
+      mostrar();listar();
+    });
+  }
+
+  // ---- visitas recebidas ----
+  function openStats(){
+    openModal(`<div class="modal-heading"><span class="modal-heading-icon">${svg('chart')}</span><div><h2>Visitas</h2></div></div>
+      <div class="visitas-total"><div><b id="vsCurtidas">-</b><small>${CORACAO}Curtidas</small></div><div><b id="vsAcessos">-</b><small>${mi('eye')}Acessos</small></div><div><b id="vsMedia">-</b><small><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Tempo médio</small></div></div>
+      <div class="visitas-semana"><p class="visitas-legenda"><span class="acessos">Acessos</span><span class="curtidas">Curtidas</span></p><div class="visitas-dias" role="group" aria-label="Últimos 7 dias"></div><p id="vsDia" role="status">Buscando…</p></div>`,async()=>{
+      const caixa=$('sheet').querySelector('.visitas-dias'),texto=$('vsDia');
+      let d;
+      try{d=await painel();}catch(e){if(texto.isConnected)texto.textContent=e.message||String(e);return;}
+      if(!texto.isConnected)return;
+      $('vsCurtidas').textContent=n(d.total.curtidas);$('vsAcessos').textContent=n(d.total.acessos);$('vsMedia').textContent=duracao(d.total.media);
+      if(!+d.total.acessos&&!+d.total.curtidas){texto.textContent='Nenhuma visita ainda';return;}
+      const maior=Math.max(1,...d.dias.flatMap(x=>[x.acessos,x.curtidas]));
+      const botoes=d.dias.map((x,i)=>{
+        const data=new Date(x.dia+'T12:00'),hoje=i===d.dias.length-1,b=document.createElement('button');
+        const nome=hoje?'Hoje':data.toLocaleDateString('pt-BR',{weekday:'long'}).replace(/^./,c=>c.toUpperCase());
+        const frase=nome+': '+conta(x.acessos,'acesso','acessos')+' · '+conta(x.curtidas,'curtida','curtidas');
+        b.type='button';b.setAttribute('aria-label',frase);
+        b.innerHTML=`<span><i style="height:${x.acessos/maior*100}%"></i><i style="height:${x.curtidas/maior*100}%"></i></span><small>${hoje?'hoje':data.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</small>`;
+        const ver=()=>{texto.textContent=frase;for(const o of botoes)o.setAttribute('aria-pressed',String(o===b));};
+        b.onclick=b.onpointerenter=b.onfocus=ver;b.ver=ver;return b;
+      });
+      caixa.append(...botoes);botoes.at(-1).ver();
     });
   }
   async function copiar(campo){
     try{await navigator.clipboard.writeText(campo.value);return true;}catch(e){}
     try{campo.focus({preventScroll:true});campo.select();return document.execCommand('copy');}catch(e){return false;}
+  }
+
+  // ---- contagem da visita ----
+  // Só a sessão da aba guarda o que já foi contado. O save e o localStorage do visitante ficam intactos.
+  const marcas=id=>{try{return JSON.parse(sessionStorage.getItem('mf-visita-'+id))||{};}catch(e){return {};}};
+  const marcar=(id,k)=>{try{sessionStorage.setItem('mf-visita-'+id,JSON.stringify({...marcas(id),[k]:1}));}catch(e){}};
+  function contarTempo(id){
+    let desde=document.hidden?0:performance.now(),medida=!!marcas(id).tempo;
+    const avisar=()=>{
+      if(!desde)return;
+      const seg=Math.round((performance.now()-desde)/1000);desde=0;
+      if(seg<1)return;
+      CLOUD.visitTime(id,seg,!medida);
+      if(!medida){medida=true;marcar(id,'tempo');}
+    };
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)avisar();else if(!desde)desde=performance.now();});
+    addEventListener('pagehide',avisar);
+    addEventListener('pageshow',()=>{if(!desde&&!document.hidden)desde=performance.now();});
   }
 
   // ---- visita ----
@@ -86,7 +187,8 @@ const VISITA=(()=>{
     S.visita={exp:null};SLOTS.current=null;
     try{
       if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
-      const c=await CLOUD.openInvite(id);
+      const c=await CLOUD.openInvite(id,!marcas(id).acesso);
+      marcar(id,'acesso');
       let str;
       // O conteúdo vem de outra pessoa: passa pela mesma conferência das partidas importadas.
       try{str=JSON.stringify(limpar(JSON.parse(SLOTS.parseBackup(await CLOUD.unpack(c.data)).str)));}
@@ -94,7 +196,7 @@ const VISITA=(()=>{
       if(!loadGame(str))throw Object.assign(Error('Convite danificado'),{status:404});
       S.visita.exp=c.exp;
       title.lastW=SW;title.lastH=SH;paperBackground();
-      S.loaded=true;enterPlay();montarBarra();hideLoading();
+      S.loaded=true;enterPlay();montarBarra(id);contarTempo(id);hideLoading();
       return true;
     }catch(e){
       console.warn('Convite:',e);
@@ -115,12 +217,19 @@ const VISITA=(()=>{
       if($('conviteTentar'))$('conviteTentar').onclick=()=>location.reload();
     });
   }
-  function montarBarra(){
+  function montarBarra(id){
     document.body.classList.add('visitando');
     const b=document.createElement('div');b.id='visitaBar';b.setAttribute('role','group');b.setAttribute('aria-label','Modo visualização');
-    b.innerHTML=`<span class="visita-selo">${mi('eye')}<span><b>Modo visualização</b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" class="primary" id="visitaSair">Começar meu formigueiro</button>`;
+    b.innerHTML=`<span class="visita-selo">${mi('eye')}<span><b>Modo visualização</b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">Começar meu formigueiro</button>`;
     document.body.append(b);
     $('visitaSair').onclick=sair;
+    const c=$('visitaCurtir');
+    const curtido=v=>{c.classList.toggle('curtido',v);c.disabled=v;c.title=v?'Você curtiu':'Curtir';c.setAttribute('aria-label',c.title);};
+    curtido(!!marcas(id).curtida);
+    c.onclick=async()=>{
+      audioInit();sfx('goal');curtido(true);
+      try{await CLOUD.likeInvite(id);marcar(id,'curtida');}catch(e){curtido(false);}
+    };
   }
   // Recarrega sem o convite: a cópia some da memória e o jogo abre no menu, com os saves de sempre.
   function sair(){

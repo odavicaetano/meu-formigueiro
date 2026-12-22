@@ -196,7 +196,7 @@ const HOW_PAGES = [
     lead: 'Nos dois modos, abra o menu e escolha <b>Naturalizar formigueiro</b>. As formigas arredondam as câmaras e refazem os túneis.',
     tips: [
       ['eye', '<b>Refinar</b> só arruma bordas e frestas. O desenho do ninho não muda.'],
-      ['fungus', 'A obra é grátis. Depois dela, aguarde 1 dia do jogo para fazer outra.'],
+      ['fungus', 'A obra é grátis. Depois, as formigas descansam 1 dia.'],
       ['cycle', 'Toque em <b>Começar</b>. No fim, escolha <b>Manter</b> ou <b>Desfazer</b>.']
     ],
     draw(g,W,H){
@@ -286,7 +286,7 @@ const HOW_PAGES = [
     lead: 'Abra o menu e escolha <b>Modo Observação</b>. Toque em <b>Iniciar observação</b>.',
     tips: [
       ['eye', 'As formigas cuidam do ninho sozinhas. Em <b>1×</b>, elas andam no mesmo ritmo do jogo normal.'],
-      ['cycle', 'Ao voltar, espere o resumo ou toque em <b>Ver ao vivo</b>. O tempo restante fica salvo. O limite é de 6 dias do jogo por ausência.'],
+      ['cycle', 'Ao voltar, veja o que mudou ou toque em <b>Ver ao vivo</b>. As formigas vivem até 6 dias do jogo sem você.'],
       ['star', 'Use a <b>estrela</b> para acompanhar uma formiga.'],
       ['crown', 'Para jogar de novo, abra <b>Modo Observação</b> e toque em <b>Retomar o controle</b>.']
     ],

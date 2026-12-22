@@ -2421,8 +2421,8 @@ function manualHudStatInfo(id){
   const m=colony.moist,si=ECO.seasonInfo(),n=ants.length;
   const info=(icon,value,status,tone,meaning,tip,extra='')=>({icon,value,status,tone,meaning,tip,extra});
   switch(id){
-    case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),dayFactor()>.45?'Período diurno':'Período noturno','neutral','Os dias contam desde o início da colônia. A luz muda ao longo do dia.','Use os controles no alto da tela para pausar ou acelerar o jogo.');
-    case 'season':return info('season',si.season.name,seasonCountdown(si),'neutral',si.season.desc,'Com o jogo aberto, use 2× ou 4× para acelerar. Ao pausar, o relógio também para.','Dia '+(Math.floor(colony.time/DAY)+1)+' · Ano '+si.year+' · '+(S.paused?'Pausado':'Velocidade '+S.speed+'×')+' · Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');
+    case 'day':return info(dayFactor()>.45?'sun':'moon','Dia '+(Math.floor(colony.time/DAY)+1),'Próximo dia em: '+mmss((DAY-colony.time%DAY)/S.speed),'neutral',dayFactor()>.45?'O sol está no céu.':'É noite lá fora.','Quer mais rápido? Toque em 2× ou 4×.');
+    case 'season':return info('season',si.season.name,seasonCountdown(si),'neutral',si.season.desc,'Quer mais rápido? Toque em 2× ou 4×.','Dia '+(Math.floor(colony.time/DAY)+1)+' · Ano '+si.year+' · '+(S.paused?'Pausado':'Velocidade '+S.speed+'×')+' · Exterior '+ECO.temperatureAt(-1).toFixed(1).replace('.',',')+' °C · Ninho '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C');
     case 'weather':{const w=ECO.snapshot(),glyph=w.weather==='Noite calma'?'moon':'sun';return info(glyph,Math.round(w.temp)+' °C',w.weather,'neutral','O clima e a temperatura na superfície mudam com a hora e a estação.','Com chuva ou frio, as formigas saem menos para coletar folhas.','Ninho: '+ECO.nestTemperature().toFixed(1).replace('.',',')+' °C · Dia '+(Math.floor(colony.time/DAY)+1));}
     case 'pop':return {...info('ant',String(n),n<=1?'Colônia pequena':'Colônia ativa','neutral','O total inclui rainha, operárias e soldados. Cada colônia cresce no seu ritmo.','Mantenha os caminhos abertos. Garanta alimento e afaste os predadores.',ants.filter(a=>a.caste==='sol'&&!a.dead).length+' soldados ('+ants.filter(a=>a.caste==='sol'&&!a.dead&&a.guardReserve).length+' na reserva) · '+ants.filter(a=>a.caste!=='sol'&&a.caste!=='queen'&&!a.dead).length+' operárias'),born:Math.max(0,Math.floor(Number(colony.born)||0)),losses:Math.max(0,Math.floor(Number(colony.deaths)||0))};
     case 'fungus':{
@@ -2451,7 +2451,7 @@ function hudStatInfo(id){
   if(!isObservationMode())return d;
   const season=ECO.seasonInfo().season.id;
   switch(id){
-    case 'day':d.tip='A luz e a temperatura mudam ao longo do dia. Ao pausar, o relógio também para.';break;
+    case 'day':d.tip='Se você pausar, o dia para também.';break;
     case 'season':{
       const copy={
         primavera:['As plantas crescem. Surgem flores e mais insetos.','As coletoras voltam a buscar folhas quando o clima permite.'],
@@ -2536,7 +2536,7 @@ function refreshHudStat(){
   let conv=p.querySelector('.stat-time-conv');
   if(hudStatId==='season'||hudStatId==='day'){
     if(!conv){conv=document.createElement('p');conv.className='stat-time-conv';note.after(conv);}
-    conv.innerHTML='<b>Tempo do jogo</b> 1 dia da colônia dura cerca de 3 min em 1×, 1 min 30 s em 2× e 45 s em 4×. Cada estação tem '+SEASON_DAYS+' dias; o ano, '+YEAR_DAYS+'. Pausado, o tempo para.';conv.hidden=false;
+    conv.innerHTML='<b>Tempo do jogo</b> 1 dia dura 3 min em 1×, 1 min 30 s em 2× e 45 s em 4×. Cada estação tem '+SEASON_DAYS+' dias.';conv.hidden=false;
   }else if(conv)conv.hidden=true;
 }
 function openHudStat(id){
@@ -2873,15 +2873,15 @@ function openObservation(){
   const active=isObservationMode();
   openModal(`<div class="modal-heading observation-heading"><span class="modal-heading-icon">${mi('eye')}</span><div><h2>Modo Observação</h2><p class="small-note">Veja como as formigas organizam o ninho.</p></div></div>
     <div class="observe-state ${active?'is-active':''}"><span class="observe-dot ${active?'on':''}"></span><b>${active?'Observação ativa':'Modo normal'}</b></div>
-    <p class="observe-intro">${active?'Você pode pausar ou mudar a velocidade aqui.':'As formigas cuidam do ninho enquanto você observa.'}</p>
+    <p class="observe-intro">${active?'Pause ou acelere aqui.':'As formigas cuidam do ninho enquanto você observa.'}</p>
     <div class="observe-benefits">
       <div><span class="observe-benefit-icon">${statSvg('ant')}</span><span><b>Cuidado automático</b><small>As formigas fazem as tarefas.</small></span></div>
       <div><span class="observe-benefit-icon">${mi('disk')}</span><span><b>Progresso salvo</b><small>Ao voltar, você continua neste modo.</small></span></div>
     </div>
     <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
-    ${active?'<div class="observe-controls"><button type="button" id="observePause">'+observationPauseLabel()+'</button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade · '+S.speed+'×</span></button></div>':''}
+    ${active?'<div class="observe-controls"><button type="button" id="observePause">'+observationPauseLabel()+'</button><button type="button" id="observeSpeed">'+svg('play')+'<span>Velocidade '+S.speed+'×</span></button></div>':''}
     <div class="actions observe-actions"><button type="button" class="primary" id="observeToggle">${mi(active?'back':'eye')}${active?'Retomar o controle':'Iniciar observação'}</button></div>
-    <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>Ao voltar, o mapa fica parado enquanto o jogo atualiza a colônia. Você pode esperar pelo resumo ou tocar em <b>Ver ao vivo</b>. O tempo restante fica salvo para a próxima volta. O limite é de 6 dias do jogo por ausência.</p></details>`,()=>{
+    <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>As formigas continuam vivendo, por até 6 dias do jogo. Quando você volta, vê tudo o que mudou. Com pressa? Toque em <b>Ver ao vivo</b>.</p></details>`,()=>{
     $('observeToggle').onclick=()=>{audioInit();sfx('uiDrop');setObservationMode(!active);closeModal();};
     if(active){
       $('observePause').onclick=()=>{
@@ -3037,19 +3037,19 @@ function observationPauseLabel(){
 function syncObservationStatus(){
   if(!isObservationMode())return;
   const indicator=$('observationIndicator'),paused=playerPaused();
-  const label=S.timelapse?'Atualizando…':paused?'Observação pausada':'Observação '+S.speed+'×';
+  const label=S.timelapse?'Atualizando…':paused?'Pausado':'Observando '+S.speed+'×';
   hudText('obsModeLabel',label);
   indicator.setAttribute('aria-label',label);
   indicator.classList.toggle('is-paused',paused||S.timelapse);
 }
 // Um botão só mostra o estado (rodando ou em pausa) e a velocidade; as escolhas ficam no menu dele.
 function syncTempoButton(){
-  const b=$('btnTempo'),paused=playerPaused(),state=(paused?'Em pausa':'Rodando')+' em '+S.speed+'×';
+  const b=$('btnTempo'),paused=playerPaused(),state=paused?'Pausado':S.speed+'×';
   b.querySelector('.tempo-ic').innerHTML=svg(paused?'pause':'play');
   b.querySelector('b').textContent=S.speed+'×';
   b.classList.toggle('em-pausa',paused);
-  b.title='Tempo do jogo · '+state;
-  b.setAttribute('aria-label','Tempo do jogo. '+state+'.');
+  b.title='Tempo: '+state;
+  b.setAttribute('aria-label',b.title);
 }
 function setTempoMenu(open,som){
   const b=$('btnTempo'),m=$('tempoMenu');
@@ -3066,7 +3066,7 @@ function setPlaySpeed(speed){
   for(const b of $('tempoMenu').querySelectorAll('[data-vel]'))b.setAttribute('aria-pressed',String(+b.dataset.vel===speed));
   syncTempoButton();
   const observationButton=$('observeSpeed');
-  if(observationButton)observationButton.querySelector('span').textContent='Velocidade · '+speed+'×';
+  if(observationButton)observationButton.querySelector('span').textContent='Velocidade '+speed+'×';
   syncObservationStatus();
 }
 function syncPauseButton() {
@@ -3624,6 +3624,8 @@ function toast(html, kind = '', secs = 0, target = null, iconKey = null, factId 
     guardarAvisoPerdido({html,kind,target,iconKey,factId,taskHint},true);
     return;
   }
+  // Frase única e curta não leva ponto final.
+  html=String(html);if(/^[^.!?…]{1,70}\.$/.test(html.replace(/<[^>]+>/g,'')))html=html.replace(/\.((?:<\/[^>]+>)*)$/,'$1');
   const box = $('toast');
   const directKey=directEventKey(target);
   if(directKey&&([...box.children].some(c=>!c.classList.contains('out')&&directEventKey(c._eventTarget)===directKey)||toastQ.some(q=>q.owner===colony&&directEventKey(q.target)===directKey)))return;
@@ -4675,9 +4677,11 @@ function openAccountInfo() {
 // ---------- fluxo de telas ----------
 // ---------- tela de carregamento (formigas andando em roda) ----------
 let loadRAF = 0, loadShownAt = 0;
+let loadOpen = false;
 function showLoading(text = 'Carregando…') {
   const el = $('loading'); el.querySelector('p').textContent = text;
-  el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
+  // Em aba de fundo, este quadro pode chegar só depois do fim: aí o aviso não volta.
+  el.hidden = false; loadOpen = true; requestAnimationFrame(() => { if (loadOpen) el.classList.add('on'); });
   loadShownAt = performance.now();
   const cv = el.querySelector('canvas'), dpr = Math.min(devicePixelRatio || 1, 2);
   if (cv.width !== 160 * dpr) { cv.width = cv.height = 160 * dpr; }
@@ -4701,7 +4705,7 @@ function showLoading(text = 'Carregando…') {
 async function hideLoading(minMs = 350) {
   const wait = minMs - (performance.now() - loadShownAt);
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  const el = $('loading'); el.classList.remove('on');
+  const el = $('loading'); loadOpen = false; el.classList.remove('on');
   setTimeout(() => { if (!el.classList.contains('on')) { el.hidden = true; cancelAnimationFrame(loadRAF); } }, 320);
 }
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -5107,7 +5111,7 @@ function boot() {
   const go = () => { titleInit(); rodar(); };
   // A fonte do título formado pelas formigas é a mesma em qualquer aparelho (incluída no projeto).
   const titleFont=document.fonts?.load?Promise.race([document.fonts.load('400 100px "Archivo Black"','Meu, Formigueiro').catch(()=>{}),new Promise(r=>setTimeout(r,1800))]):Promise.resolve();
-  const abrirMenu=()=>Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve(),titleFont]).then(go);
+  const abrirMenu=()=>{SLOTS.acordar();return Promise.all([SLOTS.ready,document.fonts?.ready||Promise.resolve(),titleFont]).then(go);};
   if(VISITA.convidado){VISITA.comecar().then(ok=>ok?rodar():abrirMenu());return;}
   const volta=lerVolta();
   if(volta)SLOTS.ready.then(()=>voltarAoFormigueiro(volta)).then(ok=>ok?rodar():abrirMenu());

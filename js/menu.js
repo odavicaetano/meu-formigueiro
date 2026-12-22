@@ -221,7 +221,7 @@ const MENU = (() => {
         </div>
         <div class="observe-safety">${settingsIcon('shield')}<span>Pode haver ataques e perdas. A colônia continua existindo.</span></div>
         <div class="slot-observe-return">${mi('back')}<span>Para jogar, abra o menu do ninho. Em <b>Modo Observação</b>, toque em <b>Retomar o controle</b>.</span></div>
-        <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>Ao voltar, o mapa fica parado enquanto o jogo atualiza a colônia. Você pode esperar pelo resumo ou tocar em <b>Ver ao vivo</b>. O tempo restante fica salvo para a próxima volta. O limite é de 6 dias do jogo por ausência.</p></details>`);
+        <details class="observe-more"><summary>O que acontece quando eu saio?</summary><p>As formigas continuam vivendo, por até 6 dias do jogo. Quando você volta, vê tudo o que mudou. Com pressa? Toque em <b>Ver ao vivo</b>.</p></details>`);
       return;
     }
     if (act === 'slot-settings') {

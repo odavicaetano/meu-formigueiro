@@ -74,7 +74,10 @@ const SLOTS = (() => {
     if(db){const tasks=[];for(const k of legacy){const m=/^mf-espaco-(.+)-([1-3])$/.exec(k),v=records.get(k);if(m&&v)tasks.push(writeLocal(m[1],+m[2],v));}await Promise.all(tasks);}
     readyDone=true;
   }
-  const ready=hydrate().catch(()=>{readyDone=true;});
+  // Em uma visita, os saves deste aparelho nem são abertos. Só acordam se o convite falhar e o menu aparecer.
+  let acordar;
+  const ready=new Promise(resolve=>{let feito=false;acordar=()=>{if(feito)return;feito=true;resolve(hydrate().catch(()=>{readyDone=true;}));};});
+  if(!new URLSearchParams(location.search).has('visitar'))acordar();
   const renameKey=(o,s)=>key(o,s)+'-pending-name';
   function pendingName(o,s){try{return JSON.parse(localStorage.getItem(renameKey(o,s)));}catch{return null;}}
   function metadata(o=owner()){if(metaOwner!==o){cloudMeta={};metaOwner=o;}return cloudMeta;}
@@ -402,7 +405,7 @@ const SLOTS = (() => {
     return {name:record.name,pending:record.dirty,str:record.data};
   }
   return {
-    N, ready, get readyDone(){return readyDone;}, flushLocal, emergencyLocal, purgeOwner, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, parseBackup, importBackup,
+    N, ready, acordar, get readyDone(){return readyDone;}, flushLocal, emergencyLocal, purgeOwner, list, refresh, load, peek, begin, save, pushNow, rename, remove, adoptGuest, flushDirty, nameOf, exportBackup, parseBackup, parseBackup, importBackup,
     get current() { return current; }, set current(v) { current = v; },
     get status() { return status; }, onStatus(f) { listeners.push(f); },
     get hasPending() { return writes.size>0 || pending || pushing || Array.from({length:N},(_,i)=>pendingName(owner(),i+1)).some(Boolean); },

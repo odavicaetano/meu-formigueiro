@@ -10,7 +10,15 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.281 · 22 de dezembro de 2026 (atual)
+## 5.16.282 · 22 de dezembro de 2026 (atual)
+
+- **Compartilhar seu formigueiro:** lista os links ativos com acessos, curtidas e prazo. "Derrubar" pede Sim ou Não na própria linha e apaga a cópia do servidor.
+- **Visitas:** o botão "i" mostra curtidas, acessos, tempo médio e um gráfico dos últimos 7 dias.
+- **Modo visualização:** ganhou um coração para curtir. A visita é contada uma vez por sessão, sem tocar no save de quem visita.
+- **Textos de tempo:** frases curtas, como "Próximo dia em: 00:45" e "Pronto em: 00:12", sem palavra sozinha na última linha.
+- **Mini-player:** cada controle em uma bolinha translúcida e o tempo em uma pílula da mesma altura.
+
+## 5.16.281 · 22 de dezembro de 2026
 
 - **Mini-player da obra:** pausar, acelerar (1x, 2x, 4x), tempo que falta e X para encerrar a animação. A opção "Pular a animação" saiu do painel.
 - **Rainha com a colônia:** operárias cuidam dela mesmo de longe e algumas ficam ao seu lado. Desabamentos e minhocas não separam mais a rainha, e um caminho fechado é reaberto.
