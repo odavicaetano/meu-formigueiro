@@ -239,6 +239,10 @@ function sfx(kind,n=0) {
       tone(f*1.16,.100,'sine',.054,350,.135);tone(f*2.35,.055,'sine',.014,-180,.16);break;
     }
     case 'careChew': playChew(kind);break;
+    // Folha solta do galho: as fibras rasgando e o estalo do talo, antes do brilho do fim.
+    case 'careSnip':
+      playChew('careChew',.8);for(let k=0;k<5;k++)noiseBurst(.07,rr(2500,4500),.034,'highpass',.02+k*.016);
+      tone(520,.12,'sine',.05,180,.03);break;
     case 'careMatch': tone(rr(540,610),.075,'sine',.045,240);tone(950,.045,'sine',.014,-180,.02);break;
     case 'careNurture': tone(rr(490,545),.10,'sine',.035,135);tone(880,.065,'sine',.012,-120,.038);break;
     case 'careCombo': tone(523.25,.16,'sine',.055,0);tone(659.25,.18,'sine',.045,0,.055);tone(783.99,.23,'sine',.039,0,.11);tone(1046.5,.23,'sine',.016,0,.17);break;

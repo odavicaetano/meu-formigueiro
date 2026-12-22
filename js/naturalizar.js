@@ -1134,8 +1134,8 @@ const MF_NATURALIZAR = (() => {
     const title='<div class="modal-heading observation-heading"><span class="modal-heading-icon" aria-hidden="true">'+svg('dig')+
       '</span><div><h2 tabindex="-1" id="natHeading">Naturalizar formigueiro</h2></div></div>';
     const back='<button type="button" id="natBack">Voltar</button>';
-    const light=colony.founding || !ants.some(canWork)?'':'<button type="button" class="nat-refine" id="natRefine">'+svg('brush2')+
-      '<span><b>Refinar</b><small id="natRefineText">Arruma as beiradas sem mudar o ninho</small></span></button>';
+    const light=colony.founding || !ants.some(canWork)?'':'<li><button type="button" class="nat-refine" id="natRefine">'+svg('spadeStar')+
+      '<span><b>Refinar</b><small id="natRefineText">Só beiradas, rachaduras e cantos. O ninho fica igual</small></span></button></li>';
     const ready=()=>{
       const modal=$('modal');
       modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
@@ -1145,7 +1145,7 @@ const MF_NATURALIZAR = (() => {
       $('sheet').scrollTop=0;$('natHeading').focus({preventScroll:true});
     };
     if(reason) {
-      openModal(title+'<p>'+reason+'</p><div class="actions">'+back+'</div>'+light,ready);
+      openModal(title+'<p>'+reason+'</p>'+(light && '<ul class="nat-steps">'+light+'</ul>')+'<div class="actions">'+back+'</div>',ready);
       return;
     }
     openModal(title+'<div class="nat-preview">'+
@@ -1153,9 +1153,9 @@ const MF_NATURALIZAR = (() => {
       '<ul class="nat-steps">'+
       '<li>'+svg('dig')+'<b>As formigas arrumam o ninho</b></li>'+
       '<li>'+hsvg('eye')+'<b>Não gostou? É só desfazer</b></li>'+
-      '<li>'+svg('room').replace(ICON.room,STAT_ICON.moon)+'<b>Depois, 1 dia de descanso</b></li></ul>'+
+      '<li>'+svg('room').replace(ICON.room,STAT_ICON.moon)+'<b>Depois, 1 dia de descanso</b></li>'+light+'</ul>'+
       '<div class="actions nat-actions">'+back+
-      '<button type="button" class="primary" id="natStart">Começar</button></div></div>'+light,()=>{
+      '<button type="button" class="primary" id="natStart">Começar</button></div></div>',()=>{
         ready();
         compareMaps(p);
         $('natStart').onclick=()=>start(p);
@@ -1179,8 +1179,9 @@ const MF_NATURALIZAR = (() => {
     for(const key of ['role','aria-modal','aria-labelledby'])modal.removeAttribute(key);
     if(!S.naturalizing){$('hud').inert=false;$('btnMenu').focus({preventScroll:true});}
   }
+  // O tempo é o que falta da própria animação: acelerar faz correr mais depressa, sem saltos nem volta.
   function updateInfo(p) {
-    const text=mmss((p.duration-p.elapsed)/p.speed),el=$('natTime');
+    const text=mmss(p.duration-p.elapsed),el=$('natTime');
     if(el.textContent!==text)el.textContent=text;
   }
   const playerIcon=d=>'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
@@ -1233,6 +1234,7 @@ const MF_NATURALIZAR = (() => {
       '<div class="nat-player" id="natReview" hidden><b id="natChoice" tabindex="-1">Gostou?</b>'+
       '<button id="natUndo">Desfazer</button><button class="primary" id="natKeep">Manter</button></div>';
     document.body.append(el); setupView(el,p);
+    el.addEventListener('touchstart',()=>{},{passive:true}); // o iPhone só mostra o botão pressionado assim
     $('natPause').onclick=()=>{
       p.paused=!p.paused;
       $('natPause').innerHTML=p.paused?PLAYER.play:PLAYER.pause;
@@ -1241,11 +1243,15 @@ const MF_NATURALIZAR = (() => {
       if(p.paused)for(const a of p.workers.values())a.moving=false;
       sfx('uiDrop');
     };
-    $('natFast').onclick=$('natRate').onclick=()=>{
-      p.speed=p.speed===4?1:p.speed*2;$('natRate').textContent=p.speed+'x';
-      $('natRate').setAttribute('aria-label','Velocidade '+p.speed+'x');
-      updateInfo(p);sfx('uiDrop');
+    const setSpeed=v=>{
+      p.speed=v;$('natRate').textContent=v+'x';
+      $('natRate').setAttribute('aria-label','Velocidade '+v+'x');
+      $('natFast').setAttribute('aria-disabled',String(v===4));
+      sfx('uiDrop');
     };
+    // O >> só acelera; a bolinha da velocidade também volta para 1x.
+    $('natFast').onclick=()=>{if(p.speed<4)setSpeed(p.speed*2);};
+    $('natRate').onclick=()=>setSpeed(p.speed===4?1:p.speed*2);
     $('natEnd').onclick=()=>{sfx('uiDrop');encerrar();};
     $('natUndo').onclick=cancelar;
     $('natKeep').onclick=e=>{

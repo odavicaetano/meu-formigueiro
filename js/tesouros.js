@@ -240,12 +240,13 @@
   }
   function sortearItem(rar) {
     const achados = new Set(colony.colecao.map(r => r[0])), escondidos = new Set(colony.tesouros.map(r => r[0]));
-    const lista = ITENS.filter(r => r[3] === rar && !escondidos.has(r[0]));
-    if (!lista.length) return null;
-    // Itens ainda não achados aparecem bem mais: a coleção avança.
-    let tot = 0; const pesos = lista.map(r => { const w = achados.has(r[0]) ? 1 : 4; tot += w; return [r[0], w]; });
-    let v = Math.random() * tot; for (const [id, w] of pesos) { if ((v -= w) <= 0) return id; } return lista[0][0];
+    // Só repete um item quando a coleção inteira já foi achada.
+    const completa = ITENS.every(r => achados.has(r[0]));
+    const lista = ITENS.filter(r => r[3] === rar && !escondidos.has(r[0]) && (completa || !achados.has(r[0])));
+    return lista.length ? lista[Math.floor(Math.random() * lista.length)][0] : null;
   }
+  const podeEsconder = i => world.cell[i] === SOIL && !world.room[i] && !world.plan[i] && !world.block?.[i] && !world.treasure.has(i) && livreAoRedor(i, 2)
+    && !colony.tesouros.some(t => Math.abs(cx(t[1]) - cx(i)) + Math.abs(cy(t[1]) - cy(i)) < 8);
   function colocar(n) {
     estado(); let feitos = 0;
     const bonus = Math.min(1.2, dia() / 40);
@@ -254,12 +255,49 @@
       const r = RAR[rar], fundoMax = GH - SURF - 6;
       const prof = Math.round(Math.min(fundoMax, r.prof[0] + Math.random() * (Math.min(fundoMax, r.prof[1]) - r.prof[0])));
       const x = 3 + Math.floor(Math.random() * (GW - 6)), y = SURF + prof, i = y * GW + x;
-      if (y >= GH - 3 || world.cell[i] !== SOIL || world.room[i] || world.plan[i] || world.block?.[i] || world.treasure.has(i)) continue;
-      if (!livreAoRedor(i, 2)) continue;
-      if (colony.tesouros.some(t => Math.abs(cx(t[1]) - x) + Math.abs(cy(t[1]) - y) < 8)) continue;
+      if (y >= GH - 3 || !podeEsconder(i)) continue;
       colony.tesouros.push([id, i]); k++; feitos++;
     }
     return feitos;
+  }
+  // Mantém alguns tesouros na terra ao lado das galerias por onde as operárias passam.
+  // Longe do ninho ninguém chega: sem isto, eles ocupavam todas as vagas e nada era achado.
+  function colocarPerto(alvo) {
+    estado();
+    const cavadas = world.stats?.dugCells || []; if (!cavadas.length) return 0;
+    let perto = colony.tesouros.filter(t => proximidade(t[1]) > 0).length, feitos = 0;
+    for (let tent = 0; perto < alvo && tent < 240; tent++) {
+      const g = cavadas[Math.floor(Math.random() * cavadas.length)];
+      if (world.fields.out[g] === UNREACH) continue;
+      const lado = () => Math.round((Math.random() * 2 - 1) * 5), x = cx(g) + lado(), y = cy(g) + lado(), i = y * GW + x;
+      if (x < 3 || x > GW - 4 || y > GH - 4 || !podeEsconder(i)) continue;
+      const prof = y - SURF, fundo = Object.keys(RAR).filter(k => prof >= RAR[k].prof[0]);
+      if (!fundo.length) continue;
+      const rar = sortearRaridade(Math.min(1.2, dia() / 40)), id = fundo.includes(rar) && sortearItem(rar); if (!id) continue;
+      if (colony.tesouros.length >= 14) {
+        const longe = colony.tesouros.findIndex(t => proximidade(t[1]) <= 0); if (longe < 0) break;
+        colony.tesouros.splice(longe, 1);
+      }
+      colony.tesouros.push([id, i]); perto++; feitos++;
+    }
+    return feitos;
+  }
+  // Uma vez por formigueiro: quem já cavou muito e não tinha nada recebe o que teria achado no caminho.
+  function reequilibrar() {
+    if (colony.tesourosReequilibradosV1) return;
+    colony.tesourosReequilibradosV1 = true;
+    const d = dia(), cavado = world.stats?.dugCells?.length || 0;
+    if (colony.colecao.length || colony.founding || d < 10 || cavado < 120) return;
+    const n = Math.max(2, Math.min(10, Math.round(d / 15))), raros = d >= 120 ? 1 : 0, incomuns = Math.floor(n * .3);
+    const sorteia = (rar, q) => { const l = ITENS.filter(r => r[3] === rar), out = []; while (q-- > 0 && l.length) out.push(l.splice(Math.floor(Math.random() * l.length), 1)[0][0]); return out; };
+    const ids = [...sorteia('comum', n - incomuns - raros), ...sorteia('incomum', incomuns), ...sorteia('raro', raros)];
+    // Os dias vão do mais antigo ao mais recente, dos comuns aos raros.
+    ids.forEach((id, k) => colony.colecao.push([id, Math.max(1, Math.round(d * (k + 1) / (ids.length + 1))), 1]));
+    colony.tesouros = colony.tesouros.filter(t => !ids.includes(t[0]));
+    colony.treasures = (colony.treasures || 0) + ids.length;
+    for (const m of [1, 5, 10]) if (ids.length >= m && !colony.diarioMarcos.includes('col' + m)) colony.diarioMarcos.push('col' + m);
+    anotar('tesouro', ids[0], 'Tesouros do caminho', `As formigas acharam ${ids.length} tesouros enquanto cavavam. Eles já estão no álbum.`);
+    try { toast(`<b>${ids.length} tesouros no álbum!</b>As formigas acharam enquanto cavavam.`, 'good', 6); } catch (e) { }
   }
   function validar() {
     estado();
@@ -483,10 +521,11 @@
   function iniciarMundo() {
     estado(); validar();
     if (colony.tesMundo !== world.seed) {
-      colony.tesMundo = world.seed; colony.tesouros = []; colocar(9);
+      colony.tesMundo = world.seed; colony.tesouros = []; colocar(6);
       colony.tesProx = colony.time + DAY * (.6 + Math.random() * .6);
     }
     if (!colony.tesouros.length && !Number.isFinite(colony.tesProx)) colocar(6);
+    reequilibrar(); colocarPerto(3);
     vis = null; proxVisita = -1; prox.clear();
   }
   // Prepara os ícones aos poucos, quando o aparelho está ocioso: o álbum abre sem engasgar.
@@ -505,13 +544,21 @@
   }
   function checar() {
     aquecerIcones();
-    if (ultimaColonia !== colony || colony.tesMundo !== world.seed) { ultimaColonia = colony; iniciarMundo(); }
+    if (S.naturalizing) return; // durante a obra o mapa ainda pode ser desfeito
+    if (ultimaColonia !== colony || colony.tesMundo !== world.seed || !colony.tesourosReequilibradosV1) { ultimaColonia = colony; iniciarMundo(); }
     for (const t of colony.tesouros.slice()) { if (exposto(t[1])) descobrir(t); }
     for (const t of colony.tesouros) prox.set(t[1], proximidade(t[1]));
     if (!Number.isFinite(colony.tesProx)) colony.tesProx = colony.time + DAY;
     if (colony.time >= colony.tesProx) {
-      if (colony.tesouros.length < 12) colocar(1 + (Math.random() < .35 ? 1 : 0));
+      if (!colocarPerto(3) && colony.tesouros.length < 12) colocar(1);
       colony.tesProx = colony.time + DAY * (.7 + Math.random() * .9);
+    }
+    // De tempos em tempos, uma operária que passa ao lado desenterra o tesouro mais próximo.
+    if (!Number.isFinite(colony.tesFaro)) colony.tesFaro = colony.time + DAY * (.5 + Math.random());
+    if (colony.time >= colony.tesFaro) {
+      const t = colony.tesouros.filter(t => prox.get(t[1]) > 0 && quemAchou(t[1])).sort((a, b) => prox.get(b[1]) - prox.get(a[1]))[0];
+      if (t) descobrir(t);
+      colony.tesFaro = colony.time + (t ? DAY * (2 + Math.random() * 2) : 15);
     }
     atualizarVisita();
     marcos();
@@ -520,6 +567,14 @@
     ctx.globalAlpha = a; ctx.fillStyle = cor; ctx.beginPath();
     for (let k = 0; k < 8; k++) { const ang = k * Math.PI / 4, rr2 = k % 2 ? r * .22 : r; ctx.lineTo(x + Math.cos(ang) * rr2, y + Math.sin(ang) * rr2); }
     ctx.closePath(); ctx.fill();
+  }
+  // Luz fraca dentro da terra: mostra onde há algo enterrado perto da galeria.
+  function luzNaTerra(t, p0, cor, fase, sc) {
+    const p = toScreen(cx(t[1]) * CS + CS / 2, cy(t[1]) * CS + CS / 2), r = Math.max(9, CS * 2.1 * sc);
+    if (p.x < -r || p.x > SW + r || p.y < -r || p.y > SH + r) return;
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); g.addColorStop(0, cor); g.addColorStop(1, tomA(cor, 0, 0));
+    ctx.globalAlpha = (.16 + .16 * p0) * (.75 + .25 * Math.sin(S.t * 1.3 + fase));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU2); ctx.fill();
   }
   function desenhar() {
     if (S.mode !== 'play' || !S.loaded || !ants.length) return;
@@ -531,7 +586,9 @@
     for (const t of colony.tesouros) {
       const p0 = prox.get(t[1]) || 0; if (p0 <= 0) continue;
       const it = ITEM.get(t[0]); if (!it) continue;
-      const fase = (t[1] * .37) % 6.28, s = Math.pow(Math.max(0, Math.sin(S.t * 2.1 + fase)), 6) * (.4 + .6 * p0) + (p0 > .5 ? (p0 - .5) * .3 : 0);
+      const fase = (t[1] * .37) % 6.28;
+      luzNaTerra(t, p0, RAR[it.rar].luz, fase, sc);
+      const s = Math.pow(Math.max(0, Math.sin(S.t * 2.1 + fase)), 6) * (.4 + .6 * p0) + (p0 > .5 ? (p0 - .5) * .3 : 0);
       if (s < .03) continue;
       const p = toScreen(cx(t[1]) * CS + CS / 2, cy(t[1]) * CS + CS / 2); if (p.x < -10 || p.x > SW + 10 || p.y < -10 || p.y > SH + 10) continue;
       const r = Math.max(4, Math.min(11, 2.4 * sc)) * (.7 + .5 * p0);
@@ -631,5 +688,5 @@
   function visitaTeste(k) { for (let n = 0; n < 40; n++) { vis = null; if (tentarVisita() && vis.k === k) return true; } vis = null; return false; }
   // Para o PDF: desenha um item/visitante direto num canvas (caixa ~ -10..10).
   function desenharItem(g, id) { try { (D[id] || D.pedrinha)(g); } catch (e) { } }
-  window.MF_TESOUROS = { desenharItem, RAR, CAT, FAUNA, TXT_VIS, IC_NOTA, desenhar, paginasDiario, paginasColecao, dica, resumo, anotar, icone, ITENS, colocar, checar: () => checar(), visitaTeste, visitaAtual: () => vis };
+  window.MF_TESOUROS = { desenharItem, RAR, CAT, FAUNA, TXT_VIS, IC_NOTA, desenhar, paginasDiario, paginasColecao, dica, resumo, anotar, icone, ITENS, colocar, colocarPerto, checar: () => checar(), visitaTeste, visitaAtual: () => vis };
 })();

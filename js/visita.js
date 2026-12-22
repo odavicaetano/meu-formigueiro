@@ -19,6 +19,7 @@ const VISITA=(()=>{
   const numero=(icone,v,um,varios)=>`<span role="img" title="${conta(v,um,varios)}" aria-label="${conta(v,um,varios)}">${icone}<b>${n(v)}</b></span>`;
   const duracao=s=>s==null?'-':s<60?Math.round(s)+'s':Math.floor(s/60)+'m '+String(Math.round(s%60)).padStart(2,'0')+'s';
   const CORACAO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>';
+  const NOTA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="risco" d="M4 4l16 16"/></svg>';
   // Senha da colônia: fica no save do dono, não vai na cópia do convite e permite ver e derrubar os links dela.
   function senha(criar){
     if(/^[0-9a-f]{32}$/.test(colony.visitKey))return colony.visitKey;
@@ -44,8 +45,11 @@ const VISITA=(()=>{
   function copia(){
     const str=saveGame();
     if(!str)throw Error('Não deu para copiar o formigueiro agora. Tente de novo.');
-    return JSON.stringify(limpar(JSON.parse(str)));
+    const p=limpar(JSON.parse(str));
+    p.nomeVisita=nomeLimpo(SLOTS.nameOf());
+    return JSON.stringify(p);
   }
+  const nomeLimpo=v=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,40):'';
 
   // ---- painel do convite ----
   function openShare(){
@@ -55,10 +59,10 @@ const VISITA=(()=>{
       <p class="convite-texto">Gere um link exclusivo para alguém visitar seu formigueiro apenas no modo visualização.</p>
       <div class="convite-duracao" role="group" aria-label="Duração do convite">${DURACOES.map(([v,n])=>`<button type="button" data-validade="${v}" aria-pressed="${v===validade}">${n}</button>`).join('')}</div>
       <div class="convite-link" id="conviteLink" hidden><input id="conviteUrl" readonly aria-label="Link do convite"><small id="conviteAte"></small></div>
-      <div class="actions convite-acoes"><button type="button" id="conviteNovo" hidden>Gerar novo link</button><button type="button" class="primary" id="conviteGerar">Gerar link</button></div>
+      <div class="actions convite-acoes"><button type="button" id="conviteNovo" hidden>Novo link</button><button type="button" class="primary" id="conviteGerar">Gerar link</button><button type="button" id="conviteEnviar" title="Compartilhar" aria-label="Compartilhar" hidden>${svg('share')}</button></div>
       <p id="accMsg" class="form-msg" role="status" aria-live="polite"></p>
       <div class="convite-ativos" id="conviteAtivos"><div><h3>Links ativos</h3><ul></ul></div></div>`,()=>{
-      const gerar=$('conviteGerar'),novo=$('conviteNovo'),ativos=$('conviteAtivos'),lista=ativos.querySelector('ul');
+      const gerar=$('conviteGerar'),novo=$('conviteNovo'),enviar=$('conviteEnviar'),ativos=$('conviteAtivos'),lista=ativos.querySelector('ul');
       const info=document.createElement('button');
       info.type='button';info.id='conviteInfo';info.className='cozy-close';info.title='Ver visitas';info.setAttribute('aria-label','Ver visitas');
       info.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6"/><path d="M12 7h.01"/></svg>';
@@ -96,7 +100,7 @@ const VISITA=(()=>{
       };
       const mostrar=()=>{
         const c=links.get(dono());
-        $('conviteLink').hidden=novo.hidden=!c;
+        $('conviteLink').hidden=novo.hidden=enviar.hidden=!c;
         gerar.textContent=c?'Copiar link':'Gerar link';
         if(c){$('conviteUrl').value=c.url;$('conviteAte').textContent=ate(c.exp);}
       };
@@ -106,25 +110,35 @@ const VISITA=(()=>{
       };
       const criar=async botao=>{
         const chave=dono(),antes=botao.textContent;let feito=false;
-        formMsg('','');gerar.disabled=novo.disabled=true;botao.textContent='Gerando…';
+        formMsg('','');gerar.disabled=novo.disabled=enviar.disabled=true;botao.textContent='Gerando…';
         try{
           const r=await CLOUD.createInvite((senha(true),copia()),validade,senha());
-          const url=new URL(location.pathname,location.origin);url.searchParams.set(PARAM,r.id);
+          // A página do convite só existe para a prévia ter a capa própria; ela leva direto à visita.
+          const url=new URL('convite/',location.origin+location.pathname);url.searchParams.set(PARAM,r.id);
           links.set(chave,{url:url.href,exp:r.exp});feito=true;sfx('goal');
         }catch(e){if(botao.isConnected)formMsg(e.message||String(e));}
         if(!botao.isConnected)return;
-        gerar.disabled=novo.disabled=false;botao.textContent=antes;
+        gerar.disabled=novo.disabled=enviar.disabled=false;botao.textContent=antes;
         if(feito){mostrar();listar();if(botao===novo)formMsg('Novo link pronto!','good');}
       };
       let volta=0;
-      gerar.onclick=async()=>{
-        audioInit();
-        if(!links.has(dono()))return criar(gerar);
+      const copiarLink=async()=>{
         sfx('click');
         if(!await copiar($('conviteUrl')))return formMsg('Segure o link para copiar.');
         if(!gerar.isConnected)return;
         formMsg('','');gerar.textContent='Link copiado!';gerar.classList.add('copiado');
         clearTimeout(volta);volta=setTimeout(()=>{gerar.classList.remove('copiado');if(!gerar.disabled)gerar.textContent='Copiar link';},2200);
+      };
+      gerar.onclick=()=>{audioInit();return links.has(dono())?copiarLink():criar(gerar);};
+      // Folha de compartilhar do aparelho; onde ela não existe, copia o link.
+      enviar.onclick=async()=>{
+        const c=links.get(dono());if(!c)return;
+        audioInit();
+        const dados={title:'Convite para o meu formigueiro',text:'Venha visitar o meu formigueiro!',url:c.url};
+        if(!navigator.share||navigator.canShare&&!navigator.canShare(dados))return copiarLink();
+        sfx('click');
+        try{await navigator.share(dados);}
+        catch(e){if(e.name!=='AbortError'&&enviar.isConnected)await copiarLink();}
       };
       novo.onclick=()=>{audioInit();clearTimeout(volta);gerar.classList.remove('copiado');gerar.textContent='Copiar link';criar(novo);};
       $('conviteUrl').onfocus=e=>e.target.select();
@@ -189,12 +203,16 @@ const VISITA=(()=>{
       if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
       const c=await CLOUD.openInvite(id,!marcas(id).acesso);
       marcar(id,'acesso');
-      let str;
+      let str,nome='';
       // O conteúdo vem de outra pessoa: passa pela mesma conferência das partidas importadas.
-      try{str=JSON.stringify(limpar(JSON.parse(SLOTS.parseBackup(await CLOUD.unpack(c.data)).str)));}
+      try{
+        const bruto=await CLOUD.unpack(c.data);
+        nome=nomeLimpo(JSON.parse(bruto).nomeVisita);
+        str=JSON.stringify(limpar(JSON.parse(SLOTS.parseBackup(bruto).str)));
+      }
       catch(e){throw Object.assign(Error('Convite danificado'),{status:404});}
       if(!loadGame(str))throw Object.assign(Error('Convite danificado'),{status:404});
-      S.visita.exp=c.exp;
+      S.visita.exp=c.exp;S.visita.nome=nome||'Formigueiro';
       title.lastW=SW;title.lastH=SH;paperBackground();
       S.loaded=true;enterPlay();montarBarra(id);contarTempo(id);hideLoading();
       return true;
@@ -219,10 +237,22 @@ const VISITA=(()=>{
   }
   function montarBarra(id){
     document.body.classList.add('visitando');
-    const b=document.createElement('div');b.id='visitaBar';b.setAttribute('role','group');b.setAttribute('aria-label','Modo visualização');
-    b.innerHTML=`<span class="visita-selo">${mi('eye')}<span><b>Modo visualização</b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">Começar meu formigueiro</button>`;
-    document.body.append(b);
+    const b=document.createElement('div');b.id='visitaBar';b.setAttribute('role','group');b.setAttribute('aria-label','Visita ao formigueiro');
+    b.innerHTML=`<span class="visita-selo"><span class="visita-olho">${mi('eye')}</span><span class="visita-nome"><b title="${esc(S.visita.nome)}">${statSvg('ant')}<span>${esc(S.visita.nome)}</span></b>${S.visita.exp?'<small>'+esc(ate(S.visita.exp))+'</small>':''}</span></span><button type="button" class="visita-bola" id="visitaMusica">${NOTA}</button><button type="button" class="visita-bola" id="visitaCurtir">${CORACAO}</button><button type="button" class="primary" id="visitaSair">Começar meu formigueiro</button>`;
+    const marca=document.createElement('div');marca.id='visitaMarca';marca.setAttribute('aria-hidden','true');
+    marca.innerHTML='Meu,<br>Formigueiro';
+    document.body.append(marca,b);
     $('visitaSair').onclick=sair;
+    // Liga e desliga só nesta visita: as preferências de quem visita não são gravadas.
+    const m=$('visitaMusica'),nivel=S.musicaJogo>0?S.musicaJogo:.35;
+    const tocando=v=>{
+      S.musicaJogo=v?nivel:0;if(v&&!S.volume){S.volume=.5;audioVolume(.5);}
+      m.classList.toggle('muda',!v);m.title=v?'Desligar a música':'Ligar a música';
+      m.setAttribute('aria-label','Música');m.setAttribute('aria-pressed',String(v));
+      window.MF_MUSICA?.atualizar();
+    };
+    tocando(S.musicaJogo>0&&S.volume>0);
+    m.onclick=()=>{audioInit();tocando(!(S.musicaJogo>0));sfx('click');};
     const c=$('visitaCurtir');
     const curtido=v=>{c.classList.toggle('curtido',v);c.disabled=v;c.title=v?'Você curtiu':'Curtir';c.setAttribute('aria-label',c.title);};
     curtido(!!marcas(id).curtida);

@@ -143,7 +143,7 @@ const PASTIMES=(()=>{
   function applyCut(){
     measureCut();const {plant,leaf,color,hp,pile,garden,owner}=source;
     if(garden){if(owner===colony&&initialArea&&removedArea/initialArea>=.008){if(COLONY_CARE.complete(garden)){sfx('gameEnd');toast('Substrato preparado!','good',4);}else toast('Este substrato não está mais disponível.','',4);}return;}
-    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('gameEnd');return;}
+    if(pile){if(!COLONY_CARE.leafPile(pile)||!initialArea||removedArea/initialArea<.008)return;pile.n--;const prepared={x:pile.x,n:1,col:color,prepared:true,...(pile.kind?{kind:pile.kind}:{})};piles.push(prepared);if(colony.weights.forage>0)prioritizeFood(prepared);COLONY_CARE.record('cut',color);sfx('careSnip');sfx('gameEnd');return;}
     if(!ECO.cuttableLeaf(plant,leaf)||!initialArea)return;
     const {units,loss}=cutYield(Math.min(hp,leaf.hp),removedArea/initialArea);
     if(!units)return;

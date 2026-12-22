@@ -10,7 +10,18 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.282 · 22 de dezembro de 2026 (atual)
+## 5.16.283 · 22 de dezembro de 2026 (atual)
+
+- **Tesouros nos saves antigos:** colônias com 10 dias ou mais, galerias cavadas e nenhum achado recebem, uma única vez, de 2 a 10 tesouros conforme a idade, dos comuns aos raros, sem repetir.
+- **Tesouros no mapa:** sempre há alguns ao lado das galerias, com uma luz fraca na terra. De tempos em tempos uma operária que passa perto desenterra o mais próximo.
+- **Convite:** botão redondo de compartilhar do aparelho e prévia própria do link, com a capa "Convite para o meu formigueiro".
+- **Tela de visita:** nome da colônia na fonte do jogo, olho em um círculo, botão de música que vale só para a visita e assinatura do jogo no canto.
+- **Refinar:** agora é uma linha da lista de Naturalizar, com ícone de pazinha com brilhos.
+- **Mini-player da obra:** o tempo só diminui. O >> acelera até 4x, a bolinha da velocidade volta para 1x e o X vai direto ao fim.
+- **Gostou, Desfazer e Manter:** borda suave que escurece ao passar o mouse ou tocar.
+- **Corte de folha:** o som das fibras voltou e toca antes do brilho do fim.
+
+## 5.16.282 · 22 de dezembro de 2026
 
 - **Compartilhar seu formigueiro:** lista os links ativos com acessos, curtidas e prazo. "Derrubar" pede Sim ou Não na própria linha e apaga a cópia do servidor.
 - **Visitas:** o botão "i" mostra curtidas, acessos, tempo médio e um gráfico dos últimos 7 dias.
