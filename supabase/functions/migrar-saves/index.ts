@@ -31,7 +31,10 @@ async function autorizado(chave: string) {
 const retrato = (c: any) => {
   const dias = (c.diario ?? []).map((r: number[]) => r[0]), n = new Map<number, number>();
   for (const d of dias) n.set(d, (n.get(d) ?? 0) + 1);
-  return { tesouros: (c.colecao ?? []).length, notas: dias.length, maisNoMesmoDia: Math.max(0, ...n.values()) };
+  return { tesouros: (c.colecao ?? []).length, notas: dias.length, maisNoMesmoDia: Math.max(0, ...n.values()),
+    primeiroDia: dias.length ? Math.min(...dias) : 0,
+    // Só os títulos das anotações, que são textos do próprio jogo.
+    cheios: [...n].filter(([, q]) => q >= 4).map(([d, q]) => [d, q, (c.diario as unknown[][]).filter((r) => r[0] === d).map((r) => r[1] + ":" + r[3])]) };
 };
 
 Deno.serve(async (req) => {
