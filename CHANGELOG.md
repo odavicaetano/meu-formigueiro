@@ -10,7 +10,12 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.274 · 21 de dezembro de 2026 (atual)
+## 5.16.275 · 22 de dezembro de 2026 (atual)
+
+- **Menus gelatinosos:** as partes de cada menu descem em cascata, esticam e assentam. Vale para janelas, abas, menu rápido, tempo, indicadores, fichas, câmaras, passatempos e textos dobráveis.
+- **Avisos:** "Ver todos" abre a lista em cascata; "Mostrar menos", dispensar e limpar recolhem aos poucos.
+
+## 5.16.274 · 21 de dezembro de 2026
 
 - **Entrada da galeria:** o desenho agora é meio buraco na borda da terra, visto de cima, com terra solta em volta.
 

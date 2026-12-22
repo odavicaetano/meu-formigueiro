@@ -2545,9 +2545,9 @@ function openHudStat(id){
   p.hidden=false;p.inert=false;p.setAttribute('aria-hidden','false');anchor.setAttribute('aria-expanded','true');
   p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><section class="stat-visit" hidden><header><b>Desde sua última visita</b><small class="stat-visit-date"></small></header><div class="stat-visit-grid" hidden><div class="stat-births"><small>Nascimentos</small><b data-visit-born></b></div><div class="stat-losses"><small>Baixas</small><b data-visit-losses></b></div><div class="stat-visit-net"><span>Saldo populacional</span><b data-visit-net></b></div></div><p class="stat-visit-empty">O resumo estará disponível após retornar à colônia.</p><p class="stat-visit-note" hidden></p></section><div class="stat-pop-balance" hidden><b class="stat-total-title">Histórico total</b><div class="stat-births"><small>Nascimentos</small><b data-pop-born></b></div><div class="stat-losses"><small>Baixas</small><b data-pop-losses></b></div><small class="stat-pop-period">Acumulados desde o início da colônia</small></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> ${isObservationMode()?'O que vai acontecer?':'O que fazer?'}</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
   const info=p.querySelector('.stat-pop-info'),details=p.querySelector('#statPopDetails');
-  info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
+  info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;if(hudStatDetail)cascata(details.firstElementChild);details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
   p.classList.remove('expanded');p.querySelector('.stat-pop-close').onclick=()=>closeHudStat();
-  refreshHudStat();if(hudStatId)hudStatMotion(true);
+  refreshHudStat();if(hudStatId){cascata(p,{atraso:110});hudStatMotion(true);}
 }
 function buildHUD() {
   const nav = $('tools');
@@ -2706,6 +2706,7 @@ function animateToolOptions(){
   ++toolOptionsMotion;toolOptionsClosing=false;panel.inert=false;
   stopToolOptionMotion();
   if(panel.hidden||restReducedMotion.matches||!brush.animate)return;
+  if(!picker.hidden)cascata(picker,{atraso:60});
   const {dx,dy,origin}=toolOptionDirection(panel);
   for(const el of [brush,picker]){
     if(el.hidden)continue;
@@ -3010,6 +3011,7 @@ function openQuickMenu(returning = false) {
   $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
   if(wasHidden){m.classList.remove('open');void m.offsetWidth;}
   m.classList.add('open');
+  if(wasHidden)cascata(m,{atraso:40});
   if (!returning) m.querySelector('.quick-lista').scrollTop = 0;
   const focus = returning && lastQuickItem ? lastQuickItem : m.querySelector('.quick-lista [data-q]');
   if (returning || matchMedia('(pointer:fine)').matches) focus.focus({preventScroll:true});
@@ -3054,6 +3056,7 @@ function setTempoMenu(open,som){
   if(som)sfx(open?'uiDrop':'menuWood');
   const dentro=m.contains(document.activeElement);
   m.classList.toggle('open',open);m.inert=!open;b.setAttribute('aria-expanded',String(open));
+  if(open)cascata(m,{so:[...m.querySelectorAll('button')],atraso:40});
   if(!open&&dentro)b.focus({preventScroll:true});
 }
 function setPlaySpeed(speed){
@@ -3399,7 +3402,7 @@ function openNestInspect(o){
   S.follow=null;nestInspect=o;clearTimeout(inspectCloseTimer);inspectCloseTimer=null;el.inert=false;el.classList.remove('inspect-exit','inspect-enter','inspect-royal');el.dataset.id='nest-'+(++nestInspectSerial);
   el.innerHTML='<div class="inspect-portrait"><canvas width="160" height="160"></canvas><span class="inspect-emblem" data-n="emblem"></span></div><div class="inspect-main"><div class="inspect-title"><b data-n="title"></b><span class="inspect-title-icon" data-n="icon"></span></div><div class="inspect-line" data-n="role"></div><div class="inspect-action" data-n="action"></div><div class="inspect-line" data-n="detail"></div><div class="inspect-line" data-n="desc"></div></div><div class="inspect-metrics" data-n="metrics"></div><button class="cozy-close" id="inspClose" aria-label="Fechar ficha" title="Fechar">'+cozyCloseSVG+'</button>';
   el.hidden=false;void el.offsetWidth;el.classList.add('inspect-enter');$('inspClose').onclick=()=>hideInspect(true);
-  audioInit();sfx('antWhistle');refreshNestInspect();
+  audioInit();sfx('antWhistle');refreshNestInspect();cascata(el,{atraso:60});
 }
 function refreshNestInspect(){
   if(nestInspect?.kind==='stock'&&nestInspect.stockArt){const k=(colony.leafStockArt||[]).indexOf(nestInspect.stockArt);if(k<0){hideInspect();return;}nestInspect.ref=k;const item=gardenSubstrateLayout(true).find(p=>p.kind==='stock'&&p.ref===k);if(item)nestInspect.i=item.i;}
@@ -3465,6 +3468,8 @@ function showInspect(a) {
     el.dataset.id=String(a.id);el.hidden=false;el.classList.remove('inspect-enter');void el.offsetWidth;el.classList.add('inspect-enter');
     $('inspClose').onclick=()=>hideInspect(true);
     audioInit();sfx('antWhistle');
+    // Depois de preencher os textos, mas antes de a ficha aparecer.
+    queueMicrotask(()=>cascata(el,{atraso:60}));
   }
   if(!fresh&&now-S.inspectT<200){antThumb(el.querySelector('canvas'),a);return;}
   S.inspectT=now;
@@ -3754,11 +3759,17 @@ function abrirAvisosPerdidos(){
     +(metas?'<section class="avisos-bloco"><header><h3>Objetivos</h3><small>'+metas.progress+'</small></header><ul class="objetivos-lista">'+metas.html+'</ul></section>':''),()=>{
     const ul=$('sheet').querySelector('.avisos-lista');
     const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;ul.hidden=vazio;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;const n=avisosPerdidos.length,b=$('avisosTodos');b.hidden=n<=3;b.textContent=todos?'Mostrar menos':'Ver todos ('+n+')';b.setAttribute('aria-expanded',String(todos));};
-    $('avisosTodos').onclick=()=>{todos=!todos;sfx('uiPaper');pinta();};
+    // Quem sai encolhe, a lista se ajusta e quem chega desce em cascata.
+    let saindo=false;
+    const trocar=(some,muda)=>{
+      if(saindo)return;saindo=true;const altura=ul.offsetHeight,tinha=new Set([...ul.children].map(li=>li.dataset.aviso));
+      cascataSai(some,()=>{saindo=false;muda();if(!ul.isConnected)return;pinta();moldarAltura(ul,altura);cascata(ul,{so:[...ul.children].filter(li=>!tinha.has(li.dataset.aviso))});});
+    };
+    $('avisosTodos').onclick=()=>{sfx('uiPaper');trocar(todos?[...ul.children].slice(3):[],()=>{todos=!todos;});};
     $('avisosDnd').onchange=e=>{audioInit();sfx('uiDrop');setNaoPerturbe(e.target.checked);pinta();};
     pinta();
     ul.onclick=e=>{const x=e.target.closest('[data-tirar]'),ir=e.target.closest('[data-ir]');
-      if(x){avisosPerdidos=avisosPerdidos.filter(a=>a.id!==+x.dataset.tirar);sfx('click');pinta();return;}
+      if(x){sfx('click');trocar([x.closest('li')],()=>{avisosPerdidos=avisosPerdidos.filter(a=>a.id!==+x.dataset.tirar);});return;}
       if(ir){const a=avisosPerdidos.find(a=>a.id===+ir.dataset.ir);if(!a)return;const q=a.q;avisosPerdidos=avisosPerdidos.filter(b=>b!==a);atualizarSinoAvisos();audioInit();sfx('uiDrop');
         if(q.target&&eventMarkerFor(q.target)){closeModal();setTimeout(()=>{if(!eventMarkerFor(q.target))return;if(isObservationMode())navigateToEvent(eventMarkerFor(q.target));else performEventAction(q.target);},360);}
         else if(q.kind==='achievement')openSubmenu(openAchievements,abrirAvisosPerdidos);
@@ -3766,7 +3777,7 @@ function abrirAvisosPerdidos(){
         else if(q.iconKey==='tasks'&&q.taskHint)openSubmenu(()=>openTasks(q.taskHint),abrirAvisosPerdidos);
         else pinta();}
     };
-    $('avisosLimpar').onclick=()=>{avisosPerdidos=[];sfx('click');pinta();};
+    $('avisosLimpar').onclick=()=>{sfx('click');trocar([...ul.children],()=>{avisosPerdidos=[];});};
   });
 }
 setInterval(atualizarSinoAvisos,1000);
@@ -4022,6 +4033,70 @@ function installPasswordEyes(sheet){
     wrap.append(button);sync();
   }
 }
+// Cascata de gelatina: as partes de um menu descem uma depois da outra, esticam e assentam.
+const CASCATA_INTEIROS='button,a,li,summary,label,p,h1,h2,h3,h4,svg,canvas,img,input,select,textarea,progress,table,article,.hbook,.slot,.task-card,.password-wrap';
+function partesDaCascata(raiz,pula=[]){
+  const partes=[];
+  const ver=(el,nivel)=>{
+    if(partes.length>=40||pula.includes(el)||el.hidden||el.matches('script,style'))return;
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height||r.top>innerHeight||r.bottom<0)return;
+    // Blocos altos se abrem nas suas linhas; cartões, botões e textos entram inteiros.
+    if(nivel<6&&el.children.length&&(r.height>110||el.matches('ul,ol')||pula.some(x=>x&&el.contains(x)))&&!el.matches(CASCATA_INTEIROS)){
+      for(const f of el.children)ver(f,nivel+1);
+      return;
+    }
+    partes.push({el,r});
+  };
+  for(const el of raiz.children)ver(el,0);
+  return partes;
+}
+function cascata(raiz,{pula=[],atraso=0,so=null}={}){
+  if(!raiz||restReducedMotion.matches||!raiz.animate)return;
+  const partes=so?so.map(el=>({el,r:el.getBoundingClientRect()})).filter(p=>p.r.height):partesDaCascata(raiz,pula);
+  if(!partes.length)return;
+  partes.sort((a,b)=>Math.abs(a.r.top-b.r.top)>8?a.r.top-b.r.top:a.r.left-b.r.left);
+  // Quem está na mesma linha entra quase junto; o total não passa de meio segundo.
+  let linha=-1,topo=-Infinity,coluna=0;
+  for(const p of partes){if(p.r.top-topo>8){linha++;topo=p.r.top;coluna=0;}else coluna++;p.passo=linha+Math.min(coluna,5)*.4;}
+  const passo=Math.min(55,480/Math.max(1,linha));
+  for(const {el,r,passo:n} of partes){
+    if(el.getAnimations().some(a=>/^gelatina/.test(a.animationName||'')))continue;
+    // O balanço é medido em pixels: um cartão grande não treme mais que um botão.
+    const x=Math.min(.07,6/r.width),y=Math.min(.09,7/r.height),delay=atraso+n*passo;
+    el.animate({opacity:[0,getComputedStyle(el).opacity]},{duration:190,delay,easing:'ease-out',fill:'backwards',id:'cascata'});
+    el.animate([
+      {translate:'0 -20px',scale:(1-x*1.6)+' '+(1-y*1.6),easing:'cubic-bezier(.3,.5,.5,1)'},
+      {translate:'0 3px',scale:(1-x*.5)+' '+(1+y*.7),offset:.34,easing:'ease-in-out'},
+      {translate:'0 1px',scale:(1+x)+' '+(1-y),offset:.54,easing:'ease-in-out'},
+      {translate:'0 -1px',scale:(1-x*.35)+' '+(1+y*.4),offset:.76,easing:'ease-in-out'},
+      {translate:'0 0',scale:'1 1'}
+    ],{duration:620,delay,fill:'backwards',id:'cascata'});
+  }
+}
+// Saída: de baixo para cima, cada parte encolhe. Chama `fim` quando a última some.
+function cascataSai(partes,fim){
+  if(!partes.length||restReducedMotion.matches||!partes[0].animate){fim();return;}
+  const passo=Math.min(40,220/partes.length);
+  partes.slice().reverse().forEach((el,i)=>{
+    el.inert=true;
+    el.animate([{opacity:1,scale:'1 1',translate:'0 0'},{opacity:1,scale:'1.015 .95',translate:'0 2px',offset:.3},{opacity:0,scale:'.9 .7',translate:'0 -12px'}],
+      {duration:210,delay:i*passo,easing:'ease-in',fill:'both',id:'cascata'});
+  });
+  setTimeout(fim,210+(partes.length-1)*passo);
+}
+// Abre ou fecha espaço para as linhas com a mesma mola.
+function moldarAltura(el,antes){
+  const depois=el.offsetHeight;
+  if(restReducedMotion.matches||!el.animate||Math.abs(depois-antes)<2)return;
+  el.animate([{height:antes+'px'},{height:depois+'px'}],{duration:520,easing:MOLA});
+}
+// Textos dobráveis ("O que acontece quando eu saio?", temas do diário) também descem em cascata.
+document.addEventListener('click',e=>{
+  const s=e.target.closest?.('summary'),d=s?.parentElement;
+  if(d?.matches('details'))setTimeout(()=>{if(d.open)cascata(d,{pula:[s]});},0);
+});
+const chaveJanela=sheet=>(sheet.querySelector('h2')?.textContent||'')+'|'+(sheet.querySelector('.quick-tabs [aria-current]')?.dataset.tab||'');
 // A mesma janela troca de conteúdo. Captura a posição atual, inclusive se o
 // jogador tocar em outra aba antes do fim da transição.
 let sheetMotion=null;
@@ -4083,22 +4158,16 @@ function morphMenu(sheet,before) {
     animation.onfinish=()=>{if(sheetMotion===animation)stopMenuMotion(sheet);};
   }
   if(switching && before.stageH && after.stageH) morphBook(before,after);
-  const head=sheet.querySelector('.cozy-modal-head,.rp-head');
-  const children=Array.from(head?.parentElement?.children||sheet.children);
-  const offset=switching?(dx>0?-9:9):0;
-  // O livro tem o próprio movimento; o resto da página só acompanha.
+  // O cabeçalho fica parado e o livro tem o próprio movimento; o resto desce em cascata.
   const livro=switching&&before.stageH&&after.book;
-  const partes=children.flatMap(el=>livro&&el!==livro&&el.contains(livro)?[...el.children]:[el]);
-  for(const el of partes.slice(0,28)) {
-    if(el===head || el===livro || el.hidden || el.matches('script,style')) continue;
-    el.animate([{opacity:.22,translate:offset+'px 6px'},{opacity:1,translate:'0 0'}],
-      {duration:Math.min(310,duration),easing:'cubic-bezier(.18,.8,.23,1)'});
-  }
+  cascata(sheet,{pula:[sheet.querySelector('.cozy-modal-head,.rp-head'),livro].filter(Boolean)});
+  return true;
 }
 function openModal(html, onReady) {
   if($('natBack'))MF_NATURALIZAR.leavePreview();
   closeHudStat(false);resetHandTaps();releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
+  const chaveAntes=opening?null:chaveJanela(sheet);
   const before=!opening && S.mode==='play' && !restReducedMotion.matches ? measureMenu(sheet) : null;
   stopMenuMotion(sheet);
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
@@ -4111,7 +4180,8 @@ function openModal(html, onReady) {
   {const cs=getComputedStyle(sheet);sheet.style.setProperty('--spt',cs.paddingTop);sheet.style.setProperty('--spl',cs.paddingLeft);sheet.style.setProperty('--spr',cs.paddingRight);}
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
-  morphMenu(sheet,before);
+  // Janela refeita no mesmo lugar (uma opção trocada) não repete a entrada.
+  if(!morphMenu(sheet,before)&&chaveAntes!==chaveJanela(sheet)&&!sheet.querySelector('.journey-spotlight'))cascata(sheet,{atraso:opening?90:0});
 }
 function closeModal(){
   const modal=$('modal'),sheet=$('sheet');
