@@ -2545,9 +2545,9 @@ function openHudStat(id){
   p.hidden=false;p.inert=false;p.setAttribute('aria-hidden','false');anchor.setAttribute('aria-expanded','true');
   p.innerHTML=`<div class="stat-pop-head"><span class="stat-pop-icon"></span><b>${esc(HUD_STAT_LABELS[id])}</b><button type="button" class="stat-pop-info cozy-close" aria-label="Saiba mais" aria-expanded="false" aria-controls="statPopDetails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 10v7M12 7h.01"/></svg></button><button type="button" class="cozy-close stat-pop-close" aria-label="Fechar">${cozyCloseSVG}</button></div><div class="stat-guide-value"><strong class="stat-pop-number"></strong><span class="stat-pop-status"></span></div><section class="stat-visit" hidden><header><b>Desde sua última visita</b><small class="stat-visit-date"></small></header><div class="stat-visit-grid" hidden><div class="stat-births"><small>Nascimentos</small><b data-visit-born></b></div><div class="stat-losses"><small>Baixas</small><b data-visit-losses></b></div><div class="stat-visit-net"><span>Saldo populacional</span><b data-visit-net></b></div></div><p class="stat-visit-empty">O resumo estará disponível após retornar à colônia.</p><p class="stat-visit-note" hidden></p></section><div class="stat-pop-balance" hidden><b class="stat-total-title">Histórico total</b><div class="stat-births"><small>Nascimentos</small><b data-pop-born></b></div><div class="stat-losses"><small>Baixas</small><b data-pop-losses></b></div><small class="stat-pop-period">Acumulados desde o início da colônia</small></div><div id="statPopDetails" class="stat-pop-details" aria-hidden="true" inert><div class="stat-pop-detail-inner"><div class="stat-guide-section"><h3>O que significa?</h3><p class="stat-pop-meaning"></p></div><div class="stat-guide-section"><h3><span class="stat-pop-tip-icon"></span> ${isObservationMode()?'O que vai acontecer?':'O que fazer?'}</h3><p class="stat-pop-tip"></p></div><p class="stat-guide-note"></p></div></div>`;
   const info=p.querySelector('.stat-pop-info'),details=p.querySelector('#statPopDetails');
-  info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;if(hudStatDetail)cascata(details.firstElementChild);details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
+  info.onclick=()=>{hudStatDetail=!hudStatDetail;audioInit();sfx(hudStatDetail?'uiDrop':'menuWood');p.classList.toggle('expanded',hudStatDetail);details.inert=!hudStatDetail;details.setAttribute('aria-hidden',String(!hudStatDetail));info.setAttribute('aria-expanded',String(hudStatDetail));info.setAttribute('aria-label',hudStatDetail?'Recolher explicação':'Saiba mais');};
   p.classList.remove('expanded');p.querySelector('.stat-pop-close').onclick=()=>closeHudStat();
-  refreshHudStat();if(hudStatId){cascata(p,{atraso:110});hudStatMotion(true);}
+  refreshHudStat();if(hudStatId)hudStatMotion(true);
 }
 function buildHUD() {
   const nav = $('tools');
@@ -2706,7 +2706,6 @@ function animateToolOptions(){
   ++toolOptionsMotion;toolOptionsClosing=false;panel.inert=false;
   stopToolOptionMotion();
   if(panel.hidden||restReducedMotion.matches||!brush.animate)return;
-  if(!picker.hidden)cascata(picker,{atraso:60});
   const {dx,dy,origin}=toolOptionDirection(panel);
   for(const el of [brush,picker]){
     if(el.hidden)continue;
@@ -3011,7 +3010,6 @@ function openQuickMenu(returning = false) {
   $('btnMenu').setAttribute('aria-expanded','true');$('btnMenu').classList.add('on');
   if(wasHidden){m.classList.remove('open');void m.offsetWidth;}
   m.classList.add('open');
-  if(wasHidden)cascata(m,{atraso:40});
   if (!returning) m.querySelector('.quick-lista').scrollTop = 0;
   const focus = returning && lastQuickItem ? lastQuickItem : m.querySelector('.quick-lista [data-q]');
   if (returning || matchMedia('(pointer:fine)').matches) focus.focus({preventScroll:true});
@@ -3056,7 +3054,6 @@ function setTempoMenu(open,som){
   if(som)sfx(open?'uiDrop':'menuWood');
   const dentro=m.contains(document.activeElement);
   m.classList.toggle('open',open);m.inert=!open;b.setAttribute('aria-expanded',String(open));
-  if(open)cascata(m,{so:[...m.querySelectorAll('button')],atraso:40});
   if(!open&&dentro)b.focus({preventScroll:true});
 }
 function setPlaySpeed(speed){
@@ -3402,7 +3399,7 @@ function openNestInspect(o){
   S.follow=null;nestInspect=o;clearTimeout(inspectCloseTimer);inspectCloseTimer=null;el.inert=false;el.classList.remove('inspect-exit','inspect-enter','inspect-royal');el.dataset.id='nest-'+(++nestInspectSerial);
   el.innerHTML='<div class="inspect-portrait"><canvas width="160" height="160"></canvas><span class="inspect-emblem" data-n="emblem"></span></div><div class="inspect-main"><div class="inspect-title"><b data-n="title"></b><span class="inspect-title-icon" data-n="icon"></span></div><div class="inspect-line" data-n="role"></div><div class="inspect-action" data-n="action"></div><div class="inspect-line" data-n="detail"></div><div class="inspect-line" data-n="desc"></div></div><div class="inspect-metrics" data-n="metrics"></div><button class="cozy-close" id="inspClose" aria-label="Fechar ficha" title="Fechar">'+cozyCloseSVG+'</button>';
   el.hidden=false;void el.offsetWidth;el.classList.add('inspect-enter');$('inspClose').onclick=()=>hideInspect(true);
-  audioInit();sfx('antWhistle');refreshNestInspect();cascata(el,{atraso:60});
+  audioInit();sfx('antWhistle');refreshNestInspect();
 }
 function refreshNestInspect(){
   if(nestInspect?.kind==='stock'&&nestInspect.stockArt){const k=(colony.leafStockArt||[]).indexOf(nestInspect.stockArt);if(k<0){hideInspect();return;}nestInspect.ref=k;const item=gardenSubstrateLayout(true).find(p=>p.kind==='stock'&&p.ref===k);if(item)nestInspect.i=item.i;}
@@ -3468,8 +3465,6 @@ function showInspect(a) {
     el.dataset.id=String(a.id);el.hidden=false;el.classList.remove('inspect-enter');void el.offsetWidth;el.classList.add('inspect-enter');
     $('inspClose').onclick=()=>hideInspect(true);
     audioInit();sfx('antWhistle');
-    // Depois de preencher os textos, mas antes de a ficha aparecer.
-    queueMicrotask(()=>cascata(el,{atraso:60}));
   }
   if(!fresh&&now-S.inspectT<200){antThumb(el.querySelector('canvas'),a);return;}
   S.inspectT=now;
@@ -3759,11 +3754,17 @@ function abrirAvisosPerdidos(){
     +(metas?'<section class="avisos-bloco"><header><h3>Objetivos</h3><small>'+metas.progress+'</small></header><ul class="objetivos-lista">'+metas.html+'</ul></section>':''),()=>{
     const ul=$('sheet').querySelector('.avisos-lista');
     const pinta=()=>{atualizarSinoAvisos();ul.innerHTML=lista();const vazio=!avisosPerdidos.length;ul.hidden=vazio;$('sheet').querySelector('.avisos-vazio').hidden=!vazio;$('avisosLimpar').hidden=vazio;const n=avisosPerdidos.length,b=$('avisosTodos');b.hidden=n<=3;b.textContent=todos?'Mostrar menos':'Ver todos ('+n+')';b.setAttribute('aria-expanded',String(todos));};
-    // Quem sai encolhe, a lista se ajusta e quem chega desce em cascata.
+    // A lista cresce ou encolhe de forma fluida; os avisos que já estavam nela não se mexem.
     let saindo=false;
     const trocar=(some,muda)=>{
-      if(saindo)return;saindo=true;const altura=ul.offsetHeight,tinha=new Set([...ul.children].map(li=>li.dataset.aviso));
-      cascataSai(some,()=>{saindo=false;muda();if(!ul.isConnected)return;pinta();moldarAltura(ul,altura);cascata(ul,{so:[...ul.children].filter(li=>!tinha.has(li.dataset.aviso))});});
+      if(saindo)return;saindo=true;
+      const itens=[...ul.children],tinha=new Set(itens.map(li=>li.dataset.aviso)),vao=parseFloat(getComputedStyle(ul).rowGap)||0;
+      const refaz=()=>{saindo=false;muda();if(!ul.isConnected)return;const de=ul.offsetHeight;pinta();
+        moldarAltura(ul,de,ul.offsetHeight);surgir([...ul.children].filter(li=>!tinha.has(li.dataset.aviso)));};
+      if(!some.length)return refaz();
+      const resta=itens.length-some.length;
+      if(some[0]===itens[resta]){some.forEach(li=>{li.inert=true;});moldarAltura(ul,ul.offsetHeight,resta?itens[resta].offsetTop-ul.offsetTop-vao:0,refaz);}
+      else recolherItem(some[0],vao,refaz);
     };
     $('avisosTodos').onclick=()=>{sfx('uiPaper');trocar(todos?[...ul.children].slice(3):[],()=>{todos=!todos;});};
     $('avisosDnd').onchange=e=>{audioInit();sfx('uiDrop');setNaoPerturbe(e.target.checked);pinta();};
@@ -4033,7 +4034,7 @@ function installPasswordEyes(sheet){
     wrap.append(button);sync();
   }
 }
-// Cascata de gelatina: as partes de um menu descem uma depois da outra, esticam e assentam.
+// Cascata de gelatina, só no Diário da colônia: as partes descem uma depois da outra, esticam e assentam.
 const CASCATA_INTEIROS='button,a,li,summary,label,p,h1,h2,h3,h4,svg,canvas,img,input,select,textarea,progress,table,article,.hbook,.slot,.task-card,.password-wrap';
 function partesDaCascata(raiz,pula=[]){
   const partes=[];
@@ -4074,28 +4075,42 @@ function cascata(raiz,{pula=[],atraso=0,so=null}={}){
     ],{duration:620,delay,fill:'backwards',id:'cascata'});
   }
 }
-// Saída: de baixo para cima, cada parte encolhe. Chama `fim` quando a última some.
-function cascataSai(partes,fim){
-  if(!partes.length||restReducedMotion.matches||!partes[0].animate){fim();return;}
-  const passo=Math.min(40,220/partes.length);
-  partes.slice().reverse().forEach((el,i)=>{
-    el.inert=true;
-    el.animate([{opacity:1,scale:'1 1',translate:'0 0'},{opacity:1,scale:'1.015 .95',translate:'0 2px',offset:.3},{opacity:0,scale:'.9 .7',translate:'0 -12px'}],
-      {duration:210,delay:i*passo,easing:'ease-in',fill:'both',id:'cascata'});
-  });
-  setTimeout(fim,210+(partes.length-1)*passo);
+// Nos outros menus o movimento é calmo: o tamanho muda de forma fluida e o conteúdo só clareia, sem sair do lugar.
+const FLUIDO='cubic-bezier(.32,.72,.18,1)';
+function surgir(partes){
+  if(restReducedMotion.matches)return;
+  for(const el of partes)if(el.animate&&!el.hidden)el.animate({opacity:[0,getComputedStyle(el).opacity]},{duration:240,easing:'ease-out',id:'surgir'});
 }
-// Abre ou fecha espaço para as linhas com a mesma mola.
-function moldarAltura(el,antes){
-  const depois=el.offsetHeight;
-  if(restReducedMotion.matches||!el.animate||Math.abs(depois-antes)<2)return;
-  el.animate([{height:antes+'px'},{height:depois+'px'}],{duration:520,easing:MOLA});
+// Leva a altura de um bloco de um valor a outro, recortando o que ainda não cabe.
+function moldarAltura(el,de,ate,fim){
+  if(restReducedMotion.matches||!el.animate||Math.abs(ate-de)<2){fim?.();return;}
+  const tempo=Math.min(420,260+Math.abs(ate-de)*.35),corte=el.style.overflow;
+  el.style.overflow='hidden';
+  const a=el.animate([{height:de+'px'},{height:ate+'px'}],{duration:tempo,easing:FLUIDO,fill:fim?'forwards':'none',id:'moldar'});
+  let feito=false;const pronto=()=>{if(feito)return;feito=true;el.style.overflow=corte;fim?.();a.cancel();};
+  a.onfinish=pronto;setTimeout(pronto,tempo+60);
 }
-// Textos dobráveis ("O que acontece quando eu saio?", temas do diário) também descem em cascata.
+// Um item da lista se fecha e os de baixo sobem juntos.
+function recolherItem(el,vao,fim){
+  if(restReducedMotion.matches||!el.animate){fim();return;}
+  el.inert=true;el.style.overflow='hidden';el.style.boxSizing='border-box';el.style.minHeight='0';
+  const cs=getComputedStyle(el);
+  el.animate([{height:el.offsetHeight+'px',paddingTop:cs.paddingTop,paddingBottom:cs.paddingBottom,marginBottom:'0px',opacity:1},{opacity:0,offset:.55},{height:'0px',paddingTop:'0px',paddingBottom:'0px',marginBottom:-vao+'px',opacity:0}],{duration:300,easing:FLUIDO,fill:'forwards',id:'moldar'});
+  setTimeout(fim,300);
+}
+// Textos dobráveis abrem e fecham mudando de tamanho.
 document.addEventListener('click',e=>{
   const s=e.target.closest?.('summary'),d=s?.parentElement;
-  if(d?.matches('details'))setTimeout(()=>{if(d.open)cascata(d,{pula:[s]});},0);
+  if(!d?.matches('details')||e.defaultPrevented||restReducedMotion.matches)return;
+  if(d.dataset.moldando){e.preventDefault();return;}
+  const de=d.offsetHeight,abria=!d.open;
+  if(abria)setTimeout(()=>{if(!d.open)return;d.dataset.moldando='1';moldarAltura(d,de,d.offsetHeight,()=>{delete d.dataset.moldando;});},0);
+  else{
+    e.preventDefault();d.open=false;const ate=d.offsetHeight;d.open=true;d.dataset.moldando='1';
+    moldarAltura(d,de,ate,()=>{d.open=false;delete d.dataset.moldando;});
+  }
 });
+const noDiario=sheet=>sheet.querySelector('.quick-tabs')?.dataset.group==='journal';
 const chaveJanela=sheet=>(sheet.querySelector('h2')?.textContent||'')+'|'+(sheet.querySelector('.quick-tabs [aria-current]')?.dataset.tab||'');
 // A mesma janela troca de conteúdo. Captura a posição atual, inclusive se o
 // jogador tocar em outra aba antes do fim da transição.
@@ -4132,13 +4147,11 @@ function morphBook(before,after){
   const some=velho.animate([{opacity:1},{opacity:0}],{duration:300,easing:'ease-in-out',fill:'forwards'});
   const tira=()=>velho.remove();some.onfinish=tira;some.oncancel=tira;setTimeout(tira,700);
 }
-function morphMenu(sheet,before) {
+function morphMenu(sheet,before,trocou) {
   if(!before || !sheet.animate || restReducedMotion.matches || sheet.inert) return;
   const after=measureMenu(sheet);
   if(!after.w || !after.h || !before.w || !before.h) return;
   const switching=before.group && before.group===after.group && before.id!==after.id;
-  if(!switching && !sheet.querySelector('#observeToggle,#natWarning,#natBack,.quick-tabs') && !before.group) return;
-  if(before.id && before.id===after.id) return;
   const tab=sheet.querySelector('.quick-tabs [aria-current]');
   const dx=before.x-after.x;
   if(switching && tab && after.pillWidth) {
@@ -4147,28 +4160,29 @@ function morphMenu(sheet,before) {
     tab.classList.add('sliding');
   }
   const change=Math.abs(after.h-before.h)+Math.abs(after.w-before.w);
-  const duration=Math.min(460,330+change*.35);
+  const duration=Math.min(460,300+change*.35);
   if(change>1) {
     sheet.classList.add('menu-resizing');
     sheetMotion=sheet.animate([
       {width:before.w+'px',height:before.h+'px'},
       {width:after.w+'px',height:after.h+'px'}
-    ],{duration,easing:'cubic-bezier(.22,1.11,.36,1)'});
+    ],{duration,easing:FLUIDO});
     const animation=sheetMotion;
     animation.onfinish=()=>{if(sheetMotion===animation)stopMenuMotion(sheet);};
   }
   if(switching && before.stageH && after.stageH) morphBook(before,after);
-  // O cabeçalho fica parado e o livro tem o próprio movimento; o resto desce em cascata.
-  const livro=switching&&before.stageH&&after.book;
-  cascata(sheet,{pula:[sheet.querySelector('.cozy-modal-head,.rp-head'),livro].filter(Boolean)});
-  return true;
+  if(!trocou)return;
+  // O cabeçalho das abas fica parado e o livro tem o próprio movimento.
+  const livro=switching&&before.stageH&&after.book,cabeca=switching&&sheet.querySelector('.cozy-modal-head,.rp-head');
+  if(noDiario(sheet))cascata(sheet,{pula:[cabeca,livro].filter(Boolean)});
+  else surgir([...(cabeca?.parentElement||sheet).children].filter(el=>el!==cabeca));
 }
 function openModal(html, onReady) {
   if($('natBack'))MF_NATURALIZAR.leavePreview();
   closeHudStat(false);resetHandTaps();releaseBackupNames();
   const modal=$('modal'),sheet=$('sheet'),opening=modal.hidden||modal.classList.contains('cozy-closing');
   const chaveAntes=opening?null:chaveJanela(sheet);
-  const before=!opening && S.mode==='play' && !restReducedMotion.matches ? measureMenu(sheet) : null;
+  const before=!opening && !restReducedMotion.matches && !sheet.querySelector('.journey-spotlight') ? measureMenu(sheet) : null;
   stopMenuMotion(sheet);
   clearTimeout(modalCloseTimer);modalCloseTimer=null;
   modal.classList.remove('cozy-closing','cozy-opening');sheet.inert=false;
@@ -4180,8 +4194,10 @@ function openModal(html, onReady) {
   {const cs=getComputedStyle(sheet);sheet.style.setProperty('--spt',cs.paddingTop);sheet.style.setProperty('--spl',cs.paddingLeft);sheet.style.setProperty('--spr',cs.paddingRight);}
   if(opening){void modal.offsetWidth;modal.classList.add('cozy-opening');}
   onReady&&onReady();
-  // Janela refeita no mesmo lugar (uma opção trocada) não repete a entrada.
-  if(!morphMenu(sheet,before)&&chaveAntes!==chaveJanela(sheet)&&!sheet.querySelector('.journey-spotlight'))cascata(sheet,{atraso:opening?90:0});
+  // Janela refeita no mesmo lugar (uma opção trocada) só ajusta o tamanho.
+  if(sheet.querySelector('.journey-spotlight'))return;
+  if(opening){if(noDiario(sheet))cascata(sheet,{atraso:90});}
+  else morphMenu(sheet,before,chaveAntes!==chaveJanela(sheet));
 }
 function closeModal(){
   const modal=$('modal'),sheet=$('sheet');

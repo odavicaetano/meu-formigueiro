@@ -10,7 +10,11 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.275 · 22 de dezembro de 2026 (atual)
+## 5.16.276 · 22 de dezembro de 2026 (atual)
+
+- **Menus mais calmos:** janelas, avisos e textos dobráveis mudam de tamanho de forma fluida, com o conteúdo parado e fácil de ler. A gelatina fica só no Diário da colônia.
+
+## 5.16.275 · 22 de dezembro de 2026
 
 - **Menus gelatinosos:** as partes de cada menu descem em cascata, esticam e assentam. Vale para janelas, abas, menu rápido, tempo, indicadores, fichas, câmaras, passatempos e textos dobráveis.
 - **Avisos:** "Ver todos" abre a lista em cascata; "Mostrar menos", dispensar e limpar recolhem aos poucos.

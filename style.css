@@ -2958,7 +2958,7 @@ body.foto-modo #hud,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-m
 #quickMenu .quick-lista [data-q] span { line-height:1.23; }
 #quickMenu .quick-lista [data-q] small { line-height:1.32; }
 @media (prefers-reduced-motion:no-preference) {
-  #quickMenu.open { transition:opacity .21s ease-out,transform .46s cubic-bezier(.19,1.28,.32,1); }
+  #quickMenu.open { transition:opacity .21s ease-out,transform .34s cubic-bezier(.22,1,.36,1); }
   #sheet .quick-tabs .sliding::before { animation:mf-tab-in .41s cubic-bezier(.22,1.16,.34,1); }
   #modal.cozy-opening .sheet:has(.quick-tabs,#observeToggle,#natStart) {
     animation:mf-panel-in .48s cubic-bezier(.18,.8,.32,1) both;
@@ -3101,7 +3101,7 @@ body.naturalizing #hud { display:none!important; }
   background:var(--paper-solid); transform-origin:40% 0; opacity:0; visibility:hidden; transform:translateY(-8px) scale(.94);
   transition:opacity .18s ease,transform .22s ease,visibility 0s .22s; pointer-events:none;
 }
-#tempoMenu.open { opacity:1; visibility:visible; transform:none; pointer-events:auto; transition:opacity .2s ease,transform .42s cubic-bezier(.19,1.28,.32,1),visibility 0s; }
+#tempoMenu.open { opacity:1; visibility:visible; transform:none; pointer-events:auto; transition:opacity .2s ease,transform .32s cubic-bezier(.22,1,.36,1),visibility 0s; }
 #hud #tempoMenu button { min-height:44px; box-shadow:none; }
 #hud #btnPause { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; font-size:14.5px; }
 .tempo-vel { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; padding:3px; border-radius:14px; background:#efe3c8; }
@@ -3358,5 +3358,5 @@ body.naturalizing #hud { display:none!important; }
 #quickMenu button[data-q="home"] svg,#quickMenu button[data-q="home"] small{color:#85472f;}
 #quickMenu button[data-q="home"]:is(:hover,:focus-visible){background:#ead0c1;}
 
-/* Cascata dos menus: o balanço das partes não cria barra de rolagem lateral. */
-#sheet,#quickMenu>.quick-lista,#hudStatPanel { overflow-x:hidden; }
+/* Cascata do diário: o balanço das partes não cria barra de rolagem lateral. */
+#sheet { overflow-x:hidden; }

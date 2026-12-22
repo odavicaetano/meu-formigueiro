@@ -199,7 +199,6 @@ const MENU = (() => {
     panel.inert = !opening;
     panel.setAttribute('aria-hidden', String(!opening));
     if (opening) {
-      cascata(panel,{atraso:120});
       panel.querySelector('.slot-back').focus({preventScroll:true});
       front.inert = true;
     }
