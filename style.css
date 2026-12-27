@@ -2287,7 +2287,7 @@ body.foto-modo #hud,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-m
 .acomp-lista{display:flex;flex-direction:column;gap:12px;margin:12px 0}
 .acomp-card{padding:12px;border-radius:16px;background:rgba(255,250,236,.7);border:1px solid var(--line,#c9b28f);transition:opacity .2s,transform .2s}
 .acomp-card.saindo{opacity:0;transform:scale(.97)}
-.acomp-card.acomp-memoria{opacity:.78}
+.acomp-memoria .acomp-topo canvas{filter:grayscale(1);background:#eee}
 .acomp-topo{display:flex;gap:12px;align-items:center}
 .acomp-topo canvas{width:56px;height:56px;border-radius:14px;background:#f1e3c3;flex:none}
 .acomp-topo b{display:block;font-size:16px}
@@ -2360,7 +2360,8 @@ body.foto-modo #hud,body.foto-modo #toolOpts,body.foto-modo #inspect,body.foto-m
 .acomp-ic svg{width:19px;height:19px}
 .acomp-agora{display:flex;align-items:center;gap:6px;margin:9px 0 0;padding:6px 10px;border-radius:12px;background:#fff1c7;color:#6b4a14;font-size:12.5px;font-weight:700}
 .acomp-agora svg{width:15px;height:15px;flex:none;color:#d39a1c}
-.acomp-memoria .acomp-agora{background:rgba(120,90,50,.1);color:inherit}
+.acomp-memoria .acomp-agora{background:#e6ebf0;color:#4b5866}
+.acomp-memoria .acomp-agora svg{color:#6f8297}
 .acomp-rotina{margin-top:8px}
 .acomp-rotina li::before{top:5px}
 .small-note svg{width:15px;height:15px;vertical-align:-3px}
@@ -3435,24 +3436,27 @@ body:has(#modal:not([hidden])) .ausencia { visibility:hidden; }
 .ausencia p { margin:4px 0 0; font-size:14.5px; line-height:1.35; color:#6b4a2b; }
 .ausencia-x { flex:none; box-sizing:border-box; width:44px; height:44px; min-width:44px; min-height:44px; margin:-5px -5px 0 0; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; background:#efe5d2; color:#5b3c1c; box-shadow:none; cursor:pointer; }
 .ausencia-x svg { width:19px; height:19px; }
-.ausencia-corpo { padding:4px 14px; border-radius:18px; background:#f4ead6; }
-.ausencia ul { list-style:none; margin:0; padding:0; }
-.ausencia-estacao,.ausencia li { display:flex; align-items:center; gap:13px; min-height:52px; }
-.ausencia-estacao { padding:9px 0; }
-.ausencia li+li,.ausencia-estacao+ul { border-top:1px solid #e0d1b5; }
-.ausencia i { flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:#e6d5b8; color:#6d4526; }
-.ausencia i svg { width:25px; height:25px; }
-.ausencia-estacao i { width:46px; height:46px; }
-.ausencia-estacao i svg { width:29px; height:29px; }
-.ausencia-estacao b { display:block; font-size:17px; line-height:1.25; }
-.ausencia-estacao span { font-size:14px; line-height:1.35; color:#5c4a36; }
-.ausencia .folha i,.ausencia .primavera i { background:#dce8c8; color:#4a7a35; }
-.ausencia .verao i { background:#fbe6b0; color:#b0760f; }
-.ausencia .outono i { background:#f3d9bb; color:#a5561f; }
-.ausencia .inverno i { background:#dbe7ee; color:#45718c; }
-.ausencia .ovo i { color:#a18b6b; }
-.ausencia .velhice i { background:#e4dfea; color:#6a5c80; }
+.ausencia-corpo { display:flex; flex-direction:column; gap:10px; }
+.ausencia ul { list-style:none; margin:0; padding:2px 14px; border-radius:18px; background:#f4ead6; }
+.ausencia-estacao,.ausencia li { display:flex; align-items:center; gap:13px; }
+.ausencia li { min-height:58px; }
+.ausencia li+li { border-top:1px solid #e0d1b5; }
+.ausencia i { flex:none; display:grid; place-items:center; width:46px; height:46px; border-radius:50%; background:radial-gradient(circle at 38% 30%,#fffdf6,#efdfc0); box-shadow:inset 0 0 0 1.5px rgba(140,100,50,.16),0 2px 5px rgba(70,42,16,.12); color:#7a4324; }
+.ausencia i svg { width:33px; height:33px; }
+.ausencia .formiga i svg,.ausencia .velhice i svg,.ausencia .fome i svg { width:36px; height:36px; }
+.ausencia .folha i { background:radial-gradient(circle at 38% 30%,#fbfff0,#d9e8bd); }
+.ausencia .velhice i,.ausencia .fome i { filter:grayscale(1); }
 .ausencia li span { flex:1; min-width:0; font-size:16px; line-height:1.3; }
-.ausencia li b { font-size:17px; font-variant-numeric:tabular-nums; }
-.ausencia .formiga b,.ausencia .folha b { color:#3f6d2c; }
-@media (max-height:520px) { .ausencia { width:min(620px,calc(100% - 28px)); max-height:calc(100% - 20px); padding:12px 14px; } .ausencia header { margin-bottom:8px; } .ausencia ul { display:grid; grid-template-columns:1fr 1fr; column-gap:22px; } .ausencia li { min-height:44px; } .ausencia li:nth-child(2) { border-top:0; } }
+.ausencia li b { font-size:19px; font-variant-numeric:tabular-nums; }
+.ausencia .formiga b,.ausencia .folha b,.ausencia .ovo b { color:#3f6d2c; }
+.ausencia .velhice b,.ausencia .fome b { color:#b23a26; }
+.ausencia-estacao { padding:12px 14px; border-radius:18px; background:linear-gradient(100deg,#e3efca,#f8e6e3); }
+.ausencia-estacao.verao { background:linear-gradient(100deg,#fdebb4,#e9f0c6); }
+.ausencia-estacao.outono { background:linear-gradient(100deg,#fbdcb6,#f6ebc8); }
+.ausencia-estacao.inverno { background:linear-gradient(100deg,#d8eaf4,#eef2ee); }
+.ausencia-estacao i { width:58px; height:58px; background:rgba(255,255,255,.72); }
+.ausencia-estacao i svg { width:44px; height:44px; }
+.ausencia-estacao b { display:block; font-size:18px; line-height:1.25; }
+.ausencia-estacao span { font-size:14.5px; line-height:1.35; color:#5c4a36; }
+@media (max-width:420px) { .ausencia { padding:16px 14px; } .ausencia ul { padding:2px 12px; } .ausencia li { gap:10px; } .ausencia li i { width:42px; height:42px; } .ausencia li span { font-size:15.5px; } }
+@media (max-height:520px) { .ausencia { width:min(620px,calc(100% - 28px)); max-height:calc(100% - 20px); padding:12px 14px; } .ausencia header { margin-bottom:8px; } .ausencia ul { display:grid; grid-template-columns:1fr 1fr; column-gap:22px; } .ausencia-corpo { gap:6px; } .ausencia-estacao { padding:6px 12px; } .ausencia-estacao i { width:46px; height:46px; } .ausencia-estacao i svg { width:35px; height:35px; } .ausencia li { min-height:48px; } .ausencia li i { width:38px; height:38px; } .ausencia li i svg { width:29px; height:29px; } .ausencia li:nth-child(2) { border-top:0; } }

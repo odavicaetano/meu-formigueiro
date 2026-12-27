@@ -26,6 +26,11 @@
     lista.push([Math.round(colony.time), texto]); if (lista.length > MAX_ROTINA) lista.splice(0, lista.length - MAX_ROTINA);
   }
 
+  // Quem já descansou continua com foto: o tipo dela fica guardado em r[3].
+  const FIM = ['Descansou', 'Partiu', 'Chegou ao fim do seu ciclo'];
+  const castaDe = nome => rotinaDe(nome)[3] || (colony.historyMemorial || []).find(m => m[0] === nome)?.[3] || 'min';
+  const despedida = nome => ['ica', 'bitu'].includes(castaDe(nome)) ? 'Partiu' : 'Descansou'; // içás e bitus podem ter ido na revoada
+
   function alternar(a) {
     if (!a || !a.name) return false; estado();
     if (marcado(a)) {
@@ -34,7 +39,7 @@
       try { audioInit(); sfx('uiPaper'); } catch (_) {}
     } else {
       if (colony.marcadas.length >= MAX) { toast(`Você já acompanha ${MAX} formigas. Deixe de acompanhar uma para marcar outra.`, '', 5); return false; }
-      colony.marcadas.push(a.name); const r = rotinaDe(a.name); r[1] = []; r[2] = 0;
+      colony.marcadas.push(a.name); const r = rotinaDe(a.name); r[1] = []; r[2] = 0; r[3] = a.caste;
       registrar(a.name, antVerb(a));
       try { audioInit(); sfx('uiDrop'); } catch (_) {}
     }
@@ -57,7 +62,8 @@
     estado(); if (!colony.marcadas.length) { atualizarBarra(); return; }
     for (const nome of colony.marcadas) {
       const a = formigaPorNome(nome), r = rotinaDe(nome);
-      if (!a) { if (!r[2]) { r[2] = 1; registrar(nome, 'Chegou ao fim do seu ciclo'); toast(`<b>${esc(nome)}</b>Esta formiga não está mais na colônia. A rotina dela ficou registrada.`, '', 7); saveSoon(); } continue; }
+      if (!a) { if (!r[2]) { r[2] = 1; const fim = despedida(nome); registrar(nome, fim); toast(`<b>${esc(nome)}</b>${fim}. As lembranças dela ficaram guardadas.`, '', 7); saveSoon(); } continue; }
+      r[3] = a.caste;
       if (!S.paused) registrar(nome, antVerb(a));
     }
     atualizarBarra();
@@ -91,7 +97,7 @@
     parar: '<path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/>',
     seguir: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
     remover: '<path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/><path d="M4 4l16 16"/>',
-    relogio: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+    lua: '<path d="M18.5 15A7.5 7.5 0 0 1 9 5.5a7.5 7.5 0 1 0 9.5 9.5z" fill="currentColor" fill-opacity=".3"/><path d="M15.5 4.5h4l-4 4.5h4"/>',
   };
   const icA = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICA[k] + '</svg>';
   function estrelaSVG(cheia) {
@@ -123,14 +129,16 @@
   }
   function cartao(nome) {
     const a = formigaPorNome(nome), r = rotinaDe(nome), viva = !!a;
-    const papel = a ? (a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'bitu' ? 'Bitu' : a.caste === 'ica' ? 'Içá' : (JOBS[a.job] || JOBS.idle).name) : 'Memória';
-    const itens = r[1].slice(viva ? -5 : -4, viva ? -1 : undefined).reverse().map(e => `<li><time>${horaDoJogo(e[0])}</time><span>${esc(e[1])}</span></li>`).join('');
+    const papel = a ? (a.caste === 'queen' ? 'Rainha' : a.caste === 'sol' ? 'Soldado' : a.caste === 'bitu' ? 'Bitu' : a.caste === 'ica' ? 'Içá' : (JOBS[a.job] || JOBS.idle).name) : 'Na lembrança';
+    // A despedida já aparece na faixa, com o dia; a lista mostra o que ela fazia.
+    const ult = r[1][r[1].length - 1], fim = !viva && ult && FIM.includes(ult[1]) ? ult : null;
+    const itens = r[1].slice(viva || fim ? -5 : -4, viva || fim ? -1 : undefined).reverse().map(e => `<li><time>${horaDoJogo(e[0])}</time><span>${esc(e[1])}</span></li>`).join('');
     return `<article class="acomp-card${viva ? '' : ' acomp-memoria'}" data-nome="${esc(nome)}">
       <div class="acomp-topo"><canvas width="96" height="96" aria-hidden="true"></canvas>
         <div class="acomp-id"><b>${esc(nome)}</b><small>${esc(papel)}${a ? ' · ' + (a.age / DAY).toFixed(1).replace('.', ',') + ' d' : ''}</small></div>
         ${viva ? '<button type="button" class="acomp-ic primary" data-a="seguir" aria-label="Seguir ' + esc(nome) + '" title="Seguir">' + icA('seguir') + '</button>' : ''}
         <button type="button" class="acomp-ic" data-a="remover" aria-label="${viva ? 'Deixar de acompanhar' : 'Remover da lista'}" title="${viva ? 'Deixar de acompanhar' : 'Remover'}">${icA('remover')}</button></div>
-      <p class="acomp-agora">${viva ? estrelaSVG(true) + esc(antVerb(a)) : icA('relogio') + 'Chegou ao fim do seu ciclo'}</p>
+      <p class="acomp-agora">${viva ? estrelaSVG(true) + esc(antVerb(a)) : icA('lua') + despedida(nome) + (fim ? ' no dia ' + (Math.floor(fim[0] / DAY) + 1) : '')}</p>
       ${itens ? '<ol class="acomp-rotina" aria-label="Rotina recente">' + itens + '</ol>' : ''}
     </article>`;
   }
@@ -143,7 +151,7 @@
       <div class="actions"><button class="primary" id="mClose">Fechar</button></div>`, () => {
       $('sheet').querySelectorAll('.acomp-card').forEach(c => {
         const nome = c.dataset.nome, a = formigaPorNome(nome), cv = c.querySelector('canvas');
-        if (a && cv) try { antThumb(cv, a); } catch (_) {}
+        if (cv) try { antThumb(cv, a || { caste: castaDe(nome) }, !a); } catch (_) {}
         c.querySelector('[data-a="seguir"]')?.addEventListener('click', () => { const f = formigaPorNome(nome); if (f) seguir(f); });
         c.querySelector('[data-a="remover"]').addEventListener('click', () => {
           colony.marcadas = colony.marcadas.filter(n => n !== nome); colony.rotinas = colony.rotinas.filter(r => r[0] !== nome);

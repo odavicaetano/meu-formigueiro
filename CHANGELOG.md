@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.291 (atual)
+## 5.16.292 (atual)
+
+- **Resumo da volta:** ícones coloridos com as cores do mapa, a mesma formiga do painel e uma faixa com a cor da estação. Nascimentos, ovos e folhas aparecem com + em verde; as perdas, com - em vermelho.
+- **Formigas acompanhadas:** a foto de quem já descansou não some mais. Ela fica em preto e branco, dormindo, com o dia da despedida. O tipo da formiga passa a ficar guardado; nas listas antigas sem essa informação, a foto usa o que está no livro da colônia ou uma operária.
+- **Textos mais leves:** "Descansou" no lugar de "Chegou ao fim do seu ciclo". Içás e bitus mostram "Partiu", porque podem ter ido na revoada.
+- **Testes:** as quatro estações, lista com formiga viva, soldado e registro antigo, em 1211x908 e 375x812; resumo também em 740x360.
+
+## 5.16.291 · 27 de dezembro de 2026
 
 - **Volta sem espera:** no Modo Observação, o tempo fora é calculado em blocos antes de o mapa aparecer. A tela com contagem e o botão Ver ao vivo saíram. A espera guardada em saves antigos é aproveitada na próxima ausência, até o limite de seis dias da colônia.
 - **Mesmas regras:** postura, cria, comida, idade, estação, obra, folhas e galhos seguem as regras do jogo ao vivo. Enquanto a pessoa está fora não há ataques nem predadores.

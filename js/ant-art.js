@@ -790,13 +790,13 @@ function antPortraitLayout(type){
   if(x1>=x0){const mx=(x0+x1)/2,my=(y0+y1)/2;layout={x:(mx-origin)/scale,y:(my-origin)/scale,r:Math.hypot(x1-x0+1,y1-y0+1)/(2*scale)};}
   antPortraitLayouts.set(type,layout);return layout;
 }
-function antThumb(canvas,a){
+function antThumb(canvas,a,descansou=false){
   const g=canvas.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,canvas.width,canvas.height);
   const cx=canvas.width/2,cy=canvas.height/2;
   g.fillStyle='#f0e2c2';g.beginPath();g.arc(cx,cy,Math.min(cx,cy),0,TAU);g.fill();
   const type=a.caste==='sol'?'soldier':a.caste==='queen'?'queen':a.caste==='bitu'?'bitu':a.caste==='ica'?'alate':'worker',layout=antPortraitLayout(type);
   const sc=Math.min(cx,cy)*.88/layout.r;
-  const sleep=antSleeping(a);
+  const sleep=descansou||antSleeping(a);
   const moving=!sleep&&!!(a.moving||a.turning)&&!S.paused;
   drawAnt(g,cx-layout.x*sc,cy-layout.y*sc,0,sc,a.gait||0,moving,null,type,sleep?0:S.t,{sleep});
 }

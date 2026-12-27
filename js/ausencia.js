@@ -187,25 +187,31 @@ const MF_AUSENCIA = (() => {
     primavera:['A primavera chegou!','As formigas voltam ao trabalho.'],
     verao:['O verão chegou!','Dias quentes, com mais chuva.'],
     outono:['O outono chegou!','Hora de guardar alimento.'],
-    inverno:['O inverno chegou!','As formigas descansam no ninho.']
+    inverno:['O inverno chegou!','Elas ficam quentinhas no ninho.']
   };
   function novidades(a,d){
-    const linhas=[['formiga','Novas formigas',d.nasceram-a.nasceram,'+'],['folha','Alimentos coletados',d.folhas-a.folhas,'+'],['galho','Galhos removidos',d.galhos-a.galhos,''],['ovo','Novos ovos',d.ovos-a.ovos,''],['velhice','Morreram de velhice',d.velhice-a.velhice,''],['fome','Morreram de fome',d.fome-a.fome,'']].filter(l=>l[2]>0);
+    const linhas=[
+      ['formiga','Novas formigas',d.nasceram-a.nasceram,'+'],['velhice','Descansaram',d.velhice-a.velhice,'-'],['fome','Faltou comida',d.fome-a.fome,'-'],
+      ['ovo','Novos ovos',d.ovos-a.ovos,'+'],['folha','Alimentos coletados',d.folhas-a.folhas,'+'],['galho','Galhos removidos',d.galhos-a.galhos,'']
+    ].filter(l=>l[2]>0);
     return {estacao:d.estacao!==a.estacao?d.estacao:null,linhas};
   }
   const traco=(d,extra='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}aria-hidden="true">${d}</svg>`;
+  // Pinturas pequenas com as cores do mapa. A formiga é a mesma do painel.
+  const pintura=d=>`<svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const voltas=(n,d)=>Array.from({length:n},(_,k)=>`<g transform="rotate(${k*360/n} 24 24)">${d}</g>`).join('');
+  const ovinho=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})"><ellipse rx="8.6" ry="12.2" fill="#fffaf0" stroke="#b8945c" stroke-width="1.6"/><path d="M4.8-6c2.2 4 2 8.5-.8 12.5" stroke="#ead9b9" stroke-width="2.4"/><ellipse cx="-2.4" cy="-4" rx="1.5" ry="2.8" fill="#fff"/></g>`;
   const DESENHOS={
-    primavera:traco('<path d="M12 21v-9"/><path d="M12 14C11 8.5 7 7 3.5 7.5 4 12 7.5 14.5 12 14Z" fill="currentColor"/><path d="M12 12c0-5.5 3.5-8 8.5-8 .2 5-3.5 8.2-8.5 8Z" fill="currentColor"/>'),
-    verao:traco('<circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/>'),
-    outono:traco('<path d="M5 19c0-9 5-14 15-14 0 10-5 14-12 13" fill="currentColor" fill-opacity=".3"/><path d="M4 21c2-5 5-8 10-10"/>'),
-    inverno:traco('<path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2 3.8 16.8M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>'),
-    formiga:traco('<ellipse cx="12" cy="5.5" rx="2.3" ry="2.2" fill="currentColor"/><ellipse cx="12" cy="10.7" rx="2" ry="2.3" fill="currentColor"/><ellipse cx="12" cy="17" rx="3" ry="3.9" fill="currentColor"/><path d="M10.7 3.7 8.5 1.8M13.3 3.7l2.2-1.9M10 9.5 5.5 7M14 9.5 18.5 7M10 11H4.5M14 11h5.5M10 12.3l-4.5 4M14 12.3l4.5 4"/>'),
-    folha:traco('<path d="M5 18C2.5 9 9 4 20 4c.5 10-4.5 16.5-15 14Z" fill="currentColor" fill-opacity=".45"/><path d="M4 20 15 9"/>'),
-    galho:traco('<path d="M4.5 19.5 19 5M11 13 5.5 9.5M15 9l.8-5.5" stroke-width="2.8"/>'),
-    ovo:traco('<ellipse cx="8.8" cy="11" rx="4" ry="6.5" transform="rotate(-20 8.8 11)" fill="#fffdf5"/><ellipse cx="15.5" cy="14" rx="3.8" ry="6" transform="rotate(22 15.5 14)" fill="#fffdf5"/>'),
-    velhice:traco('<path d="M19.5 14.5A8 8 0 1 1 10 4.6a6.3 6.3 0 0 0 9.5 9.9Z" fill="currentColor" fill-opacity=".3"/>'),
-    fome:traco('<path d="M4 11.5h16a8 8 0 0 1-16 0ZM8.5 19.5h7M9 7.5V5M15 7.5V5"/>')
+    primavera:pintura(voltas(5,'<path d="M24 22c-7-4-7.5-15-2.6-17.2 1.3-.6 2 .5 2.6 1.3.6-.8 1.3-1.9 2.6-1.3C31.5 7 31 18 24 22Z" fill="#f3a7ba" stroke="#d9788f" stroke-width="1.4"/><path d="M24 18v-6" stroke="#fbd6de" stroke-width="2"/>')+'<circle cx="24" cy="24" r="5.2" fill="#f6c94f" stroke="#cf9425" stroke-width="1.5"/><circle cx="22.5" cy="22.5" r="1.5" fill="#fde9a6"/>'),
+    verao:pintura(voltas(8,'<path d="M20.8 9.5 24 2.8l3.2 6.7Z" fill="#f2a93b" stroke="#f2a93b" stroke-width="1.6"/>')+'<circle cx="24" cy="24" r="11.5" fill="#fbcb4d" stroke="#e59a2c" stroke-width="1.6"/><path d="M16.5 22a8 8 0 0 1 5.5-5.6" stroke="#fff0b8" stroke-width="2.6"/>'),
+    outono:pintura('<g transform="rotate(14 24 24)"><path d="M24 34v10" stroke="#8d4a20" stroke-width="3"/><path d="M24 35c-6 1-10-.6-12.4-3.6l3-3.2C9.5 27.5 5.5 24.5 4 20l4.8-1.2-1.4-5.6c4 .5 7.8 2.5 9.8 5.3l1-8.6 2.8 1.9L24 3l3 8.8 2.8-1.9 1 8.6c2-2.8 5.8-4.8 9.8-5.3l-1.4 5.6L44 20c-1.5 4.5-5.5 7.5-10.6 8.2l3 3.2C34 34.4 30 36 24 35Z" fill="#e58a3c" stroke="#b85f22" stroke-width="1.5"/><path d="M24 34V13M24 29l-8-6M24 29l8-6" stroke="#f7c48d" stroke-width="1.7"/></g>'),
+    inverno:pintura(voltas(6,'<path d="M24 24V5M24 12l-4.5-4.3M24 12l4.5-4.3" stroke="#5f9fc4" stroke-width="3.4"/>')+voltas(6,'<path d="M24 22V6" stroke="#d3ecf8" stroke-width="1.1"/>')+'<circle cx="24" cy="24" r="3.4" fill="#e6f5fc" stroke="#5f9fc4" stroke-width="1.5"/>'),
+    formiga:statSvg('ant').replace('viewBox="0 0 24 24"','viewBox="1 1.7 21 21" aria-hidden="true"'),
+    folha:pintura('<path d="M8.5 40.5 15 33.5" stroke="#4f7a31" stroke-width="3.4"/><path d="M41 7C20 5 8 14.5 11.5 28.5 15.2 41.5 40.5 38.5 41 7Z" fill="#7db54a" stroke="#4f7a31" stroke-width="1.7"/><path d="M41 7C40.5 38.5 15.2 41.5 12.3 31.5 24 27 33 18 41 7Z" fill="#639a39"/><path d="M13 34.5C22 28 31 18.5 37.5 10.5M20.5 28.5l-2-8M27.5 21.5l-1.5-7.5M23 26.5l8 1.5M29.5 19.5l7 .5" stroke="#dcefb4" stroke-width="1.5"/>'),
+    galho:pintura('<path d="M6 38.5C17 32 28 23 41.5 9M19 30 11.5 19.5M29.5 21.5 30.5 9" stroke="#5d4128" stroke-width="6.4"/><path d="M6.5 37.5C17 31 28 22 41 8.8M18.5 28.5 12 19.8M29.2 20.5 30.3 9.8" stroke="#a27748" stroke-width="2.7"/><path d="M29 33c1-5.5 6-8 12.5-6.5C40.5 32.5 35 35.5 29 33Z" fill="#7db54a" stroke="#4f7a31" stroke-width="1.5"/><path d="M25 27.5 29 33l7-3.2" stroke="#4f7a31" stroke-width="1.5"/>'),
+    ovo:pintura(ovinho(13.5,19,-18)+ovinho(34.5,19,18)+ovinho(24,30,2))
   };
+  DESENHOS.velhice=DESENHOS.fome=DESENHOS.formiga;
   function mostrar(){
     if(!pronto)return;
     const {seg,itens}=pronto;pronto=null;saveSoon();
