@@ -10,7 +10,17 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.292 (atual)
+## 5.16.293 (atual)
+
+- **Ordem na câmara:** primeiro minijogo dentro do próprio formigueiro, sem menu. Depois de uma chuva forte, um aviso convida a ajudar com as crias espalhadas. É opcional: sem ajuda, as formigas arrumam sozinhas.
+- **Como funciona:** a câmera entra no berçário e a pessoa leva ovos, larvas e pupas para três ninhos de terra, cada um com uma babá. São três levas, com a água subindo mais rápido a cada uma. Errar não tira nada: se a água alcança uma cria, uma operária busca.
+- **Dificuldade:** aumenta aos poucos para quem consegue e diminui para quem teve dificuldade.
+- **Prêmio:** as crias crescem de 15% a 35% mais rápido por um dia da colônia, e as que estavam soltas vão para o berçário. Nenhuma cria é criada nem perdida.
+- **Limites:** no máximo um convite por dia da colônia; nunca no Modo Observação nem em visita.
+- **Testes:** partida completa, partida sem tocar em nada, ninho errado, saída no meio, girar a tela durante a partida, 1211x908, 375x812 e 740x360.
+- **A revisar:** celular de verdade.
+
+## 5.16.292 · 27 de dezembro de 2026
 
 - **Resumo da volta:** ícones coloridos com as cores do mapa, a mesma formiga do painel e uma faixa com a cor da estação. Nascimentos, ovos e folhas aparecem com + em verde; as perdas, com - em vermelho.
 - **Formigas acompanhadas:** a foto de quem já descansou não some mais. Ela fica em preto e branco, dormindo, com o dia da despedida. O tipo da formiga passa a ficar guardado; nas listas antigas sem essa informação, a foto usa o que está no livro da colônia ou uma operária.

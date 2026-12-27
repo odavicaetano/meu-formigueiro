@@ -1866,7 +1866,7 @@ const BROOD_TIMINGS=[{egg:24,larva:30,pupa:24},{egg:60,larva:53,pupa:24},{egg:34
 function broodDuration(b){return (BROOD_TIMINGS[b.timing]||BROOD_TIMINGS[0])[b.type]*(1+clamp((b.ox||0)/3,-1,1)*.16);}
 function broodSpeed(b){
   const nursery=world.room[b.ci]===ROOM_NURSERY,royal=world.room[b.ci]===ROOM_ROYAL,early=earlyBroodCare();
-  const comfort=early?1:ECO.thermalComfort(b.ci);
+  const comfort=(early?1:ECO.thermalComfort(b.ci))*MF_ORDEM.bonus();
   if(!b.timing)return (early&&royal?1.30:(nursery?1:.6)*(early?1.6:1))*comfort;
   return (nursery||b.timing===1&&royal||early&&royal?1:.65)*comfort;
 }
