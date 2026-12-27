@@ -286,7 +286,7 @@ const HOW_PAGES = [
     lead: 'Abra o menu e escolha <b>Modo Observação</b>. Toque em <b>Iniciar observação</b>.',
     tips: [
       ['eye', 'As formigas cuidam do ninho sozinhas. Em <b>1×</b>, elas andam no mesmo ritmo do jogo normal.'],
-      ['cycle', 'Ao voltar, veja o que mudou ou toque em <b>Ver ao vivo</b>. As formigas vivem até 6 dias do jogo sem você.'],
+      ['cycle', 'Ao voltar, veja o que mudou. As formigas vivem até 6 dias do jogo sem você.'],
       ['star', 'Use a <b>estrela</b> para acompanhar uma formiga.'],
       ['crown', 'Para jogar de novo, abra <b>Modo Observação</b> e toque em <b>Retomar o controle</b>.']
     ],

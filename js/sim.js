@@ -1727,6 +1727,10 @@ function queenAI(a, dt) {
   }else if(colony.founding)wander(a,dt*.5,ROOM_ROYAL);
   if(colony.founding&&(!colony.seeded||world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL||world.water[a.ci]>.25))return;
   if(colony.layT>0||world.cell[a.ci]!==DUG||world.room[a.ci]!==ROOM_ROYAL)return;
+  rainhaPoe(a);
+}
+// Uma postura e o intervalo até a próxima. Também usada no cálculo do tempo fora.
+function rainhaPoe(a){
   const {cap}=broodCapacity(),food=fungusTotal(),pop=ants.length;
   const healthy=food>Math.max(2,pop*.065)&&colony.moist>=22&&colony.moist<=95;
   // Uma postura por vez em colônias pequenas e médias. Só colônias realmente grandes
@@ -3351,7 +3355,11 @@ function updateEvents(dt) {
   if (!birds.some(b => b.kind !== 'sabia') && colony.time > colony.nextBird && dayFactor() > 0.55 && colony.rain < 0.2 && !ECO.winterActive()) {
     spawnBird(); colony.nextBird = colony.time + DAY * rr(1.2, 2.2);
   }
-  // plantas rebrotam e mudas crescem
+  crescerPlantas(dt);
+  piles = piles.filter(p => p.n > 0);
+}
+// plantas rebrotam e mudas crescem
+function crescerPlantas(dt){
   for (const p of plants) {
     if (colony.rain > 0.4) p.wetT = Math.max(p.wetT || 0, DAY * 0.3);
     const boost = ((p.wetT || 0) > 0 ? 1.6 : 1) * ECO.growthMult(p)*Math.min(1,plantCapacity()/Math.max(1,plants.length));
@@ -3366,7 +3374,6 @@ function updateEvents(dt) {
       else L.hp = Math.min(1, L.hp + dt * boost * rg / (DAY * 0.35));
     }
   }
-  piles = piles.filter(p => p.n > 0);
 }
 
 // A obra da colônia fica no save como [função, início da sala, ...túnel, ...sala].
@@ -3688,10 +3695,19 @@ function simStep(dt) {
   if(gc.length>=8&&fungusTotal()>=gc.length*.5){st.gardenStable=(st.gardenStable||0)+dt;st.gardenStableBest=Math.max(st.gardenStableBest||0,st.gardenStable);}
   else st.gardenStable=0;
   updateFx(dt);
-  const before = ants.length;
   for(const a of ants)if(!a.dead&&a.hp<=0&&a.caste!=='queen'){a.dead=true;a.cause=a.lastAttackCause||'luta';}
+  recolherMortas();
+  invaders = invaders.filter(v => !v.dead);
+  recoverColony(dt);
+  // crias órfãs de carregadoras mortas
+  if(brood.some(b=>b.carried)){const livingIds=new Set(ants.map(a=>a.id));for(const b of brood)if(b.carried&&!livingIds.has(b.claim)){b.carried=false;b.claim=0;}}
+}
+// Toda morte passa por aqui: conta, registra a causa e solta o que a formiga fazia.
+function recolherMortas(corpos=true){
+  let houve=false;
   for (const a of ants) if (a.dead) {
-    if(a.socialActivity)finishSocial(a.socialActivity);rememberBody(a);
+    houve=true;
+    if(a.socialActivity)finishSocial(a.socialActivity);if(corpos)rememberBody(a);
     colony.deaths++; ECO.onDeath(a);if(a.cause==='aranha'){colony.spiderLossNotice=(colony.spiderLossNotice||0)+1;}if(a.cause==='correicao'&&colony.raid)colony.raid.losses=(colony.raid.losses||0)+1;
     if (a.carry && a.carry !== 'soil' && a.carry !== 'leaf' && a.carry !== 'petal' && a.carry !== 'fungus' && a.carry !== 'waste') {
       for (const b of brood) if (b.carried && b.claim === a.id) { b.carried = false; b.claim = 0; b.ci = a.ci; b.x = a.x; b.y = a.y; }
@@ -3702,11 +3718,7 @@ function simStep(dt) {
     dropCarc(a);
     if (a === queen) onQueenDeath();
   }
-  if (before&&ants.some(a=>a.dead)) ants = ants.filter(a => !a.dead);
-  invaders = invaders.filter(v => !v.dead);
-  recoverColony(dt);
-  // crias órfãs de carregadoras mortas
-  if(brood.some(b=>b.carried)){const livingIds=new Set(ants.map(a=>a.id));for(const b of brood)if(b.carried&&!livingIds.has(b.claim)){b.carried=false;b.claim=0;}}
+  if (houve) ants = ants.filter(a => !a.dead);
 }
 function onQueenDeath() { queen = null; }
 // Regra de modo contínuo: perdas são reais, mas nunca há extinção irreversível.

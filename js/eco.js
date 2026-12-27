@@ -1987,6 +1987,45 @@ const ECO = (() => {
   //  PASSO PRINCIPAL
   // =====================================================================
   let winterCleanupOwner=null,winterCleanupAt=0;
+  // Virada de estação e um ponto por dia no histórico da população.
+  function virarDia(){
+    if (C.info.idx !== colony.seasonIdx) {
+      colony.seasonIdx = C.info.idx;
+      const s = C.info.season;
+      log(`início ${s.art} ${s.name.toLowerCase()}`);
+      toast(`Começou ${s.art === 'da' ? 'a' : 'o'} ${s.name.toLowerCase()}. ${s.desc}`, 'good', 6);
+      unlockFact('estacoes');
+      seasonTip(s.id);
+    }
+    syncVisualSeason(C.info);
+    const d = dayNum();
+    if (colony.histDay !== d) {
+      colony.histDay = d;
+      colony.popHist.push([d, ants.length, brood.length]);
+      if (colony.popHist.length > 360) colony.popHist = colony.popHist.filter((_, k) => k % 2 === 0 || k === colony.popHist.length - 1);
+    }
+    if (ants.length > colony.stats.peakPop) colony.stats.peakPop = ants.length;
+    while ((colony.born || 0) - colony.stats.genBase >= 60) { colony.stats.genBase += 60; colony.stats.generations++; log('uma nova geração de operárias nasceu'); }
+  }
+  // Predadores e pragas de passagem vão embora sem deixar formigas presas.
+  function dispensarVisitantes(){
+    for(const a of ants)if(a.hopperGrip){a.hopperGrip=null;placeOnSurface(a);a.state=a.carry?'home':'out';}
+    for(const h of hoppers)fleeHopper(h);hoppers=[];
+    for(const sp of spiders)releaseSpiderWeb(sp);spiders=[];
+    swarms=[];pits=[];
+  }
+  // Tempo fora, em bloco: estação, plantas no inverno e galhos. O ritmo dos galhos foi medido ao vivo.
+  function emLote(dt,operarias){
+    ensureStats();C=climate();virarDia();winterShed();
+    const forca=dt/DAY*(C.winter>.6?12:C.winter>.2?26:46)*clamp(operarias/60,.1,1);
+    for(const b of branches){
+      if(b.state==='fall')landBranch(b);
+      b.auto=true;b.t+=dt;b.life=Math.max(b.life-dt,1);
+      b.resto=(b.resto||0)+forca;const n=Math.min(b.hp,Math.floor(b.resto));b.resto-=n;b.hp-=n;
+      updateBranch(b,0);
+    }
+    branches=branches.filter(b=>!b.gone);
+  }
   function step(dt) {
     // Rainwater uses the existing terrain/water simulation, not decorative random puddles.
     if(puddles.length)puddles.length=0;
@@ -1996,26 +2035,7 @@ const ECO = (() => {
     for(let i=flyingDebris.length-1;i>=0;i--){const d=flyingDebris[i];d.life-=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=dt*12;d.a+=d.spin*dt;if(d.life<=0||d.x>WW+200||d.x< -200)flyingDebris.splice(i,1);}
     ensureStats();
     C = climate();
-    // estação nova
-    if (C.info.idx !== colony.seasonIdx) {
-      colony.seasonIdx = C.info.idx;
-      const s = C.info.season;
-      log(`início ${s.art} ${s.name.toLowerCase()}`);
-      toast(`Começou ${s.art === 'da' ? 'a' : 'o'} ${s.name.toLowerCase()}. ${s.desc}`, 'good', 6);
-      unlockFact('estacoes');
-      seasonTip(s.id);
-    }
-    // visual sazonal
-    syncVisualSeason(C.info);
-    // histórico populacional (um ponto por dia)
-    const d = dayNum();
-    if (colony.histDay !== d) {
-      colony.histDay = d;
-      colony.popHist.push([d, ants.length, brood.length]);
-      if (colony.popHist.length > 360) colony.popHist = colony.popHist.filter((_, k) => k % 2 === 0 || k === colony.popHist.length - 1);
-    }
-    if (ants.length > colony.stats.peakPop) colony.stats.peakPop = ants.length;
-    while ((colony.born || 0) - colony.stats.genBase >= 60) { colony.stats.genBase += 60; colony.stats.generations++; log('uma nova geração de operárias nasceu'); }
+    virarDia();
     // vento
     if (colony.windLeft > 0) colony.windLeft -= dt; else colony.windTarget = 0;
     colony.windPow += (colony.windTarget - colony.windPow) * Math.min(1, dt * 0.8);
@@ -2033,10 +2053,8 @@ const ECO = (() => {
     // Inverno: criaturas de superfície se recolhem; não deixar referências ou presas órfãs.
     if(C.winter>=.6&&(winterCleanupOwner!==colony||colony.time>=winterCleanupAt||hoppers.length||spiders.length||swarms.length||butterflies.length||butterflyBrood.length||ladybugs.length||pits.length)){
       winterCleanupOwner=colony;winterCleanupAt=colony.time+.75;
-      for(const a of ants)if(a.hopperGrip){a.hopperGrip=null;placeOnSurface(a);a.state=a.carry?'home':'out';}
-      for(const h of hoppers)fleeHopper(h);hoppers=[];
-      for(const sp of spiders)releaseSpiderWeb(sp);spiders=[];
-      swarms=[];butterflies=[];butterflyBrood=[];ladybugs=[];pits=[];
+      dispensarVisitantes();
+      butterflies=[];butterflyBrood=[];ladybugs=[];
       for(const p of plants){p.aphids=null;p.attractUntil=0;p.ladyT=0;}
     }
     // criaturas
@@ -2451,6 +2469,7 @@ const ECO = (() => {
       for (let k = 0; k < 3; k++) { const f = addFx('sparkle', hit.x + rr(-6, 6), hit.y + rr(-6, 4)); if (f) f.life = 0.6; }
       return true;
     },
+    emLote, dispensarVisitantes,
     collapse: cause => collapse(cause),
     force: id => { const e = EVENTS.find(x => x.id === id); if (!e) return false; C = C || climate(); ensureStats(); return e.run(); },
   };

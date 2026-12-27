@@ -4,11 +4,11 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.290 (27 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.291 (27 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
-- **Modo Observação.** A colônia cuida do ninho sozinha. Em 1×, o relógio e a caminhada seguem o ritmo do jogo normal. Ao voltar de uma ausência, o mapa fica parado enquanto o jogo calcula até seis dias da colônia. Espere o resumo ou escolha **Ver ao vivo**. A espera não passa de cerca de 45 segundos. O tempo restante fica salvo para a próxima volta.
+- **Modo Observação.** A colônia cuida do ninho sozinha. Em 1×, o relógio e a caminhada seguem o ritmo do jogo normal. Ao voltar de uma ausência, o jogo abre na hora: até seis dias da colônia são calculados em blocos, sem tela de espera. Um resumo pequeno mostra só o que aconteceu, e o X fecha. Enquanto você está fora não há ataques nem predadores.
 - **Naturalizar formigueiro.** Em Menu › Modo Observação, peça às operárias para remodelar o ninho a partir do desenho atual. Confira o aviso, acompanhe a obra (dá para pausar, acelerar ou encerrar a animação) e escolha se quer manter ou desfazer a mudança. A obra é grátis; depois de manter uma, as formigas descansam por 1 dia do jogo. O relógio da colônia fica pausado até a decisão. O botão **Refinar**, no mesmo painel, só arruma bordas, frestas e pontas soltas, sem mudar o desenho nem pedir descanso.
 - **Inverno contemplativo.** No modo Observação, as formigas se recolhem, soldados patrulham internamente e novas escavações aguardam a primavera. Uma equipe de até 12 coletoras pode sair em emergência alimentar e clima seguro. Nos dois modos, o frio forte manda todas para dentro, as formigas-de-correição não atacam e a coleta volta aos poucos na primavera.
 - **Equilíbrio da colônia.** No modo Observação, nascimentos espaçados, baixas naturais e limite adaptativo de 200 a 500 adultas; colônias acima do limite diminuem naturalmente, sem corte de população. Fungo, folhas e população se regulam: jardim novo só quando falta espaço de verdade, coleta com saciedade e câmaras pequenas perto de onde são usadas.
@@ -88,7 +88,7 @@ js/photo.js       câmera, fotos e Álbum e diário
 js/tesouros.js    tesouros na terra, visitantes raros e diário
 js/migracao.js    acerto único das colônias antigas (também roda no servidor)
 js/pdf.js         exportação em PDF (álbum, relatório e livro)
-js/ausencia.js    Modo Observação: tempo fora e resumo da volta
+js/ausencia.js    Modo Observação: tempo fora em blocos e resumo da volta
 js/acompanhar.js  formigas acompanhadas e rotina
 js/howto.js       Como jogar (livro ilustrado)
 

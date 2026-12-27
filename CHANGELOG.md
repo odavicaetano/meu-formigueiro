@@ -10,7 +10,17 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.290 (atual)
+## 5.16.291 (atual)
+
+- **Volta sem espera:** no Modo Observação, o tempo fora é calculado em blocos antes de o mapa aparecer. A tela com contagem e o botão Ver ao vivo saíram. A espera guardada em saves antigos é aproveitada na próxima ausência, até o limite de seis dias da colônia.
+- **Mesmas regras:** postura, cria, comida, idade, estação, obra, folhas e galhos seguem as regras do jogo ao vivo. Enquanto a pessoa está fora não há ataques nem predadores.
+- **Resumo da volta:** um cartão pequeno sobre o jogo aberto, com estação, nascimentos, folhas, galhos, ovos e mortes. Só aparece o que aconteceu, e só o X fecha. Ausências com menos de 5 minutos não abrem o cartão, a não ser que a estação mude.
+- **Formigas que sumiam:** a contagem fecha (iniciais + nascidas - mortas). Eram mortes naturais durante a atualização, sem aviso na tela. Agora o resumo mostra.
+- **Inverno no modo normal:** os ataques calculados durante a ausência também param no frio forte, como já acontecia ao vivo.
+- **Testes:** ausência de 6 minutos e de 30 horas (10 a 69 ms de cálculo), inverno até a primavera com galho, salvar e reabrir no meio da limpeza, abrir a mesma cópia duas vezes, save antigo com espera guardada, visitante, volta para a aba, 1211x908, 375x812, 740x360 e 320x568.
+- **A revisar:** celular de verdade, conta conectada e um save antigo grande.
+
+## 5.16.290 · 27 de dezembro de 2026
 
 - **Galhos e armadilhas:** as operárias descobrem o obstáculo, formam equipe e limpam sozinhas, cada uma num trecho. O toque agora só reforça a equipe. Chuva, ataque e frio pausam o trabalho, que continua de onde parou, inclusive depois de fechar e abrir o jogo.
 - **Inverno:** no frio forte ninguém fica do lado de fora, nem para lutar. Sai só uma equipe pequena nas horas amenas, e quem está fraca descansa. As formigas-de-correição não atacam no inverno. Na primavera a coleta volta aos poucos.
