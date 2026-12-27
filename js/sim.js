@@ -2847,11 +2847,7 @@ function updateInvader(a, dt) {
   a.moving = false;
   const brf = world.stats.nurseryCells.length ? world.fields.r3 : world.fields.r1;
   if (a.state === 'in') {
-    if (onSurface(a) && world.entrances.length) {
-      const x = a.ci % GW;
-      let ex = world.entrances[0]; for (const e of world.entrances) if (Math.abs(e - x) < Math.abs(ex - x)) ex = e;
-      if (Math.abs(ex - x) > 1) { walkSurface(a, dt, ex); return; }
-    }
+    // O caminho até as crias já escolhe a entrada certa: mirar a mais próxima prendia o grupo quando ela não tinha saída.
     const r = follow(a, dt, brf);
     if (r === 1) {
       const b = brood.find(b => !b.carried && Math.abs(b.x - a.x) < 40 && Math.abs(b.y - a.y) < 30);
@@ -2859,9 +2855,13 @@ function updateInvader(a, dt) {
       a.state = 'flee';
     } else if (r === 2) { a.state = 'flee'; }
   } else if (a.state === 'flee') {
-    if (!onSurface(a)) { if (follow(a, dt, world.fields.out) === 2) wander(a, dt); return; }
-    const tx = colony.raid ? colony.raid.side : 1;
-    if (walkSurface(a, dt, tx < GW / 2 ? 1 : GW - 2)) { a.dead = true; a.gone = true; }
+    // Um caminho só até a beirada do mapa, para não entrar e sair do mesmo buraco.
+    const tx = colony.raid && colony.raid.side >= GW / 2 ? GW - 2 : 1, r = travelToSurface(a, dt, tx);
+    if (r === 1) { a.dead = true; a.gone = true; }
+    else if (r === 2) {
+      if (!onSurface(a)) { if (follow(a, dt, world.fields.out) === 2) wander(a, dt); }
+      else if (walkSurface(a, dt, tx)) { a.dead = true; a.gone = true; }
+    }
   }
 }
 function resolveCombat(dt) {

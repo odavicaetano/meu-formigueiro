@@ -10,7 +10,11 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.288 (atual)
+## 5.16.289 (atual)
+
+- **Formigas-de-correição:** não ficam mais amontoadas ao lado de um buraco sem saída. Elas entram pela entrada certa e vão embora pela beirada. Um grupo já preso se solta ao abrir o jogo.
+
+## 5.16.288 · 22 de dezembro de 2026
 
 - **Visita:** a barra ficou menor, sem o olho, e o nome do formigueiro cabe em até duas linhas.
 
