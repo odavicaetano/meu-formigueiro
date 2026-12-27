@@ -7,7 +7,10 @@
 //  visitas, tesouros e perdas acontecem pelas mesmas regras do jogo.
 // ============================================================
 const MF_AUSENCIA = (() => {
-  const CAP=DAY*6,MIN=45,PASSO=.1,ORCAMENTO=10;
+  const CAP=DAY*6,MIN=45,PASSO=.1;
+  // Com o resumo aberto o mapa não é redesenhado: quase todo o quadro pode ir para a simulação.
+  // A espera tem limite; o que não couber fica guardado para a próxima volta.
+  const ORCAMENTO=24,LIMITE=45000;
   const CAMPOS=['ants','born','deaths','col','notas','revoadas','cavado','dia','vistos','raids','raidsWon','raidLosses'];
   let ultimaUI=0,escondidoEm=0,agendado=false,ativo=false,el=null,antes=null;
   let feito=0,relogio=0,ultimoQuadro=0; // ritmo da atualização, para estimar o tempo que falta
@@ -54,6 +57,8 @@ const MF_AUSENCIA = (() => {
   }
   function pedir(seg,origem){
     if(!obs())return false;
+    // Recarregar a página não é ausência: só retoma sozinha uma atualização interrompida no meio.
+    if(!ativo&&!registroValido()&&!(seg>=MIN))return false;
     if(!pendente()&&!ativo){
       if(!Number.isFinite(seg)||seg<MIN)return false;
       iniciarRegistro(origem);
@@ -62,7 +67,7 @@ const MF_AUSENCIA = (() => {
     // O tempo já agendado permanece no save mesmo se o aparelho for lento ou o jogo fechar.
     if(Number.isFinite(seg)&&seg>=MIN){
       const curto=Math.min(DAY*3,seg),longo=Math.max(0,seg-DAY*3)*DAY/(8*3600);
-      colony.absenceRemaining=restante()+Math.min(CAP,curto+longo);
+      colony.absenceRemaining=Math.min(CAP,restante()+curto+longo);
     }
     // Só o carregamento da partida ou uma ausência real inicia a atualização.
     // O saldo salvo, sozinho, não acelera os quadros ao vivo.
@@ -127,12 +132,12 @@ const MF_AUSENCIA = (() => {
   }
   function atualizarUI() {
     if (!el) return; const agora = retrato();
-    el.querySelector('.ausencia-barra i').style.width = Math.min(100,avancado()/Math.max(PASSO,avancado()+restante())*100) + '%';
+    el.querySelector('.ausencia-barra i').style.width = Math.min(100,Math.max(avancado()/Math.max(PASSO,avancado()+restante()),relogio/LIMITE)*100) + '%';
     el.querySelector('.ausencia-linha').textContent = `Dia ${agora.dia} · ${nf(agora.ants)} formigas`;
     const b=el.querySelector('.ausencia-falta b');
-    if(b&&relogio>500&&feito>0)b.textContent=mmss(restante()*relogio/feito/1000);
+    if(b&&relogio>500&&feito>0)b.textContent=mmss(Math.min(restante()*relogio/feito,Math.max(0,LIMITE-relogio))/1000);
   }
-  function terminar() {
+  function terminar(saldo=0) {
     agendado=false;ativo=false;S.timelapse=false;
     syncObservationStatus();
     const depois = retrato(), dF = depois.ants - antes.ants;
@@ -140,6 +145,7 @@ const MF_AUSENCIA = (() => {
     const baixasInv = Math.max(0, Math.min(mortes, depois.raidLosses - antes.raidLosses));
     const tempo=diasTxt(avancado()),origem=colony.absenceOrigin;
     apagarRegistro();
+    if(saldo>1e-6)colony.absenceRemaining=saldo;
     if(Array.isArray(origem))finishVisit(origem);
     try{refreshHudStat();}catch(_){} 
     try { window.MF_TESOUROS?.anotar('marco', 'sol', 'Enquanto você esteve fora', `A colônia viveu ${tempo} sozinha: saldo de ${dF >= 0 ? '+' : ''}${nf(dF)} formigas, ${nf(nasc)} nascimentos e ${nf(mortes)} baixas${baixasInv > 0 ? ` (${nf(baixasInv)} na invasão)` : ''}.`); } catch (_) { }
@@ -165,7 +171,7 @@ const MF_AUSENCIA = (() => {
     }
     if(!el?.isConnected){aoVivo();return;}
     if(S.paused||document.hidden||S.restoreBusy){ultimoQuadro=0;return;}
-    const t0=performance.now(),budget=ants.length>=1000?6:ORCAMENTO;
+    const t0=performance.now(),budget=ORCAMENTO;
     if(ultimoQuadro)relogio+=Math.min(1000,t0-ultimoQuadro);
     ultimoQuadro=t0;
     let passos=0;
@@ -184,6 +190,7 @@ const MF_AUSENCIA = (() => {
       colony.absenceRemaining=extra;return;
     }
     if(!pendente())terminar();
+    else if(relogio>=LIMITE+(colony.raid?10000:0))terminar(restante()); // não deixa a visita terminar no meio de um ataque, se der
   }
   return {pedir,escondeu,voltou,quadro,reset,aoVivo,pendente,ativo:()=>ativo,CAP};
 })();

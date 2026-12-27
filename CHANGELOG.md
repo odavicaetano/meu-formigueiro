@@ -10,7 +10,14 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.289 (atual)
+## 5.16.290 (atual)
+
+- **Galhos e armadilhas:** as operárias descobrem o obstáculo, formam equipe e limpam sozinhas, cada uma num trecho. O toque agora só reforça a equipe. Chuva, ataque e frio pausam o trabalho, que continua de onde parou, inclusive depois de fechar e abrir o jogo.
+- **Inverno:** no frio forte ninguém fica do lado de fora, nem para lutar. Sai só uma equipe pequena nas horas amenas, e quem está fraca descansa. As formigas-de-correição não atacam no inverno. Na primavera a coleta volta aos poucos.
+- **Autocorreção:** operária travada ou morta no meio da tarefa é trocada por outra. Invasora parada vai embora. Folha reservada por quem morreu volta a ficar livre.
+- **Tempo fora:** o cálculo usa melhor cada quadro e a espera não passa de cerca de 45 segundos. O saldo guardado tem limite de seis dias, e recarregar a página não abre mais uma atualização nova.
+
+## 5.16.289 · 27 de dezembro de 2026
 
 - **Formigas-de-correição:** não ficam mais amontoadas ao lado de um buraco sem saída. Elas entram pela entrada certa e vão embora pela beirada. Um grupo já preso se solta ao abrir o jogo.
 

@@ -807,7 +807,7 @@ const ECO = (() => {
       if (victim && Math.random() < (p.known ? 0.04 : 0.3)) {
         victim.dead = true; victim.cause = 'formiga-leão'; p.captures++;
         addFx('dust', victim.x, victim.y); addFx('dust', victim.x + 2, victim.y);
-        if (!p.known) { p.known = true; unlockFact('formigaleao'); toast('Uma formiga-leão capturou uma operária. As outras evitam o local. Toque no funil para fechá-lo.', 'alert',0,p); log('as formigas identificaram a armadilha de uma formiga-leão'); }
+        if (!p.known) { p.known = true; unlockFact('formigaleao'); toast('Uma formiga-leão capturou uma operária. As outras vão fechar o funil.', 'alert',0,p); log('as formigas identificaram a armadilha de uma formiga-leão'); }
       }
     }
   }
@@ -946,8 +946,9 @@ const ECO = (() => {
   function landBranch(b){
     b.state='rest';b.fy=0;const p=b.pose&&b.terrainKey===branchTerrainKey(b)?b.pose:branchPose(b);b.pose=p;b.ang=p.ang;b.ry=p.y+4;b.terrainKey=branchTerrainKey(b);syncBranchBlocks(b,p);b.n0=b.cells.length;
     addFx('dust',p.x,p.y);
-    if(b.blocks){toast('Um galho bloqueou uma entrada. Toque nele para chamar ajuda.','alert',0,b);log('um galho caiu e bloqueou uma entrada');}
-    else{log('um galho caiu no terreno');toast('Um galho caiu na superfície. Toque nele para chamar ajuda.','',5,b);}
+    // As operárias cuidam disso sozinhas; o toque do jogador só reforça a equipe.
+    if(b.blocks){toast('Um galho tapou uma entrada. As operárias já vão tirar.',colony.observationMode===true?'':'alert',5,b);log('um galho caiu e bloqueou uma entrada');}
+    else{log('um galho caiu no terreno');toast('Um galho caiu. As operárias já vão tirar.','',5,b);}
   }
   function updateBranch(b,dt){
     b.t+=dt;
@@ -961,9 +962,9 @@ const ECO = (() => {
       if(old&&p.y-old.y>CS*.7){releaseBranchBlocks(b);b.state='fall';b.fy=old.y-p.y;b.ang=old.ang;return;}
       syncBranchBlocks(b,p);
     }
-    if(b.blocks&&!b.auto&&b.t>15)b.auto=true;
+    if(!b.auto&&b.t>(b.blocks?6:12))b.auto=true; // tempo de as operárias descobrirem o galho
     if(b.hp<=0){releaseBranchBlocks(b);b.gone=true;colony.stats.obstacles++;log('as operárias removeram um galho');unlockFact('trilhas');toast('O galho foi removido e a passagem está livre.','good');}
-    else if(b.life<=0&&!b.blocks){releaseBranchBlocks(b);b.gone=true;log('um galho apodreceu e virou adubo');unlockFact('decomposicao');}
+    else if(b.life<=(b.blocks?-DAY:0)){releaseBranchBlocks(b);b.gone=true;log('um galho apodreceu e virou adubo');unlockFact('decomposicao');}
   }
   function drawBranch(g, b, t) {
     if(b.gone)return;const p=b.pose||branchPose(b),L=p.L;
@@ -1803,12 +1804,38 @@ const ECO = (() => {
     }
     return T.field;
   }
+  // Ritmo do trabalho lá fora: 0 parado, 1 reduzido, 2 normal. O serviço espera o tempo melhorar e continua de onde parou.
+  function ritmoFora(T){
+    if(colony.hailT>0||colony.raid&&!T.called)return 0;
+    if((colony.coldOut||0)>.4)return T.blocks&&!exitOptions().length?1:0; // só se todas as saídas estiverem tapadas
+    if((colony.rain||0)>.35&&!T.called)return 0;
+    if(C&&C.winter>.6||winterShelterActive())return dayFactor()>.45?1:0;
+    return 2;
+  }
+  function soltarTarefa(a,pausa=0){
+    if(a.carry==='twig')a.carry=null;
+    a.chore=null;a.wp=false;if(pausa)a.choreSkip=colony.time+pausa;
+  }
+  // Quem travou, enfraqueceu no frio ou ficou sem condição de trabalhar passa a vez a outra operária.
+  function conferirTarefa(a){
+    const c=a.chore,T=c.target;if(!c.out||!alive(T))return;
+    if((colony.coldOut||0)>.05&&fracaNoFrio(a)){soltarTarefa(a,DAY*.3);return;}
+    if(c.st!=='haul'&&c.st!=='dump'&&!ritmoFora(T)){soltarTarefa(a);return;}
+    // Distância que falta em cada fase: enquanto ela diminui, a operária está trabalhando, por mais longe que seja.
+    const d=c.st==='go'?targetField(T)[a.ci]:c.st==='haul'?world.fields.out[a.ci]:c.st==='dump'||c.st==='pos'?Math.abs(cx(a.ci)-c.tx):0;
+    if(c.fase!==c.st||d<c.perto){c.fase=c.st;c.rota=T.fv;c.perto=d;c.desde=colony.time;}
+    else if(c.rota!==T.fv){c.rota=T.fv;c.perto=d;} // o galho encolheu: mede a partir da rota nova
+    else if(colony.time-c.desde>25){integrityCount('integrityTasks');soltarTarefa(a,45);}
+  }
   function assignChores() {
     const busy = new Map();
-    for (const a of ants) if (a.chore && a.chore.target) busy.set(a.chore.target, (busy.get(a.chore.target) || 0) + 1);
-    const jobs = [];
-    for (const b of branches) if (b.state === 'rest' && !b.gone) { const want = b.called ? 8 : b.auto ? 2 : 0; if (want) jobs.push([b, 'clear', want]); }
-    for (const p of pits) if (p.called && !p.gone) jobs.push([p, 'fill', 3]);
+    for (const a of ants) if (a.chore && a.chore.target) { conferirTarefa(a); if (a.chore) busy.set(a.chore.target, (busy.get(a.chore.target) || 0) + 1); }
+    const jobs = [],teto=Math.max(1,Math.floor(ants.length*.06));
+    for (const b of branches) if (b.state === 'rest' && !b.gone && (b.called || b.auto)) {
+      const r=ritmoFora(b);if(!r)continue;
+      jobs.push([b,'clear',b.called?(r===2?8:4):Math.min(teto,r===2?clamp(Math.ceil(b.hp/6),2,6)+(b.blocks?1:0):3)]);
+    }
+    for (const p of pits) if ((p.called || p.known) && !p.gone) { const r=ritmoFora(p); if(r)jobs.push([p, 'fill', p.called?3:Math.min(teto,2)]); }
     if (colony.infectionOn) {
       const chs = world.chambers.filter(c => c.type === ROOM_GARDEN && c.cells.some(i => world.infect[i] > 0));
       if (chs.length) {
@@ -1816,15 +1843,26 @@ const ECO = (() => {
         jobs.push([ch, 'weed', Math.min(4, 1 + ants.filter(a => a.job === 'garden').length)]);
       }
     }
-    jobs.sort((a,b)=>Number(!!b[0].called)-Number(!!a[0].called));
+    jobs.sort((a,b)=>Number(!!b[0].called)-Number(!!a[0].called)||Number(!!b[0].blocks)-Number(!!a[0].blocks));
+    const frio=(colony.coldOut||0)>.05;
     for (const [T, kind, want] of jobs) {
       let have = busy.get(T) || 0;
       if (have >= want) continue;
-      const f = kind === 'weed' ? T.field : targetField(T);
-      const cands = ants.filter(a => !a.restVisit && !a.playerCall && !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
-        && (kind === 'weed' ? (a.job === 'garden' || a.job === 'nurse' || a.job === 'idle') : a.caste !== 'sol' || kind === 'clear' || kind === 'fill'));
-      cands.sort((p,q)=>(kind==='fill'||kind==='clear'?Number(q.caste==='sol')-Number(p.caste==='sol'):0)||f[p.ci]-f[q.ci]);
-      for (const a of cands) { if (have >= want) break; a.wp=false;a.chore = { kind, target: T, st: 'go', t: 0 }; have++; }
+      const fora=kind!=='weed',f = fora ? targetField(T) : T.field;
+      const cands = ants.filter(a => !a.dead && !a.restVisit && !a.playerCall && !a.chore && !a.carry && !a.task && !a.leaf && !a.carc && !a.pile && !a.waterTrip && !a.webTrap && !a.hopperGrip && !a.hitchHost && !a.royalVisit && a.caste !== 'queen' && !['climb', 'cut', 'down', 'nibble', 'dig', 'landing'].includes(a.state) && a.alarmT <= 0 && f[a.ci] !== UNREACH
+        && (!fora || !(a.choreSkip>colony.time) && !(frio && fracaNoFrio(a)))
+        && (fora || a.job === 'garden' || a.job === 'nurse' || a.job === 'idle'));
+      if(!fora)cands.sort((p,q)=>f[p.ci]-f[q.ci]);
+      else if(T.called)cands.sort((p,q)=>Number(q.caste==='sol')-Number(p.caste==='sol')||f[p.ci]-f[q.ci]);
+      else{ // por conta própria: quem está livre e perto; berçário e jardim só em último caso
+        const custo=a=>f[a.ci]+(a.job==='idle'?0:a.job==='forage'||a.job==='guard'?14:a.job==='dig'?25:70)+(a.guardReserve?30:0);
+        cands.sort((p,q)=>custo(p)-custo(q));
+      }
+      for (const a of cands) { if (have >= want) break; a.wp=false;a.chore = { kind, target: T, st: 'go', t: 0, out: fora, k: have, n: want, voltas: 0 }; have++; }
+      // Obstáculo sem ninguém: refaz o caminho; se continuar inalcançável, o tempo dá conta dele.
+      if(!fora)continue;
+      if(have)T.sozinho=0;
+      else if((T.sozinho=(T.sozinho||0)+1)%30===0){T.fv=-1;if(T.sozinho>DAY*.75)T.life=T.blocks?-DAY:0;}
     }
   }
   function alive(T) {
@@ -1834,7 +1872,10 @@ const ECO = (() => {
   }
   function choreAI(a, dt) {
     const c = a.chore, T = c.target;
-    if (!T || !alive(T)) { if(a.carry==='twig')a.carry=null;a.chore = null; return false; }
+    if (!T || !alive(T)) {
+      if(a.carry==='twig'&&c.st==='dump'&&walkSurface(a,dt,c.tx)===false&&(c.fim=(c.fim||0)+dt)<12)return true; // leva o último pedaço até o fim
+      soltarTarefa(a); return false;
+    }
     if (c.kind === 'weed') {
       if (c.st === 'go') { const r = follow(a, dt, T.field); if (r === 1) { c.st = 'work'; c.t = 2.2; } else if (r === 2) a.chore = null; return !!a.chore; }
       a.chew = true; c.t -= dt; wander(a, dt * 0.4, ROOM_GARDEN);
@@ -1847,7 +1888,12 @@ const ECO = (() => {
       return false;
     }
     const f = targetField(T);
-    if (c.st === 'go') { const r = follow(a, dt, f, 1.1); if (r === 1) { c.st = 'work'; c.t = rr(1.4, 2.4); } else if (r === 2) a.chore = null; return !!a.chore; }
+    if (c.st === 'go') { const r = follow(a, dt, f, 1.1); if (r === 1) {
+      c.st='work';c.t=rr(1.4,2.4);
+      // Cada uma pega um trecho do galho, em vez de todas roerem a mesma ponta.
+      if(c.kind==='clear'&&onSurface(a)&&c.n>1){const vao=T.len*clamp(T.hp/T.max,.08,1),x=Math.round(T.x0+T.len/2-vao/2+vao*(c.k+.5)/c.n);if(!isHoleCol(x)){c.st='pos';c.tx=clamp(x,2,GW-3);c.t=3.5;}}
+    } else if (r === 2) soltarTarefa(a,10); return !!a.chore; }
+    if (c.st === 'pos') { c.t-=dt; if (walkSurface(a,dt,c.tx,.9)||c.t<=0) { a.wp=false;c.st='work';c.t=rr(1.4,2.4); } return true; }
     if (c.st === 'work') {
       a.chew = true; c.t -= dt; if (Math.random() < dt * 4) sfxAt('cut',a.x,a.y);
       if (c.t > 0) return true;
@@ -1856,12 +1902,12 @@ const ECO = (() => {
       return true;
     }
     if (c.st === 'haul') {
-      if (onSurface(a)) { c.st = 'dump'; c.tx = clamp(cx(a.ci) + (Math.random() < 0.5 ? -1 : 1) * Math.round(rr(8, 14)), 2, GW - 3); return true; }
+      if (onSurface(a)) { c.st = 'dump'; const x=cx(a.ci),lado=x>=nearestEntrance(x)?1:-1; c.tx = clamp(x + (Math.random() < 0.2 ? -lado : lado) * Math.round(rr(8, 14)), 2, GW - 3); return true; }
       const r = follow(a, dt, world.fields.out);
       if (r === 2) { a.carry = null; a.chore = null; return false; }
       return true;
     }
-    if (c.st === 'dump') { if (walkSurface(a, dt, c.tx)) { a.carry = null; addFx('dust', a.x, a.y); a.chore = null; } return true; }
+    if (c.st === 'dump') { if (walkSurface(a, dt, c.tx)) { a.carry = null; addFx('dust', a.x, a.y); if(++c.voltas<4&&T.hp>0){c.st='go';a.wp=false;}else a.chore = null; } return true; }
     a.chore = null; return false;
   }
 
@@ -1905,7 +1951,7 @@ const ECO = (() => {
         sfx('uiDrop');unlockFact('minhoca',false);
       }
     } else if (e.kind === 'spider') { if (e.state !== 'leave') { e.x = spiderPos(e)[0]; e.y = spiderPos(e)[1]; rallyFoe(e); } }
-    else if (e.kind === 'branch') { markThreat(e,w.x,w.y);if (!e.called) { e.called = true; choreT=0; sfx('rally'); }else sfx('uiDrop'); }
+    else if (e.kind === 'branch') { markThreat(e,w.x,w.y);if (!e.called) { e.called = true; choreT=0; sfx('rally'); if((colony.coldOut||0)>.4)toast('Frio demais agora. Elas vão quando esquentar.','cold',4); }else sfx('uiDrop'); }
     else if (e.kind === 'pit') { markThreat(e,e.col*CS+4,groundAt(e.col)-4);e.known=true;if(!e.called){e.called=true;choreT=0;sfx('rally');unlockFact('formigaleao',false);}else sfx('uiDrop'); }
     else if(e.kind==='swarm'){if(!e.leaving){const first=!(e.called>0);e.called=30;e.marked=30;orderExteriorAttack(e,30);e.ci=surfCell(e.col);colony.guardReserveAt=0;colony.invT=0;markThreat(e,e.x,swarmY(e));sfx('rally');if(first)toast('As defensoras estão a caminho da trilha para afastar as moscas.','',4,e);}}
     else if(e.kind==='gafanhoto'||e.kind==='grilo'){
@@ -2215,7 +2261,7 @@ const ECO = (() => {
     if(worms.includes(a))return d('Minhoca','worm','Organismo do solo',a.state==='leave'?'Afastando-se':a.inGallery?'Atravessando galeria':'Escavando','Abre caminhos no solo e pode deslocar terra para dentro de túneis.','Células abertas: '+(a.dug||0)+' · Obstruções: '+(a.blocked||0),[hp()]);
     if(swarms.includes(a))return d('Moscas parasitoides','fly','Visitantes da trilha',a.leaving?'Dispersando':a.called>0?'Evitando defensoras':'Procurando cortadeiras','Voam sobre as trilhas e podem atacar cortadeiras isoladas.','Ataques: '+(a.attacks||0),[metric('Dispersão',(a.pressure||0)/8*100,'energy')]);
     if(pits.includes(a))return d('Formiga-leão','pit','Predadora subterrânea',a.fill>=1?'Armadilha aterrada':'Aguardando presas','Constrói um funil de areia onde pequenos insetos podem cair.','Capturas: '+a.captures,[metric('Aterramento',a.fill*100,'nutrition')]);
-    if(branches.includes(a))return d('Galho caído','branch','Obstáculo natural',a.blocks?'Bloqueando passagem':'Em decomposição','Pode obstruir saídas e requer trabalho das operárias.','Estrutura orgânica',[metric('Restante',a.hp/a.max*100,'energy')]);
+    if(branches.includes(a))return d('Galho caído','branch','Obstáculo natural',ants.some(w=>w.chore?.target===a)?'Operárias removendo':!ritmoFora(a)?'Esperando o tempo melhorar':a.blocks?'Bloqueando passagem':'Na fila para remover','Pode obstruir saídas e requer trabalho das operárias.','Estrutura orgânica',[metric('Restante',a.hp/a.max*100,'energy')]);
     if(plants.includes(a)){const info=attractionInfo(a),leaves=a.leaves.filter(l=>!l.petal&&l.hp>.15).length,flowers=a.leaves.filter(l=>l.petal&&l.hp>.15).length;return d(({arbusto:'Arbusto',muda:'Muda',flor:'Planta florida',arvore:'Árvore',capim:'Capim'})[a.kind]||'Planta','leaf','Vegetação',info.count?'Com pulgões':a.grow<.95?'Crescendo':flowers?'Em floração':'Saudável','Fornece material vegetal e abrigo para visitantes.','Folhas: '+leaves+' · Flores: '+flowers+' · Pulgões: '+info.count,[metric('Saúde',info.health,'hygiene'),metric('Crescimento',a.grow*100,'nutrition')],info.count?{plant:a}:{});}
     return null;
   }

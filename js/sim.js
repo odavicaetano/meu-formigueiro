@@ -569,13 +569,35 @@ function effectiveTaskWeights(){return colony.observationMode===true?observation
 // Consultada por formiga e por passo: guarda o resultado enquanto o tempo da colônia não muda.
 let extClosedCache={t:-1,obs:null,w:null,v:false};
 function exteriorClosed(){const obs=colony.observationMode===true,w=colony.weights?.forage,c=extClosedCache;if(c.t===colony.time&&c.obs===obs&&c.w===w&&c.col===colony)return c.v;const v=obs?observationForagePriority()===0:Number(w)===0;extClosedCache={t:colony.time,obs,w,v,col:colony};return v;}
-function winterShelterActive(){return colony.observationMode===true&&!colony.founding&&observationTaskPlan().winterShelter;}
+let shelterCache={t:-1,obs:null,col:null,v:false};
+function winterShelterActive(){
+  if(colony.observationMode!==true||colony.founding)return false;
+  const c=shelterCache;if(c.t===colony.time&&c.col===colony)return c.v;
+  const v=observationTaskPlan().winterShelter;shelterCache={t:colony.time,col:colony,v};return v;
+}
+// Frio que fere: vale nos dois modos. Fora do ninho só fica a pequena equipe de emergência, se faltar alimento.
+function coldShut(){return (colony.coldOut||0)>.4;}
+function coldEmergency(){return (colony.coldOut||0)<=.75&&fungusTotal()<=Math.max(1,ants.length*.02);}
+const HP_CHEIO={min:2,med:2.5,sol:7};
+// Fim do inverno: a coleta recomeça com poucas e cresce ao longo de um dia e meio. Com fome, sai quem puder.
+function springCrewLimit(n){
+  if(colony.time<DAY*12||fungusTotal()<dailyFungusNeed()*2)return Infinity;
+  const si=ECO.seasonInfo(),id=si.season.id;
+  if(id==='inverno'&&si.frac>.5&&!ECO.winterActive())return Math.ceil(n*.08);
+  return id==='primavera'&&si.frac<.25?Math.ceil(n*(.08+si.frac*1.3)):Infinity;
+}
+function fracaNoFrio(a){return a.hp<(HP_CHEIO[a.caste]||2)*.6;}
+// Defesa só dentro do ninho: abrigo, coleta parada ou frio que fere.
+function defendInside(){return exteriorClosed()||winterShelterActive()||coldShut();}
 function exteriorClosedFor(a){
+  if(a.chore&&a.chore.out)return false; // equipe escalada para tirar um obstáculo
   if(winterShelterActive())return observationForagePriority()===0||a.job!=='forage'||!winterForagers.has(a);
-  return exteriorClosed();
+  if(exteriorClosed())return true;
+  return coldShut()&&!(a.job==='forage'&&winterForagers.has(a)&&coldEmergency());
 }
 function exteriorEdgeAllowed(a,j){
-  return !exteriorClosedFor(a)||a.caste==='army'||a.caste==='queen'||(!winterShelterActive()&&a.attackRouting===true)||world.cell[a.ci]!==DUG||world.cell[j]===DUG;
+  // As células primeiro: quase todo passo é de túnel para túnel e nem precisa consultar o clima.
+  return world.cell[j]===DUG||world.cell[a.ci]!==DUG||a.caste==='army'||a.caste==='queen'||!exteriorClosedFor(a)||(!winterShelterActive()&&a.attackRouting===true);
 }
 let shelterField=null,shelterGraph=-1,shelterOwner=null;
 function nestShelterField(){
@@ -1009,6 +1031,10 @@ function assignJobs() {
     const cap=w.forage>0?winterCrewLimit(ants.length):0;
     const extra=Math.max(0,(target.forage||0)-cap)+(target.dig||0);
     target.forage=Math.min(target.forage||0,cap);target.dig=0;target.idle+=extra;
+  }else{
+    // Frio que fere: só a equipe de emergência. Na primavera, a coleta volta aos poucos.
+    const cap=coldShut()?(coldEmergency()?winterCrewLimit(ants.length):0):springCrewLimit(n);
+    if((target.forage||0)>cap){target.idle=(target.idle||0)+target.forage-cap;target.forage=cap;}
   }
   // Cada operária avalia as vagas da colônia segundo seus próprios estímulos.
   // Metas coletivas, pesos do jogador e tarefas já assumidas continuam soberanos.
@@ -1026,10 +1052,11 @@ function assignJobs() {
     if(chosen){if(a.job!=='idle')changes--;cnt[a.job]--;cnt[chosen]++;releaseClaim(a);clearTask(a);a.exitCol=null;a.wp=false;a.patrolCell=null;a.patrolUntil=0;a.patrolPauseUntil=0;a.job=chosen;a.state='start';brain.switchAt=colony.time+rr(5,12);}
   }
   // A autorização é individual e estável entre atribuições. Prioriza quem já está voltando com carga.
-  if(recolhimento&&w.forage>0){
-    const crew=workers.filter(a=>a.job==='forage'&&!a.dead);
+  const invernoLivre=!recolhimento&&ECO.winterActive(); // fora do Modo Observação, a prioridade do jogador define o tamanho da equipe
+  if((recolhimento||invernoLivre)&&w.forage>0){
+    const frio=(colony.coldOut||0)>.05,crew=workers.filter(a=>a.job==='forage'&&!a.dead&&!(frio&&fracaNoFrio(a)));
     crew.sort((a,b)=>Number(!!b.carry)-Number(!!a.carry)||Number(winterForagers.has(b))-Number(winterForagers.has(a))||Number(onSurface(b))-Number(onSurface(a))||a.id-b.id);
-    winterForagers.clear();for(const a of crew.slice(0,winterCrewLimit(ants.length)))winterForagers.add(a);
+    winterForagers.clear();for(const a of crew.slice(0,invernoLivre?Math.ceil(ants.length*.06*w.forage):winterCrewLimit(ants.length)))winterForagers.add(a);
   }else winterForagers.clear();
 }
 
@@ -1869,7 +1896,7 @@ function forageAI(a, dt) {
     if(st==='carcShelter'){a.state='walk';a.wp=false;return;}
   }
   // Chuva, moscas ou frio extremo (noites de inverno): as cortadeiras sem carga esperam no ninho.
-  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > (fungusTotal() > Math.max(1, ants.length * .02) ? 0.4 : 0.75) || colony.hailT > 0) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
+  if ((colony.rain > 0.35 || a.fearT > 0 || (colony.coldOut || 0) > (fungusTotal() > Math.max(1, ants.length * .02) ? 0.4 : 0.75) || colony.hailT > 0 || ECO.winterActive() && !winterForagers.has(a) && ['start','out','loiter','explore'].includes(st)) && !a.carry && st !== 'climb' && st !== 'cut' && st !== 'down' && st !== 'nibble') {
     // Solta reservas quando o clima interrompe a expedição.
     if(st!=='start'&&st!=='out'){releaseClaim(a);dropCarc(a);a.pile=null;a.plant=null;a.investigateTarget=null;a.investigateUntil=0;a.exitCol=null;a.state='out';a.wp=false;}
     if (onSurface(a)) follow(a, dt, world.fields.r1) === 2 && follow(a, dt, world.fields.r2); else wander(a, dt);
@@ -2026,7 +2053,8 @@ function startScoutWalk(a){
   const b=brainOf(a),x=a.ci%GW,dir=x<4?1:x>GW-5?-1:Math.random()<.5?1:-1;
   let tx=clamp(x+dir*Math.round(rr(20,45)+b.curiosity*35),1,GW-2);
   if(Math.abs(tx-x)<2)tx=clamp(x-dir*40,1,GW-2);
-  a.tx=tx;a.state='explore';
+  // Destinos de passeio em marcos a cada 4 colunas: as batedoras dividem as mesmas rotas já calculadas.
+  a.tx=clamp(Math.round(tx/4)*4,1,GW-2);a.state='explore';
 }
 let priorityFood=null,priorityFoodUntil=0,carcassDispatchAt=0;
 const requestedPiles=new Set();
@@ -2608,7 +2636,7 @@ function updateSoldierReserve(){
   colony.guardReserveAt=colony.time+1.5;
   const soldiers=ants.filter(a=>a.caste==='sol'&&!a.dead);
   if(!soldiers.length)return;
-  const threats=invaders.concat(ecoFoes).filter(v=>!v.dead&&!v.gone&&(!(exteriorClosed()||winterShelterActive())||world.cell[v.ci]===DUG||(!winterShelterActive()&&(playerAttackOrders.get(v)||0)>colony.time)));
+  const threats=invaders.concat(ecoFoes).filter(v=>!v.dead&&!v.gone&&(!defendInside()||world.cell[v.ci]===DUG||(!winterShelterActive()&&(playerAttackOrders.get(v)||0)>colony.time)));
   const target=threats.find(v=>v.marked>0)||threats[0],raid=!!colony.raid;
   const quiet=Math.min(8,Math.max(2,world.entrances.length*2));
   const limit=raid?Math.min(32,Math.max(10,Math.ceil(soldiers.length*.35))):target?target.large?18:10:quiet;
@@ -2744,9 +2772,18 @@ function antWatchdog(a){
   if(a.caste==='queen'&&colony.foundStep<2){a.state='go';world.fieldsDirty=true;}
   p.stalled=p.loops=0;integrityCount('integrityRoutes');
 }
+// Folha "reservada" por quem morreu ou mudou de tarefa volta a ficar livre.
+let vigiaFolhaAt=0;
+function liberarFolhas(){
+  if(colony.time<vigiaFolhaAt&&vigiaFolhaAt-colony.time<=20)return;
+  vigiaFolhaAt=colony.time+20;
+  const uso=new Map();for(const a of ants)if(!a.dead&&a.leaf)uso.set(a.leaf,(uso.get(a.leaf)||0)+1);
+  for(const p of plants)for(const L of p.leaves)if((L.claim||0)>(uso.get(L)||0)){L.claim=uso.get(L)||0;integrityCount('integrityClaims');}
+}
 function simulationIntegrity(){
   if(colony.time<(colony.integrityNext||0))return;
   colony.integrityNext=colony.time+4;
+  liberarFolhas();
   // Release only orphaned or contradictory claims; never feed or age brood here.
   const owners=new Map(ants.filter(a=>!a.dead).map(a=>[a.id,a]));
   for(const b of brood){
@@ -2780,8 +2817,9 @@ function closedDefenseField(cells,inside){
   }return out;
 }
 function combatMove(a, dt) {
-  if(exteriorClosed()||winterShelterActive()){
-    const ordered=!winterShelterActive()&&liveExteriorOrder()&&(a.caste==='sol'||a.alarmT>0)&&orderedDefenseField&&orderedDefenseField[a.ci]!==UNREACH;
+  if(defendInside()){
+    // Nem um chamado do jogador tira do ninho quem já está fraca de frio.
+    const ordered=!winterShelterActive()&&liveExteriorOrder()&&!(coldShut()&&fracaNoFrio(a))&&(a.caste==='sol'||a.alarmT>0)&&orderedDefenseField&&orderedDefenseField[a.ci]!==UNREACH;
     const f=ordered?orderedDefenseField:insideDefenseField;
     if(!f||f[a.ci]===UNREACH||!ordered&&f[a.ci]>40)return false;
     if(a.wp&&f[a.nci]>=f[a.ci])a.wp=false;
@@ -2822,9 +2860,26 @@ function startRaid() {
   unlockFact('correicao');
   sfx('alarm');
 }
+// A cada 5 s: invasora parada sem lutar desiste; se nem fugir consegue, vai embora. No frio que fere, todas recuam.
+let vigiaInvasoraAt=0;
+function vigiarInvasoras(){
+  if(colony.time<vigiaInvasoraAt&&vigiaInvasoraAt-colony.time<=5)return;
+  vigiaInvasoraAt=colony.time+5;
+  const frio=coldShut();
+  for(const v of invaders){
+    if(v.dead||v.gone)continue;
+    if(frio&&v.state==='in'){v.state='flee';v.wp=false;}
+    const longe=!Number.isFinite(v.vgX)||Math.hypot(v.x-v.vgX,v.y-v.vgY)>CS*2;
+    if(longe||v.chew){v.vgX=v.x;v.vgY=v.y;v.vgN=0;continue;}
+    v.vgN=(v.vgN||0)+1;
+    if(v.vgN===4&&v.state==='in'){v.state='flee';v.wp=false;integrityCount('integrityRoutes');}
+    else if(v.vgN>=10&&v.state==='flee'){v.dead=v.gone=true;integrityCount('integrityRoutes');}
+  }
+}
 function updateRaid(dt) {
   const R = colony.raid; if (!R) return;
   R.t -= dt;
+  vigiarInvasoras();
   if (R.toSpawn > 0 && R.t <= 0) {
     R.t = 0.35; R.toSpawn--;
     const i = surfCell(R.side);
@@ -2922,7 +2977,7 @@ function resolveCombat(dt) {
   if (colony.alarm > 0) for (const a of ants) if (a.caste !== 'queen' && !a.carry && Math.random() < dt * 0.4 && world.fields.inv[a.ci] < 20) a.alarmT = 8;
   colony.invT -= dt;
   if (colony.invT <= 0) { rebuildInvField(cells);
-    if(exteriorClosed()||winterShelterActive()){insideDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&world.cell[v.ci]===DUG).map(v=>v.ci),true);orderedDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&(playerAttackOrders.get(v)||0)>colony.time).map(v=>v.ci),false);}
+    if(defendInside()){insideDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&world.cell[v.ci]===DUG).map(v=>v.ci),true);orderedDefenseField=closedDefenseField(foes.filter(v=>!v.dead&&!v.gone&&(playerAttackOrders.get(v)||0)>colony.time).map(v=>v.ci),false);}
     colony.invT = 0.4; }
 }
 function squishAt(wx, wy, r) {
@@ -3267,6 +3322,8 @@ function collectLandedSeed(seed){
 }
 function updateEvents(dt) {
   if (colony.founding) return;
+  // Correições não marcham no inverno: a próxima fica para depois do frio.
+  if (!colony.raid && colony.time > colony.nextRaid && ECO.winterActive()) colony.nextRaid = colony.time + DAY * rr(.8, 1.6);
   if (!colony.raid && colony.time > colony.nextRaid && ants.length >= (colony.stats && colony.stats.raids > 0 ? 18 : 30) && world.entrances.length) startRaid();
   if (!ECO.winterActive() && colony.time > (colony.nextSeedBird || DAY * 0.8) && dayFactor() > 0.5 && colony.rain < 0.2) {
     spawnSeedBird(); colony.nextSeedBird = colony.time + DAY * rr(1.2, 2.2);
