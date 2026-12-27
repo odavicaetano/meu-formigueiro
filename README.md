@@ -4,7 +4,7 @@ Simulador pintado de um formigueiro de saúvas. Você cava túneis, cultiva o ja
 
 **Jogar:** https://odavicaetano.github.io/meu-formigueiro/
 
-**Versão atual:** 5.16.293 (27 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+**Versão atual:** 5.16.294 (27 de dezembro de 2026). O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Versão 5.16: colônia que vive sozinha
 
@@ -97,7 +97,10 @@ js/journey.js     exploração em tabuleiro
 js/fieldwork.js   trilhas de feromônio e resgates
 js/pastimes.js    passatempos
 js/minijogos.js   minijogos (guardados, fora do menu por enquanto)
+js/cena.js        Base dos minijogos: arte de terra, convite, câmera e toque
 js/ordem.js       Ordem na câmara: minijogo opcional depois da chuva forte
+js/defesa.js      Defesa da entrada: minijogo opcional quando há invasão
+js/revoada.js     Revoada: minijogo opcional na noite do voo
 js/nestsigns.js   sinais do ninho: a colônia sugere obras quando precisa
 js/vignettes.js   vinhetas desenhadas do livro da história
 

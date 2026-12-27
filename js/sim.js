@@ -2860,7 +2860,7 @@ function startRaid() {
   const side = Math.random() < 0.5 ? 1 : GW - 2;
   colony.raid = { toSpawn: n, side, t: 0, total: n, stolen: 0, killed: 0 };
   ECO.log('formigas-de-correição atacaram o ninho');
-  toast('Formigas-de-correição atacam! Toque nelas para ajudar os soldados.', 'alert', 6,colony.raid,'invader');
+  if(!MF_DEFESA.convite())toast('Formigas-de-correição atacam! Toque nelas para ajudar os soldados.', 'alert', 6,colony.raid,'invader');
   unlockFact('correicao');
   sfx('alarm');
 }
@@ -2892,7 +2892,7 @@ function updateRaid(dt) {
     invaders.push(a);
   }
   if (R.toSpawn <= 0 && invaders.length === 0) {
-    colony.raid = null;
+    colony.raid = null;colony.defesaAte=0;
     if(R.losses){ECO.log(`${R.losses} formigas morreram defendendo a colônia das correições`);toast(`${R.losses} formigas morreram durante a invasão.`,'alert',6);}
     ECO.ensureStats(); colony.stats.raids++; colony.stats.raidLosses = (colony.stats.raidLosses || 0) + (R.losses || 0);
     ECO.log(R.killed >= R.total * 0.5 ? 'a colônia resistiu a uma invasão' : 'as correições levaram parte da cria');
@@ -2969,7 +2969,7 @@ function resolveCombat(dt) {
       const dx = a.x - v.x, dy = a.y - v.y;
       if (dx * dx + dy * dy < (v.large?256:81)) {
         const dmgToV = (a.caste === 'sol' ? 2.6 : a.caste === 'queen' ? 1.2 : 0.7) * (v.marked > 0 ? 1.8 : 1) * (typeof COLONY_JOURNEY!=='undefined'?COLONY_JOURNEY.bonus('defense'):1);
-        v.hp = v.kind==='worm'?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt*(v.large?.55:1); a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt;a.lastAttackCause=v.kind==='spider'?'aranha':v.caste==='army'?'correicao':'ataque';
+        v.hp = v.kind==='worm'?Math.max(1,v.hp-dmgToV*dt):v.hp-dmgToV*dt*(v.large?.55:1); a.hp -= (a.caste === 'sol' ? 0.25 : 0.9) * (v.dmg ?? 1) * dt * (v.caste==='army'?MF_DEFESA.escudo():1);a.lastAttackCause=v.kind==='spider'?'aranha':v.caste==='army'?'correicao':'ataque';
         if (a.caste === 'queen') a.hp = Math.max(1, a.hp);
         a.chew = true; v.chew = true;
         if (Math.random() < dt * 2) { addFx('alarm', a.x, a.y); colony.alarm = 1.5; }

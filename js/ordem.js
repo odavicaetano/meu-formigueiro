@@ -4,11 +4,8 @@
 // sem ajuda, as formigas arrumam sozinhas. Errar não tira nada e sair no meio não muda a colônia.
 const MF_ORDEM = (() => {
   const TIPOS=['egg','larva','pupa'], LEVAS=[4,6,8], TEMPO=[34,31,28], CHUVA_FORTE=.68;
-  const calmo=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const {calmo,tinge,suave,sorteio,torrao,pedra,raiz,fungo}=MF_CENA;
   let q=null, saindo=null;
-  const tinge=(c,k)=>c.map(v=>clamp(v*k,0,255));
-  const suave=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
-  const sorteio=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
 
   // ---------- convite ----------
   const crias=()=>brood.filter(b=>!b.dead&&!b.carried);
@@ -20,11 +17,10 @@ const MF_ORDEM = (() => {
     if(S.mode!=='play'||S.visita||isObservationMode())return;
     if(colony.rainLeft>0){colony.ordemChuva=Math.max(colony.ordemChuva||0,colony.stormPow||0);return;}
     if(!colony.ordemChuva||S.paused||colony.rain>.25||COLONY_CARE.isCleaning()||!$('modal').hidden)return;
-    const forte=colony.ordemChuva>=CHUVA_FORTE, dia=Math.floor(colony.time/DAY);
-    if(!forte||colony.ordemDia===dia){colony.ordemChuva=0;return;}
+    if(colony.ordemChuva<CHUVA_FORTE||!MF_CENA.livre('ordem')){colony.ordemChuva=0;return;}
     if(!podeConvidar())return;
-    colony.ordemChuva=0;colony.ordemDia=dia;colony.ordemAte=colony.time+DAY*.6;
-    toast('<b>Crias espalhadas</b>A chuva bagunçou o berçário.','',14,{ordemEvent:true,icon:'egg'},'egg');
+    colony.ordemChuva=0;colony.ordemAte=colony.time+DAY*.6;
+    MF_CENA.convidar('ordem','<b>Crias espalhadas</b>A chuva bagunçou o berçário.','egg');
   }
   function centro(){
     const c=world.stats.nurseryCells||[];if(!c.length)return null;
@@ -46,13 +42,13 @@ const MF_ORDEM = (() => {
     q={dono:colony,x:p.x,y:p.y,pausa:S.paused,cam:{x:cam.x,y:cam.y,z:cam.z},t:0,entra:0,fase:'entra',nivel,leva:-1,itens:[],
       babas:TIPOS.map(()=>({dx:0,olha:0,erra:0,passo:0})),socorro:[],graos:[],ponteiro:null,mao:null,agua:0,feitos:0,resolvidos:0,
       total:LEVAS.reduce((s,n)=>s+n+Math.min(nivel,3),0),motes:Array.from({length:16},()=>[Math.random(),Math.random(),Math.random()])};
-    S.paused=true;saindo=null;document.body.classList.add('ordem-ativa');
+    S.paused=true;saindo=null;document.body.classList.add('cena-ativa');
     medir();TIPOS.forEach((tipo,n)=>q.itens.push({tipo,n,guardado:0,fixo:true,fase:Math.random()*9}));
     texto('Leve cada cria ao seu ninho.');return true;
   }
   function texto(t){if($('cleanCareText'))$('cleanCareText').textContent=t;if(q&&$('cleanCareProgress'))$('cleanCareProgress').style.width=100*q.resolvidos/q.total+'%';}
   function parar(){
-    const o=q;if(!o)return;q=null;COLONY_CARE.encerrarCena();document.body.classList.remove('ordem-ativa');
+    const o=q;if(!o)return;q=null;COLONY_CARE.encerrarCena();document.body.classList.remove('cena-ativa');
     if(o.ponteiro!==null){try{if(canvas.hasPointerCapture(o.ponteiro))canvas.releasePointerCapture(o.ponteiro);}catch{}}
     if(o.dono!==colony||S.mode!=='play')return;
     S.paused=o.pausa;
@@ -114,52 +110,11 @@ const MF_ORDEM = (() => {
     for(let k=0;k<n;k++){const A=pts[k],B=pts[(k+1)%n],x=(A[0]+B[0])/2,y=(A[1]+B[1])/2;k?p.quadraticCurveTo(A[0],A[1],x,y):p.moveTo((pts[n-1][0]+A[0])/2,(pts[n-1][1]+A[1])/2),k||p.quadraticCurveTo(A[0],A[1],x,y);}
     p.closePath();return {p,pts};
   }
-  // Torrão de terra: sombra embaixo, corpo e luz por cima.
-  function torrao(g,x,y,r,cor,rnd,luz=1){
-    const forma=(dx,dy,k)=>{g.beginPath();for(let j=0;j<7;j++){const a=j/7*TAU,q=r*k*(.78+.34*((Math.sin(x*3.1+j*2.3)+1)/2));const X=x+dx+Math.cos(a)*q,Y=y+dy+Math.sin(a)*q*.8;j?g.lineTo(X,Y):g.moveTo(X,Y);}g.closePath();g.fill();};
-    g.fillStyle='rgba(28,12,5,.34)';forma(r*.12,r*.3,1.06);
-    g.fillStyle=rgb(cor);forma(0,0,1);
-    g.fillStyle=rgb(cor.map(v=>Math.min(255,v+34)),.55*luz);forma(-r*.16,-r*.24,.62);
-  }
-  function pedra(g,x,y,r,rot,tom){
-    g.save();g.translate(x,y);g.rotate(rot);
-    g.fillStyle='rgba(24,10,4,.4)';ellipse(g,r*.1,r*.24,r*1.12,r*.82);g.fill();
-    const c=g.createLinearGradient(0,-r,0,r);c.addColorStop(0,rgb([196+tom,176+tom,158+tom]));c.addColorStop(.55,rgb([150+tom,126+tom,110+tom]));c.addColorStop(1,rgb([94+tom,72+tom,60+tom]));
-    g.fillStyle=c;ellipse(g,0,0,r,r*.74);g.fill();
-    g.fillStyle='rgba(255,246,232,.42)';ellipse(g,-r*.28,-r*.32,r*.4,r*.17,-.2);g.fill();
-    g.strokeStyle='rgba(70,46,34,.28)';g.lineWidth=Math.max(.6,r*.05);g.beginPath();g.moveTo(-r*.5,r*.12);g.quadraticCurveTo(0,r*.3,r*.56,r*.02);g.stroke();
-    g.restore();
-  }
-  function raiz(g,x,y,ang,comp,larg,rnd,nivel=0){
-    const n=16;let px=x,py=y,a=ang;const pts=[[x,y,larg]];
-    for(let k=1;k<=n;k++){a+=(rnd()-.5)*.38;px+=Math.cos(a)*comp/n;py+=Math.sin(a)*comp/n;pts.push([px,py,larg*(1-k/n*.86)]);}
-    g.lineCap='round';g.lineJoin='round';
-    for(const [dx,dy,cor,k] of [[1.5,2.4,'rgba(24,10,4,.35)',1.1],[0,0,'#8a6240',1],[-.12,-.2,'#c09a6c',.42]])
-      for(let j=1;j<pts.length;j++){const A=pts[j-1],B=pts[j];g.strokeStyle=cor;g.lineWidth=Math.max(.6,B[2]*k);g.beginPath();g.moveTo(A[0]+dx*larg*.2,A[1]+dy*larg*.2);g.lineTo(B[0]+dx*larg*.2,B[1]+dy*larg*.2);g.stroke();}
-    g.strokeStyle='rgba(196,162,118,.5)';g.lineWidth=.7;
-    for(let j=3;j<pts.length;j+=2){const P=pts[j],L=(.4+rnd())*larg*2,s=rnd()<.5?-1:1;g.beginPath();g.moveTo(P[0],P[1]);g.quadraticCurveTo(P[0]+s*L*.5,P[1]+L*.2,P[0]+s*L,P[1]+L*.8);g.stroke();}
-    if(nivel<1)for(const j of [6,10])raiz(g,pts[j][0],pts[j][1],ang+(rnd()-.5)*1.7,comp*.42,larg*.5,rnd,nivel+1);
-  }
-  function fungo(g,x,y,r,rnd){
-    g.fillStyle='rgba(24,12,6,.32)';ellipse(g,x,y+r*.4,r*1.15,r*.5);g.fill();
-    for(let k=0;k<46;k++){
-      const a=rnd()*TAU,d=Math.sqrt(rnd())*r,s=r*(.12+rnd()*.17),X=x+Math.cos(a)*d,Y=y+Math.sin(a)*d*.55,t=205+rnd()*40;
-      g.fillStyle='rgba(98,94,78,.5)';ellipse(g,X+s*.15,Y+s*.3,s,s*.85);g.fill();g.fillStyle=rgb([t,t-2,t-18]);ellipse(g,X,Y,s,s*.86);g.fill();
-      g.fillStyle='rgba(255,255,250,.6)';ellipse(g,X-s*.25,Y-s*.3,s*.4,s*.26);g.fill();
-    }
-  }
   function pintarCena(m){
     const dpr=Math.min(DPR,2),px=m.px=Math.ceil(SW*.09),py=m.py=Math.ceil(SH*.09);
     const nova=(ox,oy)=>{const c=makeCanvas(Math.ceil((SW+ox*2)*dpr),Math.ceil((SH+oy*2)*dpr)),g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,ox*dpr,oy*dpr);return [c,g];};
     m.frente=null;const [fundo,g]=nova(px,py),[frente,f]=(()=>{const fy=m.fy=Math.floor(Math.min(...m.ninhos.map(n=>n.y-n.h))),fh=m.fh=Math.ceil(Math.max(...m.ninhos.map(n=>n.y+n.h))-fy),c=makeCanvas(Math.ceil(SW*dpr),Math.ceil(fh*dpr)),g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,-fy*dpr);return [c,g];})(),rnd=sorteio(Math.round(q.x*7+q.y)),R=(a,b)=>a+(b-a)*rnd();
-    const solo=soilColorAt(q.y-SURF*CS).slice(0,3).map(Number),tom=(k,d=0)=>solo.map(v=>clamp(v*k+d,0,255)),area=SW*SH;
-    // terra maciça
-    let c=g.createLinearGradient(0,0,0,SH);c.addColorStop(0,rgb(tom(1.06)));c.addColorStop(1,rgb(tom(.86)));const tudo=()=>g.fillRect(-px,-py,SW+px*2,SH+py*2),RX=()=>R(-px,SW+px),RY=()=>R(-py,SH+py);g.fillStyle=c;tudo();
-    for(let k=0;k<30;k++){const x=RX(),y=RY(),r=R(60,190),z=g.createRadialGradient(x,y,0,x,y,r),l=rnd()<.5;z.addColorStop(0,l?'rgba(255,190,130,.10)':'rgba(50,16,4,.13)');z.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=z;g.fillRect(x-r,y-r,r*2,r*2);}
-    const graos=(alvo,n,claro)=>{for(let k=0;k<n;k++){const v=rnd();alvo.fillStyle=v<.5?'rgba(40,14,5,'+R(.08,.3)+')':claro+R(.06,.24)+')';const s=R(.5,2.1);alvo.fillRect(RX(),RY(),s,s*R(.6,1.2));}};
-    graos(g,Math.min(15000,area/70|0),'rgba(255,214,168,');
-    for(let k=0;k<area/5200;k++)torrao(g,RX(),RY(),R(2,7),tom(R(.78,1.12)),rnd,.7);
-    for(let k=0;k<area/42000+5;k++)pedra(g,RX(),RY(),R(5,15),R(-.6,.6),R(-22,14));
+    const area=SW*SH,{tom,graos,tudo}=MF_CENA.terra(g,q.y,px,py,rnd);let c;
     // cavidade
     const {p,pts}=contorno(m);m.borda=pts;
     g.save();g.shadowColor='rgba(30,10,3,.75)';g.shadowBlur=26*dpr;g.fillStyle='#3a2015';g.fill(p);g.restore();
@@ -371,3 +326,4 @@ const MF_ORDEM = (() => {
   }
   return {vigiar,marcador,abrir,parar,camera,desenhar,toque,bonus,ativo:()=>!!q,cobre:()=>!!q&&q.entra>=1,_q:()=>q};
 })();
+MF_CENA.registrar('ordem',MF_ORDEM);

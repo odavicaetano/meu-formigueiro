@@ -581,5 +581,5 @@
   function voltar() { if (ampliada) reduzir(); else encerrar(); }
   // A capa do álbum usa uma versão leve do ícone (≈20 KB em vez de 1 MB), pré-carregada com o jogo ocioso.
   (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => { const i = new Image(); i.decoding = 'async'; i.src = 'assets/album-medalha.webp'; });
-  window.MF_FOTO = { fotosDaColonia, MOMENTOS, abrirAlbum, momentosAgora, abrir, fechar, disparar, montarPolaroid, fotografar, ativo, encerrar, voltar };
+  window.MF_FOTO = { guardarNoAlbum, fotosDaColonia, MOMENTOS, abrirAlbum, momentosAgora, abrir, fechar, disparar, montarPolaroid, fotografar, ativo, encerrar, voltar };
 })();

@@ -10,7 +10,17 @@ O número da versão é o mesmo que aparece nos links do `index.html` (`?v=…`)
 
 ---
 
-## 5.16.293 (atual)
+## 5.16.294 (atual)
+
+- **Defesa da entrada:** quando a correição chega, um aviso convida a proteger a entrada. A pessoa toca no túnel ou arrasta a soldada até ele, em três ondas cada vez mais rápidas. O prêmio reduz de 25% a 55% o dano que as formigas recebem nesta invasão.
+- **Revoada:** na hora do voo, a pessoa guia uma içá pelo céu, junta sementes, desvia dos pássaros e escolhe onde pousar. O prêmio é de 1 a 3 sementes raras e uma foto no álbum.
+- **Sem castigo:** invasora que passa é expulsa pelas operárias, pássaro só atrasa o voo e lugar errado de pouso deixa tentar de novo. Sair no meio não muda nada na colônia.
+- **Convites:** os três minijogos dividem um convite por dia da colônia, nunca o mesmo duas vezes seguidas. Não aparecem no Modo Observação nem em visita. Na primeira invasão fica o aviso de sempre.
+- **Código:** a arte de terra, a câmera, o toque e os convites ficam em `js/cena.js`, usado pelos três.
+- **Testes:** partidas completas, defesa sem tocar em nada, pousos errados, saída no meio, girar a tela, regras dos convites, 1211x908, 375x812 e 740x360, e a Ordem na câmara de novo.
+- **A revisar:** celular de verdade.
+
+## 5.16.293 · 27 de dezembro de 2026
 
 - **Ordem na câmara:** primeiro minijogo dentro do próprio formigueiro, sem menu. Depois de uma chuva forte, um aviso convida a ajudar com as crias espalhadas. É opcional: sem ajuda, as formigas arrumam sozinhas.
 - **Como funciona:** a câmera entra no berçário e a pessoa leva ovos, larvas e pupas para três ninhos de terra, cada um com uma babá. São três levas, com a água subindo mais rápido a cada uma. Errar não tira nada: se a água alcança uma cria, uma operária busca.

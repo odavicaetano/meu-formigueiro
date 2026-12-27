@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='mf-5.16.293-ordem';
+const CACHE='mf-5.16.294-trio';
 const ROOT=self.registration.scope;
 const local=u=>u.origin===self.location.origin&&u.href.startsWith(ROOT);
 self.addEventListener('install',event=>{

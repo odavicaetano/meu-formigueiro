@@ -3461,5 +3461,5 @@ body:has(#modal:not([hidden])) .ausencia { visibility:hidden; }
 @media (max-width:420px) { .ausencia { padding:16px 14px; } .ausencia ul { padding:2px 12px; } .ausencia li { gap:10px; } .ausencia li i { width:42px; height:42px; } .ausencia li span { font-size:15.5px; } }
 @media (max-height:520px) { .ausencia { width:min(620px,calc(100% - 28px)); max-height:calc(100% - 20px); padding:12px 14px; } .ausencia header { margin-bottom:8px; } .ausencia ul { display:grid; grid-template-columns:1fr 1fr; column-gap:22px; } .ausencia-corpo { gap:6px; } .ausencia-estacao { padding:6px 12px; } .ausencia-estacao i { width:46px; height:46px; } .ausencia-estacao i svg { width:35px; height:35px; } .ausencia li { min-height:48px; } .ausencia li i { width:38px; height:38px; } .ausencia li i svg { width:29px; height:29px; } .ausencia li:nth-child(2) { border-top:0; } }
 
-/* Ordem na câmara: a mão segura a cria */
-.ordem-ativa #world{cursor:grab}.ordem-ativa #world:active{cursor:grabbing}
+/* Minijogos dentro do ninho: a mão segura o que a pessoa leva */
+.cena-ativa #world{cursor:grab}.cena-ativa #world:active{cursor:grabbing}

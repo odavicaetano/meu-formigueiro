@@ -1109,7 +1109,7 @@ function eventMarkerFor(item,list=eventMarkersNow){
   }
   if(item.royalCare)return queen&&queen.id===item.queenId&&COLONY_CARE.royalOpportunity(queen)&&COLONY_CARE.action({kind:'ant',ref:queen})?{item,x:queen.x,y:queen.y,icon:'royalHand',priority:1}:null;
   if(item.broodCare){const b=item.ref;return b&&b.type===item.stage&&COLONY_CARE.action({kind:'brood',ref:b})?{item,x:b.x,y:b.y,icon:'ant',priority:1}:null;}
-  if(item.ordemEvent)return MF_ORDEM.marcador(item);
+  if(item.minijogo)return MF_CENA.marcador(item);
   if(item.waterEvent){const a=COLONY_CARE.waterEventAction(item);return a?{item,x:cx(a.i)*CS+CS/2,y:cy(a.i)*CS+CS/2,icon:'ant'}:null;}
   if(item.cleanEvent){const p=COLONY_CARE.cleanMarker(item.eventCell);return p?{item,...p,icon:'trash'}:null;}
   if(item.fungusCare){const origin=item.eventCell;const i=world.infect[origin]>0?origin:world.stats.gardenCells.find(j=>world.infect[j]>0&&world.chamberAt[j]===world.chamberAt[origin])??world.stats.gardenCells.find(j=>world.infect[j]>0);if(i==null)return null;item.eventCell=i;return {item,x:cx(i)*CS+CS/2,y:cy(i)*CS+CS/2,icon:'fungus'};}
@@ -3662,7 +3662,7 @@ function directEventKey(t){
   if(t?.cleanEvent)return 'clean';
   if(t?.waterEvent)return 'water:'+t.waterEvent;
   if(t?.fungusCare)return 'fungus';
-  if(t?.ordemEvent)return 'ordem';
+  if(t?.minijogo)return 'minijogo:'+t.minijogo;
   if(t?.fieldEvent)return 'field:'+t.fieldEvent;
   if(t?.journeyEvent)return 'journey:'+t.ref?.[0];
   return null;
@@ -3680,7 +3680,7 @@ function performEventAction(t){
     if(t.cleanEvent)return COLONY_CARE.startClean(t.eventCell);
     if(t.waterEvent)return COLONY_CARE.open(COLONY_CARE.waterEventAction(t));
     if(t.fungusCare){const a=COLONY_CARE.action({kind:'fungus',i:t.eventCell});return a?.kind==='purify'&&COLONY_CARE.open(a);}
-    if(t.ordemEvent)return MF_ORDEM.abrir();
+    if(t.minijogo)return MF_CENA.abrir(t.minijogo);
     if(t.fieldEvent)return COLONY_FIELDWORK.activate(t);
     if(t.journeyEvent)return COLONY_JOURNEY.open(t);
     return navigateToEvent(m);
@@ -3950,7 +3950,7 @@ function revoada() {
   colony.revoadas++; colony.revoadaT = colony.time + DAY * 2; saveSoon();
   unlockFact('revoada', true);
   sfx('goal');
-  toast(`<div class="flight-toast-copy"><strong>Revoada nupcial</strong><span>Içás e bitus vão até a superfície para voar.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
+  if(!MF_REVOADA.convite())toast(`<div class="flight-toast-copy"><strong>Revoada nupcial</strong><span>Içás e bitus vão até a superfície para voar.</span><small><span class="flight-toast-count">${colony.revoadas}ª revoada da colônia</span></small></div>`, 'good', 6);
 }
 
 // ---------- modais ----------
@@ -5042,7 +5042,7 @@ function runFrame(now) {
     }
     // Também aplica limites após rotação, redimensionamento e toda transição de câmera.
     clampCam();
-    if(!MF_ORDEM.cobre())render(dtV);COLONY_CARE.drawClean(dtR);if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.drawSpotlight();if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
+    if(!MF_CENA.cobre())render(dtV);COLONY_CARE.drawClean(dtR);if(typeof COLONY_FIELDWORK!=='undefined')COLONY_FIELDWORK.drawSpotlight();if(!document.hidden&&!S.paused&&!S.restoreBusy)samplePerformance(now,simMs,performance.now()-renderStart,measuredSteps,elapsed);else Object.assign(perfWindow,{start:0,frames:0,sim:0,render:0,max:0,steps:0});
     if (title.exitT > 0 || title.ants.length) { updateTitle(dtR); drawTitleExit(); }
     if(now>=(S.toolChargeAt||0)){updateToolCharges();S.toolChargeAt=now+100;}
     S.hudT -= dtR; if (!S.restoreBusy && S.hudT <= 0) { updateHUD(); S.hudT = 0.25; }
